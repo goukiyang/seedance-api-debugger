@@ -84,7 +84,7 @@ export async function postWorkspaceAssociation(tabId: string, body: Record<strin
   return releaseReceipt;
 }
 
-function getOrCreateTabId(): string {
+export function getOrCreateTabId(): string {
   if (typeof window === 'undefined') return 'default';
   try {
   let tabId = sessionStorage.getItem(TAB_ID_KEY);

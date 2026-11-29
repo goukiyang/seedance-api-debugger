@@ -99,7 +99,7 @@ async function routeRequest(request: NextRequest, trace?: RequestTrace) {
   if (token) return continueRequest(request, trace);
 
   const loginUrl = new URL('/login', forwardedOrigin(request));
-  loginUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
+  loginUrl.searchParams.set('next', `${request.nextUrl.basePath}${pathname}${request.nextUrl.search}`);
   return NextResponse.redirect(loginUrl);
 }
 

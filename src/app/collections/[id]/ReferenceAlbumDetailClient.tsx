@@ -4,14 +4,14 @@ import ContentReactions from '@/components/content-reactions/ContentReactions';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye } from 'lucide-react';
-import { SelectionBar } from '@/components/experience/ExperienceParts';
-import PageBanner from '@/components/PageBanner';
+import { ArrowLeft, Check, Images, Plus } from 'lucide-react';
+import { ProductActionMenu, type ProductMenuAction } from '@/components/ProductActionMenu';
 import MediaPreview from '@/components/MediaPreview';
 import ShareAlbumDialog, { type ShareAlbumDialogAlbum } from '@/components/ShareAlbumDialog';
 import { UploadProgressIndicator } from '@/components/UploadProgressIndicator';
 import UserIdentityBadge from '@/components/UserIdentityBadge';
 import { useAppSession } from '@/lib/context/AppSessionContext';
+import { getOrCreateTabId, postWorkspaceAssociation } from '@/lib/hooks/useWorkspace';
 import { useWorkspaceScroll } from '@/lib/hooks/use-workspace-scroll';
 import { uploadFileAsAsset } from '@/lib/http/file-upload';
 import { UploadedImagePicker } from '@/components/UploadedImagePicker';
@@ -134,6 +134,8 @@ function albumReturnContext(value: string | null | undefined) {
   if (page && /^\d+$/.test(page) && Number.isSafeInteger(Number(page)) && Number(page) >= 1 && Number(page) <= 100_000) params.set('page', page);
   const anchor = url.searchParams.get('anchor');
   if (isReturnId(anchor)) params.set('anchor', anchor);
+  const queryText = url.searchParams.get('q')?.slice(0, 100);
+  if (queryText) params.set('q', queryText);
   const projectHref = safeProjectReturn(url.searchParams.get('return_to'), isReturnId(projectId) ? projectId : undefined);
   if (projectHref) params.set('return_to', projectHref);
   const query = params.toString();
@@ -172,7 +174,8 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
   const [loadedContextKey, setLoadedContextKey] = useState('');
   const [images, setImages] = useState<ReferenceImageItem[]>([]);
   const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
-  const [previewImage, setPreviewImage] = useState<ReferenceImageItem | null>(null);
+  const [associationError, setAssociationError] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploadFeedback, setUploadFeedback] = useState<AlbumUploadFeedback | null>(null);
   const [uploadProgress, setUploadProgress] = useState<AlbumUploadProgress | null>(null);
@@ -196,7 +199,8 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
     setImages([]);
     setLoadedContextKey('');
     setSelectedImageIds([]);
-    setPreviewImage(null);
+    setPreviewId(null);
+    setAssociationError(null);
     setPendingAlbumAttach(null);
     setShareDialogAlbum(null);
     setSharingImageId(null);
@@ -220,7 +224,7 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
           setAlbum(null);
           setImages([]);
           setSelectedImageIds([]);
-          setPreviewImage(null);
+          setPreviewId(null);
           setShareDialogAlbum(null);
           setLoadedContextKey('');
         }
@@ -229,7 +233,11 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
       if (data.album?.id !== albumId) throw new Error('图集读取未能确认，请重试。');
       setAlbum(data.album);
       setLoadedContextKey(contextKey);
-      setImages(data.images || []);
+      const nextImages: ReferenceImageItem[] = data.images || [];
+      setImages(nextImages);
+      setSelectedImageIds((current) => data.album.permissions.use
+        ? current.filter((id) => nextImages.some((image) => image.id === id))
+        : []);
       return data;
     } catch (err) {
       if (aliveRef.current && isCurrent(epoch)) setError(err instanceof Error ? err.message : '图集读取失败');
@@ -326,42 +334,29 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
   };
 
   const handleUseForGeneration = async () => {
-    if (selectedImageIds.length === 0) return;
+    if (!album?.permissions.use || selectedImageIds.length === 0 || loading) return;
     const epoch = contextRef.current.epoch;
     setLoading(true);
-    setError(null);
+    setAssociationError(null);
     try {
-      const res = await fetch('/api/workspace/assets', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-tab-id': sessionStorage.getItem('workspace_tab_id') || 'default',
-        },
-        body: JSON.stringify({ referenceImageIds: selectedImageIds }),
-      });
-      const data = await res.json();
+      const tabId = getOrCreateTabId();
+      if (!tabId) throw new Error('浏览器未能保留当前工作台，请允许会话存储后重试。');
+      await postWorkspaceAssociation(tabId, { referenceImageIds: selectedImageIds });
       if (!aliveRef.current || !isCurrent(epoch)) return;
-      if (!res.ok) throw new Error(data.error || data.message || '加入生成工作台失败');
       window.location.href = '/generate';
     } catch (err) {
-      if (aliveRef.current && isCurrent(epoch)) setError(err instanceof Error ? err.message : '加入生成工作台失败');
+      if (aliveRef.current && isCurrent(epoch)) setAssociationError(err instanceof Error ? err.message : '加入视频工作台失败，请重试。');
     } finally {
       if (aliveRef.current && isCurrent(epoch)) setLoading(false);
     }
   };
 
   const toggleGenerationSelection = (imageId: string) => {
-    if (selectedImageIds.includes(imageId)) {
-      setSelectedImageIds(selectedImageIds.filter((id) => id !== imageId));
-      setError(null);
-      return;
-    }
-    if (selectedImageIds.length >= GENERATION_ALBUM_SELECTION_LIMIT) {
-      setError(`一次最多选择 ${GENERATION_ALBUM_SELECTION_LIMIT} 个素材。请先取消一项再继续。`);
-      return;
-    }
-    setSelectedImageIds([...selectedImageIds, imageId]);
-    setError(null);
+    if (!album?.permissions.use || loading) return;
+    setAssociationError(null);
+    setSelectedImageIds((current) => current.includes(imageId)
+      ? current.filter((id) => id !== imageId)
+      : current.length < GENERATION_ALBUM_SELECTION_LIMIT ? [...current, imageId] : current);
   };
 
   const handleDeleteImage = async (imageId: string) => {
@@ -460,20 +455,70 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
   const projectHref = returnContext.projectHref || (!returnTo && isReturnId(albumProjectId)
     ? `/projects/${encodeURIComponent(albumProjectId)}?view=albums` : null);
 
-  return (
-    <div className="exp-detail">
-      {productDialog}
-      <PageBanner
-        backHref={returnContext.href}
-        backLabel={returnContext.label}
-        eyebrow="图集详情"
-        title={album?.name || '参考图集'}
-        description={album?.description || '图集素材会继承图集权限；取消共享后，被授权用户不能继续访问或使用。'}
-        actions={projectHref && projectHref !== returnContext.href ? <Link className="btn btn-secondary" href={projectHref}>返回原项目</Link> : undefined}
-      />
+  const canUse = Boolean(album?.permissions.use);
+  const canPreviewOriginalMedia = Boolean(album?.permissions.use || album?.permissions.download);
+  const previewItems = canPreviewOriginalMedia ? images : images.filter(isImageItem);
+  const previewIndex = previewItems.findIndex((image) => image.id === previewId);
+  const previewImage = previewItems[previewIndex];
+  const selectionFull = selectedImageIds.length >= GENERATION_ALBUM_SELECTION_LIMIT;
+  const inSelection = previewImage && selectedImageIds.includes(previewImage.id);
 
-      {loading && !album && <div className={styles.notice} role="status">读取中...</div>}
-      {error && <div className={styles.notice} role="status">{error}</div>}
+  const albumActions: ProductMenuAction[] = [];
+  if (album?.can_share && !['public', 'system'].includes(album.album_type)) albumActions.push({
+    id: 'share', label: album.active_share_count > 0 ? '共享设置' : '转为共享图集',
+    onSelect: () => setShareDialogAlbum(album),
+  });
+  if (album?.permissions.edit) albumActions.push(
+    { id: 'rename', label: '重命名图集', onSelect: () => void handleRenameAlbum() },
+    { id: 'delete', label: '删除图集', danger: true, onSelect: () => void handleDeleteAlbum() },
+  );
+  const addAction = album?.permissions.edit && (
+    <button type="button" className={styles.primaryButton} onClick={() => setPickerOpen(true)} disabled={loading}>
+      <Plus size={17} aria-hidden="true" />{loading && uploadFeedback?.type === 'info' ? '正在加入…' : '添加素材'}
+    </button>
+  );
+
+  return (
+    <div className={`exp-detail ${styles.albumDetail}`}>
+      {productDialog}
+      <div className={styles.detailBack}>
+        <Link className={styles.backLink} href={returnContext.href}>
+          <ArrowLeft size={16} aria-hidden="true" />{returnContext.label}
+        </Link>
+        {projectHref && projectHref !== returnContext.href && <Link className={styles.backLink} href={projectHref}>返回原项目</Link>}
+      </div>
+      <header className={styles.albumHeader}>
+        <div className={styles.detailTitle}>
+          <h1>{album?.name || '参考图集'}</h1>
+          {album && <p className={styles.muted}>
+            {album.image_count} 个素材
+            {album.project?.name && ` · ${album.project.name}`}
+            {!canUse && ' · 仅查看'}
+          </p>}
+          {album?.description && <p className={styles.albumDescription}>{album.description}</p>}
+          {album && <details className={styles.albumInfo}>
+            <summary>图集信息</summary>
+            <div>
+              {album.owner && <span>创建者 <UserIdentityBadge user={album.owner} size="sm" /></span>}
+              <span>可见范围：{album.visibility === 'private' ? '仅本人' : album.visibility === 'project' ? '项目成员' : album.visibility === 'public' ? '公共图集' : '定向共享'}</span>
+              {album.can_share && album.active_share_count > 0 && <span>已共享给 {album.active_share_count} 个对象</span>}
+              <span>{canUse ? '可用于生成' : '仅查看'}{album.permissions.copy ? ' · 可复制' : ''}{album.permissions.edit ? ' · 可编辑' : ''}</span>
+            </div>
+          </details>}
+        </div>
+        <div className={styles.detailControls}>
+          {images.length > 0 && addAction}
+          {albumActions.length > 0 && <div className={styles.cardMenu}>
+            <ProductActionMenu label="图集管理" actions={albumActions} disabled={loading} />
+          </div>}
+        </div>
+      </header>
+
+      {loading && !album && <div className={styles.notice} role="status">正在读取图集…</div>}
+      {error && !album && <div className={styles.notice} role="status">
+        {error}<button type="button" onClick={() => void loadAlbum().catch(() => {})}>重新读取图集</button>
+      </div>}
+      {error && album && <div className={styles.notice} role="status">{error}</div>}
       {uploadFeedback && !error && (
         <div className={`album-error ${uploadFeedback.type}`}>{uploadFeedback.message}</div>
       )}
@@ -496,86 +541,62 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
 
       {album && (
         <>
-          <div className="album-detail-summary">
-            <span>{album.image_count} 个素材</span>
-            <span className="album-detail-owner">
-              <span>创建者：</span>
-              <UserIdentityBadge user={album.owner} size="sm" avatarOnly />
-            </span>
-            <span>项目：{album.project?.name || '-'}</span>
-            <span>范围：{album.visibility}</span>
-            {album.can_share && <span>共享：{album.active_share_count || 0} 个对象</span>}
-            <span>权限：{album.permissions.view ? '可查看' : ''} {album.permissions.use ? '可生成' : ''} {album.permissions.edit ? '可编辑' : ''}</span>
+          <div className={`album-image-grid ${styles.detailGrid}`}>
+            {images.length === 0 ? (
+              <div className={styles.emptyState}>
+                <Images size={24} aria-hidden="true" />
+                <strong>图集还没有素材</strong>
+                {addAction}
+              </div>
+            ) : images.map((image) => {
+              const selected = selectedImageIds.includes(image.id);
+              const typeLabel = mediaTypeLabel(image.asset?.type);
+              const title = image.asset?.file_name || `${typeLabel} ${image.sort_order + 1}`;
+              const previewable = isImageItem(image) || canPreviewOriginalMedia;
+              const imageActions: ProductMenuAction[] = [];
+              if (album.permissions.copy) imageActions.push({
+                id: 'share', label: '共享素材', onSelect: () => void handleShareSingleImage(image),
+              });
+              if (album.permissions.edit) imageActions.push({
+                id: 'delete', label: '从图集删除', danger: true, onSelect: () => void handleDeleteImage(image.id),
+              });
+              return (
+                <article key={image.id} className={`album-image-card ${styles.mediaCard} ${selected ? 'selected' : ''}`}>
+                  <div className="media-reaction-cover" data-reaction-surface>
+                    {previewable ? (
+                      <button type="button" className="album-image-select" aria-label={`预览${title}`} onClick={() => setPreviewId(image.id)}>
+                        <AlbumDetailThumbnail image={image} alt="" />
+                      </button>
+                    ) : <div className="album-image-media-placeholder">{typeLabel}</div>}
+                    <ContentReactions contentKey={`reference_image:${image.id}`} overlay />
+                    {canUse && <button type="button" className={styles.selectionCheck} aria-pressed={selected}
+                      title={selectionFull && !selected ? '已选满 9 个素材' : selected ? '取消选择' : '选择素材'}
+                      aria-label={`${selected ? '取消选择' : '选择'}${title}`}
+                      disabled={loading || (selectionFull && !selected)} onClick={() => toggleGenerationSelection(image.id)}>
+                      {selected && <Check size={16} aria-hidden="true" />}
+                    </button>}
+                  </div>
+                  {(!isImageItem(image) || imageActions.length > 0) && <div className={styles.mediaTools}>
+                    {!isImageItem(image) && <span>{typeLabel}</span>}
+                    {imageActions.length > 0 && <div className={styles.cardMenu}>
+                      <ProductActionMenu label={`${title}的管理操作`} actions={imageActions} disabled={sharingImageId === image.id} />
+                    </div>}
+                  </div>}
+                </article>
+              );
+            })}
           </div>
-
-          <div className="album-detail-actions">
-            {album.permissions.edit && (
-              <>
-                <button type="button" onClick={() => setPickerOpen(true)} disabled={loading}>
-                  {loading && uploadFeedback?.type === 'info' ? '加入处理中...' : '添加素材到图集'}
-                </button>
-                <button type="button" onClick={handleRenameAlbum} disabled={loading}>重命名图集</button>
-                <button type="button" className="danger" onClick={handleDeleteAlbum} disabled={loading}>删除图集</button>
-              </>
-            )}
-            {album.can_share && !['public', 'system'].includes(album.album_type) && (
-              <button type="button" onClick={() => setShareDialogAlbum(album)} disabled={loading}>
-                {album.active_share_count > 0 ? '共享设置' : '转为共享图集'}
+          {canUse && selectedImageIds.length > 0 && (
+            <div className={styles.selectionDock} role="group" aria-label="已选参考素材">
+              <span role="status">已选 <strong>{selectedImageIds.length}/{GENERATION_ALBUM_SELECTION_LIMIT}</strong></span>
+              <button type="button" className={styles.secondaryButton} disabled={loading} onClick={() => { setSelectedImageIds([]); setAssociationError(null); }}>清空</button>
+              <button type="button" className={styles.primaryButton} disabled={loading} onClick={handleUseForGeneration}>
+                {loading ? '正在处理…' : '带入视频工作台'}
               </button>
-            )}
-          </div>
-          {album.permissions.use && (
-            <SelectionBar count={selectedImageIds.length} summary={`作为参考素材使用，最多选择 ${GENERATION_ALBUM_SELECTION_LIMIT} 个`}>
-              <button type="button" className="btn btn-secondary" onClick={() => setSelectedImageIds([])} disabled={!selectedImageIds.length || loading}>取消选择</button>
-              <button type="button" className="btn btn-primary" onClick={handleUseForGeneration} disabled={!selectedImageIds.length || loading}>作为参考素材生成</button>
-            </SelectionBar>
+              {associationError && <p role="alert">{associationError}</p>}
+            </div>
           )}
 
-          <div className="album-image-grid">
-            {images.length === 0 ? (
-              <div className="album-empty">暂无素材</div>
-            ) : (
-              images.map((image) => {
-                const selected = selectedImageIds.includes(image.id);
-                const typeLabel = mediaTypeLabel(image.asset?.type);
-                const canPreviewOriginalMedia = album.permissions.use || album.permissions.download;
-                return (
-                  <div key={image.id} className={`album-image-card ${selected ? 'selected' : ''}`}>
-                    <div className="media-reaction-cover" data-reaction-surface>
-                    <button
-                      type="button"
-                      className="album-image-select"
-                      onClick={() => toggleGenerationSelection(image.id)}
-                    >
-                      {isImageItem(image) || canPreviewOriginalMedia ? (
-                        <AlbumDetailThumbnail image={image} alt={image.asset?.file_name || `${typeLabel}封面`} />
-                      ) : (
-                        <div className="album-image-media-placeholder">{typeLabel}</div>
-                      )}
-                    </button>
-                    <ContentReactions contentKey={`reference_image:${image.id}`} overlay />
-                    </div>
-                    <div className="album-image-meta">
-                      {(isImageItem(image) || canPreviewOriginalMedia) && <button type="button" title={`预览${typeLabel}`} aria-label={`预览${image.asset?.file_name || `${typeLabel} ${image.sort_order + 1}`}`} onClick={() => setPreviewImage(image)}><Eye size={15} /></button>}
-                      <span>{typeLabel} {image.sort_order + 1}</span>
-                      {album.permissions.copy && (
-                        <button
-                          type="button"
-                          onClick={() => handleShareSingleImage(image)}
-                          disabled={sharingImageId === image.id}
-                        >
-                          {sharingImageId === image.id ? '创建中...' : '共享'}
-                        </button>
-                      )}
-                      {album.permissions.edit && (
-                        <button type="button" onClick={() => handleDeleteImage(image.id)}>删除</button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
           {previewImage && <MediaPreview
             src={`/api/reference-images/${encodeURIComponent(previewImage.id)}/content?variant=preview`}
             type={isImageItem(previewImage) ? 'image' : previewImage.asset?.type === 'video' ? 'video' : 'audio'}
@@ -584,7 +605,16 @@ export default function ReferenceAlbumDetailClient({ albumId, returnTo }: { albu
             contentKey={`reference_image:${previewImage.id}`}
             previewKey={previewImage.id}
             details={<div><span>{mediaTypeLabel(previewImage.asset?.type)}</span>{previewImage.asset?.file_size != null && <span>{previewImage.asset.file_size} 字节</span>}</div>}
-            onClose={() => setPreviewImage(null)}
+            hasNavigation={previewItems.length > 1}
+            onPrevious={() => setPreviewId(previewItems[(previewIndex - 1 + previewItems.length) % previewItems.length].id)}
+            onNext={() => setPreviewId(previewItems[(previewIndex + 1) % previewItems.length].id)}
+            toolbarAction={canUse && <button type="button" className={styles.previewPick} aria-pressed={Boolean(inSelection)}
+              disabled={loading || (selectionFull && !inSelection)}
+              onClick={() => toggleGenerationSelection(previewImage.id)}>
+              {inSelection ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+              {inSelection ? '已选' : selectionFull ? '已选满' : '选择'} {selectedImageIds.length}/{GENERATION_ALBUM_SELECTION_LIMIT}
+            </button>}
+            onClose={() => setPreviewId(null)}
           />}
           <ShareAlbumDialog
             open={Boolean(shareDialogAlbum)}

@@ -27,6 +27,7 @@ export type MediaPreviewProps = {
   /** Caller-provided status/file metadata only; shared preview owns reactions. */
   details?: ReactNode;
   notice?: ReactNode;
+  toolbarAction?: ReactNode;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -56,6 +57,7 @@ export default function MediaPreview(props: MediaPreviewProps) {
         safeDetails={props.safeDetails}
         details={props.details}
         notice={props.notice}
+        toolbarAction={props.toolbarAction}
         hasNavigation={props.hasNavigation}
         imageNeighbors={props.imageNeighbors}
         onPrevious={props.onPrevious}
@@ -75,6 +77,7 @@ function MediaFilePreview({
   previewKey,
   details,
   notice,
+  toolbarAction,
   onClose,
   onPrevious,
   onNext,
@@ -301,6 +304,7 @@ function MediaFilePreview({
           {type === 'video' && <MultiviewEntry contentKey={contentKey} />}
         </div>
         <div className={styles.actions}>
+          {toolbarAction}
           {hasNavigation && onPrevious && <button type="button" onClick={onPrevious} title="上一项" aria-label="上一项"><ArrowLeft size={16} /></button>}
           {hasNavigation && onNext && <button type="button" onClick={onNext} title="下一项" aria-label="下一项"><ArrowRight size={16} /></button>}
           <button type="button" onClick={resetPlayback} title="回到开头" aria-label="重置播放位置"><RotateCcw size={16} /></button>

@@ -7,8 +7,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Plus, RotateCcw, X } from 'lucide-react';
-import PageBanner from '@/components/PageBanner';
+import { ArrowLeft, Images, Plus, RotateCcw, Search, X } from 'lucide-react';
+import { ProductActionMenu, type ProductMenuAction } from '@/components/ProductActionMenu';
 import PaginationControls from '@/components/PaginationControls';
 import { RelativeTime } from '@/components/RelativeTime';
 import ShareAlbumDialog from '@/components/ShareAlbumDialog';
@@ -152,6 +152,9 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
+  const urlSearch = searchParams.get('q')?.slice(0, 100) || '';
+  const [search, setSearch] = useState(urlSearch);
+  useEffect(() => setSearch(urlSearch), [urlSearch]);
   const requestedScope = embedded ? 'project' : searchParams.get('scope');
   const isAdmin = currentUser?.role === 'admin';
   const parsedScope = TABS.find((tab) => tab.value === requestedScope)?.value || 'mine';
@@ -233,9 +236,15 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
     () => projects.filter((project) => project.type !== 'system'),
     [projects],
   );
-  const totalPages = Math.max(1, Math.ceil(albums.length / ALBUMS_PAGE_SIZE));
+  const searchTerm = search.trim().toLowerCase();
+  const matchingList = useMemo(() => searchTerm ? albums.filter((item) =>
+    [item.name, item.description, item.project?.name, item.public_folder?.name].some(
+      (value) => value?.toLowerCase().includes(searchTerm),
+    ),
+  ) : albums, [albums, searchTerm]);
+  const totalPages = Math.max(1, Math.ceil(matchingList.length / ALBUMS_PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
-  const pagedAlbums = albums.slice(
+  const pagedAlbums = matchingList.slice(
     (currentPage - 1) * ALBUMS_PAGE_SIZE,
     currentPage * ALBUMS_PAGE_SIZE,
   );
@@ -262,6 +271,15 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
     const query = params.toString();
     router.replace(`/collections${query ? `?${query}` : ''}`, { scroll: false });
   }, [embedded, queryString, router]);
+  const changeSearch = (value: string) => {
+    setSearch(value);
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set('q', value);
+    else url.searchParams.delete('q');
+    url.searchParams.set('page', '1');
+    url.searchParams.set('anchor', '');
+    window.history.replaceState(null, '', url);
+  };
   const setScope = (next: Scope) => {
     if (next !== scope) updateLocation({ scope: next, project_id: null, page: '1', anchor: '' });
   };
@@ -274,6 +292,7 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
     if (projectFilterId !== 'all') params.set('project_id', projectFilterId);
     if (scope === 'public') params.set('public_folder_id', selectedFolderId);
     if (safeReturnTo) params.set('return_to', safeReturnTo);
+    if (searchTerm) params.set('q', search.trim());
     return `/collections?${params.toString()}`;
   };
 
@@ -886,41 +905,56 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
 
   if (!positionReady) return <div className={styles.notice} role="status">正在恢复图集位置...</div>;
 
+  const createDisabled = !pendingCreate && Boolean(projectContextId && (!projectCanCreate || projectContextBlocked));
+  const createAction = (
+    <button type="button" className={styles.primaryButton} disabled={createDisabled} onClick={() => setCreateOpen(true)}>
+      <Plus size={17} aria-hidden="true" />
+      {pendingCreate ? '核对创建结果' : projectContextId ? '新建项目图集' : '新建图集'}
+    </button>
+  );
   return (
     <div className={embedded ? styles.embedded : styles.root}>
       {productDialog}
       {!embedded && <>
-      <PageBanner
-        backHref={safeReturnTo && (!projectContextId || currentProject) ? safeReturnTo : projectContextId ? '/projects' : undefined}
-        backLabel={projectContextId && currentProject ? '返回原项目' : '返回我的项目'}
-        eyebrow="参考资产"
-        title={projectContextId && currentProject ? `${projectDisplayName(currentProject)} · 参考图集` : '参考图集'}
-        description={projectContextId ? undefined : '管理个人、项目、共享与公共参考图集。'}
-      />
+      {(safeReturnTo || projectContextId) && (
+        <Link className={styles.backLink} href={safeReturnTo && (!projectContextId || currentProject) ? safeReturnTo : '/projects'}>
+          <ArrowLeft size={16} aria-hidden="true" />{currentProject ? '返回原项目' : '返回我的项目'}
+        </Link>
+      )}
+      <header className={styles.albumHeader}>
+        <h1>{projectContextId && currentProject ? `${projectDisplayName(currentProject)} · 参考图集` : '参考图集'}</h1>
+        <div className={styles.headerControls}>
+          <div className={styles.searchField}>
+            <Search size={17} aria-hidden="true" />
+            <input type="search" aria-label="搜索当前分类的图集" placeholder="搜索图集" maxLength={100} value={search} onChange={(event) => changeSearch(event.target.value)} />
+            {search && <button type="button" title="清除搜索" aria-label="清除搜索" onClick={() => changeSearch('')}><X size={16} aria-hidden="true" /></button>}
+          </div>
+          {createAction}
+        </div>
+      </header>
 
-      <div className="album-tabs">
+      <nav className={`album-tabs ${styles.albumTabs}`} aria-label="图集分类">
         {visibleTabs.map((tab) => (
           <button
             key={tab.value}
             type="button"
             className={scope === tab.value ? 'active' : ''}
+            aria-pressed={scope === tab.value}
             onClick={() => setScope(tab.value)}
           >
             {tab.label}
           </button>
         ))}
-      </div>
+        <button type="button" className={styles.resetPosition} title="清除上次位置" aria-label="清除上次位置" onClick={() => {
+          try { window.localStorage.removeItem(`${PREFERENCES_PREFIX}:${boundaryKey}`); } catch { /* Explicit URL remains usable. */ }
+          setPosition({ key: boundaryKey, page: 1, folderId: 'all', anchorId: '' });
+          setSearch('');
+          updateLocation({ page: '1', public_folder_id: 'all', anchor: '', q: null });
+        }}><RotateCcw size={16} aria-hidden="true" /></button>
+      </nav>
 
       {(scope === 'project' || scope === 'other_project') && (
-        <section className="album-project-filter">
-          <div>
-            <strong>{scope === 'other_project' ? '其他人的项目图集' : '项目图集'}</strong>
-            <span>
-              {scope === 'other_project'
-                ? '管理员可按项目筛选其他人创建的项目图集。'
-                : projectContextId ? '当前项目的参考图集' : '所有可访问的项目图集'}
-            </span>
-          </div>
+        <section className={styles.projectFilter}>
           <ProjectSelector onCatalogChange={() => setReloadVersion(value => value + 1)}  aria-label="筛选项目图集" value={projectFilterId} onChange={(event) => setProjectFilterId(event.target.value)}>
             <option value="all">{scope === 'other_project' ? '全部他人项目' : '全部项目'}</option>
             {projectFilterId !== 'all' && !projectFilterChoices.some((project) => project.id === projectFilterId) && (
@@ -942,14 +976,8 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
       )}
 
       {scope === 'public' && (
-        <section className="album-public-folders">
-          <div className="album-public-folder-head">
-            <div>
-              <h2>公共文件夹</h2>
-              <p>公共图集按文件夹组织；删除文件夹前必须先移走或归档里面的图集。</p>
-            </div>
-            {folderLoading && <span>同步中...</span>}
-          </div>
+        <section className={styles.publicFilters} aria-label="公共文件夹">
+          {folderLoading && <span role="status">正在读取文件夹…</span>}
           <div className="album-folder-strip" role="tablist" aria-label="公共图集文件夹">
             <button
               type="button"
@@ -985,11 +1013,8 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
       )}
 
       {scope === 'public' && isAdmin && pendingSubmissions.length > 0 && (
-        <section className="album-review-panel">
-          <div className="album-review-head">
-            <h2>待审核提交</h2>
-            <span>{pendingSubmissions.length} 个</span>
-          </div>
+        <details className={styles.reviewDisclosure}>
+          <summary>待审核提交 · {pendingSubmissions.length}</summary>
           <div className="album-review-list">
             {pendingSubmissions.map((submission) => (
               <article key={submission.id} className="album-review-item">
@@ -1028,29 +1053,14 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
               </article>
             ))}
           </div>
-        </section>
+        </details>
       )}
 
       </>}
-      <div className={styles.toolbar}>
-        <div>
-          {projectContextId && currentProject && !projectCanCreate && <span>当前项目只可查看，不能新建图集。</span>}
-          {pendingCreates.length > 0 && <span>有图集创建结果待确认</span>}
-        </div>
-        <div className={styles.toolbarActions}>
-          {!embedded && <button type="button" className={styles.quietButton} title="清除上次位置" aria-label="清除上次位置" onClick={() => {
-            try { window.localStorage.removeItem(`${PREFERENCES_PREFIX}:${boundaryKey}`); } catch { /* Explicit URL remains usable. */ }
-            setPosition({ key: boundaryKey, page: 1, folderId: 'all', anchorId: '' });
-            updateLocation({ page: '1', public_folder_id: 'all', anchor: '' });
-          }}><RotateCcw size={17} aria-hidden="true" /></button>}
-          <button type="button" className={styles.primaryButton}
-            disabled={!pendingCreate && Boolean(projectContextId && (!projectCanCreate || projectContextBlocked))}
-            onClick={() => setCreateOpen(true)}>
-            <Plus size={17} aria-hidden="true" />
-            {pendingCreate ? '核对创建结果' : projectContextId ? '新建项目图集' : '新建图集'}
-          </button>
-        </div>
-      </div>
+      {embedded && <div className={styles.toolbar}>
+        <div className={styles.toolbarActions}>{createAction}</div>
+      </div>}
+      {projectContextId && currentProject && !projectCanCreate && <p className={styles.muted}>当前项目只可查看，不能新建图集。</p>}
 
       {pendingCreates.length > 0 && <div className={styles.recoveryList} aria-label="待核对的图集创建">
         {pendingCreates.map((input) => <button key={createIdentity(input)} type="button" className={styles.recoveryButton} disabled={creating} onClick={() => {
@@ -1186,15 +1196,32 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
           <div className="album-empty">{error ? '图集读取未完成，可保留条件重新读取。' : '读取中...'}</div>
         ) : loading && albums.length === 0 ? (
           <div className="album-empty">读取中...</div>
-        ) : albums.length === 0 ? (
-          <div className="album-empty">暂无图集</div>
+        ) : matchingList.length === 0 ? (
+          <div className={styles.emptyState}>
+            <Images size={24} aria-hidden="true" />
+            <strong>{searchTerm ? '没有匹配的图集' : '这个分类还没有图集'}</strong>
+            {searchTerm ? <button className={styles.secondaryButton} type="button" onClick={() => changeSearch('')}>清除搜索</button>
+              : (scope === 'mine' || scope === 'project') && !createDisabled
+                ? createAction : null}
+          </div>
         ) : (
           pagedAlbums.map((album) => {
             const coverFailed = failedCoverIds.has(album.id);
             const canSubmitPublic = canSubmitAlbumToPublic(album);
             const canShareAlbum = canManageAlbumSharing(album);
+            const menuActions: ProductMenuAction[] = [];
+            if (canShareAlbum) menuActions.push({
+              id: 'share', label: album.active_share_count > 0 ? '共享设置' : '转为共享', onSelect: () => setShareAlbum(album),
+            });
+            if (canSubmitPublic) menuActions.push({
+              id: 'publish', label: '提交公共', disabled: folders.length === 0, onSelect: () => void openSubmitPanel(album),
+            });
+            if (album.permissions.edit) menuActions.push(
+              { id: 'rename', label: '重命名', onSelect: () => void handleRenameAlbum(album) },
+              { id: 'delete', label: '删除图集', danger: true, onSelect: () => void handleDeleteAlbum(album) },
+            );
             return (
-              <article key={album.id} id={`collection-${album.id}`} className="album-card" data-remember-scroll-anchor={album.id}>
+              <article key={album.id} id={`collection-${album.id}`} className={`album-card ${styles.browseCard}`} data-remember-scroll-anchor={album.id}>
                 <Link href={`/collections/${encodeURIComponent(album.id)}?return_to=${encodeURIComponent(collectionListHref(album.id))}`} className="album-card-main" onClick={() => {
                   try { window.localStorage.setItem(`${PREFERENCES_PREFIX}:${boundaryKey}`, JSON.stringify({ schema: 1, page: currentPage, folderId: selectedFolderId, anchorId: album.id })); } catch { /* The detail URL also carries the list position. */ }
                 }}>
@@ -1202,62 +1229,26 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
                     {album.cover_image_url && !coverFailed ? (
                       <img
                         src={album.cover_image_url}
-                        alt={`${album.name} 封面`}
+                        alt=""
+                        loading="lazy"
                         onError={() => setFailedCoverIds((current) => new Set(current).add(album.id))}
                       />
                     ) : (
-                      <span>{album.image_count > 0 ? `${album.image_count} 张` : '空图集'}</span>
+                      <Images size={27} aria-hidden="true" />
                     )}
                   </div>
-                  <div className="album-card-body">
-                    <div className="album-card-title-row">
-                      <UserIdentityBadge user={album.owner} size="sm" avatarOnly />
-                      <div className="album-card-title">{album.name}</div>
-                    </div>
-                    <div className="album-card-meta">
-                      <span>
-                        {album.public_folder?.name
-                          || album.project?.name
-                          || (album.album_type === 'public' ? '公共图集' : album.album_type === 'project' ? '项目图集' : '个人图集')}
-                      </span>
-                    </div>
-                    <div className="album-card-perms">
-                      {album.permissions.view && <span>可查看</span>}
-                      {album.permissions.use && <span>可生成</span>}
-                      {album.permissions.copy && <span>可复制</span>}
-                      {album.permissions.edit && <span>可编辑</span>}
-                      {album.active_share_count > 0 && (
-                        <span className="album-card-share-count">已共享 {album.active_share_count}</span>
-                      )}
-                    </div>
+                  <div className={styles.browseCardText}>
+                    <strong title={album.name}>{album.name}</strong>
+                    <span>{album.image_count} 个素材{!album.permissions.use ? ' · 仅查看' : ''}</span>
+                    {(album.public_folder || album.project || scope === 'all' || scope === 'shared') && <span>
+                      {album.public_folder?.name || album.project?.name
+                        || (album.visibility === 'private' ? '仅本人' : album.visibility === 'public' ? '公共图集' : album.visibility === 'project' ? '项目成员' : '定向共享')}
+                    </span>}
                   </div>
                 </Link>
-                <div className={`album-card-footer ${styles.cardFooter}`}>
-                  <span>{album.visibility === 'private' ? '仅本人' : album.visibility === 'project' ? '项目成员' : album.visibility === 'public' ? '公共图集' : '按共享权限可见'}</span>
-                  <RelativeTime value={album.updated_at} />
-                </div>
-                <div className="album-card-actions" aria-label={`${album.name} 管理动作`}>
-                  {canShareAlbum && (
-                    <button type="button" onClick={() => setShareAlbum(album)} disabled={actionAlbumId === album.id}>
-                      {album.active_share_count > 0 ? '共享设置' : '转为共享'}
-                    </button>
-                  )}
-                  {canSubmitPublic && (
-                    <button type="button" onClick={() => openSubmitPanel(album)} disabled={actionAlbumId === album.id || folders.length === 0}>
-                      提交公共
-                    </button>
-                  )}
-                  {album.permissions.edit && (
-                    <>
-                      <button type="button" onClick={() => handleRenameAlbum(album)} disabled={actionAlbumId === album.id}>
-                        重命名
-                      </button>
-                      <button type="button" className="danger" onClick={() => handleDeleteAlbum(album)} disabled={actionAlbumId === album.id}>
-                        删除
-                      </button>
-                    </>
-                  )}
-                </div>
+                {menuActions.length > 0 && <div className={styles.cardMenu}>
+                  <ProductActionMenu label={`${album.name} 的管理操作`} actions={menuActions} disabled={actionAlbumId === album.id} />
+                </div>}
               </article>
             );
           })
@@ -1266,7 +1257,7 @@ export default function ReferenceAlbumsClient({ embeddedProjectId, onCreated }: 
       {loadedListKey === listKey && !projectContextBlocked && <PaginationControls
         page={currentPage}
         totalPages={totalPages}
-        total={albums.length}
+        total={matchingList.length}
         pageSize={ALBUMS_PAGE_SIZE}
         label="图集"
         onPageChange={setPage}
