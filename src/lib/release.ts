@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'API 视频可在资产页查看',
+  title: '管理员可申请 API 使用权限',
   outline: [
-    '个人页可申请 API 使用权限',
-    '资产页显示 API 标签和实际扣点，并支持播放和下载'
+    '管理员和普通成员在个人页申请并领取本人的 API Key',
+    '生成记录和实际扣点归到 Key 所绑定的账号'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

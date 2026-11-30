@@ -2,13 +2,14 @@ import type { ApiCustomer } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady } from '@/lib/integrations/volcengine-ip';
 import { customerReady } from './admin';
+import { isInternalApiAccount } from './account-eligibility';
 import { API_SCOPES, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, stringList, type ApiTx } from './auth';
 
 const boundKeyFields = { id: true, prefix: true, expires_at: true } as const;
 
 async function activeMember(tx: ApiTx, userId: string) {
   const user = await tx.user.findUnique({ where: { id: userId } });
-  if (!user || user.role !== 'user' || user.account_type !== 'internal' || user.status !== 'active'
+  if (!user || !isInternalApiAccount(user) || user.status !== 'active'
     || (user.expires_at && user.expires_at <= new Date())) {
     throw new CustomerApiError('MEMBER_REQUIRED', '请使用有效的站内成员账号。', 403);
   }
@@ -77,6 +78,9 @@ export async function assertMemberApiApprovalReady(tx: ApiTx, approverId: string
   if (administrator?.role !== 'admin' || administrator.status !== 'active'
     || (administrator.expires_at && administrator.expires_at <= new Date())) {
     throw new CustomerApiError('ADMIN_REQUIRED', '只有管理员可以审批 API 使用权限。', 403);
+  }
+  if (approverId === memberId) {
+    throw new CustomerApiError('OTHER_APPROVER_REQUIRED', '请由其他管理员审批这笔 API 申请。', 403);
   }
   await activeMember(tx, memberId);
   const customer = await tx.apiCustomer.findUnique({ where: { user_id: memberId } });

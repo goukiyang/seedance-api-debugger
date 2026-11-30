@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import type { Prisma, User } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
+import { isInternalApiAccount } from './account-eligibility';
 
 export const API_SCOPES = ['models:read', 'assets:write', 'video:write', 'video:read', 'content:read', 'usage:read'] as const;
 export type ApiScope = typeof API_SCOPES[number];
@@ -19,9 +20,9 @@ export function memberApiApproval(tx: ApiTx, userId: string) {
 }
 
 export async function apiOwnerCanRead(tx: ApiTx, owner: Pick<User, 'id' | 'status' | 'role' | 'account_type' | 'expires_at'>) {
-  if (owner.status !== 'active' || owner.role !== 'user' || (owner.expires_at && owner.expires_at <= new Date())) return false;
-  if (owner.account_type === 'external') return true;
-  if (owner.account_type !== 'internal') return false;
+  if (owner.status !== 'active' || (owner.expires_at && owner.expires_at <= new Date())) return false;
+  if (owner.account_type === 'external') return owner.role === 'user';
+  if (!isInternalApiAccount(owner)) return false;
   const approval = await memberApiApproval(tx, owner.id);
   return approval?.status === 'approved' && approval.effect_status === 'applied';
 }
@@ -85,6 +86,7 @@ async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope) {
     throw new CustomerApiError('CUSTOMER_CONFIGURATION', '客户归属配置不可用。', 503);
   }
   const user: SessionUser = {
+    // Bearer access stays limited to the key holder's resources, including for administrators.
     id: owner.id, name: owner.name, username: owner.username, email: owner.email, role: 'user',
     account_type: owner.account_type === 'external' ? 'external' : 'internal',
     user_profile: owner.user_profile, feature_profile_id: owner.feature_profile_id, status: 'active', expires_at: owner.expires_at,

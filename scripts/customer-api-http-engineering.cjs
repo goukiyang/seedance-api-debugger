@@ -79,7 +79,7 @@ async function main() {
   };
 
   prisma = require('../src/lib/prisma').prisma;
-  const { API_SCOPES } = require('../src/lib/customer-api/auth');
+  const { API_SCOPES, authenticateCustomerApi } = require('../src/lib/customer-api/auth');
   const { apiAdminSnapshot, mutateApiAdmin } = require('../src/lib/customer-api/admin');
   const { requestMemberApi, claimMemberApiKey, revokeMemberApiKey } = require('../src/lib/customer-api/members');
   const { decideApproval } = require('../src/lib/approvals');
@@ -149,8 +149,10 @@ async function main() {
   await prisma.apiConfiguration.create({ data: { id: 'global', enabled: true, license_confirmed: true,
     concurrency_limit: 8, storage_limit_bytes: 40_000_000n, max_output_bytes: 2_000_000n } });
   phase = 'existing member application and Key';
+  const memberRole = process.env.CUSTOMER_API_FIXTURE_MEMBER_ROLE || 'user';
+  assert.ok(['user', 'admin'].includes(memberRole));
   const member = await prisma.user.create({ data: { name: 'Existing member', username: 'fixture-member',
-    email: 'existing@fixture.invalid', password_hash: 'synthetic', role: 'user', account_type: 'internal', status: 'active' } });
+    email: 'existing@fixture.invalid', password_hash: 'synthetic', role: memberRole, account_type: 'internal', status: 'active' } });
   await prisma.creditAccount.create({ data: { user_id: member.id, balance: 1 } });
   const originalUserCount = await prisma.user.count();
   await Promise.all([requestMemberApi(member.id), requestMemberApi(member.id)]);
@@ -171,12 +173,21 @@ async function main() {
       resolution, cny_per_second: resolution === '720p' ? 0.2 : null, enabled: resolution === '720p',
     })),
   });
-  await assert.rejects(() => approve(member.id), { code: 'ADMIN_REQUIRED' });
+  await assert.rejects(() => approve(member.id), {
+    code: memberRole === 'admin' ? 'OTHER_APPROVER_REQUIRED' : 'ADMIN_REQUIRED',
+  });
   await approve(admin.id);
   const team = { user: member, customer: await prisma.apiCustomer.findUniqueOrThrow({ where: { id: before.id } }) };
   const outside = await provision('outside-fixture', 1);
+  await assert.rejects(() => requestMemberApi(outside.user.id), { code: 'MEMBER_REQUIRED' });
+  await assert.rejects(() => claimMemberApiKey(outside.user.id), { code: 'MEMBER_REQUIRED' });
   const own = await claimMemberApiKey(member.id);
   const first = { token: own.token, id: own.key.id };
+  const context = await authenticateCustomerApi(new Request('https://site.fixture.invalid/api/v1/models', {
+    headers: { authorization: `Bearer ${first.token}` },
+  }), 'models:read');
+  assert.equal(context.user.id, member.id);
+  assert.equal(context.user.role, 'user');
   await assert.rejects(() => claimMemberApiKey(member.id), { code: 'KEY_ALREADY_BOUND', status: 409 });
   await assert.rejects(() => issue(team.customer, 'admin-cannot-claim'), { code: 'MEMBER_KEY_SELF_SERVICE', status: 403 });
   assert.equal((await apiAdminSnapshot(team.customer.id)).customer.has_bound_key, true);
@@ -312,6 +323,7 @@ async function main() {
   await finalizeVideoTaskStatus(otherReceipt.task_id, { cacheOnSuccess: true, generateThumbnail: false });
   assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_failed_refund' } }), 1);
   assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_success_deduct' } }), 1);
+  assert.equal(await prisma.creditLedger.count({ where: { user_id: admin.id } }), 0);
   const credential = await prisma.apiProviderCredential.findFirst();
   assert(credential.configuration_json.startsWith('ppenc:v1:'));
   assert(!credential.configuration_json.includes('synthetic-upstream-key'));
@@ -330,7 +342,7 @@ async function main() {
   ]);
   assert.equal(allocations.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, 1);
-  console.log('PASS member approval and single Key, original account billing, replay, isolation, private media and recovery.');
+  console.log(`PASS ${memberRole} account approval and single Key, original account billing, replay, isolation, private media and recovery.`);
 }
 
 main().catch(error => {
