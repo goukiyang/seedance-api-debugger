@@ -409,9 +409,6 @@ export default function ApprovalsPage() {
                   <td>
                     {approval.status === 'pending' && approval.can_manage ? (
                       <div className="approval-actions">
-                        {approval.type === 'member_api_access' && approval.scope_json && (
-                          <Link className="btn btn-secondary" href={`/admin/api-clients?customer=${encodeURIComponent(JSON.parse(approval.scope_json).customer_id)}`}>配置 API</Link>
-                        )}
                         {approval.type === 'member_api_access' && approval.requester?.id === session.user?.id
                           ? <span className="text-gray">需由其他管理员审批</span>
                           : <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'approve')}>通过</button>}

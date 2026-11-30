@@ -1584,11 +1584,11 @@ export async function createIpVideo(request: NextRequest, user: SessionUser,
         } else {
           const freeze = await allocateTaskCredits(tx, {
             id: user.id,
-            role: user.role,
+            role: apiAdmission?.context.key.customer.user.role ?? user.role,
             account_type: user.account_type,
             user_profile: user.user_profile,
             status: user.status,
-          }, estimatedCost, task.id, { balanceOnly: Boolean(apiAdmission) });
+          }, estimatedCost, task.id, { balanceOnly: Boolean(apiAdmission && user.account_type === 'external') });
           freezeSnapshot = freeze.snapshot;
 
           await tx.creditLedger.create({

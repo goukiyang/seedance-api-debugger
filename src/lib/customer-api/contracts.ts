@@ -49,7 +49,8 @@ export function normalizeVideoInput(value: unknown): ApiVideoInput {
 
 export function inputHash(input: ApiVideoInput) { return digest(JSON.stringify(input)); }
 export function publicModels(context: ApiContext) {
-  if (!stringList(context.customer.models_json).includes(PUBLIC_IP_MODEL) || !stringList(context.key.models_json).includes(PUBLIC_IP_MODEL)) return [];
+  if (!stringList(context.key.models_json).includes(PUBLIC_IP_MODEL)
+    || (context.user.account_type === 'external' && !stringList(context.customer.models_json).includes(PUBLIC_IP_MODEL))) return [];
   return [{ id: PUBLIC_IP_MODEL, durations: seedanceVideoDurationOptions(INTERNAL_IP_MODEL), resolutions: volcengineIpModelResolutions(INTERNAL_IP_MODEL),
     ratios: API_RATIOS, generation_modes: MODES, reference_media: seedanceReferenceMediaCapabilities(INTERNAL_IP_MODEL), first_frame_ratio: 'adaptive' }];
 }

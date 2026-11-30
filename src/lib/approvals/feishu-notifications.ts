@@ -50,7 +50,7 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
     config: { wide_screen_mode: true },
     header: { title: { tag: 'plain_text', content: 'SD2 · API 使用权限申请' }, template: 'blue' },
     elements: [
-      { tag: 'div', text: { tag: 'plain_text', content: `${requester.name.trim().slice(0, 80) || '站内成员'}申请开通 API。可先到站内查看原单和配置。` } },
+      { tag: 'div', text: { tag: 'plain_text', content: `${requester.name.trim().slice(0, 80) || '站内成员'}申请开通 API。费率和额度沿用网页生成规则。` } },
       { tag: 'action', actions: [
         { tag: 'button', text: { tag: 'plain_text', content: '查看原申请' }, url: `${FEEDBACK_SITE}/approvals?api=pending&id=${encodeURIComponent(approvalId)}` },
         ...(['approve', 'reject'] as const).map(action => ({

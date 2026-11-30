@@ -94,6 +94,8 @@ async function main() {
   const { feedbackPrisma, recipientIdentity } = require('../src/lib/feedback/notification');
   const feedbackActions = require('../src/app/api/feishu/feedback-actions/route');
   const { allocateTaskCredits } = require('../src/lib/credits/policy');
+  const { getAdminPricingSnapshot, previewAdminPricing, saveAdminPricing } = require('../src/lib/pricing/policy');
+  const { quoteVideoPricing } = require('../src/lib/pricing/video');
   const { NextRequest } = require('next/server');
   const api = require('../src/app/api/v1/[...path]/route');
   const callback = require('../src/app/api/internal/customer-video/[id]/route');
@@ -159,6 +161,25 @@ async function main() {
   const read = async response => ({ code: response.status, body: await response.json() });
   await prisma.apiConfiguration.create({ data: { id: 'global', enabled: true, license_confirmed: true,
     concurrency_limit: 8, storage_limit_bytes: 40_000_000n, max_output_bytes: 2_000_000n } });
+  const webPriceInput = { provider: 'volcengine_ip', model: 'doubao-seedance-2-5-260628', resolution: '720p', duration: 5 };
+  async function setWebPrice(amount) {
+    const snapshot = await getAdminPricingSnapshot(admin, prisma);
+    const row = snapshot.rows.find(rule => rule.identity.channelId === 'volcengine_ark'
+      && rule.identity.modelId === webPriceInput.model && rule.identity.specifications.resolution === '720p');
+    assert.ok(row, 'The same website IP pricing row is available');
+    const action = { kind: 'save', changes: { standards: { site_base_cny: '1.0' }, rows: [{
+      id: row.id, mode: 'follow', pricingEnabled: true,
+      base: { currency: 'CNY', amount, unit: 'second', source: { type: 'admin_defined', reference: 'isolated fixture', note: '' } },
+    }] } };
+    const change = { expectedRevision: snapshot.revision, catalogFingerprint: snapshot.catalogFingerprint, action };
+    const preview = await previewAdminPricing(admin, change, prisma);
+    assert.equal((await saveAdminPricing(admin, { ...change, operationId: randomBytes(16).toString('hex'), previewToken: preview.previewToken }, prisma)).state, 'succeeded');
+  }
+  await prisma.platformSetting.create({ data: { key: 'volcengine_ip_api_v1', value_json: JSON.stringify({
+    enabled: true, api_key: process.env.VOLCENGINE_IP_API_KEY, base_url: process.env.VOLCENGINE_IP_BASE_URL, default_model: webPriceInput.model,
+  }) } });
+  await setWebPrice('0.2');
+  await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: false } });
   phase = 'existing member application and Key';
   const memberRole = process.env.CUSTOMER_API_FIXTURE_MEMBER_ROLE || 'user';
   assert.ok(['user', 'admin'].includes(memberRole));
@@ -204,20 +225,11 @@ async function main() {
   assert.equal((await clickApproval('ou_fixture_member', 'om_fixture_api_approval_1')).body.toast.type, 'error');
   assert.equal((await clickApproval('ou_fixture_admin', 'om_another_message')).body.toast.type, 'error');
   assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_1', button.action, false)).code, 401);
-  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_1')).body.toast.type, 'error');
   const before = await prisma.apiCustomer.findUniqueOrThrow({ where: { user_id: member.id } });
   await assert.rejects(() => claimMemberApiKey(member.id), { code: 'APPROVAL_REQUIRED' });
   const approve = approverUserId => prisma.$transaction(tx => decideApproval(tx, { approvalId: approval.id, approverUserId, action: 'approve' }));
-  await assert.rejects(() => approve(admin.id), { code: 'CONFIGURATION_REQUIRED' });
-  await mutateApiAdmin(admin.id, {
-    action: 'save', operation_id: 'fixture-member-configuration', customer_id: before.id, revision: before.revision,
-    name: member.name, models: ['seedance-2.5-ip'], create_enabled: true, read_enabled: true, license_confirmed: true,
-    points_per_cny: 1, max_task_points: 50, daily_points: 50, monthly_points: 50, concurrency_limit: 5,
-    storage_limit_bytes: 20_000_000, upload_limit_bytes: 5_000_000, retention_policy: 'fixture', confirm_enable: true,
-    rates: ['480p', '720p', '1080p'].map(resolution => ({
-      resolution, cny_per_second: resolution === '720p' ? 0.2 : null, enabled: resolution === '720p',
-    })),
-  });
+  assert.equal(before.create_enabled, false);
+  assert.equal(await prisma.apiRate.count({ where: { customer_id: before.id } }), 0);
   await assert.rejects(() => approve(member.id), {
     code: memberRole === 'admin' ? 'OTHER_APPROVER_REQUIRED' : 'ADMIN_REQUIRED',
   });
@@ -238,7 +250,13 @@ async function main() {
   await assert.rejects(() => claimMemberApiKey(member.id), { code: 'KEY_ALREADY_BOUND', status: 409 });
   await assert.rejects(() => issue(team.customer, 'admin-cannot-claim'), { code: 'MEMBER_KEY_SELF_SERVICE', status: 403 });
   assert.equal((await apiAdminSnapshot(team.customer.id)).customer.has_bound_key, true);
+  await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: true } });
   const stranger = await issue(outside.customer, 'stranger');
+  await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: false } });
+  assert.equal((await call('POST', 'video/quotes', stranger, { input: {
+    model: 'seedance-2.5-ip', duration: 5, resolution: '720p', prompt: 'fixture',
+  }, max_cost_points: 1 })).status, 403);
+  await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: true } });
   phase = 'private input upload';
   const image = await require('sharp')({ create: {
     width: 640, height: 640, channels: 3, background: '#252525',
@@ -276,12 +294,20 @@ async function main() {
   async function quote(key) {
     const response = await read(await call('POST', 'video/quotes', key, { input, max_cost_points: 1 }));
     assert.equal(response.code, 200, JSON.stringify(response));
+    assert.equal(response.body.points, (await quoteVideoPricing(webPriceInput)).pricing.estimatedCost);
     return { quote_id: response.body.id, input: response.body.input };
   }
   phase = 'quote and single-key admission';
   const models = await read(await call('GET', 'models', first));
   assert.deepEqual(models.body.models[0].resolutions, ['720p']);
   assert.equal((await call('POST', 'video/quotes', stranger, { input, max_cost_points: 1 })).status, 404);
+  const stale = await quote(first);
+  await setWebPrice('0.18');
+  const changed = await read(await call('POST', 'video/tasks', first, stale, 'stale-website-fee'));
+  assert.equal(changed.body.error.code, 'QUOTE_CHANGED');
+  assert.equal(creates, 0);
+  assert.equal(await prisma.creditLedger.count({ where: { type: 'task_freeze' } }), 0);
+  await setWebPrice('0.2');
   const winner = { key: first, id: 'first-attempt', body: await quote(first) };
   const other = { key: first, id: 'second-attempt', body: await quote(first) };
   const submission = await read(await call('POST', 'video/tasks', winner.key, winner.body, winner.id));
@@ -339,26 +365,27 @@ async function main() {
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_success_deduct' } }), 1);
   assert.equal(creates, 1);
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: false } });
-  assert.equal((await call('POST', 'video/quotes', winner.key, { input, max_cost_points: 1 })).status, 403);
+  assert.equal((await call('POST', 'video/quotes', winner.key, { input, max_cost_points: 1 })).status, 200);
   assert.equal((await call('GET', 'video/tasks/' + accepted.id + '/content', winner.key)).status, 200);
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: true } });
 
   phase = 'durable rejection and lost submission recovery';
+  const rejected = await read(await call('POST', 'video/tasks', other.key, other.body, other.id));
+  assert.equal(rejected.code, 402, JSON.stringify(rejected));
+  const rejectedLookup = await read(await call('GET', 'video/requests/' + other.id, other.key));
+  assert.equal(rejectedLookup.body.retry, 'same_request');
   const daily = await prisma.creditBucket.create({ data: {
     user_id: member.id, source_type: 'daily_quota', amount_total: 1, amount_remaining: 1,
     expires_at: new Date(Date.now() + 3600000),
   } });
-  const rejected = await read(await call('POST', 'video/tasks', other.key, other.body, other.id));
-  assert.equal(rejected.code, 402, JSON.stringify(rejected));
-  assert.equal((await prisma.creditBucket.findUniqueOrThrow({ where: { id: daily.id } })).amount_remaining, 1);
-  const rejectedLookup = await read(await call('GET', 'video/requests/' + other.id, other.key));
-  assert.equal(rejectedLookup.body.retry, 'same_request');
-  await prisma.creditAccount.update({ where: { user_id: team.user.id }, data: { balance: { increment: 1 } } });
+  const balanceWithQuota = await read(await call('GET', 'usage', other.key));
+  assert.equal(balanceWithQuota.body.available_points, 1);
   loseSubmissionResponse = true;
   const unknown = await read(await call('POST', 'video/tasks', other.key, other.body, other.id));
   assert.equal(unknown.body.status, 'submission_unconfirmed', JSON.stringify(unknown));
   assert.equal(unknown.body.fee_status, 'reserved');
   assert.equal(creates, 2);
+  assert.equal((await prisma.creditBucket.findUniqueOrThrow({ where: { id: daily.id } })).amount_remaining, 0);
   providerStatus = 'failed';
   const callbackRequest = new Request(acceptedInput.callback_url, { method: 'POST',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'fixture-provider-2' }) });
@@ -382,10 +409,11 @@ async function main() {
   assert.equal(await prisma.apiKey.count({ where: { customer_id: team.customer.id, active: true } }), 1);
 
   phase = 'concurrent page and API credit allocation';
+  await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: { increment: 1 } } });
   await prisma.creditBucket.update({ where: { id: daily.id }, data: { status: 'expired', expires_at: new Date(Date.now() - 1000) } });
   const allocations = await Promise.allSettled([
     prisma.$transaction(tx => allocateTaskCredits(tx, member, 1, 'fixture-page-reservation')),
-    prisma.$transaction(tx => allocateTaskCredits(tx, member, 1, 'fixture-api-reservation', { balanceOnly: true })),
+    prisma.$transaction(tx => allocateTaskCredits(tx, member, 1, 'fixture-api-reservation')),
   ]);
   assert.equal(allocations.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, 1);

@@ -123,12 +123,14 @@ export async function authenticateCustomerApi(request: Request, scope: ApiScope)
 }
 
 export function assertModel(context: ApiContext, model: string) {
-  if (!stringList(context.customer.models_json).includes(model) || !stringList(context.key.models_json).includes(model)) {
+  if (!stringList(context.key.models_json).includes(model)
+    || (context.user.account_type === 'external' && !stringList(context.customer.models_json).includes(model))) {
     throw new CustomerApiError('MODEL_DENIED', '该型号未开放给此 Key。', 403);
   }
 }
 
 export async function assertNewAdmission(tx: ApiTx, context: ApiContext) {
+  if (context.user.account_type === 'internal') return null;
   const global = await tx.apiConfiguration.findUnique({ where: { id: 'global' } });
   const c = context.customer;
   if (!global?.enabled || !global.license_confirmed || !c.create_enabled || !c.license_confirmed) throw new CustomerApiError('CREATION_DISABLED', '新请求暂未开放；已有任务仍可查询。', 403);

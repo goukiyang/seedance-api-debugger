@@ -2,7 +2,8 @@ import type { ApiQuote } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { fixedPricingCredits } from '@/lib/pricing/math';
 import { creditCents } from '@/lib/credits/precision';
-import { videoPricingIdentity, type VideoPricingQuote } from '@/lib/pricing/video';
+import { assertVideoPricingAcceptance, quoteVideoPricing, videoPricingError, videoPricingIdentity, type VideoPricingQuote } from '@/lib/pricing/video';
+import { SITE_UPLOAD_MAX_SIZE_BY_KIND } from '@/lib/assets/site-upload';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady, type VolcengineIpApiSettings } from '@/lib/integrations/volcengine-ip';
 import { apiJson, assertModel, assertNewAdmission, CUSTOMER_API_REQUEST_PREFIX, CustomerApiError, digest, recheckApiContext, type ApiContext, type ApiTx } from './auth';
 import { budgetPeriod, inputHash, INTERNAL_IP_MODEL, normalizeVideoInput, publicModels, type ApiVideoInput } from './contracts';
@@ -27,9 +28,35 @@ function quotePrice(input: ApiVideoInput, cnyPerSecond: number, pointsPerCny: nu
       pricingRuleId: 'customer-api', pricingRuleVersion: 1, pricingPolicyRevision: revision } };
 }
 
+async function memberVideoPrice(resolution: string, duration: number, tx: ApiTx | typeof prisma = prisma) {
+  try {
+    return await quoteVideoPricing({ provider: 'volcengine_ip', model: INTERNAL_IP_MODEL, resolution, duration }, tx);
+  } catch (error) {
+    const problem = videoPricingError(error);
+    if (!problem) throw error;
+    throw new CustomerApiError('PRICE_REQUIRED', problem.message, problem.status);
+  }
+}
+
 export async function availableApiModels(context: ApiContext) {
   const models = publicModels(context);
-  if (!models.length || !context.customer.create_enabled || !context.customer.license_confirmed) return [];
+  if (!models.length) return [];
+  if (context.user.account_type === 'internal') {
+    if (!isVolcengineIpApiReady(await getVolcengineIpApiSettings())) return [];
+    const [model] = models;
+    const priced = await Promise.all(model.resolutions.map(async resolution => {
+      try {
+        await memberVideoPrice(resolution, model.durations[0]);
+        return resolution;
+      } catch (error) {
+        if (error instanceof CustomerApiError && error.code === 'PRICE_REQUIRED') return null;
+        throw error;
+      }
+    }));
+    const resolutions = priced.filter((resolution): resolution is string => resolution !== null);
+    return resolutions.length ? [{ ...model, resolutions }] : [];
+  }
+  if (!context.customer.create_enabled || !context.customer.license_confirmed) return [];
   const [global, provider, rates] = await Promise.all([
     prisma.apiConfiguration.findUnique({ where: { id: 'global' } }),
     getVolcengineIpApiSettings(),
@@ -52,13 +79,18 @@ export async function createApiQuote(context: ApiContext, body: Record<string, u
     const fresh = await recheckApiContext(tx, context, 'video:write');
     await assertNewAdmission(tx, fresh); assertModel(fresh, input.model);
     const assets = await resolveApiInputAssets(tx, fresh, input);
-    const rate = await tx.apiRate.findUnique({ where: { customer_id_model_resolution: { customer_id: fresh.customer.id, model: input.model, resolution: input.resolution } } });
-    if (!rate?.enabled || rate.cny_per_second <= 0) throw new CustomerApiError('PRICE_REQUIRED', '此规格尚未配置有效客户售价。', 503);
-    const price = quotePrice(input, rate.cny_per_second, fresh.customer.points_per_cny!, `${fresh.customer.revision}:${rate.id}:${rate.revision}`);
-    if (price.pricing.estimatedCost > maxCost || price.pricing.estimatedCost > fresh.customer.max_task_points!) throw new CustomerApiError('COST_CEILING', '报价超过本次或客户单笔费用上限。', 409);
+    const external = fresh.user.account_type === 'external';
+    const rate = external ? await tx.apiRate.findUnique({ where: { customer_id_model_resolution: { customer_id: fresh.customer.id, model: input.model, resolution: input.resolution } } }) : null;
+    if (external && (!rate?.enabled || rate.cny_per_second <= 0)) throw new CustomerApiError('PRICE_REQUIRED', '此规格尚未配置有效客户售价。', 503);
+    const price = rate ? quotePrice(input, rate.cny_per_second, fresh.customer.points_per_cny!, `${fresh.customer.revision}:${rate.id}:${rate.revision}`)
+      : await memberVideoPrice(input.resolution, input.duration, tx);
+    if (price.pricing.estimatedCost > maxCost || (external && price.pricing.estimatedCost > fresh.customer.max_task_points!)) {
+      throw new CustomerApiError('COST_CEILING', '报价超过本次费用上限。', 409);
+    }
     const quote = await tx.apiQuote.create({ data: { customer_id: fresh.customer.id, input_json: JSON.stringify(input), input_hash: inputHash(input),
       asset_versions_json: JSON.stringify(assets.versions), pricing_json: JSON.stringify(price), customer_revision: fresh.customer.revision,
-      rate_id: rate.id, rate_revision: rate.revision, points: price.pricing.estimatedCost, max_cost_points: maxCost, expires_at: new Date(Date.now() + 10 * 60_000) } });
+      rate_id: rate?.id ?? price.pricing.pricingRuleId!, rate_revision: rate?.revision ?? price.pricing.pricingRuleVersion,
+      points: price.pricing.estimatedCost, max_cost_points: maxCost, expires_at: new Date(Date.now() + 10 * 60_000) } });
     return apiJson({ id: quote.id, input, points: quote.points, max_cost_points: quote.max_cost_points, expires_at: quote.expires_at.toISOString() });
   });
 }
@@ -86,7 +118,7 @@ export async function rememberRejectedApiRequest(context: ApiContext, requestId:
   const scope = { customer_id: context.customer.id, request_id: requestId };
   return prisma.$transaction(async tx => {
     // The original task always takes priority over an admission rejection for an earlier attempt.
-    await tx.apiConfiguration.updateMany({ where: { id: 'global' }, data: { revision: { increment: 0 } } });
+    await tx.apiCustomer.updateMany({ where: { id: context.customer.id }, data: { revision: { increment: 0 } } });
     const original = await tx.apiRequest.findUnique({ where: { customer_id_request_id: scope } });
     if (original) {
       if (original.fingerprint !== fingerprint) throw new CustomerApiError('IDEMPOTENCY_CONFLICT', '原请求号已用于不同内容。', 409);
@@ -114,8 +146,8 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
   let period = budgetPeriod(context.customer.timezone);
   const admission: IpApiAdmission = { context, fingerprint, priceQuote, providerSettings, preparedImages: materialized.images,
     async beforeCreate(tx) {
-      // The shared global writer serializes task and upload reservations across customers.
-      const locked = await tx.apiConfiguration.updateMany({ where: { id: 'global' }, data: { revision: { increment: 0 } } });
+      // Acquire the SQLite writer before checking the original request and live admission.
+      const locked = await tx.apiCustomer.updateMany({ where: { id: context.customer.id }, data: { revision: { increment: 0 } } });
       if (!locked.count) throw new CustomerApiError('CONFIGURATION_REQUIRED', '客户 API 尚未配置。', 503);
       const existing = await tx.apiRequest.findUnique({ where: { customer_id_request_id: { customer_id: context.customer.id, request_id: requestId } } });
       if (existing) throw new CustomerApiError('ORIGINAL_REQUEST_EXISTS', '原请求已受理，请查询原请求。', 409);
@@ -125,6 +157,10 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
       const global = await assertNewAdmission(tx, fresh);
       await validateQuote(tx, fresh, quote, input);
       period = budgetPeriod(fresh.customer.timezone);
+      if (!global) {
+        outputReserved = BigInt(SITE_UPLOAD_MAX_SIZE_BY_KIND.video);
+        return;
+      }
       const usage = await reservationUsage(tx, fresh.customer.id, period.day, period.month);
       if (creditCents(usage.day) + creditCents(quote.points) > creditCents(fresh.customer.daily_points!)
         || creditCents(usage.month) + creditCents(quote.points) > creditCents(fresh.customer.monthly_points!)) throw new CustomerApiError('BUDGET_LIMIT', '客户日或月预算不足。', 429);
@@ -154,8 +190,20 @@ async function validateQuote(tx: ApiTx | typeof prisma, context: ApiContext, quo
   assertModel(context, input.model);
   if (quote.expires_at.getTime() <= Date.now() || quote.customer_revision !== context.customer.revision
     || quote.input_hash !== inputHash(input)) throw new CustomerApiError('QUOTE_CHANGED', '报价已过期或输入已变化，请重新报价。', 409);
-  const rate = await tx.apiRate.findUnique({ where: { id: quote.rate_id } });
-  if (!rate?.enabled || rate.customer_id !== context.customer.id || rate.revision !== quote.rate_revision) throw new CustomerApiError('QUOTE_CHANGED', '售价已更新，请重新报价。', 409);
+  if (context.user.account_type === 'internal') {
+    const price = JSON.parse(quote.pricing_json) as VideoPricingQuote;
+    if (!price.charge) throw new CustomerApiError('QUOTE_CHANGED', '网页费率已接管，请重新报价。', 409);
+    try {
+      await assertVideoPricingAcceptance(price, price.revision, tx);
+    } catch (error) {
+      const problem = videoPricingError(error);
+      if (!problem) throw error;
+      throw new CustomerApiError('QUOTE_CHANGED', problem.message, 409);
+    }
+  } else {
+    const rate = await tx.apiRate.findUnique({ where: { id: quote.rate_id } });
+    if (!rate?.enabled || rate.customer_id !== context.customer.id || rate.revision !== quote.rate_revision) throw new CustomerApiError('QUOTE_CHANGED', '售价已更新，请重新报价。', 409);
+  }
   const assets = await resolveApiInputAssets(tx, context, input);
   if (JSON.stringify(assets.versions) !== quote.asset_versions_json) throw new CustomerApiError('ASSET_CHANGED', '素材已变化，请重新报价。', 409);
   return assets;

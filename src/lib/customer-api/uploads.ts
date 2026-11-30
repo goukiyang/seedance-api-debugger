@@ -25,7 +25,7 @@ export async function beginApiUpload(context: ApiContext, body: Record<string, u
   if (typeof body.size_bytes !== 'number' || typeof body.file_name !== 'string' || !body.file_name.trim() || body.file_name.length > 240) throw new CustomerApiError('UPLOAD_INPUT', '文件名或文件大小无效。');
   const fingerprint = digest(JSON.stringify([validated.hash, validated.fileSize, validated.mimeType, body.file_name]));
   const upload = await prisma.$transaction(async tx => {
-    await tx.apiConfiguration.updateMany({ where: { id: 'global' }, data: { revision: { increment: 0 } } });
+    await tx.apiCustomer.updateMany({ where: { id: context.customer.id }, data: { revision: { increment: 0 } } });
     const fresh = await recheckApiContext(tx, context, 'assets:write');
     const original = await tx.apiUpload.findUnique({ where: { customer_id_request_id: { customer_id: fresh.customer.id, request_id: id } } });
     if (original) {
@@ -33,9 +33,11 @@ export async function beginApiUpload(context: ApiContext, body: Record<string, u
       return original;
     }
     const global = await assertNewAdmission(tx, fresh), bytes = BigInt(validated.fileSize);
-    if (bytes > fresh.customer.upload_limit_bytes!) throw new CustomerApiError('UPLOAD_TOO_LARGE', '文件超过客户单次上传上限。', 413);
-    if (await storageUsage(tx, fresh.customer.id) + bytes > fresh.customer.storage_limit_bytes!
-      || await storageUsage(tx) + bytes > global.storage_limit_bytes!) throw new CustomerApiError('STORAGE_LIMIT', '媒体存储额度不足。', 429);
+    if (global) {
+      if (bytes > fresh.customer.upload_limit_bytes!) throw new CustomerApiError('UPLOAD_TOO_LARGE', '文件超过客户单次上传上限。', 413);
+      if (await storageUsage(tx, fresh.customer.id) + bytes > fresh.customer.storage_limit_bytes!
+        || await storageUsage(tx) + bytes > global.storage_limit_bytes!) throw new CustomerApiError('STORAGE_LIMIT', '媒体存储额度不足。', 429);
+    }
     return tx.apiUpload.create({ data: { customer_id: fresh.customer.id, request_id: id, fingerprint, sha256: validated.hash,
       size_bytes: bytes, mime_type: validated.mimeType, file_name: body.file_name as string } });
   });

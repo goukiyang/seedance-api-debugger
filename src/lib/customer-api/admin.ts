@@ -25,12 +25,12 @@ export async function apiAdminSnapshot(id?: string, cursor?: string, keyCursor?:
     if (!customer) throw new CustomerApiError('CUSTOMER_NOT_FOUND', '客户不存在。', 404);
     const { _count, user, ...settings } = customer;
     return serializeApiAdmin({ configuration, customer: { ...settings, member_owned: user.account_type === 'internal', has_bound_key: _count.keys > 0, keys: customer.keys.slice(0, 50),
-      keys_next_cursor: customer.keys.length > 50 ? customer.keys[49].id : null }, usage: await publicUsage({ customer, user: { id: customer.user_id } }, cursor) });
+      keys_next_cursor: customer.keys.length > 50 ? customer.keys[49].id : null }, usage: await publicUsage({ customer, user: { id: customer.user_id, account_type: user.account_type } }, cursor) });
   }
   const customers = await prisma.apiCustomer.findMany({ where: cursor ? { id: { lt: cursor } } : {}, orderBy: { id: 'desc' }, take: 51,
-    include: { user: { select: { credit_account: { select: { balance: true, frozen_credits: true } } } }, keys: { select: { last_used_at: true }, orderBy: { last_used_at: 'desc' }, take: 1 } } });
+    include: { user: { select: { account_type: true, credit_account: { select: { balance: true, frozen_credits: true } } } }, keys: { select: { last_used_at: true }, orderBy: { last_used_at: 'desc' }, take: 1 } } });
   return serializeApiAdmin({ configuration, customers: customers.slice(0, 50).map(c => ({ id: c.id, name: c.name, revision: c.revision,
-    create_enabled: c.create_enabled, read_enabled: c.read_enabled, daily_points: c.daily_points, monthly_points: c.monthly_points,
+    create_enabled: c.create_enabled, read_enabled: c.read_enabled, member_owned: c.user.account_type === 'internal', daily_points: c.daily_points, monthly_points: c.monthly_points,
     balance_points: c.user.credit_account?.balance ?? 0, frozen_points: c.user.credit_account?.frozen_credits ?? 0, last_used_at: c.keys[0]?.last_used_at ?? null })),
     next_cursor: customers.length > 50 ? customers[49].id : null });
 }
@@ -107,7 +107,13 @@ export async function mutateApiAdmin(actorId: string, body: Record<string, unkno
       const id = text(body.customer_id, '客户编号'), customer = await tx.apiCustomer.findUnique({ where: { id } });
       if (!customer) throw new CustomerApiError('CUSTOMER_NOT_FOUND', '客户不存在。', 404);
       if (customer.revision !== body.revision) throw new CustomerApiError('VERSION_CONFLICT', '客户设置已更新；当前输入已保留，请重新核对。', 409);
-      if (body.action === 'save') {
+      if (body.action === 'save' && await tx.user.count({ where: { id: customer.user_id, account_type: 'internal' } })) {
+        const readEnabled = boolean(body.read_enabled, '读取状态');
+        const changed = await tx.apiCustomer.updateMany({ where: { id, revision: customer.revision },
+          data: { read_enabled: readEnabled, revision: { increment: 1 } } });
+        if (!changed.count) throw new CustomerApiError('VERSION_CONFLICT', '客户设置已更新。', 409);
+        result = { customer_id: id, saved: true };
+      } else if (body.action === 'save') {
         const models = list(body.models, [PUBLIC_IP_MODEL], '模型范围');
         const data = { name: text(body.name, '客户名称'), models_json: JSON.stringify(models),
           create_enabled: boolean(body.create_enabled, '新建状态'), read_enabled: boolean(body.read_enabled, '读取状态'),

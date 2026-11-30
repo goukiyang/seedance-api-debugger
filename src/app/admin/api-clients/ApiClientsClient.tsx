@@ -9,7 +9,7 @@ import { useProductDialog } from '@/components/useProductDialog';
 import styles from './api-clients.module.css';
 
 type Configuration = { enabled: boolean; license_confirmed: boolean; concurrency_limit: number | null; storage_limit_bytes: string | null; max_output_bytes: string | null; revision: number };
-type Row = { id: string; name: string; create_enabled: boolean; read_enabled: boolean; balance_points: number; frozen_points: number; daily_points: number | null; monthly_points: number | null; last_used_at: string | null };
+type Row = { id: string; name: string; member_owned: boolean; create_enabled: boolean; read_enabled: boolean; balance_points: number; frozen_points: number; daily_points: number | null; monthly_points: number | null; last_used_at: string | null };
 type KeyRow = { id: string; name: string; agent_id: string; prefix: string; active: boolean; expires_at: string; scopes_json: string; requests_per_minute: number; last_used_at: string | null };
 type Rate = { resolution: string; cny_per_second: number | null; enabled: boolean };
 type Customer = { id: string; user_id: string; name: string; revision: number; create_enabled: boolean; read_enabled: boolean; license_confirmed: boolean;
@@ -140,6 +140,10 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
 
   async function saveCustomer(event: FormEvent) {
     event.preventDefault(); const c = snapshot?.customer; if (!c) return;
+    if (c.member_owned) {
+      await write({ action: 'save', customer_id: c.id, revision: baseRevision, read_enabled: fields.read_enabled });
+      return;
+    }
     let confirmed = false;
     if (fields.create_enabled && !c.create_enabled) {
       confirmed = await confirm(`开通「${fields.name}」的新生成？单笔上限 ${fields.max_task_points || '未设置'} 点，日预算 ${fields.daily_points || '未设置'} 点，月预算 ${fields.monthly_points || '未设置'} 点。仅按下方已启用规格售价收费。`, { title: '确认客户开通', confirmLabel: '确认开通' });
@@ -194,7 +198,7 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
           <button className="btn btn-primary" type="submit">创建</button><button className="btn btn-secondary" type="button" onClick={() => setNewOpen(false)}>取消</button>
         </form>}
         <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>客户</th><th>状态</th><th>余额 / 冻结</th><th>日 / 月预算</th><th>最近使用</th></tr></thead><tbody>
-          {snapshot.customers?.map(row => <tr key={row.id}><td><button className={styles.name} onClick={() => navigate(row.id)}>{row.name}</button></td><td>{!row.read_enabled ? '访问封禁' : row.create_enabled ? '可新建' : '只读 / 待开通'}</td>
+          {snapshot.customers?.map(row => <tr key={row.id}><td><button className={styles.name} onClick={() => navigate(row.id)}>{row.name}</button></td><td>{!row.read_enabled ? '访问封禁' : row.member_owned ? '站内成员' : row.create_enabled ? '可新建' : '只读 / 待开通'}</td>
             <td>{row.balance_points} / {row.frozen_points} 点</td><td>{row.daily_points ?? '未设置'} / {row.monthly_points ?? '未设置'}</td><td>{row.last_used_at ? <RelativeTime value={row.last_used_at} /> : '未使用'}</td></tr>)}
         </tbody></table></div>
         {!snapshot.customers?.length && <p className={styles.empty}>尚无客户接入。</p>}
@@ -208,7 +212,11 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
       {c && usage && <>
         <div className={styles.toolbar}><button className="btn btn-secondary" onClick={() => navigate('')}><ArrowLeft size={16} />客户列表</button><h2>{c.name}</h2><Link className="btn btn-secondary" href={`/admin/users?owner_user_id=${encodeURIComponent(c.user_id)}`}>账户与点数</Link></div>
         <div className={styles.summary}><span>余额 {usage.balance_points} 点</span><span>冻结 {usage.frozen_points} 点</span><span>今日占用 {usage.day_used_points} 点</span><span>本月占用 {usage.month_used_points} 点</span><span>媒体 {(Number(usage.storage_bytes) / MiB).toFixed(1)} MiB</span></div>
-        <form className={styles.section} onSubmit={saveCustomer}>
+        {c.member_owned ? <form className={styles.section} onSubmit={saveCustomer}>
+          <p>费率、额度和媒体保留沿用网页生成规则。</p>
+          <div className={styles.options}>{toggle('read_enabled', '允许该成员使用 API')}</div>
+          <button className="btn btn-primary" type="submit"><Save size={16} />保存访问设置</button>
+        </form> : <form className={styles.section} onSubmit={saveCustomer}>
           <div className={styles.grid}>{input('name', '客户名称', false, 'text')}{input('points_per_cny', '点 / 元')}{input('max_task_points', '单笔上限（点）')}</div>
           <div className={styles.options}>{toggle('create_enabled', '允许新生成')}{toggle('read_enabled', '允许访问已有结果')}{toggle('license_confirmed', '客户素材与使用许可已核实')}</div>
           <h3>型号与客户售价</h3>{toggle('model_enabled', 'Seedance 2.5 · IP 线路')}
@@ -218,7 +226,7 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
             {input('storage_mb', '客户存储上限（MiB）', false, 'number', '1')}{input('upload_mb', '单文件上传上限（MiB）', false, 'number', '1')}</div>
           <label className={styles.field}><span>媒体保留规则</span><textarea className="input" value={String(fields.retention_policy || '')} maxLength={1000} onChange={e => update('retention_policy', e.target.value)} /></label>
           <div className={styles.toolbar}><button className="btn btn-primary" type="submit"><Save size={16} />保存客户设置</button><button type="button" className="btn btn-secondary" onClick={() => void load(c.id)}>重新读取，保留输入</button></div>
-        </form>
+        </form>}
         <section className={styles.section}><h3>Key</h3>{c.member_owned ? <p className={styles.muted}>审批通过后，成员在个人页领取本人 Key。</p> : c.has_bound_key ? <p className={styles.muted}>此客户已绑定 Key。补发前请先吊销原 Key。</p> : <details><summary>发放 Key</summary><form className={styles.keyForm} onSubmit={e => {
           e.preventDefault(); const date = new Date(expires); if (!Number.isFinite(date.getTime())) { setNotice('请选择有效截止时间。'); return; }
           void write({ action: 'issue_key', customer_id: c.id, revision: c.revision, name: keyName, agent_id: agentId, expires_at: date.toISOString(), requests_per_minute: rpm, scopes, models: [model] });

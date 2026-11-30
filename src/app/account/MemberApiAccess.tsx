@@ -73,7 +73,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   return <section className="card">
     <h2 className="section-title">API 使用权限</h2>
     {snapshot ? <>
-      <p>API 可用长期余额 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</p>
+      <p>站内可用积分 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</p>
       {snapshot.status === 'pending' && <p>申请已提交，等待审批。</p>}
       {snapshot.status === 'rejected' && <p>申请未通过{snapshot.decisionReason ? ` · ${snapshot.decisionReason}` : '。'}</p>}
       {['unrequested', 'rejected', 'cancelled'].includes(snapshot.status) && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void update('apply')}>申请开通</button>}
