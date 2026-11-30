@@ -351,6 +351,7 @@ async function main() {
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_success_deduct' } }), 1);
 
   phase = 'website media retention applies to member keys';
+  await prisma.apiKey.update({ where: { id: first.id }, data: { window_start: new Date(Date.now() - 61_000) } });
   for (const retention_status of ['user_deleted', 'admin_hidden']) {
     await prisma.videoTask.update({ where: { id: receipt.task_id }, data: { retention_status } });
     assert.equal((await call('GET', 'video/tasks/' + accepted.id, winner.key)).status, 404);
