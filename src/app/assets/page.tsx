@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
-import { videoPendingStatusLabel } from '@/components/generate/video-submission-state';
+import { pendingVideoNewTaskHref, videoPendingStatusLabel } from '@/components/generate/video-submission-state';
 import { ProjectSelector } from '@/components/ProjectSelector';
 import { useProjectCatalogRevision } from '@/lib/projects/selector-client';
 import { ExperienceEmpty, FilterSummary, OperationReceipt, SelectionBar, ExperienceActions } from '@/components/experience/ExperienceParts';
@@ -1527,6 +1527,13 @@ function AssetsPageContent() {
     projectId: activeItem.project?.id, videoCardId: activeItem.videoCardId,
   }, currentAssetReturnTo()) : null;
 
+  const independentTaskHref = (item: AssetLibraryItem) => item.kind === 'video' && item.source === 'video_task' && item.taskId
+    && !isExternalUser(user)
+    ? pendingVideoNewTaskHref({ status: item.status, provider: item.provider, ownerId: item.owner?.id, retention_status: item.retentionStatus,
+      projectId: item.project?.status === 'archived' ? null : item.project?.id }, user?.id)
+    : null;
+  const activeIndependentTaskHref = activeItem ? independentTaskHref(activeItem) : null;
+
   const beginTouchSelect = (item: AssetLibraryItem) => {
     if (!selectionMode) return;
     if (selectedIds.length > 0) return;
@@ -1960,7 +1967,11 @@ function AssetsPageContent() {
     </dl>
     <div className="asset-detail-actions">
       {withReaction && activeContentKey && (activeItem.status === 'succeeded' || activeItem.source !== 'video_task') && <ContentReactions contentKey={activeContentKey} />}
-      {activeItem.taskId && <ExperienceActions label="继续使用资产"><Link href={taskDetailHref(activeItem.taskId, currentAssetReturnTo())}>打开任务详情</Link></ExperienceActions>}
+      {activeItem.taskId && <ExperienceActions label="继续使用资产">
+        <Link href={taskDetailHref(activeItem.taskId, currentAssetReturnTo())}>打开任务详情</Link>
+        {activeIndependentTaskHref && <Link href={activeIndependentTaskHref}
+          prefetch={false} target="_blank" rel="noopener noreferrer">另开视频任务</Link>}
+      </ExperienceActions>}
       {activeItem.taskId && activeItem.kind === 'video' && isFastPathAssetVideo(activeItem) && !activeItem.stableDownloadReady &&
         (activeItem.previewAvailable || (activeItem.viaApi && activeItem.deliveryStage?.key === 'failed')) && (
         <button type="button" onClick={() => void prepareStableDownload(activeItem.taskId as string)} disabled={preparingDownloadTaskId === activeItem.taskId}>
@@ -2338,6 +2349,7 @@ function AssetsPageContent() {
                 const costBadge = item.referenceQuote ? `¥${usageCnyDisplay(item.referenceQuote.amountCnyMicros)}` : '';
                 const enhanceMenuOpen = enhanceMenuItemId === item.id;
                 const enhanceStateLabel = item.isEnhanceTask ? '超分结果' : '';
+                const newTaskHref = selectionMode ? null : independentTaskHref(item);
                 return (
                   <div
                     key={item.id}
@@ -2475,6 +2487,10 @@ function AssetsPageContent() {
                         <button type="button" className="asset-card-view" title="查看资产详情" onClick={event => { event.stopPropagation(); selectAssetItem(item); }}><Eye size={15} />查看</button>
                       </div>
                       {item.errorMessage && <small title={item.errorMessage}>{item.errorMessage}</small>}
+                      {newTaskHref && <div className="asset-card-config-row">
+                        <Link className="asset-card-view" href={newTaskHref} prefetch={false}
+                          target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>另开视频任务</Link>
+                      </div>}
                       {isAdmin && item.owner && (
                         <UserIdentityBadge
                           user={item.owner}

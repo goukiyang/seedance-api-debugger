@@ -1,5 +1,5 @@
 'use client';
-import { isVideoSubmissionUnconfirmed, videoPendingStatusLabel } from '@/components/generate/video-submission-state';
+import { isVideoSubmissionUnconfirmed, pendingVideoNewTaskHref, videoPendingStatusLabel } from '@/components/generate/video-submission-state';
 import SafeRetryStatus from '@/components/generation-retry/SafeRetryStatus';
 import { ProjectSelector } from '@/components/ProjectSelector';
 import DraftUpgradeAction from '@/components/creation/DraftUpgradeAction';
@@ -52,6 +52,7 @@ import { sanitizeReturnTo, taskDetailHref, taskReturnLabel } from '@/lib/navigat
 import { authorizeTaskReuseHref, enhanceWorkspaceHref, taskReuseHref } from '@/lib/navigation/task-reuse';
 import { showVideoCardManagementUi } from '@/lib/navigation';
 import type { DisplayUser } from '@/lib/users/display';
+import { isExternalUser } from '@/lib/access/external-role';
 import { useVideoPricing } from '@/lib/pricing/use-video-pricing';
 
 interface VideoTask {
@@ -106,7 +107,7 @@ interface VideoTask {
   error_code: string | null;
   error_message: string | null;
   project_id: string | null;
-  project?: { id: string; name: string; type: string } | null;
+  project?: { id: string; name: string; type: string; status?: string | null } | null;
   video_card_id: string | null;
   video_branch_id?: string | null;
   video_card?: { id: string; title: string; objective: string | null; status: string; project_id: string } | null;
@@ -843,7 +844,7 @@ function promptPreview(value: string | null | undefined) {
   return shortLines.length > 360 ? `${shortLines.slice(0, 360)}...` : shortLines;
 }
 
-function TaskDetailContent({ ownerId, isAdmin }: { ownerId: string; isAdmin: boolean }) {
+function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; isAdmin: boolean; isExternal: boolean }) {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1748,6 +1749,10 @@ function TaskDetailContent({ ownerId, isAdmin }: { ownerId: string; isAdmin: boo
     : '';
   const canUseVideoActions = hasPlayableVideo && !isPublicVideoPreparing;
   const isSubmissionUnknown = isVideoSubmissionUnconfirmed(task) || Boolean(task.error_code?.includes('SUBMISSION_UNCONFIRMED') || task.error_code?.includes('SUBMIT_UNCONFIRMED') || task.local_status === 'unknown');
+  const newTaskHref = isExternal ? null
+    : pendingVideoNewTaskHref({ submission_unconfirmed: isSubmissionUnknown, provider: task.provider,
+      ownerId: task.owner?.id || task.user?.id, retention_status: task.retention_status,
+      projectId: task.project?.status === 'archived' ? null : task.project_id }, ownerId);
   const isProcessing = !isSubmissionUnknown && ['submitted', 'running'].includes(task.local_status);
   const modeLabel = TASK_GENERATION_MODE_LABELS[task.generation_mode] || task.generation_mode;
   const resolvedModeLabel = resolvedMode && resolvedMode !== task.generation_mode ? resolvedMode : null;
@@ -2119,9 +2124,12 @@ function TaskDetailContent({ ownerId, isAdmin }: { ownerId: string; isAdmin: boo
               <ExperienceActions label="继续使用结果" className="task-result-actions">
                 {hasResultVideo && <MultiviewEntry contentKey={`video_task:${task.id}`} />}
                 {isSubmissionUnknown ? <OperationReceipt status="提交结果待确认" busy={querying}
-                  actions={<button type="button" className="btn btn-secondary" onClick={queryStatus} disabled={querying}>
+                  actions={<><button type="button" className="btn btn-secondary" onClick={queryStatus} disabled={querying}>
                     <RefreshCcw size={16} aria-hidden="true" />{querying ? '查询中…' : '查询原请求'}
-                  </button>} /> : shouldShowRefresh && (
+                  </button>
+                    {newTaskHref && <Link className="btn btn-secondary" href={newTaskHref}
+                      prefetch={false} target="_blank" rel="noopener noreferrer">另开视频任务</Link>}
+                  </>} /> : shouldShowRefresh && (
                   <button type="button" className="btn btn-secondary" onClick={queryStatus} disabled={querying}>
                     <RefreshCcw size={16} aria-hidden="true" />{querying ? '查询中…' : '刷新结果'}
                   </button>
@@ -2727,5 +2735,5 @@ export default function TaskDetailPage() {
   useEffect(() => { if (!hasLoadedUser && !loadingUser) void refreshUser(); }, [hasLoadedUser, loadingUser, refreshUser]);
   if (!hasLoadedUser || loadingUser) return <LoadingSkeleton label="正在确认账号" />;
   if (!user) return <p>登录后查看任务。<Link className="link" href={`/login?return_to=${encodeURIComponent(`/tasks/${String(params.id)}`)}`}>前往登录</Link></p>;
-  return <TaskDetailContent key={`${user.id}:${user.role}:${String(params.id)}`} ownerId={user.id} isAdmin={user.role === 'admin'} />;
+  return <TaskDetailContent key={`${user.id}:${user.role}:${String(params.id)}`} ownerId={user.id} isAdmin={user.role === 'admin'} isExternal={isExternalUser(user)} />;
 }

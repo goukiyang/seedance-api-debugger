@@ -1,6 +1,6 @@
 'use client';
 import { markVideoSubmission, observePendingVideoSubmission } from './video-submission-progress';
-import { isVideoSubmissionUnconfirmed, videoPendingStatusLabel, videoSubmissionUnknownMessage } from '@/components/generate/video-submission-state';
+import { independentVideoTaskHref, isVideoSubmissionUnconfirmed, videoPendingStatusLabel, videoSubmissionUnknownMessage } from '@/components/generate/video-submission-state';
 import { projectDisplayName } from '@/lib/projects/display';
 import { ProjectSelector } from '@/components/ProjectSelector';
 import DraftUpgradeAction from '@/components/creation/DraftUpgradeAction';
@@ -3364,7 +3364,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       && recentTasks.some(task => task.id === reuseIntent.taskId && isVideoSubmissionUnconfirmed(task)));
   const newVideoTaskHref = surface === 'standard' && !studioRunId && imageResultRequested === false
     && currentUser && !isExternalUser(currentUser) && selectedProjectId && originalVideoTaskPending && !submitting
-    ? '/generate?' + new URLSearchParams({ project_id: selectedProjectId })
+    ? independentVideoTaskHref(selectedProjectId)
     : null;
   const creationAvailability = <CreationAvailability controller={creation} submitting={submitting} hideSummary={normalVideoRedesign} transientAcceptedNotice={normalVideoRedesign} onBaselineChange={(id) => {
     setCreationBaselineId(id);

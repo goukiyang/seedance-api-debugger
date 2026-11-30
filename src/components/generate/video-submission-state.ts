@@ -1,3 +1,5 @@
+import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
+
 type VideoSubmissionState = {
   status?: string | null;
   local_status?: string | null;
@@ -24,4 +26,17 @@ export function videoSubmissionUnknownMessage(task: VideoSubmissionState): strin
   if (!isVideoSubmissionUnconfirmed(task)) return null;
   return task.error_message?.trim() || task.message?.trim()
     || '原提交结果和费用仍待核对，原预留保留；可离开页面，稍后打开原任务查看，请勿重复提交。';
+}
+
+export function independentVideoTaskHref(projectId?: string | null) {
+  return projectId ? '/generate?' + new URLSearchParams({ project_id: projectId }) : '/generate';
+}
+
+export function pendingVideoNewTaskHref(
+  task: VideoSubmissionState & { provider?: string | null; ownerId?: string | null; projectId?: string | null; retention_status?: string | null },
+  actorId?: string | null,
+) {
+  if (!actorId || task.ownerId !== actorId || (task.provider !== 'seedance' && task.provider !== 'h3')
+    || isTaskHiddenFromRegularUsers(task) || !isVideoSubmissionUnconfirmed(task)) return null;
+  return independentVideoTaskHref(task.projectId);
 }

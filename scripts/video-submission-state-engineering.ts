@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { isVideoSubmissionUnconfirmed, videoPendingStatusLabel, videoSubmissionUnknownMessage } from '../src/components/generate/video-submission-state';
+import { independentVideoTaskHref, isVideoSubmissionUnconfirmed, pendingVideoNewTaskHref, videoPendingStatusLabel, videoSubmissionUnknownMessage } from '../src/components/generate/video-submission-state';
 import { videoDeliveryStageForTask } from '../src/lib/video/delivery-status';
 
 const source = fs.readFileSync('src/components/generate/GeneratePageClient.tsx', 'utf8');
@@ -77,6 +77,18 @@ async function main() {
     assert.equal(videoDeliveryStageForTask({ local_status: status }).stableDownloadReady, false); checks++;
   }
   assert.equal(videoPendingStatusLabel('succeeded'), null); checks++;
+
+  const pendingTask = { status: 'submission_unknown', provider: 'seedance', ownerId: 'owner', projectId: 'project/owned' };
+  assert.equal(independentVideoTaskHref('project/owned'), '/generate?project_id=project%2Fowned');
+  assert.equal(pendingVideoNewTaskHref(pendingTask, 'owner'), independentVideoTaskHref(pendingTask.projectId));
+  assert.equal(pendingVideoNewTaskHref({ ...pendingTask, projectId: null }, 'owner'), '/generate');
+  assert.equal(pendingVideoNewTaskHref(pendingTask, 'another-user'), null);
+  assert.equal(pendingVideoNewTaskHref(pendingTask, undefined), null);
+  assert.equal(pendingVideoNewTaskHref({ ...pendingTask, status: 'succeeded' }, 'owner'), null);
+  assert.equal(pendingVideoNewTaskHref({ ...pendingTask, provider: 'volcengine_ip' }, 'owner'), null);
+  assert.equal(pendingVideoNewTaskHref({ ...pendingTask, retention_status: 'admin_hidden' }, 'owner'), null);
+  checks += 8;
+
 
   for (const name of ['checkOriginalGenerationRequest', 'acceptRecoveredTask']) {
     const code = callback(name);
