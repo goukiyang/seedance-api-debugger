@@ -350,6 +350,17 @@ async function main() {
   assert.equal(usage.body.records[0].charged_points, 1);
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_success_deduct' } }), 1);
 
+  phase = 'website media retention applies to member keys';
+  for (const retention_status of ['user_deleted', 'admin_hidden']) {
+    await prisma.videoTask.update({ where: { id: receipt.task_id }, data: { retention_status } });
+    assert.equal((await call('GET', 'video/tasks/' + accepted.id, winner.key)).status, 404);
+    assert.equal((await call('GET', 'video/tasks/' + accepted.id + '/content', winner.key)).status, 404);
+    assert.equal((await call('POST', 'video/tasks/' + accepted.id + '/recover-delivery', winner.key)).status, 404);
+    assert.equal((await read(await call('GET', 'usage', winner.key))).body.records[0].charged_points, 1);
+  }
+  await prisma.videoTask.update({ where: { id: receipt.task_id }, data: { retention_status: 'retained' } });
+  assert.equal((await call('GET', 'video/tasks/' + accepted.id + '/content', winner.key)).status, 200);
+
   phase = 'delivery recovery and closing new admissions';
   await prisma.apiRequest.update({ where: { id: receipt.id }, data: { output_version: 'unavailable-original-fixture' } });
   const failedDelivery = await read(await call('GET', 'video/tasks/' + accepted.id, winner.key));

@@ -1,5 +1,6 @@
 import type { ApiRequest } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { isTaskHiddenFromRegularUsers, USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { CustomerApiError, recheckApiContext, type ApiContext, type ApiTx } from './auth';
 import { apiOutputFile } from './output';
 
@@ -12,7 +13,10 @@ export async function ownApiTask(context: ApiContext, id: string) {
 export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
   if (receipt.customer_id !== context.customer.id) throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
   const task = await prisma.videoTask.findUnique({ where: { id: receipt.task_id } });
-  if (!task || task.user_id !== context.user.id || task.source_type !== 'customer_api') throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
+  if (!task || task.user_id !== context.user.id || task.source_type !== 'customer_api'
+    || (context.user.account_type === 'internal' && isTaskHiddenFromRegularUsers(task))) {
+    throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
+  }
   const settlement = await prisma.creditLedger.findFirst({ where: { related_task_id: task.id, user_id: context.user.id,
     type: { in: ['task_success_deduct', 'task_failed_refund'] } }, select: { type: true, amount: true } });
   const ready = task.local_status === 'succeeded' ? await apiOutputFile(task.id).catch(() => null) : null;
@@ -39,11 +43,11 @@ export async function recoverApiDelivery(context: ApiContext, receipt: ApiReques
   const task = await projectApiTask(context, receipt);
   if (task.delivery_status === 'ready' || task.delivery_status === 'pending') return task;
   if (!task.delivery_retryable) throw new CustomerApiError('DELIVERY_RECOVERY_UNAVAILABLE', '保存需要管理员核对原任务。', 409);
-  await queueApiDeliveryRecovery(receipt, tx => recheckApiContext(tx, context, 'content:read'));
+  await queueApiDeliveryRecovery(receipt, tx => recheckApiContext(tx, context, 'content:read'), context.user.account_type === 'internal');
   return projectApiTask(context, { ...receipt, delivery_recovery_used: true });
 }
 
-export async function queueApiDeliveryRecovery(receipt: Pick<ApiRequest, 'id' | 'task_id' | 'customer_id'>, authorize: (tx: ApiTx) => Promise<unknown>) {
+export async function queueApiDeliveryRecovery(receipt: Pick<ApiRequest, 'id' | 'task_id' | 'customer_id'>, authorize: (tx: ApiTx) => Promise<unknown>, enforceMemberRetention = false) {
   return prisma.$transaction(async tx => {
     await authorize(tx);
     const claimed = await tx.apiRequest.updateMany({
@@ -52,7 +56,8 @@ export async function queueApiDeliveryRecovery(receipt: Pick<ApiRequest, 'id' | 
     });
     if (!claimed.count) return false;
     const queued = await tx.videoTask.updateMany({ where: { id: receipt.task_id, source_type: 'customer_api',
-      local_status: 'succeeded', result_video_url: { not: null }, OR: [
+      local_status: 'succeeded', result_video_url: { not: null },
+      ...(enforceMemberRetention ? { retention_status: { in: [...USER_VISIBLE_TASK_RETENTION_STATUSES] } } : {}), OR: [
         { delivery_status: 'succeeded' }, { delivery_status: 'failed', delivery_attempts: { gte: 6 } },
       ] }, data: { delivery_attempts: 0, delivery_status: 'pending', delivery_started_at: null, delivery_error: null, local_video_path: null } });
     if (!queued.count) throw new CustomerApiError('DELIVERY_CHANGED', '原任务保存状态已变化，请重新查询。', 409);

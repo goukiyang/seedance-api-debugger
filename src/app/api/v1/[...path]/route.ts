@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
 import { apiError, apiJson, authenticateCustomerApi, CustomerApiError, readJson, requestId } from '@/lib/customer-api/auth';
 import { normalizeVideoInput } from '@/lib/customer-api/contracts';
 import { apiRequestFingerprint, availableApiModels, createApiQuote, originalApiRequest, prepareApiAdmission, rememberRejectedApiRequest, submissionRetry } from '@/lib/customer-api/admission';
@@ -83,8 +84,11 @@ async function handle(request: NextRequest, { params }: { params: { path: string
       if (p.length === 3 && method === 'GET') return apiJson(await projectApiTask(context, receipt));
       if (recovery && method === 'POST') return apiJson(await recoverApiDelivery(context, receipt), 202);
       if (content && ['GET', 'HEAD'].includes(method)) {
-        const task = await prisma.videoTask.findUnique({ where: { id: receipt.task_id }, select: { user_id: true, local_status: true } });
-        if (!task || task.user_id !== context.user.id) throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
+        const task = await prisma.videoTask.findUnique({ where: { id: receipt.task_id }, select: { user_id: true, local_status: true, retention_status: true } });
+        if (!task || task.user_id !== context.user.id
+          || (context.user.account_type === 'internal' && isTaskHiddenFromRegularUsers(task))) {
+          throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
+        }
         const file = task.local_status === 'succeeded' && await apiOutputFile(receipt.task_id);
         if (!file) throw new CustomerApiError('CONTENT_NOT_READY', '视频文件尚未准备好，请继续查询原任务。', 409);
         return privateFileResponse(request, file.file, file.bytes, 'video/mp4', `${receipt.id}.mp4`);

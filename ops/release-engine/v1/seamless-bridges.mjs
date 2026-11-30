@@ -302,7 +302,7 @@ export default {
   },
   "src/app/api/v1/[...path]/route.ts": {
     "previous": "2428d24ce7c5f2f735bde0db232a09ffc0d6b6be95850794e0d7652be48083d0",
-    "current": "c269ad1336aa036394ab0356aba59beb8253a8e9be5ac2f05efca500109cf837"
+    "current": "920091ae73aa194af42528268e9b49c2e703f7bc392717f80a7e85b4755855e1"
   },
   "src/app/api/video/download/[id]/route.ts": {
     "previous": "9687b456bca4219bbf3bcbe6dab48a6b42623296201f0c066492e437bdb2fada",
@@ -377,8 +377,8 @@ export default {
     "current": "2f3f266198339cdd3e786af3ed2fecbf18a7474af6b674a24ed63a48db528005"
   },
   "src/lib/customer-api/tasks.ts": {
-    "previous": null,
-    "current": "2b804e95efd8c08324b8285c71332ee66f68314040db9ad0b13fdcf6a102cc8c"
+    "previous": "2b804e95efd8c08324b8285c71332ee66f68314040db9ad0b13fdcf6a102cc8c",
+    "current": "cce504cabd049091d2f4a290a1d3197299b20883fd5ef4c232fa264b3bbd6adf"
   },
   "src/lib/customer-api/uploads.ts": {
     "previous": "407c44838964e62a352c2de0be0a1e4016be7f3f9fb076ccd38f7f17325accd6",
