@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, createHmac, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { tmpdir } = require('node:os');
@@ -44,6 +44,7 @@ let creates = 0;
 let loseSubmissionResponse = false;
 let acceptedInput;
 let providerStatus = 'succeeded';
+const feishuMessages = [];
 let storageFixture;
 async function main() {
   const baseline = process.env.CUSTOMER_API_BASELINE_SCHEMA;
@@ -62,6 +63,12 @@ async function main() {
   const mp4 = fs.readFileSync(mp4Path);
   global.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
+    if (url.origin === 'https://open.feishu.cn') {
+      if (url.pathname === '/open-apis/auth/v3/tenant_access_token/internal') return Response.json({ code: 0, tenant_access_token: 'fixture-feishu-token' });
+      assert.equal(url.pathname, '/open-apis/im/v1/messages');
+      feishuMessages.push(JSON.parse(init.body));
+      return Response.json({ code: 0, data: { message_id: 'om_fixture_api_approval' } });
+    }
     if (url.hostname === 'media.fixture.invalid') {
       return new Response(mp4, { headers: { 'content-type': 'video/mp4', 'content-length': String(mp4.length) } });
     }
@@ -83,6 +90,9 @@ async function main() {
   const { apiAdminSnapshot, mutateApiAdmin } = require('../src/lib/customer-api/admin');
   const { requestMemberApi, claimMemberApiKey, revokeMemberApiKey } = require('../src/lib/customer-api/members');
   const { decideApproval } = require('../src/lib/approvals');
+  const { processApprovalDeliveries } = require('../src/lib/approvals/feishu-notifications');
+  const { feedbackPrisma, recipientIdentity } = require('../src/lib/feedback/notification');
+  const feedbackActions = require('../src/app/api/feishu/feedback-actions/route');
   const { allocateTaskCredits } = require('../src/lib/credits/policy');
   const { NextRequest } = require('next/server');
   const api = require('../src/app/api/v1/[...path]/route');
@@ -128,7 +138,8 @@ async function main() {
     return { user, customer };
   }
   const admin = await prisma.user.create({ data: { name: 'Fixture administrator', username: 'fixture-admin',
-    email: 'admin@fixture.invalid', password_hash: 'synthetic', role: 'admin', account_type: 'internal', status: 'active' } });
+    email: 'admin@fixture.invalid', password_hash: 'synthetic', role: 'admin', account_type: 'internal', status: 'active',
+    feishu_open_id: 'ou_fixture_admin', feishu_tenant_key: 'fixture-tenant' } });
   async function issue(customer, agent_id) {
     const key = await mutateApiAdmin(admin.id, { action: 'issue_key', operation_id: 'fixture-key-' + agent_id,
       customer_id: customer.id, revision: customer.revision, name: agent_id, agent_id,
@@ -152,7 +163,13 @@ async function main() {
   const memberRole = process.env.CUSTOMER_API_FIXTURE_MEMBER_ROLE || 'user';
   assert.ok(['user', 'admin'].includes(memberRole));
   const member = await prisma.user.create({ data: { name: 'Existing member', username: 'fixture-member',
-    email: 'existing@fixture.invalid', password_hash: 'synthetic', role: memberRole, account_type: 'internal', status: 'active' } });
+    email: 'existing@fixture.invalid', password_hash: 'synthetic', role: memberRole, account_type: 'internal', status: 'active',
+    feishu_open_id: 'ou_fixture_member', feishu_tenant_key: 'fixture-tenant' } });
+  const preferred = memberRole === 'admin' ? member : admin;
+  Object.assign(process.env, { FEISHU_FEEDBACK_ENABLED: 'true', FEISHU_APP_ID: 'cli_fixture_approval',
+    FEISHU_APP_SECRET: 'fixture-feishu-signing-only', FEISHU_ALLOWED_TENANT_KEY: 'fixture-tenant',
+    FEISHU_FEEDBACK_RECIPIENT_USER_ID: preferred.id,
+    FEISHU_FEEDBACK_IDENTITY_SHA256: recipientIdentity(preferred.id, preferred.feishu_open_id, 'cli_fixture_approval', 'fixture-tenant') });
   await prisma.creditAccount.create({ data: { user_id: member.id, balance: 1 } });
   const originalUserCount = await prisma.user.count();
   await Promise.all([requestMemberApi(member.id), requestMemberApi(member.id)]);
@@ -160,6 +177,27 @@ async function main() {
   const applications = await prisma.approvalRecord.findMany({ where: { requester_user_id: member.id } });
   assert.equal(applications.length, 1);
   const approval = applications[0];
+  assert.equal(await prisma.notification.count({ where: { approval_id: approval.id, channel: 'feishu' } }), 1);
+  assert.equal((await processApprovalDeliveries()).sent, 1);
+  assert.equal((await processApprovalDeliveries()).sent, 0);
+  assert.equal(feishuMessages.length, 1);
+  assert.equal(feishuMessages[0].receive_id, 'ou_fixture_admin');
+  const button = JSON.parse(feishuMessages[0].content).elements.flatMap(element => element.actions || [])
+    .find(item => item.value?.action === 'approval_approve').value;
+  async function clickApproval(openId, messageId, action = button.action, validSignature = true) {
+    const body = JSON.stringify({ header: { app_id: 'cli_fixture_approval', tenant_key: 'fixture-tenant', event_type: 'card.action.trigger' },
+      event: { operator: { open_id: openId }, action: { value: { ...button, action } } }, context: { open_message_id: messageId } });
+    const now = String(Date.now());
+    const signature = createHmac('sha256', validSignature ? 'fixture-feishu-signing-only' : 'wrong-key')
+      .update(['sd2-feedback-relay-v1', now, body].join('\n')).digest('hex');
+    return read(await feedbackActions.POST(new NextRequest('https://site.fixture.invalid/api/feishu/feedback-actions', {
+      method: 'POST', headers: { 'x-sd2-feedback-time': now, 'x-sd2-feedback-signature': signature }, body,
+    })));
+  }
+  assert.equal((await clickApproval('ou_fixture_member', 'om_fixture_api_approval')).body.toast.type, 'error');
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_another_message')).body.toast.type, 'error');
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval', button.action, false)).code, 401);
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval')).body.toast.type, 'error');
   const before = await prisma.apiCustomer.findUniqueOrThrow({ where: { user_id: member.id } });
   await assert.rejects(() => claimMemberApiKey(member.id), { code: 'APPROVAL_REQUIRED' });
   const approve = approverUserId => prisma.$transaction(tx => decideApproval(tx, { approvalId: approval.id, approverUserId, action: 'approve' }));
@@ -176,7 +214,9 @@ async function main() {
   await assert.rejects(() => approve(member.id), {
     code: memberRole === 'admin' ? 'OTHER_APPROVER_REQUIRED' : 'ADMIN_REQUIRED',
   });
-  await approve(admin.id);
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval')).body.toast.content, '申请已通过');
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval', 'approval_reject')).body.toast.content, '申请已通过');
+  assert.equal(await prisma.operationLog.count({ where: { action: 'approval_approve', target_id: approval.id } }), 1);
   const team = { user: member, customer: await prisma.apiCustomer.findUniqueOrThrow({ where: { id: before.id } }) };
   const outside = await provision('outside-fixture', 1);
   await assert.rejects(() => requestMemberApi(outside.user.id), { code: 'MEMBER_REQUIRED' });
@@ -343,6 +383,7 @@ async function main() {
   assert.equal(allocations.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, 1);
   console.log(`PASS ${memberRole} account approval and single Key, original account billing, replay, isolation, private media and recovery.`);
+  await feedbackPrisma.$disconnect();
 }
 
 main().catch(error => {

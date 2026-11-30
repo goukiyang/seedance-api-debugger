@@ -5,6 +5,9 @@ import { feedbackPrisma } from '@/lib/feedback/notification';
 import { acknowledgeFeedback } from '@/lib/feedback/lifecycle';
 import { FeedbackFlowError } from '@/lib/feedback/flow-state';
 import { feedbackRequestText } from '@/lib/feedback/action-request';
+import { decideApproval } from '@/lib/approvals';
+import { resolveFeishuApproval } from '@/lib/approvals/feishu-notifications';
+import { CustomerApiError } from '@/lib/customer-api/auth';
 
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
@@ -14,8 +17,28 @@ async function postFeedbackRequest(request: NextRequest) {
   let verified;
   try { verified = verifyFeedbackRelay(await feedbackRequestText(request, 32768), request.headers); }
   catch { return NextResponse.json({ error: 'callback_verification_failed' }, { status: 401 }); }
+  const value = verified.event?.action?.value;
+  const approvalAction = value?.source === FEEDBACK_CARD_SOURCE && (value.action === 'approval_approve' || value.action === 'approval_reject');
   try {
-    const value = verified.event?.action?.value;
+    if (approvalAction) {
+      const action = value.action === 'approval_approve' ? 'approve' : 'reject';
+      const status = await feedbackPrisma.$transaction(async tx => {
+        const { approval, approver } = await resolveFeishuApproval(tx, {
+          approvalId: value.approvalId, nonce: value.nonce, openId: verified.event.operator?.open_id,
+          messageId: verified.context?.open_message_id,
+        });
+        if (approval.status !== 'pending') return approval.status;
+        const decided = await decideApproval(tx, { approvalId: approval.id, approverUserId: approver.id, action });
+        await tx.operationLog.create({ data: { operator_id: approver.id, action: `approval_${action}`,
+          target_type: 'approval', target_id: approval.id, detail: JSON.stringify({ type: approval.type, source: 'feishu' }) } });
+        return decided.status;
+      }, { maxWait: 750, timeout: 1250 });
+      const content = status === 'approved' ? '申请已通过' : status === 'rejected' ? '申请未通过' : '申请已结束';
+      return NextResponse.json({ toast: { type: 'success', content }, card: { type: 'raw', data: {
+        header: { title: { tag: 'plain_text', content: 'SD2 · API 使用权限申请' } },
+        elements: [{ tag: 'div', text: { tag: 'plain_text', content } }],
+      } } });
+    }
     if (!value || value.source !== FEEDBACK_CARD_SOURCE || value.action !== 'ack') throw new FeedbackFlowError('卡片操作无效', 400);
     const result = await feedbackPrisma.$transaction(tx => acknowledgeFeedback(tx, {
       feedbackId: value.feedbackId, nonce: value.nonce, openId: verified.event.operator?.open_id,
@@ -33,6 +56,7 @@ async function postFeedbackRequest(request: NextRequest) {
     } } catch { /* Receipt is committed; a card-render failure cannot undo it. */ }
     return NextResponse.json({ toast: { type: 'success', content: '已收到' }, ...(card ? { card } : {}) });
   } catch (error) {
-    return NextResponse.json({ toast: { type: 'error', content: error instanceof FeedbackFlowError ? error.message : '暂未确认，请稍后或在后台查看反馈' } });
+    return NextResponse.json({ toast: { type: 'error', content: error instanceof FeedbackFlowError || error instanceof CustomerApiError
+      ? error.message : approvalAction ? '暂未完成，请稍后重试或在网站查看原申请' : '暂未确认，请稍后或在后台查看反馈' } });
   }
 }

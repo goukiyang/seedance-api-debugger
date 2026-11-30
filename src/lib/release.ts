@@ -3,7 +3,7 @@ import packageInfo from '../../package.json';
 const notice = {
   title: '管理员可申请 API 使用权限',
   outline: [
-    '管理员和普通成员在个人页申请并领取本人的 API Key',
+    '管理员和普通成员在个人页申请，审批人可在飞书处理',
     '生成记录和实际扣点归到 Key 所绑定的账号'
   ]
 };

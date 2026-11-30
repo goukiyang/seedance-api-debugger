@@ -129,8 +129,11 @@ export default function ApprovalsPage() {
     setLoading(true);
     setError('');
     try {
-      const memberRequests = new URLSearchParams(window.location.search).get('api') === 'pending';
-      const endpoint = memberRequests ? '/api/approvals?type=member_api_access&status=pending' : '/api/approvals';
+      const query = new URLSearchParams(window.location.search);
+      const id = query.get('id');
+      const memberRequests = query.get('api') === 'pending';
+      const endpoint = id ? `/api/approvals?id=${encodeURIComponent(id)}`
+        : memberRequests ? '/api/approvals?type=member_api_access&status=pending' : '/api/approvals';
       const res = await fetch(endpoint, { cache: 'no-store' });
       if (res.status === 401) {
         window.location.href = '/login';

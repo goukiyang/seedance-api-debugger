@@ -29,7 +29,10 @@ export async function GET(request: NextRequest) {
 
     const status = optionalString(request.nextUrl.searchParams.get('status'));
     const type = normalizeApprovalType(request.nextUrl.searchParams.get('type'));
+    const id = optionalString(request.nextUrl.searchParams.get('id'));
+    if (id && !/^[a-zA-Z0-9_-]{1,80}$/.test(id)) return NextResponse.json({ error: '申请编号无效' }, { status: 400 });
     const where = {
+      ...(id ? { id } : {}),
       ...(status ? { status } : {}),
       ...(type ? { type } : {}),
       ...(user.role === 'admin'

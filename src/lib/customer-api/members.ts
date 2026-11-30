@@ -1,6 +1,7 @@
 import type { ApiCustomer } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady } from '@/lib/integrations/volcengine-ip';
+import { queueMemberApiApproval } from '@/lib/approvals/feishu-notifications';
 import { customerReady } from './admin';
 import { isInternalApiAccount } from './account-eligibility';
 import { API_SCOPES, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, stringList, type ApiTx } from './auth';
@@ -67,9 +68,10 @@ export async function requestMemberApi(userId: string) {
         name: user.name || user.username, user_id: userId, project_id: project.id, video_card_id: card.id, timezone: 'Asia/Shanghai',
       } });
     }
-    await tx.approvalRecord.create({ data: {
+    const approval = await tx.approvalRecord.create({ data: {
       type: MEMBER_API_APPROVAL, requester_user_id: userId, scope_json: JSON.stringify({ customer_id: customer.id }),
     } });
+    await queueMemberApiApproval(tx, approval.id, user);
   });
 }
 
