@@ -32,17 +32,17 @@ async function boundApprover(tx: Pick<Prisma.TransactionClient, 'user'>, userId:
 
 export async function queueMemberApiApproval(tx: Prisma.TransactionClient, approvalId: string, requester: { id: string; name: string }) {
   const config = feedbackConfig();
-  if (!config.enabled || !config.recipientId || !config.appId || !config.appSecret || !config.tenant) return;
+  if (!config.enabled || !config.recipientId || !config.appId || !config.appSecret || !config.tenant) return false;
   const requesterId = requester.id;
-  const primary = config.recipientId !== requesterId
-    ? await boundApprover(tx, config.recipientId, config) : null;
+  const primary = await boundApprover(tx, config.recipientId, config);
+  if (!primary || !validFeedbackRecipient(primary.user, config)) return false;
   const delegate = config.recipientId === requesterId ? await tx.user.findFirst({
     where: { id: { notIn: [requesterId, config.recipientId] }, role: 'admin', account_type: 'internal', status: 'active',
       feishu_tenant_key: config.tenant, feishu_open_id: { notIn: [''] }, OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }] },
     orderBy: { id: 'asc' }, select: { id: true },
   }) : null;
-  const target = delegate ? await boundApprover(tx, delegate.id, config) : primary && validFeedbackRecipient(primary.user, config) ? primary : null;
-  if (!target) return;
+  const target = config.recipientId !== requesterId ? primary : delegate && await boundApprover(tx, delegate.id, config);
+  if (!target) return false;
 
   const id = deliveryId(approvalId);
   const nonce = randomBytes(24).toString('hex');
@@ -66,6 +66,33 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
     receiptId: null, ambiguousSend: false, lastErrorCode: null, message: { msgType: 'interactive', content } };
   await tx.notification.create({ data: { id, channel: 'feishu', type: APPROVAL_CARD_TYPE, target_user_id: target.user.id,
     actor_user_id: requesterId, approval_id: approvalId, title: 'API 使用权限申请', metadata_json: JSON.stringify(state) } });
+  return true;
+}
+
+async function recoverMissingApprovalDeliveries(limit: number) {
+  const config = feedbackConfig();
+  if (!config.enabled || !config.recipientId || !config.appId || !config.appSecret || !config.tenant) return 0;
+  const primary = await boundApprover(feedbackPrisma, config.recipientId, config);
+  if (!primary || !validFeedbackRecipient(primary.user, config)) return 0;
+  const where: Prisma.ApprovalRecordWhereInput = {
+    type: MEMBER_API_APPROVAL, status: 'pending',
+    requester: { account_type: 'internal', role: { in: ['user', 'admin'] }, status: 'active',
+      OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }] },
+    notifications: { none: { channel: 'feishu', type: APPROVAL_CARD_TYPE } },
+  };
+  const originals = await feedbackPrisma.approvalRecord.findMany({
+    where, orderBy: [{ created_at: 'asc' }, { id: 'asc' }], take: Math.max(2, Math.min(10, limit + 1)), select: { id: true },
+  });
+  let recovered = 0;
+  for (const { id } of originals) {
+    const queued = await feedbackPrisma.$transaction(async tx => {
+      const original = await tx.approvalRecord.findFirst({ where: { ...where, id },
+        select: { requester: { select: { id: true, name: true } } } });
+      return original ? queueMemberApiApproval(tx, id, original.requester) : false;
+    });
+    if (queued) recovered++;
+  }
+  return recovered;
 }
 
 async function verifyBinding(tx: Prisma.TransactionClient, job: Notification, meta: Delivery) {
@@ -79,8 +106,9 @@ async function verifyBinding(tx: Prisma.TransactionClient, job: Notification, me
   return { approval, approver: binding.user };
 }
 
-export function processApprovalDeliveries(limit = 3) {
-  return processFeishuNotifications({
+export async function processApprovalDeliveries(limit = 3) {
+  const recovered = await recoverMissingApprovalDeliveries(limit);
+  const delivery = await processFeishuNotifications({
     type: APPROVAL_CARD_TYPE, errorPrefix: 'approval_feishu', limit, parse,
     async recipient(job, meta) {
       const binding = await verifyBinding(feedbackPrisma, job, meta);
@@ -88,6 +116,7 @@ export function processApprovalDeliveries(limit = 3) {
       return binding.approver;
     },
   });
+  return { ...delivery, recovered };
 }
 
 export async function resolveFeishuApproval(tx: Prisma.TransactionClient, input: {

@@ -172,14 +172,21 @@ async function main() {
     FEISHU_FEEDBACK_IDENTITY_SHA256: recipientIdentity(preferred.id, preferred.feishu_open_id, 'cli_fixture_approval', 'fixture-tenant') });
   await prisma.creditAccount.create({ data: { user_id: member.id, balance: 1 } });
   const originalUserCount = await prisma.user.count();
+  if (memberRole === 'admin') process.env.FEISHU_FEEDBACK_ENABLED = 'false';
   await Promise.all([requestMemberApi(member.id), requestMemberApi(member.id)]);
   assert.equal(await prisma.user.count(), originalUserCount);
   const applications = await prisma.approvalRecord.findMany({ where: { requester_user_id: member.id } });
   assert.equal(applications.length, 1);
   const approval = applications[0];
-  assert.equal(await prisma.notification.count({ where: { approval_id: approval.id, channel: 'feishu' } }), 1);
-  assert.equal((await processApprovalDeliveries()).sent, 1);
-  assert.equal((await processApprovalDeliveries()).sent, 0);
+  assert.equal(await prisma.notification.count({ where: { approval_id: approval.id, channel: 'feishu' } }), memberRole === 'admin' ? 0 : 1);
+  process.env.FEISHU_FEEDBACK_ENABLED = 'true';
+  const delivered = await processApprovalDeliveries();
+  assert.equal(delivered.recovered, memberRole === 'admin' ? 1 : 0);
+  assert.equal(delivered.sent, 1);
+  const noDuplicate = await processApprovalDeliveries();
+  assert.equal(noDuplicate.sent, 0);
+  assert.equal(noDuplicate.recovered, 0);
+  assert.equal(await prisma.approvalRecord.count({ where: { requester_user_id: member.id } }), 1);
   assert.equal(feishuMessages.length, 1);
   assert.equal(feishuMessages[0].receive_id, 'ou_fixture_admin');
   const button = JSON.parse(feishuMessages[0].content).elements.flatMap(element => element.actions || [])
