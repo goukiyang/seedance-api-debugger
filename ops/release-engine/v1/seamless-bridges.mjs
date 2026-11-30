@@ -281,8 +281,8 @@ export default {
     "current": "62a13a5af320a44a16d0f7fbeda4377592036f3de909c0679213d48feb54be02"
   },
   "src/app/api/approvals/route.ts": {
-    "previous": "61c5ca2d448a949c9320d3a92d4c3d79a15f1ad74e27ccb9ab29211ad5f15e26",
-    "current": "be52fb7cdb8aa76d49357e56140f2ac35459da6c6545667649ca52113575edfa"
+    "previous": "be52fb7cdb8aa76d49357e56140f2ac35459da6c6545667649ca52113575edfa",
+    "current": "7e77336b4649208746b9f5691e375e2236228ae1fa59ca1e5f99618bcb6757e9"
   },
   "src/app/api/assets/library/bulk-move/route.ts": {
     "previous": "a3be40b0477dcbcb0d621d788f64b0ca500ee0ccdf11978645cfc103f8ce2e28",
@@ -345,8 +345,8 @@ export default {
     "current": "652de8c8d256463e9c7a2bf4a37a18a3c4732efba3f689e5b0c310b8b307024d"
   },
   "src/lib/customer-api/auth.ts": {
-    "previous": null,
-    "current": "472cef04f7281e6a5b08fa9c25cbebb405c8307f65ab8cb68044f69f2dcaf5f0"
+    "previous": "472cef04f7281e6a5b08fa9c25cbebb405c8307f65ab8cb68044f69f2dcaf5f0",
+    "current": "59afe4b9a98bf83135b4bf172eea1a163686b8817e6b1ea398798130950cf3e5"
   },
   "src/lib/customer-api/contracts.ts": {
     "previous": null,
@@ -361,8 +361,8 @@ export default {
     "current": "4e155d2955e891d60fcc6413c36c10694a6abe8009544e8fe92b9bac9b6aed61"
   },
   "src/lib/customer-api/members.ts": {
-    "previous": null,
-    "current": "9f541fcef9e33f463c5f51f6140381ffb567e97dfc54f34b699a2b48e5af2b99"
+    "previous": "9f541fcef9e33f463c5f51f6140381ffb567e97dfc54f34b699a2b48e5af2b99",
+    "current": "e4cee0ef9f32d792873462d18b50b93fb482dff9f83fa3d7f87679fd7a372c08"
   },
   "src/lib/customer-api/output.ts": {
     "previous": null,
@@ -443,5 +443,30 @@ export default {
   "src/lib/video/thumbnail.ts": {
     "previous": "0b5acffb5c23fcfc3524f047088cfca3922e31878a8375ecd82e17869761dd01",
     "current": "346aa49c377d9f4b3ca81b31a003c08da8bef27c73ce95e65617383457671320"
+  },
+  // Member API approval and feedback transport share the existing persisted schema.
+  "scripts/process-feedback-deliveries.ts": {
+    "previous": "990fc33fd412734f731207d7af051a34da65c81022c4f3814b77b2cb7a404053",
+    "current": "f5170fa108c78b87cd20eb1496e2c9d1b01f0900126dd1aca7d32ec9d59b4f3c"
+  },
+  "src/app/api/feishu/feedback-actions/route.ts": {
+    "previous": "7a740ed57d937a5de54f4a74b440e555d88947889ab3356eee0ddb16ee42ca1c",
+    "current": "1140b872718de6e45d92b61acf4d434aae29e1235e6211c00924b1b014f7ab84"
+  },
+  "src/lib/approvals/feishu-notifications.ts": {
+    "previous": null,
+    "current": "8372413a267dc0bae9a2e5897ac159833ca3e8bdb2b39b2e6bd678ba46ffd90b"
+  },
+  "src/lib/customer-api/account-eligibility.ts": {
+    "previous": null,
+    "current": "789d80b3799f6a2f4e68e2de99594cb394666ff693f5f1cb447f5aff100c3109"
+  },
+  "src/lib/feedback/retest-delivery.ts": {
+    "previous": "6154e38493f6dbb1c8d8f5a85c9b04cf622fcbe016509561b796c321b62e253e",
+    "current": "190073004df57c0f784f0643fbe7626baeb43d60ae501461b7f3813310e3f0ba"
+  },
+  "src/lib/feishu/notification-delivery.ts": {
+    "previous": null,
+    "current": "32981fb03e143e466f12f32d61317ab83b76acc2152ffe851210622b2a085227"
   },
 };
