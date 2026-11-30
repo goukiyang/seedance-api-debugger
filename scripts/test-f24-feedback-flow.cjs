@@ -51,6 +51,11 @@ function fixture() {
     }).outputText;
     const dependencies = {
       '@prisma/client': { PrismaClient: class { constructor() { return db; } } }, '@/lib/prisma': { prisma: db },
+      '@/lib/sqlite-client': { sqliteClient: client => client },
+      '@/lib/performance/request-trace': { traceHttpRequest: (_label, _headers, handler) => handler() },
+      '@/lib/approvals': { decideApproval: () => { throw new Error('Feedback callback entered approval flow'); } },
+      '@/lib/approvals/feishu-notifications': { resolveFeishuApproval: () => { throw new Error('Feedback callback entered approval flow'); } },
+      '@/lib/customer-api/auth': { CustomerApiError: class extends Error {} },
       'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
       '@/lib/auth/api-helpers': { getAdminUser: async () => users.get('admin'), errorJson: (error, status) => Response.json({ error }, { status }) },
       '@/lib/navigation': { adminNavItems: [], userNavItems: [], isNavItemActive: () => false },
@@ -70,6 +75,7 @@ function fixture() {
       if (name in dependencies) return dependencies[name];
       if (name.startsWith('node:') || name === 'sharp') return require(name);
       if (name === '@/lib/feishu/feedback-relay') return load('src/lib/feishu/feedback-relay.ts');
+      if (name === '@/lib/feishu/notification-delivery') return load('src/lib/feishu/notification-delivery.ts');
       if (name.startsWith('@/lib/feedback/')) return load(`src/lib/feedback/${name.slice('@/lib/feedback/'.length)}.ts`);
       if (name.startsWith('./')) return load(path.posix.join(path.posix.dirname(file), name.slice(2) + '.ts'));
       throw new Error(`Unexpected fixture dependency: ${name}`);

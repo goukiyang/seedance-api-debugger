@@ -67,7 +67,7 @@ async function main() {
       if (url.pathname === '/open-apis/auth/v3/tenant_access_token/internal') return Response.json({ code: 0, tenant_access_token: 'fixture-feishu-token' });
       assert.equal(url.pathname, '/open-apis/im/v1/messages');
       feishuMessages.push(JSON.parse(init.body));
-      return Response.json({ code: 0, data: { message_id: 'om_fixture_api_approval' } });
+      return Response.json({ code: 0, data: { message_id: `om_fixture_api_approval_${feishuMessages.length}` } });
     }
     if (url.hostname === 'media.fixture.invalid') {
       return new Response(mp4, { headers: { 'content-type': 'video/mp4', 'content-length': String(mp4.length) } });
@@ -184,9 +184,9 @@ async function main() {
   assert.equal(feishuMessages[0].receive_id, 'ou_fixture_admin');
   const button = JSON.parse(feishuMessages[0].content).elements.flatMap(element => element.actions || [])
     .find(item => item.value?.action === 'approval_approve').value;
-  async function clickApproval(openId, messageId, action = button.action, validSignature = true) {
+  async function clickApproval(openId, messageId, action = button.action, validSignature = true, payload = button) {
     const body = JSON.stringify({ header: { app_id: 'cli_fixture_approval', tenant_key: 'fixture-tenant', event_type: 'card.action.trigger' },
-      event: { operator: { open_id: openId }, action: { value: { ...button, action } } }, context: { open_message_id: messageId } });
+      event: { operator: { open_id: openId }, action: { value: { ...payload, action } } }, context: { open_message_id: messageId } });
     const now = String(Date.now());
     const signature = createHmac('sha256', validSignature ? 'fixture-feishu-signing-only' : 'wrong-key')
       .update(['sd2-feedback-relay-v1', now, body].join('\n')).digest('hex');
@@ -194,10 +194,10 @@ async function main() {
       method: 'POST', headers: { 'x-sd2-feedback-time': now, 'x-sd2-feedback-signature': signature }, body,
     })));
   }
-  assert.equal((await clickApproval('ou_fixture_member', 'om_fixture_api_approval')).body.toast.type, 'error');
+  assert.equal((await clickApproval('ou_fixture_member', 'om_fixture_api_approval_1')).body.toast.type, 'error');
   assert.equal((await clickApproval('ou_fixture_admin', 'om_another_message')).body.toast.type, 'error');
-  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval', button.action, false)).code, 401);
-  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval')).body.toast.type, 'error');
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_1', button.action, false)).code, 401);
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_1')).body.toast.type, 'error');
   const before = await prisma.apiCustomer.findUniqueOrThrow({ where: { user_id: member.id } });
   await assert.rejects(() => claimMemberApiKey(member.id), { code: 'APPROVAL_REQUIRED' });
   const approve = approverUserId => prisma.$transaction(tx => decideApproval(tx, { approvalId: approval.id, approverUserId, action: 'approve' }));
@@ -214,8 +214,8 @@ async function main() {
   await assert.rejects(() => approve(member.id), {
     code: memberRole === 'admin' ? 'OTHER_APPROVER_REQUIRED' : 'ADMIN_REQUIRED',
   });
-  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval')).body.toast.content, '申请已通过');
-  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval', 'approval_reject')).body.toast.content, '申请已通过');
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_1')).body.toast.content, '申请已通过');
+  assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_1', 'approval_reject')).body.toast.content, '申请已通过');
   assert.equal(await prisma.operationLog.count({ where: { action: 'approval_approve', target_id: approval.id } }), 1);
   const team = { user: member, customer: await prisma.apiCustomer.findUniqueOrThrow({ where: { id: before.id } }) };
   const outside = await provision('outside-fixture', 1);
@@ -382,7 +382,21 @@ async function main() {
   ]);
   assert.equal(allocations.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, 1);
-  console.log(`PASS ${memberRole} account approval and single Key, original account billing, replay, isolation, private media and recovery.`);
+
+  phase = 'Feishu rejection writeback';
+  Object.assign(process.env, { FEISHU_FEEDBACK_RECIPIENT_USER_ID: admin.id,
+    FEISHU_FEEDBACK_IDENTITY_SHA256: recipientIdentity(admin.id, admin.feishu_open_id, 'cli_fixture_approval', 'fixture-tenant') });
+  const rejectedMember = await prisma.user.create({ data: { name: 'Rejected member', username: 'fixture-member-rejected',
+    email: 'rejected@fixture.invalid', password_hash: 'synthetic', role: 'user', account_type: 'internal', status: 'active' } });
+  await requestMemberApi(rejectedMember.id);
+  assert.equal((await processApprovalDeliveries()).sent, 1);
+  const rejectButton = JSON.parse(feishuMessages[1].content).elements.flatMap(element => element.actions || [])
+    .find(item => item.value?.action === 'approval_reject').value;
+  const rejection = await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_2', 'approval_reject', true, rejectButton);
+  assert.equal(rejection.body.toast.content, '申请未通过');
+  assert.equal((await prisma.approvalRecord.findUniqueOrThrow({ where: { id: rejectButton.approvalId } })).status, 'rejected');
+  await assert.rejects(() => claimMemberApiKey(rejectedMember.id), { code: 'APPROVAL_REQUIRED' });
+  console.log(`PASS ${memberRole} Feishu approval/rejection, single Key, original account billing, replay, isolation, private media and recovery.`);
   await feedbackPrisma.$disconnect();
 }
 
