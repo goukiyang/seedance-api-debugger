@@ -486,4 +486,9 @@ export default {
     "previous": "647558c66ecb95444424db34d5109b5488956f41d5fdebd205a58393e0e09f2a",
     "current": "694ecad17b54c8b0769380447e3bfbe445716c2b3e1022140dde0a962115a9bd"
   },
+  // Signed download index reader only. No persisted data or account contracts.
+  "src/lib/bridge/releases.ts": {
+    "previous": "8938df8c8936bb941cf266c6423f3c138b780a00695bd4e99bbd60e120205dcd",
+    "current": "8557a36e52b55d3ae9f20475cfd6770304468059dfb4f2b9ed8827a41d16283d",
+  },
 };

@@ -1,10 +1,11 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '管理员可申请 API 使用权限',
+  title: '无限画布报价、上传和下载修复',
   outline: [
-    '管理员和普通成员在个人页申请，审批人可在飞书处理',
-    '生成记录和实际扣点归到 Key 所绑定的账号'
+    '报价前提示参考素材的尺寸或读取问题',
+    '按原上传编号查询尚未加入画布的素材',
+    '已就绪的 R2 成片按文件下载'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
