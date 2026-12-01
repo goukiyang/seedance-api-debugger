@@ -478,6 +478,11 @@ export default {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
   },
+  // Canvas text checks the model directory before contacting the provider. The operation log keeps its existing format.
+  "src/app/api/tools/ultimate-canvas/generate/route.ts": {
+    "previous": "704475fe4cd8406f6debee152d5f75e67144b289d392fee974a77d43c84aae55",
+    "current": "cd5f8947541d8363b31d49087334f4fc398141f4f5f4465c2b9e592b74f3fab7"
+  },
   "src/lib/canvas-reference-inputs.ts": {
     "previous": "2cdb193d09efe1de84747838b69e1b021228dc37e37342cf6badd7617e94e360",
     "current": "2641f6fac409a5e87cf0f09982d23caab38d263d019e022ea76c961503d0af7e"
