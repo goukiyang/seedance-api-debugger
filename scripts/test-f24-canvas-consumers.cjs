@@ -12,7 +12,7 @@ function functions(file, names, context) {
   const source = fs.readFileSync(path.join(root, file), 'utf8');
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.JS);
   const found = new Map();
-  const visit = node => { if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text)) found.set(node.name.text, node.getText(ast)); ts.forEachChild(node, visit); };
+  const visit = node => { if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text)) found.set(node.name.text, node.getText(ast).replace(/^export\s+/, '')); ts.forEachChild(node, visit); };
   visit(ast); assert.equal(found.size, names.length, 'all tests invoke real named consumer functions');
   const code = [...found.values()].join('\n') + '\nthis.actual = {' + names.join(',') + '};';
   vm.runInContext(ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
@@ -243,6 +243,53 @@ test('story document requests declare both supported canvas capabilities', async
   await request('/api/tasks/estimate', { duration: 5 });
   assert.deepEqual(requests[0].options.headers['x-canvas-capabilities'].split(','), ['canvas_video_batch_v1', 'canvas.references.v1']);
   assert.equal(requests[1].options.headers['x-canvas-capabilities'], undefined);
+});
+test('story replacement mounts only the selected old image in the server-confirmed canvas workspace', async () => {
+  const shared = functions('src/lib/canvas-workspace-client.ts', ['canvasWorkspaceHeaders', 'isCanvasWorkspaceKey'], vm.createContext({}));
+  const workspace = { version: 2, owner_id: 'user-a', document_id: 'doc-a', project_id: 'project-a',
+    video_card_id: 'card-a', workspace_key: 'uc2_' + '8'.repeat(64) };
+  const old = { type: 'image', identity: 'asset:old', assetId: 'old', referenceImageId: 'old-ref' };
+  const next = { type: 'image', identity: 'asset:new', assetId: 'new' };
+
+  for (const outcome of ['mounted', 'different-asset', 'different-document', 'already-linked']) {
+    const current = { current: { draft: { shots: [{ id: 'shot-04' }] }, references: { 'shot-04': old } } };
+    const calls = [];
+    let saves = 0;
+    const context = vm.createContext({ ...shared, current, userId: 'user-a', nodeId: 'story-a', failedSave: { current: null },
+      documentRef: { current: { id: 'doc-a', project_id: 'project-a',
+        workspace_context: outcome === 'different-document' ? { ...workspace, document_id: 'doc-b' } : workspace } },
+      assertCurrentContext() {}, change(work) { current.current = work; }, async save() { saves++; }, setNotice() {},
+      async fetch(path, options) {
+        calls.push({ path, options });
+        return { ok: true, async json() {
+          return { success: true, items: [{ kind: 'image', assetId: outcome === 'different-asset' ? 'other' : 'new', referenceImageId: 'linked-new' }] };
+        } };
+      },
+    });
+    const { selectReference } = functions('src/app/story-studio/story-studio.tsx', ['selectReference'], context);
+    const replacing = selectReference('shot-04', outcome === 'already-linked' ? { ...next, referenceImageId: 'existing-new' } : next);
+    if (outcome === 'different-document' || outcome === 'different-asset') {
+      await assert.rejects(replacing, outcome === 'different-document' ? /画布工作区未能确认/ : /原图未能关联/);
+      assert.equal(current.current.references['shot-04'], old);
+      assert.equal(saves, 0);
+    } else {
+      await replacing;
+      assert.equal(current.current.references['shot-04'].referenceImageId, outcome === 'mounted' ? 'linked-new' : 'existing-new');
+      assert.equal(saves, 1);
+    }
+    assert.equal(calls.length, outcome === 'different-document' || outcome === 'already-linked' ? 0 : 1);
+    if (calls.length) {
+      const [{ path, options }] = calls;
+      assert.equal(path, '/api/workspace/assets');
+      assert.equal(options.headers['x-tab-id'], workspace.workspace_key);
+      assert.equal(options.headers['x-canvas-document-id'], 'doc-a');
+      assert.equal(options.headers['x-canvas-project-id'], 'project-a');
+      assert.equal(options.headers['x-canvas-card-id'], 'card-a');
+      assert.equal(options.headers['x-canvas-node-id'], 'story-a');
+      assert.equal(options.headers['x-upload-owner-id'], 'user-a');
+      assert.deepEqual(JSON.parse(options.body), { selection: [{ assetId: 'new' }], role: 'reference_image' });
+    }
+  }
 });
 test('actual upload recovery keeps original request and never resends unknown bytes; stale account stops', async () => {
   const saved = new Map(); let rawUploads = 0, queries = 0;

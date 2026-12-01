@@ -11,6 +11,7 @@ import type { ContentKey } from '@/lib/content-reactions/types';
 import { ResourceLibraryPicker } from '@/components/ResourceLibraryPicker';
 import { useAppSession } from '@/lib/context/AppSessionContext';
 import { uploadFileAsAsset, UploadNotAcceptedError } from '@/lib/http/file-upload';
+import { canvasWorkspaceHeaders as canvasHeaders, isCanvasWorkspaceKey as validWorkspace } from '@/lib/canvas-workspace-client';
 import { readJsonResponse } from '@/lib/http/json-response';
 import type { PickerItem } from '@/lib/assets/picker-types';
 import { PromptMentionPopover, type PromptMentionCandidate } from '@/components/PromptMentionPopover';
@@ -34,11 +35,6 @@ type MentionRequest = { requestId: string; prompt: string; cursor: number; candi
 type UploadRequest = { requestId: string; userId: string; documentId: string; projectId: string; cardId: string | null;
   workspaceKey: string; files: Array<{ file: File; nodeId: string }> };
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
-const validWorkspace = (value: unknown): value is string => typeof value === 'string' && /^uc2_[a-f0-9]{64}$/.test(value);
-const canvasHeaders = (context: { workspaceKey: string; projectId: string | null; documentId: string | null; cardId: string | null; nodeId?: string }) => ({
-  'x-tab-id': context.workspaceKey, 'x-canvas-project-id': context.projectId || '', 'x-canvas-document-id': context.documentId || '',
-  'x-canvas-card-id': context.cardId || '', 'x-canvas-node-id': context.nodeId || '', 'x-canvas-capabilities': 'canvas.references.v1',
-});
 
 async function uploadCanvasOriginal(file: File, context: Omit<UploadRequest, 'files'> & { nodeId?: string },
   matches: () => boolean, onProgress?: NonNullable<Parameters<typeof uploadFileAsAsset>[1]>['onProgress']) {

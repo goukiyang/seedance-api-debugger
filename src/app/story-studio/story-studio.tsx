@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowDown, ArrowUp, Clapperboard, Eye, ImagePlus, Plus, RefreshCw, Save, Trash2, WandSparkles } from 'lucide-react';
 import { buildStoryPrompt, parseStoryShots, validateStoryDraft, parseStoryMaterials, composeStoryShot, separateStoryPrompt, storyGenerationPrompt, type StoryMaterial, type StoryDraft, type StoryShot } from '@/lib/story-workflow';
 import { canvasImageReferencePolicy } from '@/lib/canvas-image-references';
+import { canvasWorkspaceHeaders, isCanvasWorkspaceKey, type CanvasWorkspaceContext } from '@/lib/canvas-workspace-client';
 import { IMAGE_STUDIO_MODELS, IMAGE_STUDIO_MODEL_LABELS, IMAGE_STUDIO_MODEL_QUALITY_OPTIONS, imageStudioModelForNewSelection, IMAGE_STUDIO_QUALITY_LABELS, imageResolutionOptions, imageStudioNewQualityOptions, imageStudioQualityLabel } from '@/lib/image-studio/model-catalog';
 import { STUDIO_RATIOS } from '@/lib/image-studio/ratios';
 import { useProductDialog } from '@/components/useProductDialog';
@@ -36,7 +37,7 @@ import { useAppSession } from '@/lib/context/AppSessionContext';
 import { isClientSessionBlocked } from '@/lib/auth/client-session-boundary';
 
 type Document = { id: string; owner_user_id: string; project_id: string; title: string; revision: number;
-  status: string; updated_at: string; document_json: string };
+  status: string; updated_at: string; document_json: string; workspace_context?: CanvasWorkspaceContext | null };
 type TextRequest = { id: string; stage: 'script' | 'storyboard'; state: 'not_sent' | 'pending' | 'unconfirmed' | 'review' | 'rejected'; raw?: string; message?: string };
 function textRequestFailureState(cause: unknown, content: string): TextRequest['state'] {
   if (content) return 'review';
@@ -543,12 +544,24 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
     let referenceImageId = item.referenceImageId || (sameSelection ? existing.referenceImageId : undefined);
     if (!referenceImageId) {
       if (!item.assetId) throw Error('图片没有可用的原件编号');
+      const doc = documentRef.current!;
+      const scope = doc.workspace_context;
+      if (scope?.version !== 2 || scope.owner_id !== userId || scope.document_id !== doc.id
+        || scope.project_id !== doc.project_id || !isCanvasWorkspaceKey(scope.workspace_key)) {
+        throw Error('当前故事的画布工作区未能确认，请重新打开后再选原图');
+      }
+      const headers = canvasWorkspaceHeaders({ workspaceKey: scope.workspace_key, projectId: scope.project_id,
+        documentId: scope.document_id, cardId: scope.video_card_id, nodeId });
       const response = await fetch('/api/workspace/assets', { method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'x-tab-id': `ultimate-canvas:${documentRef.current!.project_id}:${snapshot.current?.context?.video_card_id || nodeId}` },
-        body: JSON.stringify({ assetId: item.assetId, role: 'reference_image' }) });
+        headers: { 'Content-Type': 'application/json', ...headers, 'x-upload-owner-id': userId },
+        body: JSON.stringify({ selection: [{ assetId: item.assetId }], role: 'reference_image' }) });
       const data = await response.json();
-      if (!response.ok || !data.success || typeof data.referenceImageId !== 'string') throw Error(data.error || data.message || '原图未能关联为参考图，请重新选择');
-      referenceImageId = data.referenceImageId;
+      const mounted = data.items?.find((value: { assetId: string; kind: string; referenceImageId?: string }) =>
+        value.assetId === item.assetId && value.kind === 'image');
+      if (!response.ok || !data.success || typeof mounted?.referenceImageId !== 'string' || !mounted.referenceImageId) {
+        throw Error(data.message || data.error || '原图未能关联为参考图，请重新选择');
+      }
+      referenceImageId = mounted.referenceImageId;
     }
     assertCurrentContext();
     change(materialId ? { ...current.current, materialReferences: { ...current.current.materialReferences, [materialId]: { ...item, referenceImageId } } }

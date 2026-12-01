@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '无限画布参考素材编辑修复',
+  title: '故事分镜更换原图修复',
   outline: [
-    '移除参考素材后可撤销，连线和原来的参考位置一并恢复',
-    '混用画布连线和素材库时，已选的首尾帧保持顺序'
+    '可直接从素材库选用已有图片作为分镜原图',
+    '更换原图时按当前故事的画布工作区关联素材'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
