@@ -7,9 +7,11 @@ import { getSession, type SessionUser } from '@/lib/auth/session';
 import { assertInternalOnly } from '@/lib/access/feature-guard';
 import {
   createMuskChatCompletion,
+  fetchMuskUpstreamModels,
   getMuskApiSettings,
   isMuskApiReady,
   MuskApiError,
+  resolveMuskChatModels,
 } from '@/lib/integrations/musk';
 import { AuthError } from '@/lib/auth/session';
 import { getProjectForGeneration } from '@/lib/projects/permissions';
@@ -274,6 +276,10 @@ export async function POST(request: NextRequest) {
   const sourceRequestId = typeof body.source_request_id === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(body.source_request_id) ? body.source_request_id : null;
   try {
     await assertSupplementaryModelEnabled('text', selectedSettings.default_model);
+    const directory = await fetchMuskUpstreamModels(settings);
+    if (directory && !(await resolveMuskChatModels(settings, directory)).includes(selectedSettings.default_model)) {
+      throw new MuskApiError('所选文字模型不可用，请重新选择；原稿已保留。', 409, 'musk_api_model_unavailable');
+    }
     const globalRules = await getCanvasTextSettings();
     const compiled = compileCanvasTextRules(globalRules, canvasRulePurpose(kind, mode, body.textPurpose), contextRules);
     ruleTrace = compiled.trace;

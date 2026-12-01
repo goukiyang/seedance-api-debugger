@@ -7,6 +7,7 @@ const ts = require('typescript');
 const workflow = require('../public/tools/ultimate-canvas/generation-node-workflow.js');
 const interactions = require('../public/tools/ultimate-canvas/generation-node-interactions.js');
 const commands = require('../public/tools/ultimate-canvas/canvas-commands.js');
+const backend = require('../public/tools/ultimate-canvas/backend-contract.js');
 const root = path.resolve(__dirname, '..');
 function functions(file, names, context) {
   const source = fs.readFileSync(path.join(root, file), 'utf8');
@@ -20,6 +21,72 @@ function functions(file, names, context) {
 }
 const tests = [], test = (name, run) => tests.push({ name, run });
 const plain = value => JSON.parse(JSON.stringify(value));
+test('restoring a text or script body also restores its story entry', () => {
+  const body = {
+    entry: null,
+    set innerHTML(text) { this.content = text; this.entry = null; },
+    appendChild(entry) { this.entry = entry; }
+  };
+  const card = { querySelector(selector) { return selector === '.node-body' ? body : body.entry; } };
+  const node = { id: 'story', type: 'text', data: { authoredText: '已保存的镜头构思' } };
+  const runtime = { documentWritable: true, contextSwitching: false };
+  const context = vm.createContext({
+    engine: { nodes: new Map([[node.id, node]]) }, canvasRuntime: runtime,
+    CSS: { escape: value => value }, window: { UltimateCanvasIcons: () => '' }, escapeHtml: value => value,
+    document: { querySelector: () => card, createElement: () => ({ dataset: {} }) }
+  });
+  const { renderTextNodeBody } = functions('public/tools/ultimate-canvas/app.js', ['renderStoryEntry', 'renderTextNodeBody'], context);
+  renderTextNodeBody(card, node);
+  assert.match(body.content, /已保存的镜头构思/);
+  assert.equal(body.entry?.dataset.storyEntry, 'story');
+  assert.equal(body.entry?.disabled, false);
+  runtime.documentWritable = false;
+  node.type = 'script';
+  renderTextNodeBody(card, node);
+  assert.equal(body.entry?.dataset.storyEntry, 'story');
+  assert.equal(body.entry?.disabled, true);
+});
+test('ordinary canvas model choices intersect the active directory without rewriting the saved choice', async () => {
+  const text = { enabled: true, model: 'gpt-5.5', model_options: [{ value: 'gpt-5.5' }, { value: 'gpt-5.6-luna' }] };
+  const bootstrap = { capabilities: { text } };
+  let refreshed = false;
+  const context = vm.createContext({ canvasRuntime: { bootstrap },
+    requestJson: async path => {
+      assert.equal(backend.resolveApiEndpoint(path, '', 'https://canvas.test'), '/api/llm/models');
+      return { models: [{ id: 'gpt-5.6-luna' }, { id: 'unknown-model' }] };
+    },
+    updateGenerationLabels: data => { refreshed = data === bootstrap; }
+  });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['canvasTextModelOptions', 'refreshCanvasTextModelDirectory'], context);
+  assert.equal(actual.canvasTextModelOptions(text).length, 2);
+  await actual.refreshCanvasTextModelDirectory(bootstrap);
+  assert.deepEqual(plain(actual.canvasTextModelOptions(text)), [{ value: 'gpt-5.6-luna' }]);
+  assert.equal(text.model, 'gpt-5.5');
+  assert.equal(refreshed, true);
+});
+test('the actual canvas text route rejects a withdrawn model before sending the prompt', async () => {
+  const calls = [];
+  class MuskError extends Error {
+    constructor(message, status, code) { super(message); this.status = status; this.code = code; }
+  }
+  const context = vm.createContext({
+    SUPPORTED_TEXT_KINDS: new Set(['text', 'script']), MAX_PROMPT_LENGTH: 12000,
+    getSession: async () => ({ id: 'test-admin', role: 'admin' }), assertInternalOnly() {},
+    NextResponse: { json: (body, options) => ({ body, status: options?.status || 200 }) },
+    getMuskApiSettings: async () => ({ default_model: 'gpt-5.5' }), isMuskApiReady: () => true,
+    assertSupplementaryModelEnabled() {}, fetchMuskUpstreamModels: async () => ['gpt-5.6-luna'],
+    resolveMuskChatModels: async (_settings, directory) => directory,
+    Error, MuskApiError: MuskError, AuthError: class extends Error {}, writeCanvasLog() {},
+    createMuskChatCompletion(...args) { calls.push(args); }
+  });
+  const { POST } = functions('src/app/api/tools/ultimate-canvas/generate/route.ts', [
+    'POST', 'cleanString', 'normalizeKind', 'compactSourceNodes', 'trimForPrompt', 'assertCanUseCanvasDocument'
+  ], context);
+  const result = await POST({ json: async () => ({ kind: 'text', prompt: '旧构思' }) });
+  assert.equal(result.status, 409);
+  assert.match(result.body.error, /原稿已保留/);
+  assert.deepEqual(calls, []);
+});
 test('rechecking a finished video saves only when its delivery or original request state changes', () => {
   const saves = [];
   const taskId = 'old-video';

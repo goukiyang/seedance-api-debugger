@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '画布重开保存修复',
+  title: '故事与分镜入口和文字选型修复',
   outline: [
-    '打开画布查询旧视频时，状态相同不会触发保存',
-    '成片就绪、任务失败或取消等实际变化仍会保存'
+    '有正文的文字节点重新打开后，仍可进入故事与分镜',
+    '文字选型核对实际可用模型，原稿和已保存选型可找回'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

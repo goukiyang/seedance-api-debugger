@@ -2026,12 +2026,19 @@
         `;
     }
 
+    function canvasTextModelOptions(capability) {
+        const configured = capability?.model_options || [];
+        return Array.isArray(capability?.live_model_ids)
+            ? configured.filter(model => capability.live_model_ids.includes(model.value))
+            : configured;
+    }
+
     function updateGenerationLabels(data) {
         const caps = data?.capabilities || {};
         document.querySelectorAll('[data-text-model]').forEach(select => {
             const node = engine.nodes.get(select.closest('.canvas-node')?.dataset.nodeId);
             const selected = node?.data?.textModel || caps.text?.model || 'gpt-5.5';
-            const models = [...(caps.text?.model_options || [])];
+            const models = canvasTextModelOptions(caps.text);
             const available = models.some(item => item.value === selected);
             select.disabled = !caps.text?.enabled || !models.length;
             const key = JSON.stringify(models);
@@ -2172,6 +2179,7 @@
             canvasRuntime.bootstrapLoaded = true;
             canvasRuntime.bootstrapError = null;
             applyBootstrapState(data);
+            void refreshCanvasTextModelDirectory(data);
             if (options.restoreDocument !== false) {
                 await loadCanvasDocument({ clearWhenMissing: options.clearWhenMissing !== false });
             }
@@ -2186,6 +2194,17 @@
             showCanvasNotice(error?.message || '后台能力读取失败，请刷新后重试。', 'error');
             return null;
         }
+    }
+
+    async function refreshCanvasTextModelDirectory(bootstrap) {
+        const text = bootstrap.capabilities?.text;
+        if (!text?.enabled) return;
+        try {
+            const directory = await requestJson('/api/llm/models', { cache: 'no-store' });
+            if (canvasRuntime.bootstrap !== bootstrap || !Array.isArray(directory.models)) return;
+            text.live_model_ids = directory.models.map(model => model.id);
+            updateGenerationLabels(bootstrap);
+        } catch { /* A catalog read failure does not prove a model was removed. */ }
     }
 
     let modelAvailabilityRefreshPending = false;
@@ -2205,6 +2224,7 @@
             // Refresh capabilities only: never restore/save the document or resubmit an original task.
             canvasRuntime.bootstrap = { ...before, capabilities: data.capabilities, modelAvailabilityRevision: data.modelAvailabilityRevision };
             updateGenerationLabels(canvasRuntime.bootstrap);
+            void refreshCanvasTextModelDirectory(canvasRuntime.bootstrap);
         } catch (error) { showCanvasNotice(error?.message || '模型开放状态尚未刷新，原参数已保留', 'warn'); }
         finally { modelAvailabilityRefreshPending = false; }
     }
@@ -6080,6 +6100,7 @@
         const body = nodeEl.querySelector('.node-body');
         if (body) body.innerHTML = `<div class="node-text-content${typeof node.data?.authoredText !== 'string' && node.data?.generatedText ? ' generated-text-content' : ''}" contenteditable="true" style="white-space:pre-wrap"
             data-placeholder="在这里输入你的故事...">${escapeHtml(value)}</div>`;
+        renderStoryEntry(node.id);
     }
 
     function applyTextGenerationResult(nodeEl, payload, result) {
@@ -7326,8 +7347,9 @@
         const api = window.CanvasGenerationAPI;
         const payload = savedPayload || collectGenerationPayload(nodeEl);
         if (!api || !payload) return;
-        if (['text', 'script'].includes(payload.kind) && !canvasRuntime.bootstrap?.capabilities?.text?.model_options?.some(item => item.value === payload.model)) {
-            showCanvasNotice('所选文字模型已关闭，请选择已开放模型；原输入已保留', 'warn'); return;
+        if (['text', 'script'].includes(payload.kind)
+            && !canvasTextModelOptions(canvasRuntime.bootstrap?.capabilities?.text).some(item => item.value === payload.model)) {
+            showCanvasNotice('所选文字模型不可用，请重新选择；原输入已保留。', 'warn'); return;
         }
 
         if (payload.kind === 'image') {
