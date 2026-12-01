@@ -1,3 +1,9 @@
+<!-- CANVAS-QA01-20261130-MATERIALS -->
+## CANVAS-QA01 已有参考
+
+[无限画布设计师工作流正式测试工单](../../tasks/todo/2026-11-30-canvas-workflow-test-plan.md) 已登记。历史附件沿项目本机 [LibTV 原单 §9](../../tasks/todo/2026-10-21-libtv-detail-fixes-preflight.md#9-附件与交接正文) 查阅，组框、故事板与刷新记录为界面对照。本轮暂无实测素材、样片或费用证据，后续原件及账本明细留私有资料。
+<!-- /CANVAS-QA01-20261130-MATERIALS -->
+
 <!-- FB-PULL-20261112-MATERIALS -->
 ## 2026-11-12 后台提交反馈与Ark受控传图修复（v0.148.4已部署待手验）
 
