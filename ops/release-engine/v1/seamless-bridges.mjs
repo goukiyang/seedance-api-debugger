@@ -1,5 +1,10 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // A successful retry appends assets at the existing terminal output. Both versions read the same run and asset fields.
+  "src/lib/tools/toolflow-runtime.ts": {
+    "previous": "1dcaa3ce4b0fbe38353a253c6aae434f2a19349db29cb2c6381c8cd1d8244da6",
+    "current": "2300abb1a6c637aa96af90dd5a9f01dbbf3bddbc05cd4236cb75846bb9a871dd"
+  },
   // The review service uses separate, account-owned storage keys.
   "src/app/api/bridge/gpt-reviews/route.ts": {
     "previous": null,
