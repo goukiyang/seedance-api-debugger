@@ -350,3 +350,20 @@ Ego 正式 v0.152.12，依次执行 T19 至 T22，最后核对 T23 的时间线�
 - 源提交 `640e790d1cddcd1591f42e12a70e793cc5ae3bb0` 已推送。无感发布 `87f791c8-08ff-4506-97be-c19a6fcb63f9` 完成，主站 BUILD `m4zaNR7rElrqG42ogIJrF`，两条公网入口读回 v0.152.13。
 - Ego 从同一分镜修订 7 出发，点击第 5 格「更换原图」，选择同一旧图 X。关联从 HTTP 500 恢复为 HTTP 200，返回该画布的素材关联编号。刷新后九镜顺序仍为 `01、08、02、03、04、05、06、07、09`，第 5 格仍是镜头 04，已选原图是 X。展开「可选镜头设置与素材」后，可打开并查看实际图片。折叠时只见长文件名，无法直接辨认画面。 [重开截图](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-X-reopened.png) [图片预览](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-X-preview.png)
 - 把镜头 04「送回画布」，界面提示「视频节点已保存，尚未提交生成」。修订 9 确认四个视频节点分别绑定固定镜头和素材。04 的实际估价输入为 X，02、05、09 仍使用各自原图。四笔估价均 HTTP 200、25 点。项目 B 回查 HTTP 200，0 条生成记录、0 条成本流水，新增 0 点。估价输入已验证，真实生成待验。分镜组无按位置跟随的引用入口。 [估价和项目读回](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-X-estimate.json)
+
+## 10. T05 原上传与 T14 密集画布零点续测
+
+### 10.1 T05 原上传重开
+
+- 基线为正式 v0.152.13。Ego 重开首轮测试画布 `canvas-dce852c05e96ed8af79dc5c98f73c8ad447ee477da61444344ec1bac3b9fb65e`，服务器仍是修订 29，已保留本机草稿备份。浏览器还有原上传编号、5056 字节 PNG 指纹及预分配的节点，但没有恢复托盘。用原号只读核对，HTTP 200，原件 `repair-shop.png` 已入库，关联回执为空，服务器画布缺原节点。 [原号证据](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-T05-v015213-original-readback.json)
+- 修复沿用原上传标记、画布关联接口和保存回执。重开后恢复待核对条目。新记录保存原项目和视频卡，确认同一目标才接原关联，节点持久化后清除标记。旧记录缺少卡信息时只查原件和原回执，可按找到的文件名从素材库选用。16 项实际调用方检查通过，源 `f446472ab35fe445a6c2447ed2ce712997213ffe` 已推送。v0.152.14 完整 Linux 构建、高清和收费检查通过，无感发布 `f3dde497-9816-410b-991b-9781f3b1de5f` 完成。正式 BUILD `hZTLMSXPd3AG2qAbFgkgP`，双域均读回 v0.152.14。
+- **首轮旧件回查。** 原画布重开显示待核对条目。核对本机备份后沿页面选择「继续使用服务器稿」，再点击「核对原上传」。托盘显示 `repair-shop.png`，说明当前旧记录缺少原视频卡，可按文件名从素材库选用。同一资产在个人素材选择接口可见且可用。服务器原稿仍为修订 29，本机备份仍在，旧原号没有创建新的关联。 [旧件找回截图](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-T05-v015214-legacy-file-found.png)
+- **新记录按原号恢复。** 在项目 B 的独立测试稿 `canvas-ac799935c85928e4e70743dc817daea05a0a4aadfa750a31a90cddc63e637b33` 拖入同一 5056 字节测试原件并复用同一资产。测试只在该页截停首次关联请求，页面显示「原件已上传，关联待核对」。刷新后条目恢复，服务端在点击前仍无关联。点击「核对原上传」后，原号 `4a81045b-662b-4d7c-89dd-9eec08ebb4b8` 的查原件、关联均 HTTP 200，沿同一预分配节点与原资产恢复。实际恢复请求只查原件和提交关联信息。修订 3 读回同一节点，图片已解码。再次刷新后预览仍可见，追踪标记和待恢复条目均已清除。项目 B 仍为 0 条生成、0 条成本流水。本轮新增 0 点。 [断点截图](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-T05-v015214-association-interrupted.png) [重开后待恢复](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-T05-v015214-reopened-pending.png) [原号与保存回执](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-T05-v015214-fixture-recovery.json) [再次重开的图片](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-T05-v015214-reopened-saved.png)
+
+
+### 10.2 T14 密集测试稿的缩放和输入焦点
+
+- 正式 v0.152.13，Ego 打开此前的 32 节点测试稿 `canvas-56b73a70d589a288769a56eac68c29b750e4093adfe3ade8bfb7054fceeda317`。里面是 24 个视频草稿和 8 个图片节点。一次从发起导航到 32 节点可见且显示「已保存」约 6.0 秒。随后 56 个图片元素完成解码。该计时包含当次网络和 Ego 控制耗时。八个节点同名「视频 2」，本次利用布局与节点身份选中其中一个。
+- 鼠标点「适应视口」由 100% 到 10%，按一次放大到 20%，按一次缩小停在 15%，需要再点「适应视口」才能回到全览。原因是手动缩放最低 15%，适应视口可低于 15%。 [密集画布截图](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-T14-dense-canvas-15-percent.png)
+- 鼠标选中第二镜并聚焦提示词，Chromium 输入合成事件实际进入该文本框。取消合成后原文字、焦点和 32 个节点均保留。退出文本框后，按空格拖动画布，视口偏移与鼠标位移一致，节点数量保留。此样本覆盖浏览器输入合成及空格拖动，实际 macOS 中文输入法和旧业务大稿的多媒体播放仍待验。
+- 旧离线脚本 `can37-canvas-smoke` 的多组拖动断言假定选中一个组内节点就拖整组。现行 W2 要求显式选组才带动整组，同一脚本和拖动实现与本次修复前一致。该断言沿用旧合同，未作为本次上传恢复的发布判断。
