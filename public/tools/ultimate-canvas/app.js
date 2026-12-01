@@ -644,7 +644,7 @@
             }, 'Canvas request endpoint is not allowed.');
         }
         const hasPayload = options.payload !== undefined;
-        const payload = hasPayload && endpoint.startsWith('/api/tools/ultimate-canvas/') && !/\/(?:images|styles)\/generate$/.test(endpoint)
+        const payload = hasPayload && endpoint.startsWith('/api/tools/ultimate-canvas/') && !/\/(?:quote|(?:images|styles)\/generate)$/.test(endpoint)
             ? { ...options.payload, required_capabilities: ['role.v1', 'role.workflow.v1', 'role.collaboration.v2', 'canvas_video_batch_v1', 'canvas.references.v1'] } : options.payload;
         const body = options.body !== undefined
             ? options.body
@@ -4640,9 +4640,9 @@
         return { projectId: canvasRuntime.selectedProjectId, cardId: canvasRuntime.selectedVideoCardId,
             branchId: payload.videoBranchId || canvasRuntime.selectedVideoBranchId, documentId: canvasRuntime.documentId,
             nodeId: payload.nodeId, workspaceKey: canvasWorkspaceKey(), requestId: payload.requestId,
-            mode: payload.mode, prompt: promptWithConnectedText(payload), promptUserEdited: true,
+            mode: payload.mode ?? data.mode, prompt: promptWithConnectedText(payload), promptUserEdited: true,
             ...(payload.promptMentions ? { promptMentions: payload.promptMentions } : {}),
-            referenceImageIds: payload.referenceImageIds || collectReferenceImageIds(payload),
+            referenceImageIds: payload.referenceImageIds ?? generationReferenceImageIds(payload.nodeId),
             canvasReferences: payload.canvasReferences || canvasReferencesForNode(payload.nodeId),
             settings: payload.settings || {} };
     }
@@ -7210,7 +7210,7 @@
         }
 
         const originalNode = engine.nodes.get(payload.nodeId), originalSubmission = originalNode?.data?.videoSubmission;
-        const originalUnsent = originalSubmission?.requestId === payload.requestId
+        const originalUnsent = originalSubmission && originalSubmission.requestId === payload.requestId
             && canvasRuntime.unsentVideoRequests.get(payload.nodeId) === originalSubmission
             && originalSubmission.userId === canvasRuntime.bootstrap?.user?.id && originalSubmission.documentId === canvasRuntime.documentId;
         if (payload.kind === 'video' && originalSubmission?.state === 'unconfirmed' && !originalUnsent) {

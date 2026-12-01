@@ -92,6 +92,60 @@ test('actual duplicate preserves typed input task identity but strips execution 
   assert.equal(data.canvas_references.items[0].taskId, 'input-task'); assert.equal(data.canvas_references.items[0].sourceNodeId, 'copied-source');
   assert.deepEqual(references.items[0].sourceNodeId, 'source');
 });
+test('actual image quote keeps its strict body while canvas writes retain capabilities', async () => {
+  const requests = [];
+  const ctx = vm.createContext({ backendEndpoint: url => url, workspaceHeaders: () => ({}), fetch: async (url, options) => {
+    requests.push({ url, options }); return { ok: true, text: async () => '{}' };
+  } });
+  const { requestJson } = functions('public/tools/ultimate-canvas/app.js', ['requestJson'], ctx);
+  const quote = { kind: 'image', project_id: 'project-a', model: 'gpt-image-2.6-sunburst', count: 1 };
+  await requestJson('/api/tools/ultimate-canvas/quote', { method: 'POST', payload: quote });
+  await requestJson('/api/tools/ultimate-canvas/document', { method: 'POST', payload: { document_id: 'document-a' } });
+  assert.deepEqual(JSON.parse(requests[0].options.body), quote);
+  assert.match(requests[0].options.headers['x-canvas-capabilities'], /canvas\.references\.v1/);
+  assert.ok(JSON.parse(requests[1].options.body).required_capabilities.includes('canvas.references.v1'));
+});
+test('background video quote uses the same reference order and mode as the video node', () => {
+  const engine = { nodes: new Map([
+    ['target', { id: 'target', type: 'video', data: { mode: 'first-last-frame-video' } }],
+    ['door', { id: 'door', type: 'image', data: { assetId: 'asset-door', referenceImageId: 'ref-door' } }],
+    ['lamp', { id: 'lamp', type: 'image', data: { assetId: 'asset-lamp', referenceImageId: 'ref-lamp' } }],
+  ]), connections: [{ from: 'door', to: 'target' }, { from: 'lamp', to: 'target' }] };
+  const ctx = vm.createContext({ engine, canvasRuntime: { selectedProjectId: 'p', documentId: 'd', selectedVideoCardId: 'c' },
+    canvasWorkspaceKey: () => '', promptWithConnectedText: payload => payload.prompt,
+    window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['videoGenerationRequestInput', 'generationReferenceItems',
+    'generationReferenceImageIds', 'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], ctx);
+  const settings = { provider: 'seedance', model: 'dreamina-seedance-2-0-260128', ratio: '16:9', duration: 5, resolution: '480p' };
+  const request = workflow.videoPricingRequest(actual.videoGenerationRequestInput({ nodeId: 'target', settings })).payload;
+  assert.equal(request.generation_mode, 'first_last_frame');
+  assert.deepEqual(plain(request.reference_image_ids), ['ref-door', 'ref-lamp']);
+  assert.deepEqual(plain(request.canvas_references.items.map(item => item.role)), ['first', 'last']);
+});
+test('first video request reaches readiness and an unresolved original still only recovers', async () => {
+  const node = { data: {} }, checked = [], recovered = [];
+  const ctx = vm.createContext({ engine: { nodes: new Map([['target', node]]) }, window: { CanvasGenerationAPI: {} },
+    canvasRuntime: { unsentVideoRequests: new Map(), documentId: 'd', bootstrap: { user: { id: 'u' } } },
+    recoverVideoSubmission: async id => recovered.push(id),
+    generationReadiness: payload => { checked.push(payload.nodeId); return { ready: false }; }, showCanvasNotice() {} });
+  const { submitNodeGeneration } = functions('public/tools/ultimate-canvas/app.js', ['submitNodeGeneration'], ctx);
+  await submitNodeGeneration({}, {}, { kind: 'video', nodeId: 'target' });
+  node.data.videoSubmission = { requestId: 'original', userId: 'u', documentId: 'd', state: 'unconfirmed' };
+  await submitNodeGeneration({}, {}, { kind: 'video', nodeId: 'target' });
+  assert.deepEqual(checked, ['target']);
+  assert.deepEqual(recovered, ['target']);
+});
+test('story document requests declare both supported canvas capabilities', async () => {
+  const requests = [];
+  const ctx = vm.createContext({ DOC_API: '/api/tools/ultimate-canvas/document', fetch: async (url, options) => {
+    requests.push({ url, options }); return { ok: true, json: async () => ({}) };
+  } });
+  const { request } = functions('src/app/story-studio/story-studio.tsx', ['request'], ctx);
+  await request('/api/tools/ultimate-canvas/document', { document_json: '{}' });
+  await request('/api/tasks/estimate', { duration: 5 });
+  assert.deepEqual(requests[0].options.headers['x-canvas-capabilities'].split(','), ['canvas_video_batch_v1', 'canvas.references.v1']);
+  assert.equal(requests[1].options.headers['x-canvas-capabilities'], undefined);
+});
 test('actual upload recovery keeps original request and never resends unknown bytes; stale account stops', async () => {
   const saved = new Map(); let rawUploads = 0, queries = 0;
   const identity = { hash: 'a'.repeat(64), fileSize: 10, mimeType: 'image/png' };

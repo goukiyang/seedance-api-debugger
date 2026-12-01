@@ -82,7 +82,7 @@ async function request<T>(url: string, body?: unknown, method = 'POST', timeoutM
   try {
     const response = await fetch(url, { method: body ? method : 'GET', credentials: 'same-origin', cache: 'no-store', signal: controller?.signal,
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}),
-        ...(url.split('?')[0] === DOC_API ? { 'x-canvas-capabilities': 'canvas_video_batch_v1' } : {}) },
+        ...(url.split('?')[0] === DOC_API ? { 'x-canvas-capabilities': 'canvas_video_batch_v1,canvas.references.v1' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) });
     let data;
     try { data = await response.json(); } catch { throw new Error('服务返回未能确认，请保留当前草稿'); }
@@ -750,6 +750,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
     const settings = { ...mediaSettings };
     const quotedProjectId = documentRef.current!.project_id;
     const quotedVideoCardId = snapshot.current!.context?.video_card_id;
+    if (kind === 'video' && !quotedVideoCardId) throw Error('请先在画布选择视频卡，再生成视频。');
     const assertQuoteContext = () => {
       assertCurrentContext();
       if (documentRef.current?.project_id !== quotedProjectId || snapshot.current?.context?.video_card_id !== quotedVideoCardId) throw Error('保存位置已变化，请重新报价；后续项未派发');
