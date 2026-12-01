@@ -7263,15 +7263,21 @@
             try {
                 const settings = payload.settings || {}, actorId = canvasRuntime.bootstrap?.user?.id;
                 const signature = videoEstimateSignature(settings, payload.nodeId);
+                const assertCurrentQuote = () => {
+                    if (canvasRuntime.bootstrap?.user?.id !== actorId
+                        || !window.UltimateCanvasGenerationInteractions.generationContextMatches(quotedContext, currentGenerationContext(payload.nodeId))
+                        || videoEstimateSignature(generationSettingsForNode(submittingNode), payload.nodeId) !== signature) {
+                        throw Error('画布或参数已变化，请重新确认价格。');
+                    }
+                };
                 const descriptor = window.UltimateCanvasGenerationNodes.videoPricingRequest(videoGenerationRequestInput(payload), originalUnsent ? originalSubmission.input : undefined);
                 const quote = await requestJson(descriptor.url, { method: descriptor.method, payload: descriptor.payload, cache: 'no-store', headers: { 'x-app-session-user': actorId } });
+                assertCurrentQuote();
                 const pricedSettings = window.UltimateCanvasGenerationNodes.withVideoPricingQuote(settings, quote,
                     originalUnsent ? originalSubmission.input.max_estimated_cost : settings.maxEstimatedCost);
-                if (!originalUnsent && !await requestCanvasConfirmation({ title: '生成视频', message: `本次 1 个视频，预计 ${quote.estimatedCost} 点。`, detail: '失败或受理未知时先查询原任务，不会自动重新生成。', confirmLabel: `确认 ${quote.estimatedCost} 点` })) return;
-                if (canvasRuntime.bootstrap?.user?.id !== actorId
-                    || !window.UltimateCanvasGenerationInteractions.generationContextMatches(quotedContext, currentGenerationContext(payload.nodeId))
-                    || videoEstimateSignature(generationSettingsForNode(submittingNode), payload.nodeId) !== signature) {
-                    showCanvasNotice('画布或参数已变化，请重新确认价格。', 'warn'); return;
+                if (!originalUnsent) {
+                    if (!await requestCanvasConfirmation({ title: '生成视频', message: `本次 1 个视频，预计 ${quote.estimatedCost} 点。`, detail: '失败或受理未知时先查询原任务，不会自动重新生成。', confirmLabel: `确认 ${quote.estimatedCost} 点` })) return;
+                    assertCurrentQuote();
                 }
                 payload.settings = pricedSettings;
             } catch (error) { showCanvasNotice(error.message || '报价失败，请重试；未提交。', 'warn'); return; }

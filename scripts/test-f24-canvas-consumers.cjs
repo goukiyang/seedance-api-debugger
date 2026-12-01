@@ -135,6 +135,44 @@ test('first video request reaches readiness and an unresolved original still onl
   assert.deepEqual(checked, ['target']);
   assert.deepEqual(recovered, ['target']);
 });
+test('single-video quote checks changes both before and after confirmation', async () => {
+  for (const stage of ['before-confirmation', 'during-confirmation', 'unchanged']) {
+    const node = { data: {}, settings: { provider: 'seedance', ratio: '16:9' } };
+    const payload = { kind: 'video', nodeId: 'target', settings: { ...node.settings } };
+    const notices = [];
+    let confirmations = 0, submissions = 0;
+    const changeRatio = () => { node.settings = { ...node.settings, ratio: '9:16' }; };
+    const ctx = vm.createContext({
+      engine: { nodes: new Map([['target', node]]) },
+      window: { CanvasGenerationAPI: {}, UltimateCanvasGenerationNodes: workflow,
+        UltimateCanvasGenerationInteractions: interactions },
+      canvasRuntime: { bootstrap: { user: { id: 'u' } }, unsentVideoRequests: new Map(),
+        pendingGenerationSubmissions: { start: () => { submissions++; return false; } } },
+      generationReadiness: () => ({ ready: true }), hasCurrentGenerationSubmission: () => false,
+      canvasVideoBatchScope: () => ({}), readCanvasVideoBatches: async () => {},
+      canvasVideoBatchCurrent: () => true, videoBatchController: { peek: () => ({}), blocked: () => false },
+      canvasVideoBatchInputSignature: item => item.settings.ratio, collectGenerationPayload: () => ({ settings: node.settings }),
+      currentGenerationContext: () => ({ epoch: 1, documentId: 'd', nodeId: 'target', node }),
+      videoEstimateSignature: settings => settings.ratio, generationSettingsForNode: () => node.settings,
+      videoGenerationRequestInput: item => item, showCanvasNotice: message => notices.push(message),
+      requestJson: async () => {
+        if (stage === 'before-confirmation') changeRatio();
+        return { estimatedCost: 25, pricing_revision: 'rate-v1', pricing_quote_token: 'synthetic' };
+      },
+      requestCanvasConfirmation: async () => {
+        confirmations++;
+        if (stage === 'during-confirmation') changeRatio();
+        return stage !== 'unchanged';
+      },
+    });
+    const { submitNodeGeneration } = functions('public/tools/ultimate-canvas/app.js', ['submitNodeGeneration'], ctx);
+    await submitNodeGeneration({}, {}, payload);
+    assert.equal(confirmations, stage === 'before-confirmation' ? 0 : 1, stage);
+    assert.equal(submissions, 0, stage);
+    assert.deepEqual(notices, stage === 'unchanged' ? [] : ['画布或参数已变化，请重新确认价格。'], stage);
+    assert.equal(node._videoQuoteBusy, false);
+  }
+});
 test('story document requests declare both supported canvas capabilities', async () => {
   const requests = [];
   const ctx = vm.createContext({ DOC_API: '/api/tools/ultimate-canvas/document', fetch: async (url, options) => {
