@@ -141,7 +141,7 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
       if (task.model !== parsedModel.model || task.duration !== duration || task.resolution !== resolution) throw new AuthError('重试报价与原任务不同', 409);
       body = savedVideoPricingContextInput(task);
     }
-    const canvasInput = body ? await resolveCanvasReferenceInputs(user, { ...body, provider, model: parsedModel.model }, prisma, { target: 'video' }) : null;
+    const canvasInput = body ? await resolveCanvasReferenceInputs(user, { ...body, provider, model: parsedModel.model }, prisma, { target: 'video', forVideoQuote: true }) : null;
     if (body) body = applyCanvasReferenceInputs(body, canvasInput);
     const context = provider !== 'volcengine_ip' && body && (body.project_id || body.video_card_id) ? await resolveVideoPricingContext(user, {
       ...body, provider, model: parsedModel.model, resolution, duration,

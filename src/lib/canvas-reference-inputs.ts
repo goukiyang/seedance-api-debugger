@@ -7,7 +7,8 @@ import { canReadStudioAsset } from '@/lib/image-studio/protected-assets';
 import { assertCanViewTask } from '@/lib/projects/permissions';
 import { ordinaryVideoTaskWhere } from '@/lib/video/multiview-task-privacy';
 import { USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
-import { seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
+import { isReferenceMediaTooSmall, referenceMediaTooSmallMessage, seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
+import { isPubliclyReachableUrl } from '@/lib/assets/public-storage';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { resolveCanvasWorkspaceScope, type CanvasWorkspaceScope } from './canvas-workspace';
 import { CanvasReferenceError, canvasReferencesRequired, normalizeCanvasReferences, requireCanvasReferencesCapability, type CanvasReferences } from './canvas-references';
@@ -20,7 +21,7 @@ export function canvasAssetSourceVersion(asset: { id: string; type: string; orig
 }
 function fail(message: string, status = 409): never { throw new AuthError(message, status); }
 export async function resolveCanvasReferenceInputs(user: SessionUser, body: Record<string, unknown>, db: Prisma.TransactionClient = prisma,
-  options: { target?: 'image' | 'video'; imageLimit?: number; scope?: CanvasWorkspaceScope; validateLimits?: boolean } = {}) {
+  options: { target?: 'image' | 'video'; imageLimit?: number; scope?: CanvasWorkspaceScope; validateLimits?: boolean; forVideoQuote?: boolean } = {}) {
   try {
     const submitted = normalizeCanvasReferences(body.canvas_references);
     const context = body.context && typeof body.context === 'object' ? body.context as Record<string, unknown> : body;
@@ -45,6 +46,8 @@ export async function resolveCanvasReferenceInputs(user: SessionUser, body: Reco
     let firstFrameUrl: string | undefined, lastFrameUrl: string | undefined;
     const items: CanvasReferences['items'] = [];
     const sourceLocations = new Set<string>();
+    const checkSeedanceQuote = options.forVideoQuote && target.type === 'video' && body.provider === 'seedance';
+    let smallImageMessage: string | undefined;
     for (const item of submitted.items) {
       let asset = item.assetId ? await db.asset.findUnique({ where: { id: item.assetId } }) : null;
       if (item.assetId && !asset) fail('指定的原素材不存在，未替换为任务成品', 403);
@@ -85,6 +88,9 @@ export async function resolveCanvasReferenceInputs(user: SessionUser, body: Reco
       }
       if (items.some(previous => previous.kind === item.kind && previous.role === item.role
         && (asset && previous.assetId === asset.id || item.taskId && previous.taskId === item.taskId))) fail('同一原素材重复，请核对参考清单', 400);
+      if (checkSeedanceQuote && !smallImageMessage && item.kind === 'image' && asset && isReferenceMediaTooSmall(asset.width, asset.height)) {
+        smallImageMessage = referenceMediaTooSmallMessage({ kind: 'image', name: asset.file_name, width: asset.width, height: asset.height, index: orderedImageUrls.length });
+      }
       items.push({ ...item, ...(asset ? { assetId: asset.id } : {}), sourceVersion: version });
       if (item.kind === 'image') { orderedImageUrls.push(url); if (item.referenceImageId) imageIds.push(item.referenceImageId); else imageUrls.push(url); }
       if (item.role === 'first') { if (firstFrameUrl) fail('首帧只能指定一张图片', 400); firstFrameUrl = url; }
@@ -119,6 +125,10 @@ export async function resolveCanvasReferenceInputs(user: SessionUser, body: Reco
     for (const [key, actual] of [['first_frame_url', firstFrameUrl], ['last_frame_url', lastFrameUrl]] as const) {
       if (body[key] !== undefined && location(String(body[key] || '')) !== location(actual || '')) fail('新旧首尾帧不一致，未生成');
     }
+    if (checkSeedanceQuote && [...videoUrls, ...audioUrls].some(url => !isPubliclyReachableUrl(url))) {
+      fail('当前生成服务无法读取这些本地视频或音频。请选用可供生成服务读取的素材，原参考保留。', 400);
+    }
+    if (smallImageMessage) fail(smallImageMessage, 400);
     return { references: { version: 1 as const, items }, referenceImageIds: imageIds, referenceImageUrls: imageUrls, orderedImageUrls,
       referenceVideoUrls: videoUrls, referenceAudioUrls: audioUrls, firstFrameUrl, lastFrameUrl, scope };
   } catch (error) {

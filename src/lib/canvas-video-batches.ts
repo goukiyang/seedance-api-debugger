@@ -137,7 +137,7 @@ async function assertInputMedia(user: SessionUser, input: Body) {
   }
 }
 async function quoteChild(user: SessionUser, input: Body, db: CanvasBatchDb = prisma) {
-  await resolveCanvasReferenceInputs(user, input, db, { target: 'video' });
+  await resolveCanvasReferenceInputs(user, input, db, { target: 'video', forVideoQuote: true });
   const provider = input.provider as 'seedance' | 'volcengine_ip' | 'h3';
   const model = String(input.model), resolution = String(input.resolution), duration = Number(input.duration);
   if (!['480p', '720p', '1080p'].includes(resolution) || !Number.isInteger(duration)) throw new CanvasVideoBatchError('视频规格无效，原输入保留', 400);

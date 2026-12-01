@@ -36,7 +36,7 @@ function load(file) {
     if (!next) return noCall;
     next += path.extname(next) === '.ts' ? '' : '.ts';
     if (['canvas-documents.ts', 'canvas-workspace.ts', 'canvas-reference-inputs.ts', 'canvas-references.ts', 'workspace.ts',
-      'permissions.ts', 'site-url.ts', 'reference-media-policy.ts', 'seedance-models.ts', 'multiview-task-privacy.ts', 'retention.ts',
+      'permissions.ts', 'site-url.ts', 'public-storage.ts', 'reference-media-policy.ts', 'seedance-models.ts', 'multiview-task-privacy.ts', 'retention.ts',
       'canvas-video-batches-guards.ts', 'canvas-video-batch-contract.ts', 'canvas-video-batches-build-mode.ts',
       'workflow-schema.ts', 'types.ts', 'text-models.ts', 'quality-routing.ts', 'shared-capabilities.ts', 'ratios.ts', 'limits.ts'].includes(path.basename(next))) return load(next);
     return noCall;
@@ -236,6 +236,32 @@ if (!baseline) {
     const canonical = inputs.applyCanvasReferenceInputs(f.body(items), result);
     assert.deepEqual((await inputs.resolveCanvasReferenceInputs(user, canonical, f.db)).references, result.references);
     assert.equal(f.state.balance, 1234); assert.deepEqual(f.state.unknown, { request_id: 'unknown-original', state: 'unknown' }); assert.equal(f.state.writes, 0);
+  });
+  test('Seedance canvas quotes reject undersized originals and local audio/video before confirmation', async () => {
+    const f = fixture();
+    const image = f.add('scene-image');
+    const video = f.add('motion-video', 'video');
+    const audio = f.add('reference-audio', 'audio');
+    const dimensions = f.state.assets.get(image.assetId);
+    Object.assign(dimensions, { width: 720, height: 480, file_name: 'scene.png' });
+    const quote = items => inputs.resolveCanvasReferenceInputs(user, f.body(items), f.db, { target: 'video', forVideoQuote: true });
+    await assert.rejects(() => quote([image]), error => error.status === 400 && /scene\.png.*720x480.*409600/.test(error.message));
+    assert.equal((await inputs.resolveCanvasReferenceInputs(user, f.body([image]), f.db)).references.items.length, 1);
+
+    dimensions.width = 1024;
+    for (const media of [video, audio]) {
+      const asset = f.state.assets.get(media.assetId);
+      const externalUrl = asset.original_url;
+      asset.original_url = `/uploads/assets/${media.assetId}`;
+      await assert.rejects(() => quote([image, media]), error => error.status === 400 && /原参考保留/.test(error.message));
+      asset.original_url = externalUrl;
+    }
+    assert.deepEqual((await quote([image, video, audio])).references.items.map(item => item.assetId), [image.assetId, video.assetId, audio.assetId]);
+    dimensions.width = null;
+    assert.equal((await quote([image])).references.items.length, 1);
+    assert.equal(f.state.writes, 0);
+    assert.equal(f.state.balance, 1234);
+    assert.deepEqual(f.state.unknown, { request_id: 'unknown-original', state: 'unknown' });
   });
   test('no-field legacy generation needs no new capability; missing-cap generation on typed document is denied', async () => {
     const f = fixture();
