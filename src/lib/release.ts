@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '管理员可申请 API 使用权限',
+  title: '生产桥下载页支持 Windows 和 Chrome 双包',
   outline: [
-    '管理员和普通成员在个人页申请，审批人可在飞书处理',
-    '生成记录和实际扣点归到 Key 所绑定的账号'
+    '仅提供 Windows 和 Chrome 时仍可正常下载',
+    '仍显示已有的 Mac 安装包'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
