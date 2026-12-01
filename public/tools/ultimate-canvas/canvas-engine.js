@@ -81,6 +81,9 @@ function cloneCanvasValue(value) {
     return JSON.parse(JSON.stringify(value));
 }
 
+const CANVAS_MIN_ZOOM = 0.15;
+const CANVAS_MAX_ZOOM = 3;
+
 class CanvasEngine {
     constructor(containerId, canvasId, svgId) {
         this.container = document.getElementById(containerId);
@@ -90,6 +93,7 @@ class CanvasEngine {
         this.svg.style.overflow = 'visible';
 
         this.scale = 1;
+        this.minZoomScale = CANVAS_MIN_ZOOM;
         this.offsetX = 0;
         this.offsetY = 0;
 
@@ -489,16 +493,8 @@ class CanvasEngine {
     _onWheel(e) {
         e.preventDefault();
         const delta = e.deltaY > 0 ? -0.06 : 0.06;
-        const newScale = Math.max(0.15, Math.min(3, this.scale + delta));
         const rect = this.container.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
-        this.offsetX = mx - (mx - this.offsetX) * (newScale / this.scale);
-        this.offsetY = my - (my - this.offsetY) * (newScale / this.scale);
-        this.scale = newScale;
-        this._applyTransform();
-        this._updateZoom();
-        this._updateConnections();
+        this._zoomAt(this.scale + delta, e.clientX - rect.left, e.clientY - rect.top);
     }
 
     _onDoubleClick(e) {
@@ -527,19 +523,23 @@ class CanvasEngine {
     }
     setZoom(v) {
         const rect = this.container.getBoundingClientRect();
-        const cx = rect.width / 2, cy = rect.height / 2;
-        const nv = Math.max(0.15, Math.min(3, v));
-        this.offsetX = cx - (cx - this.offsetX) * (nv / this.scale);
-        this.offsetY = cy - (cy - this.offsetY) * (nv / this.scale);
-        this.scale = nv;
-        this._applyTransform();
-        this._updateZoom();
-        this._updateConnections();
+        this._zoomAt(v, rect.width / 2, rect.height / 2);
+    }
+
+    _zoomAt(scale, x, y) {
+        const nextScale = Math.max(this.minZoomScale, Math.min(CANVAS_MAX_ZOOM, scale));
+        if (nextScale === this.scale) return;
+        const ratio = nextScale / this.scale;
+        this.setViewport({
+            scale: nextScale,
+            offsetX: x - (x - this.offsetX) * ratio,
+            offsetY: y - (y - this.offsetY) * ratio
+        });
     }
 
     setViewport(viewport = {}) {
         const nextScale = Number(viewport.scale);
-        this.scale = Number.isFinite(nextScale) ? Math.max(0.15, Math.min(3, nextScale)) : this.scale;
+        this.scale = Number.isFinite(nextScale) ? Math.max(this.minZoomScale, Math.min(CANVAS_MAX_ZOOM, nextScale)) : this.scale;
         if (Number.isFinite(Number(viewport.offsetX))) this.offsetX = Number(viewport.offsetX);
         if (Number.isFinite(Number(viewport.offsetY))) this.offsetY = Number(viewport.offsetY);
         this._applyTransform();
@@ -642,6 +642,7 @@ class CanvasEngine {
             roleWorkflows: this.roleWorkflows || [],
             viewport: {
                 scale: this.scale,
+                ...(this.minZoomScale < CANVAS_MIN_ZOOM ? { minZoomScale: this.minZoomScale } : {}),
                 offsetX: this.offsetX,
                 offsetY: this.offsetY,
                 nextNodeId: this.nextNodeId
@@ -690,7 +691,11 @@ class CanvasEngine {
         });
 
         const viewport = snapshot.viewport || {};
-        this.scale = Number.isFinite(Number(viewport.scale)) ? Number(viewport.scale) : 1;
+        const savedScale = Number(viewport.scale);
+        const savedMinimum = Number(viewport.minZoomScale);
+        this.scale = Number.isFinite(savedScale) && savedScale > 0 ? savedScale : 1;
+        this.minZoomScale = Math.min(CANVAS_MIN_ZOOM, this.scale,
+            Number.isFinite(savedMinimum) && savedMinimum > 0 ? savedMinimum : CANVAS_MIN_ZOOM);
         this.offsetX = Number.isFinite(Number(viewport.offsetX)) ? Number(viewport.offsetX) : 0;
         this.offsetY = Number.isFinite(Number(viewport.offsetY)) ? Number(viewport.offsetY) : 0;
         if (Number.isFinite(Number(viewport.nextNodeId))) {
@@ -1844,18 +1849,27 @@ class CanvasEngine {
     _hideContextMenu() { document.getElementById('context-menu')?.remove(); }
 
     fitView() {
-        if (!this.nodes.size) { this.scale=1; this.offsetX=0; this.offsetY=0; this._applyTransform(); this._updateZoom(); this._updateConnections(); return; }
+        if (!this.nodes.size) {
+            this.minZoomScale = CANVAS_MIN_ZOOM;
+            this.setViewport({ scale: 1, offsetX: 0, offsetY: 0 });
+            return;
+        }
+        const r = this.container.getBoundingClientRect();
+        if (!r.width || !r.height) return;
         const boxes = [...this.nodes.values()].map(node => this.measureNodeBounds(node));
         this.refreshGroupFrames();
         boxes.push(...(this.groupBounds || []));
         const minX = Math.min(...boxes.map(box => box.x)), minY = Math.min(...boxes.map(box => box.y));
         const maxX = Math.max(...boxes.map(box => box.x + box.width)), maxY = Math.max(...boxes.map(box => box.y + box.height));
-        const r = this.container.getBoundingClientRect(), p = Math.min(64, r.width / 8, r.height / 8);
+        const p = Math.min(64, r.width / 8, r.height / 8);
         const w = Math.max(1, maxX - minX), h = Math.max(1, maxY - minY);
-        this.scale = Math.min((r.width - p * 2) / w, (r.height - p * 2) / h, 1.5);
-        this.offsetX = (r.width - w * this.scale) / 2 - minX * this.scale;
-        this.offsetY = (r.height - h * this.scale) / 2 - minY * this.scale;
-        this._applyTransform(); this._updateZoom(); this._updateConnections();
+        const scale = Math.min((r.width - p * 2) / w, (r.height - p * 2) / h, 1.5);
+        this.minZoomScale = Math.min(CANVAS_MIN_ZOOM, scale);
+        this.setViewport({
+            scale,
+            offsetX: (r.width - w * scale) / 2 - minX * scale,
+            offsetY: (r.height - h * scale) / 2 - minY * scale
+        });
     }
 
     measureNodeBounds(node) {

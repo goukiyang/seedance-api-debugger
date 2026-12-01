@@ -216,6 +216,47 @@ function check(name, run) {
   checks.push({ name, passed: true });
 }
 
+check('fit-view-and-manual-zoom-share-the-wide-canvas-floor', () => {
+  const f = fixture();
+  f.node();
+  f.engine.measureNodeBounds = () => ({ x: -200, y: 0, width: 750, height: 80 });
+  f.engine.fitView();
+  assert.equal(f.engine.scale, 0.1);
+  const fitted = JSON.stringify(f.engine.serialize().viewport);
+  f.dispatch(f.container, 'wheel', { deltaY: 120, clientX: 35, clientY: 60 });
+  assert.equal(JSON.stringify(f.engine.serialize().viewport), fitted);
+  const anchor = (35 - f.engine.offsetX) / f.engine.scale;
+  f.dispatch(f.container, 'wheel', { deltaY: -120, clientX: 35, clientY: 60 });
+  assert.equal(Math.round(f.engine.scale * 100), 16);
+  assert.ok(Math.abs((35 - f.engine.offsetX) / f.engine.scale - anchor) < 1e-8);
+  f.dispatch(f.container, 'wheel', { deltaY: 120, clientX: 35, clientY: 60 });
+  assert.equal(f.engine.scale, 0.1);
+  f.engine.setZoom(f.engine.scale + 0.1);
+  assert.equal(f.engine.scale, 0.2);
+  f.engine.setZoom(f.engine.scale - 0.1);
+  assert.equal(f.engine.scale, 0.1);
+});
+
+check('saved-wide-canvas-zoom-floor-survives-reopen', () => {
+  const f = fixture();
+  f.node();
+  f.engine.measureNodeBounds = () => ({ x: 0, y: 0, width: 750, height: 80 });
+  f.engine.fitView();
+  f.engine.setZoom(f.engine.scale + 0.1);
+  const saved = JSON.parse(JSON.stringify(f.engine.serialize().viewport));
+  const reopened = fixture().engine;
+  reopened.restore({ viewport: saved });
+  assert.equal(reopened.scale, 0.2);
+  reopened.setZoom(reopened.scale - 0.1);
+  assert.equal(reopened.scale, 0.1);
+  reopened.restore({ viewport: { scale: 0.09 } });
+  reopened.setZoom(0.01);
+  assert.equal(reopened.scale, 0.09);
+  reopened.restore({ viewport: { scale: 1 } });
+  reopened.setZoom(0.01);
+  assert.equal(reopened.scale, 0.15);
+});
+
 check('stale-input-focus-returns-on-blank-and-node-surface', () => {
   for (const surface of ['canvas', 'label', 'card']) {
     const f = fixture();

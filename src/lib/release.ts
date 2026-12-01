@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '图片工具流补齐重试结果',
+  title: '大画布的缩放修复',
   outline: [
-    '缺图重试成功后，新结果自动追加到输出节点',
-    '重试期间仍可查看已交付的原图'
+    '大画布适应视口后，缩小保持正确方向',
+    '保存后重开仍可缩回先前的全览比例'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
