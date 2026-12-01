@@ -1,11 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '无限画布报价、上传和下载修复',
+  title: '画布与任务详情视频下载修复',
   outline: [
-    '报价前提示参考素材的尺寸或读取问题',
-    '按原上传编号查询尚未加入画布的素材',
-    '已就绪的 R2 成片按文件下载'
+    '选中生成节点时，下载等操作显示在相邻节点上方',
+    '任务详情页的成片从站内附件入口下载'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

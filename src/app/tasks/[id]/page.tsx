@@ -1503,9 +1503,13 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     setOpenError(null);
 
     try {
-      let downloadHref = task.protected_module
-        ? (taskVideoSource(task) ? task.download_url || task.play_url || '' : '')
-        : task.public_video_url || (task.local_video_path ? taskPlaybackUrl(task) : '');
+      const attachmentPath = `/api/video/download/${encodeURIComponent(task.id)}`;
+      let downloadHref = task.local_video_path ? taskPlaybackUrl(task) : '';
+      if (task.protected_module) {
+        downloadHref = taskVideoSource(task) ? task.download_url || task.play_url || '' : '';
+      } else if (task.public_video_url) {
+        downloadHref = attachmentPath;
+      }
       if (!downloadHref) {
         const preparedVideoPath = await downloadVideoToLocal(task);
         if (!preparedVideoPath) {
@@ -1513,7 +1517,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
           return;
         }
         downloadHref = preparedVideoPath.startsWith('http')
-          ? preparedVideoPath
+          ? (task.protected_module ? preparedVideoPath : attachmentPath)
           : taskPlaybackUrl({ ...task, local_video_path: preparedVideoPath });
       }
 

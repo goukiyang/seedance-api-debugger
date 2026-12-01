@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { isVideoSubmissionUnconfirmed, videoPendingStatusLabel } from '../src/components/generate/video-submission-state';
 import { multiviewActionPrivateTaskMarker, multiviewPrivateTaskMarker, projectPrivateMultiviewTask } from '../src/lib/video/multiview-task-privacy';
 
 const file = 'src/app/tasks/[id]/page.tsx';
@@ -30,12 +31,13 @@ async function inspect(task: Record<string, unknown>, actions = false) {
   const forbidden = () => { throw new Error('Unexpected preparation, polling, or network request'); };
   const context: Record<string, any> = {
     task, URL, Boolean, isEnhanceTask: false, activePageRef: { current: true },
+    isVideoSubmissionUnconfirmed, videoPendingStatusLabel,
     window: { location: { origin: 'https://fixture.invalid', assign: (url: string) => opened.push(url) } },
     navigator: { clipboard: { writeText: async (url: string) => copied.push(url) } },
     document: { body: { appendChild() {} }, createElement: () => ({ href: '', click() { downloads.push(this.href); }, remove() {} }) },
     fetch: forbidden, fetchTask: forbidden, downloadVideoToLocal: forbidden, setTimeout() {},
     setOpenError: (error: unknown) => { assert.equal(error, null); },
-    setCopyingLink() {}, setCopied() {}, setOpeningVideo() {}, setBrowserDownloading() {},
+    setCopyingLink() {}, setCopyLinkFeedback() {}, setOpeningVideo() {}, setBrowserDownloading() {},
   };
   const code = names.map(name => `const ${name} = ${declarations.get(name)};`).join('\n')
     + '\nconst videoSrc = taskVideoSource(task);\n'
@@ -87,9 +89,15 @@ async function main() {
     [{ local_video_path: '/videos/legacy.mp4' }, '/api/video/play/legacy'],
     [{ result_video_url: 'https://provider.invalid/legacy.mp4' }, 'https://provider.invalid/legacy.mp4'],
   ] as const) {
-    const result = await inspect({ id: 'legacy', local_status: 'succeeded', public_video_storage_provider: 'configured', ...media });
+    const result = await inspect({ id: 'legacy', local_status: 'succeeded', public_video_storage_provider: 'configured', ...media },
+      'public_video_url' in media);
     assert.equal(result.videoSrc, expected);
     assert.equal(result.hasResultVideo, true);
+    if ('public_video_url' in media) {
+      assert.deepEqual(result.opened, [expected]);
+      assert.deepEqual(result.copied, [expected]);
+      assert.deepEqual(result.downloads, ['/api/video/download/legacy']);
+    }
     cases++;
   }
   console.log(JSON.stringify({ passed: true, cases, realPrivateProjection: true, actualPageConsumersAndActions: true,

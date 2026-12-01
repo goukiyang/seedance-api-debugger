@@ -1236,6 +1236,7 @@ button.context-status:disabled { opacity: 0.55; cursor: wait; }
     position: absolute; z-index: 10;
     animation: nodeAppear 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.canvas-node.selected:where(.generation-node):not(.dragging) { z-index: 11; }
 .canvas-node.dragging { z-index: 100; opacity: 0.92; }
 .canvas-node:not(.selected) .node-generation-expanded { display: none !important; }
 .generation-node .node-body:has(.generation-result-region:not(:empty)) .generation-quick-modes { display: none; }
