@@ -4717,6 +4717,8 @@
     function generationReferenceItems(nodeId) {
         const seen = new Set();
         const saved = engine.nodes.get(nodeId)?.data?.canvas_references?.items || [];
+        const identity = item => `${item.kind || 'image'}:${item.assetId || item.referenceImageId || item.taskId || `node:${item.nodeId}`}`;
+        const savedOrder = new Map(saved.map((item, index) => [identity(item), index]));
         const connected = engine.connections
             .filter(connection => connection.to === nodeId)
             .map((connection, index) => ({ node: engine.nodes.get(connection.from), index }))
@@ -4751,11 +4753,18 @@
         return [...imported, ...detached, ...connected].map(item => ({ ...item, kind: item.kind || 'image',
             available: item.available !== false && Boolean(item.assetId || item.referenceImageId || item.taskId),
             preview: (item.kind || 'image') === 'image' && item.referenceImageId ? `/api/reference-images/${encodeURIComponent(item.referenceImageId)}/content?variant=thumbnail` : item.preview || '' })).filter(item => {
-                const key = `${item.kind}:${item.assetId || item.referenceImageId || item.taskId || `node:${item.nodeId}`}`;
+                const key = identity(item);
                 if (seen.has(key)) return false;
                 seen.add(key);
                 return true;
-            });
+            }).sort((a, b) => (savedOrder.get(identity(a)) ?? saved.length) - (savedOrder.get(identity(b)) ?? saved.length));
+    }
+
+    function appendGenerationPlanReferences(node, additions) {
+        if (!additions.length) return;
+        // A new library item follows existing references, including unsaved connections.
+        node.data.canvas_references = canvasReferencesForNode(node.id);
+        node.data.planReferences = [...(node.data.planReferences || []), ...additions];
     }
 
     function generationReferenceImageIds(nodeId) {
@@ -4921,8 +4930,8 @@
         syncNodeDataFromDom(pending.nodeId, pending.node);
         graphCommands.perform('prompt_reference', () => {
             const node = pending.node;
-            if (!current.includes(candidate.referenceImageId)) node.data.planReferences = [...(node.data.planReferences || []),
-                { ...candidate, nodeId: `mention-reference-${candidate.referenceImageId}`, available: true }];
+            if (!current.includes(candidate.referenceImageId)) appendGenerationPlanReferences(node,
+                [{ ...candidate, nodeId: `mention-reference-${candidate.referenceImageId}`, available: true }]);
             const items = node.data.promptMentions?.version === 1 ? [...node.data.promptMentions.items] : [];
             if (!items.some(item => item.token === candidate.token)) items.push({ token: candidate.token, referenceImageId: candidate.referenceImageId });
             node.data.promptMentions = { version: 1, items }; node.data.prompt = message.prompt;
@@ -4976,12 +4985,14 @@
             const additions = message.references.filter(item => { if (seen.has(item.assetId)) return false; seen.add(item.assetId); return true; });
             const limits = referenceMediaLimits(node);
             if (Object.entries(limits).every(([kind, limit]) => [...current.filter(item => item.available), ...additions].filter(item => item.kind === kind).length <= limit)) {
-                // Reuse the existing durable reference-input list. Never write the generated result or processing URL.
-                node.data.planReferences = [...(node.data.planReferences || []), ...additions.map(item => ({
-                    nodeId: `import-reference-${item.assetId}`, kind: item.kind, referenceImageId: item.referenceImageId,
-                    assetId: item.assetId, sourceVersion: item.sourceVersion, title: item.title, width: item.width, height: item.height, available: true,
-                    preview: item.kind === 'image' && item.referenceImageId ? `/api/reference-images/${encodeURIComponent(item.referenceImageId)}/content?variant=thumbnail` : ''
-                }))];
+                syncAllNodesFromDom();
+                graphCommands.perform('添加参考素材', () => {
+                    appendGenerationPlanReferences(node, additions.map(item => ({
+                        nodeId: `import-reference-${item.assetId}`, kind: item.kind, referenceImageId: item.referenceImageId,
+                        assetId: item.assetId, sourceVersion: item.sourceVersion, title: item.title, width: item.width, height: item.height, available: true,
+                        preview: item.kind === 'image' && item.referenceImageId ? `/api/reference-images/${encodeURIComponent(item.referenceImageId)}/content?variant=thumbnail` : ''
+                    })));
+                });
                 renderGenerationNodeControls(node.id, new Set(additions.map(item => item.assetId))); finishReferenceSelection({ returnToTarget: false });
                 canvasRuntime.pendingGenerationReferenceTargetId = null;
                 engine._hideAddMenu?.(); engine._hideContextMenu?.(); engine.selectNode(node.id);
@@ -5105,7 +5116,8 @@
             showCanvasNotice('请选择尚未加入的合法图片参考。', 'warn');
             return false;
         }
-        if (!engine.connectNodes(sourceNodeId, target.id)) return false;
+        syncAllNodesFromDom();
+        if (!graphCommands.perform('连接参考素材', () => engine.connectNodes(sourceNodeId, target.id))) return false;
         canvasRuntime.referenceSelection = decision.session;
         canvasRuntime.pendingGenerationReferenceTargetId = CanvasReferenceSelection.pendingTargetId(decision.session);
         renderGenerationNodeControls(target.id);
@@ -5121,11 +5133,18 @@
     function removeGenerationReference(targetNodeId, sourceNodeId) {
         const node = engine.nodes.get(targetNodeId);
         const removed = generationReferenceItems(targetNodeId).find(item => item.nodeId === sourceNodeId);
-        if (node?.data?.planReferences?.some(item => item.nodeId === sourceNodeId)) {
-            node.data.planReferences = node.data.planReferences.filter(item => item.nodeId !== sourceNodeId);
-        } else if (!removed || removed.sourceNodeId && !engine.disconnectNodes(sourceNodeId, targetNodeId)) return false;
-        if (node?.data?.canvas_references) node.data.canvas_references.items = node.data.canvas_references.items.filter(item =>
-            item.sourceNodeId !== sourceNodeId && !(removed && (removed.assetId && item.assetId === removed.assetId || removed.referenceImageId && item.referenceImageId === removed.referenceImageId || removed.taskId && item.taskId === removed.taskId)));
+        if (!removed) return false;
+        syncAllNodesFromDom();
+        const edited = graphCommands.perform('移除参考素材', () => {
+            if (node.data?.planReferences?.some(item => item.nodeId === sourceNodeId)) {
+                node.data.planReferences = node.data.planReferences.filter(item => item.nodeId !== sourceNodeId);
+            } else if (removed.sourceNodeId && !engine.disconnectNodes(sourceNodeId, targetNodeId)) return false;
+            if (node.data?.canvas_references) node.data.canvas_references.items = node.data.canvas_references.items.filter(item =>
+                item.sourceNodeId !== sourceNodeId && !(removed.assetId && item.assetId === removed.assetId
+                    || removed.referenceImageId && item.referenceImageId === removed.referenceImageId || removed.taskId && item.taskId === removed.taskId));
+            return true;
+        });
+        if (!edited) return false;
         syncReferenceSelection();
         renderGenerationNodeControls(targetNodeId);
         renderReferenceSelectionStatus();
@@ -5348,13 +5367,14 @@
         const referenceList = nodeEl.querySelector('[data-generation-reference-list]');
         if (referenceList) {
             referenceList.hidden = references.length === 0;
+            let availableImageIndex = 0;
             referenceList.innerHTML = references.length
-                ? references.map((item, index) => `
+                ? references.map(item => `
                     <span class="generation-reference-item ${item.available ? '' : 'is-unavailable'}" ${arrivingAssets?.has(item.assetId) ? 'data-material-arrived' : ''} title="${escapeHtml(item.available ? item.title : `${item.title} 尚未入库`)}">
                         ${item.preview ? `<img src="${escapeHtml(item.preview)}" alt="">` : '<span class="generation-reference-thumb"></span>'}
                         <strong>${escapeHtml(item.title)}</strong>
                         <span>${item.available
-                            ? escapeHtml(item.kind === 'video' ? '视频参考' : item.kind === 'audio' ? '音频参考' : window.UltimateCanvasGenerationInteractions.referenceRole(nodeMode, index))
+                            ? escapeHtml(item.kind === 'video' ? '视频参考' : item.kind === 'audio' ? '音频参考' : window.UltimateCanvasGenerationInteractions.referenceRole(nodeMode, availableImageIndex++))
                             : '未入库'}</span>
                         <button type="button" class="generation-reference-remove" data-generation-reference-remove="${escapeHtml(item.nodeId)}"
                             title="移除参考素材" aria-label="移除参考素材">&times;</button>

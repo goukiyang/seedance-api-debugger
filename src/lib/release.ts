@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '画布与任务详情视频下载修复',
+  title: '无限画布参考素材编辑修复',
   outline: [
-    '选中生成节点时，下载等操作显示在相邻节点上方',
-    '任务详情页的成片从站内附件入口下载'
+    '移除参考素材后可撤销，连线和原来的参考位置一并恢复',
+    '混用画布连线和素材库时，已选的首尾帧保持顺序'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

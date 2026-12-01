@@ -122,6 +122,66 @@ test('background video quote uses the same reference order and mode as the video
   assert.deepEqual(plain(request.reference_image_ids), ['ref-door', 'ref-lamp']);
   assert.deepEqual(plain(request.canvas_references.items.map(item => item.role)), ['first', 'last']);
 });
+test('a library pick after an unsaved wire keeps the wire as first frame in the reopened canvas and quote', () => {
+  const target = { id: 'target', type: 'video', data: { mode: 'first-last-frame-video' } };
+  const engine = { nodes: new Map([
+    ['target', target],
+    ['door', { id: 'door', type: 'image', data: { assetId: 'asset-door', referenceImageId: 'ref-door' } }],
+  ]), connections: [{ from: 'door', to: 'target' }] };
+  const context = vm.createContext({ engine, canvasRuntime: { selectedProjectId: 'p', documentId: 'd', selectedVideoCardId: 'c' },
+    canvasWorkspaceKey: () => '', promptWithConnectedText: payload => payload.prompt,
+    window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['appendGenerationPlanReferences', 'videoGenerationRequestInput',
+    'generationReferenceItems', 'generationReferenceImageIds', 'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], context);
+  actual.appendGenerationPlanReferences(target, [{ nodeId: 'import-lamp', kind: 'image', assetId: 'asset-lamp', referenceImageId: 'ref-lamp' }]);
+  const expected = [['ref-door', 'first'], ['ref-lamp', 'last']];
+  assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-door', 'ref-lamp']);
+  target.data.canvas_references = plain(actual.canvasReferencesForNode('target'));
+  engine.nodes.set('target', plain(target));
+  const settings = { provider: 'seedance', model: 'dreamina-seedance-2-0-260128', ratio: '16:9', duration: 5, resolution: '480p' };
+  const input = actual.videoGenerationRequestInput({ nodeId: 'target', settings });
+  const quote = workflow.videoPricingRequest(input).payload;
+  const request = workflow.videoRequest(input).payload;
+  for (const payload of [quote, request]) {
+    assert.deepEqual(plain(payload.reference_image_ids), ['ref-door', 'ref-lamp']);
+    assert.deepEqual(plain(payload.canvas_references.items.map(item => [item.referenceImageId, item.role])), expected);
+  }
+});
+test('removing a connected reference records one edit and restores its original slot and edge on undo', () => {
+  const engine = { nodes: new Map([
+    ['target', { id: 'target', type: 'video', data: { mode: 'first-last-frame-video',
+      canvas_references: { version: 1, items: [
+        { kind: 'image', role: 'first', assetId: 'asset-door', referenceImageId: 'ref-door', sourceNodeId: 'door' },
+        { kind: 'image', role: 'last', assetId: 'asset-lamp', referenceImageId: 'ref-lamp' },
+      ] } } }],
+    ['door', { id: 'door', type: 'image', data: { assetId: 'asset-door', referenceImageId: 'ref-door' } }],
+  ]), connections: [{ from: 'door', to: 'target' }],
+    disconnectNodes(from, to) {
+      this.connections = this.connections.filter(edge => edge.from !== from || edge.to !== to);
+      return true;
+    },
+    applyCommandSnapshot(snapshot) {
+      this.nodes = new Map(snapshot.nodes.map(node => [node.id, node]));
+      this.connections = snapshot.connections;
+      return { removedNodeIds: [] };
+    } };
+  const graphCommands = commands.createCanvasCommands(engine);
+  const context = vm.createContext({ engine, graphCommands, syncAllNodesFromDom() {}, syncReferenceSelection() {},
+    renderGenerationNodeControls() {}, renderReferenceSelectionStatus() {}, scheduleCanvasSave() {},
+    window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['removeGenerationReference', 'generationReferenceItems',
+    'generationReferenceImageIds', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], context);
+  assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-door', 'ref-lamp']);
+  assert.equal(actual.removeGenerationReference('target', 'door'), true);
+  assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-lamp']);
+  assert.ok(graphCommands.undo());
+  assert.equal(engine.connections.length, 1);
+  assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-door', 'ref-lamp']);
+  assert.equal(graphCommands.undo(), false, 'one gesture is one undo entry');
+  assert.ok(graphCommands.redo());
+  assert.equal(engine.connections.length, 0);
+  assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-lamp']);
+});
 test('first video request reaches readiness and an unresolved original still only recovers', async () => {
   const node = { data: {} }, checked = [], recovered = [];
   const ctx = vm.createContext({ engine: { nodes: new Map([['target', node]]) }, window: { CanvasGenerationAPI: {} },
