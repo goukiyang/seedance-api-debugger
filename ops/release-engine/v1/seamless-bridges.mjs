@@ -305,8 +305,8 @@ export default {
     "current": "920091ae73aa194af42528268e9b49c2e703f7bc392717f80a7e85b4755855e1"
   },
   "src/app/api/video/download/[id]/route.ts": {
-    "previous": "9687b456bca4219bbf3bcbe6dab48a6b42623296201f0c066492e437bdb2fada",
-    "current": "69aaa56abf8b7d65c08a205970916549113d8a0d010476bc9ddd10e9088f95b5"
+    "previous": "69aaa56abf8b7d65c08a205970916549113d8a0d010476bc9ddd10e9088f95b5",
+    "current": "e005f445661bd4f1b904193cc95b0285662bdcfceadea7ba11afbc832979213d"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
@@ -425,8 +425,8 @@ export default {
     "current": "6e45462d09c965aaebb4f850e7ee12bd5436cc30bb2b7ae405e057db90f198d7"
   },
   "src/lib/video/public-delivery.ts": {
-    "previous": "c7c125a690e5b3cbc48106b315114c4f80b6cbe3c8e19419186bd67a926b33cb",
-    "current": "5816966f1d8c025e880e2876cf2513c3acd7ed88ef32c8179d42a840fc3ee9fc"
+    "previous": "5816966f1d8c025e880e2876cf2513c3acd7ed88ef32c8179d42a840fc3ee9fc",
+    "current": "87d3c628d40dfa04d3be5aa13089b471ff7f8e6d7a8be7ac2aa05679db45ec0b"
   },
   "src/lib/video/save-lock.ts": {
     "previous": "0a84283f3ef47d7efe96978937b242e972b2c376b3b376dd5d5c37173c16516c",
@@ -468,5 +468,22 @@ export default {
   "src/lib/feishu/notification-delivery.ts": {
     "previous": null,
     "current": "32981fb03e143e466f12f32d61317ab83b76acc2152ffe851210622b2a085227"
+  },
+  // Canvas quote and upload receipt reads keep the existing persistence contract.
+  "src/app/api/tasks/estimate/route.ts": {
+    "previous": "7c9cab2719323f29ca144c675069276fcb751354079b6f3de905e6e68a238fcc",
+    "current": "1b550912ff6ad7aa388c3b56073e45eab5ed55ac4b077ba6d47357dfb108571f"
+  },
+  "src/app/api/tools/ultimate-canvas/upload/route.ts": {
+    "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
+    "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
+  },
+  "src/lib/canvas-reference-inputs.ts": {
+    "previous": "8e5d6b47744b09e1280fd396030deb25c207a9942224395ec28c5dc6d1b48516",
+    "current": "2cdb193d09efe1de84747838b69e1b021228dc37e37342cf6badd7617e94e360"
+  },
+  "src/lib/canvas-video-batches.ts": {
+    "previous": "647558c66ecb95444424db34d5109b5488956f41d5fdebd205a58393e0e09f2a",
+    "current": "694ecad17b54c8b0769380447e3bfbe445716c2b3e1022140dde0a962115a9bd"
   },
 };
