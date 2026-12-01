@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '无限画布上传恢复',
+  title: '画布参考视频读取修复',
   outline: [
-    '重开画布后可继续核对上次未完成的上传',
-    '已入库的原件可继续原关联，无需再上传文件'
+    '有使用权限的站内视频可用于全能参考，并在报价时核对能否读取',
+    '参考视频准备失败时按未发送收尾，保留原素材'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

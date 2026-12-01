@@ -10,6 +10,7 @@ import { USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { isReferenceMediaTooSmall, referenceMediaTooSmallMessage, seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
 import { isPubliclyReachableUrl } from '@/lib/assets/public-storage';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
+import { authorizeLocalReferenceVideos, planReferenceVideoDelivery } from '@/lib/provider/reference-video-delivery.server';
 import { resolveCanvasWorkspaceScope, type CanvasWorkspaceScope } from './canvas-workspace';
 import { CanvasReferenceError, canvasReferencesRequired, normalizeCanvasReferences, requireCanvasReferencesCapability, type CanvasReferences } from './canvas-references';
 
@@ -125,8 +126,23 @@ export async function resolveCanvasReferenceInputs(user: SessionUser, body: Reco
     for (const [key, actual] of [['first_frame_url', firstFrameUrl], ['last_frame_url', lastFrameUrl]] as const) {
       if (body[key] !== undefined && location(String(body[key] || '')) !== location(actual || '')) fail('新旧首尾帧不一致，未生成');
     }
-    if (checkSeedanceQuote && [...videoUrls, ...audioUrls].some(url => !isPubliclyReachableUrl(url))) {
-      fail('当前生成服务无法读取这些本地视频或音频。请选用可供生成服务读取的素材，原参考保留。', 400);
+    if (checkSeedanceQuote) {
+      if (audioUrls.some(url => siteUploadPathFromUrl(url) || !isPubliclyReachableUrl(url))) {
+        fail('当前生成服务无法读取站内原音频。请换用生成服务可读取的音频，原参考保留。', 400);
+      }
+      if (videoUrls.some(url => !siteUploadPathFromUrl(url) && !isPubliclyReachableUrl(url))) {
+        fail('当前生成服务无法读取此参考视频。请选择可用的视频，原参考保留。', 400);
+      }
+      if (videoUrls.some(url => siteUploadPathFromUrl(url))) {
+        try {
+          const authorized = await authorizeLocalReferenceVideos(user, videoUrls, db);
+          const delivery = await planReferenceVideoDelivery(user,
+            { generation_mode: 'all_in_one_reference', reference_video_urls: videoUrls }, 'ordinary', authorized);
+          if (!delivery) throw new Error('missing authorized reference video delivery');
+        } catch {
+          fail('参考视频安全交付暂不可用，请核对素材或联系管理员，原参考保留。', 409);
+        }
+      }
     }
     if (smallImageMessage) fail(smallImageMessage, 400);
     return { references: { version: 1 as const, items }, referenceImageIds: imageIds, referenceImageUrls: imageUrls, orderedImageUrls,

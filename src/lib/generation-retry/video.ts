@@ -72,6 +72,7 @@ export async function handleVideoRetryFailure(task: VideoTask, failure: RetryFai
 
 
 async function closeUnsentReferenceVideo(task: VideoTask) {
+  const { settleTask } = await import('@/lib/video/task-finalizer');
   return prisma.$transaction(async tx => {
     const prior = await readRetry('video', task.id, tx);
     const current = await tx.videoTask.findUnique({ where: { id: task.id } });
@@ -82,7 +83,7 @@ async function closeUnsentReferenceVideo(task: VideoTask) {
     await writeRetry(tx, prior, value);
     await tx.videoTask.update({ where: { id: task.id }, data: { local_status: 'failed', error_code: 'REFERENCE_VIDEO_PREPARATION_FAILED',
       error_message: new SafeVideoPreparationFailed().message, completed_at: new Date() } });
-    await (await import('@/lib/video/task-finalizer')).settleTask(task.id, current.user_id!, current.frozen_cost || 0, 'failed', tx);
+    await settleTask(task.id, current.user_id!, current.frozen_cost || 0, 'failed', tx);
     return true;
   });
 }

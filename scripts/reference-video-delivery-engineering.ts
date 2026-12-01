@@ -48,6 +48,25 @@ async function main() {
       retainVideoPendingDiagnostic: video.retainVideoPendingDiagnostic, markProviderApiRequestFailed: ledger.markProviderApiRequestFailed,
       NextResponse: require('next/server').NextResponse });
   const runInitialCatch = createFixture.exports!;
+  const ordinaryUrlGuard: { exports?: (...args: any[]) => Response | null } = {};
+  const mediaStatements: ts.Statement[] = [];
+  const collectMediaGuard = (node: ts.Node) => {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'firstNonPublicReferenceMediaUrl') mediaStatements.unshift(node);
+    if (ts.isBlock(node)) {
+      const at = node.statements.findIndex(statement => ts.isVariableStatement(statement)
+        && statement.declarationList.declarations.some(declaration => declaration.name.getText(routeAst) === 'nonPublicReferenceMediaUrl'));
+      if (at >= 0 && ts.isIfStatement(node.statements[at + 1])) mediaStatements.push(node.statements[at], node.statements[at + 1]);
+    }
+    ts.forEachChild(node, collectMediaGuard);
+  };
+  collectMediaGuard(routeAst);
+  assert.equal(mediaStatements.length, 3);
+  runInNewContext(ts.transpileModule(mediaStatements[0].getText(routeAst) + '\nfunction gate(requestedProvider, referenceVideoUrls, referenceAudioUrls, authorizedVideos) {\n'
+    + mediaStatements.slice(1).map(statement => statement.getText(routeAst)).join('\n') + '\nreturn null; }\nmodule.exports = gate;',
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { module: ordinaryUrlGuard, errorJson: require('../src/lib/auth/api-helpers').errorJson,
+    isPubliclyReachableUrl: require('../src/lib/assets/public-storage').isPubliclyReachableUrl,
+    siteUploadPathFromUrl: require('../src/lib/assets/site-url').siteUploadPathFromUrl });
   const preparationCatch = async (file: string) => {
     const source = await fs.readFile(path.join(root, file), 'utf8');
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
@@ -145,6 +164,15 @@ async function main() {
 
     const authorized = await delivery.authorizeLocalReferenceVideos(owner, input.reference_video_urls);
     const plan = (await delivery.planReferenceVideoDelivery(owner, input, 'ordinary', authorized))!;
+    const ordinaryGuard = ordinaryUrlGuard.exports!;
+    const originalRelative = new URL(original).pathname;
+    assert.equal(ordinaryGuard('seedance', [originalRelative, input.reference_video_urls[1]], [], authorized), null);
+    assert.equal(ordinaryGuard('seedance', [originalRelative], [], [])?.status, 400);
+    assert.equal(ordinaryGuard('seedance', [originalRelative], ['/uploads/assets/source.mp3'], authorized)?.status, 400);
+    assert.equal(ordinaryGuard('seedance', [originalRelative], [new URL('/uploads/assets/source.mp3', original).href], authorized)?.status, 400);
+    assert.equal(ordinaryGuard('seedance', [originalRelative], ['https://external.fixture.invalid/audio.mp3'], authorized), null);
+    assert.deepEqual(await prisma.$transaction(tx => delivery.authorizeLocalReferenceVideos(owner, input.reference_video_urls, tx)), authorized);
+    checks.push('actual_ordinary_create_url_gate_accepts_authorized_video_only_and_preserves_audio_boundary');
     assert.equal(plan.executionSeconds, 172800);
     assert.equal((await delivery.planReferenceVideoDelivery(owner, { ...input, execution_expires_after: 3600 }, 'ordinary', authorized))!.executionSeconds, 3600);
     assert.equal(delivery.referenceVideoExecutionSeconds(259200), 259200);

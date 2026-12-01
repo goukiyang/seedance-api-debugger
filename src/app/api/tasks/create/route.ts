@@ -1967,10 +1967,10 @@ export async function POST(request: NextRequest) {
   }
 
   const nonPublicReferenceMediaUrl = firstNonPublicReferenceMediaUrl([
-    ...referenceVideoUrls,
+    ...referenceVideoUrls.filter(url => !authorizedVideos.some(source => siteUploadPathFromUrl(source.source) === siteUploadPathFromUrl(url))),
     ...referenceAudioUrls,
   ]);
-  if (nonPublicReferenceMediaUrl) {
+  if (nonPublicReferenceMediaUrl || requestedProvider === 'seedance' && referenceAudioUrls.some(url => siteUploadPathFromUrl(url))) {
     return errorJson('参考视频/音频必须是公网可访问 URL，请重新上传素材或配置 R2/TOS 存储。', 400);
   }
   const hasVisualReference = referenceImageUrls.length > 0

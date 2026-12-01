@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
@@ -31,17 +32,19 @@ function load(file) {
     if (id.endsWith('/image-studio/protected-assets') || id === './image-studio/protected-assets') return { canReadStudioAsset: async (_user, asset, db) => { assert.equal(db, activeDb); return !asset.syntheticProtected; }, studioHiddenAssetUrls: async () => [] };
     if (id.endsWith('/canvas-roles/guard')) return { isRoleCollaborationReadOnly: () => false };
     if (id === 'uuid') return { v4: () => 'synthetic-workspace' };
-    if (id.startsWith('node:') || ['crypto', 'fs', 'path'].includes(id)) return require(id);
+    if (id.startsWith('node:') || ['crypto', 'fs', 'path', 'dotenv'].includes(id)) return require(id);
     let next = id.startsWith('@/') ? path.join(root, 'src', id.slice(2)) : id.startsWith('.') ? path.resolve(path.dirname(file), id) : null;
     if (!next) return noCall;
     next += path.extname(next) === '.ts' ? '' : '.ts';
     if (['canvas-documents.ts', 'canvas-workspace.ts', 'canvas-reference-inputs.ts', 'canvas-references.ts', 'workspace.ts',
-      'permissions.ts', 'site-url.ts', 'public-storage.ts', 'reference-media-policy.ts', 'seedance-models.ts', 'multiview-task-privacy.ts', 'retention.ts',
+      'permissions.ts', 'site-url.ts', 'public-storage.ts', 'reference-media-policy.ts', 'reference-video-delivery.server.ts',
+      'reference-video-delivery-build-mode.ts', 'seedance-models.ts', 'multiview-task-privacy.ts', 'retention.ts',
       'canvas-video-batches-guards.ts', 'canvas-video-batch-contract.ts', 'canvas-video-batches-build-mode.ts',
-      'workflow-schema.ts', 'types.ts', 'text-models.ts', 'quality-routing.ts', 'shared-capabilities.ts', 'ratios.ts', 'limits.ts'].includes(path.basename(next))) return load(next);
+      'workflow-schema.ts', 'types.ts', 'text-models.ts', 'quality-routing.ts', 'shared-capabilities.ts', 'model-catalog.ts',
+      'resolution.ts', 'ratios.ts', 'limits.ts'].includes(path.basename(next))) return load(next);
     return noCall;
   };
-  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   vm.runInThisContext('(function(require,module,exports){' + js + '\n})', { filename: file })(local, module, module.exports);
   return module.exports;
 }
@@ -93,7 +96,11 @@ if (!baseline) {
       },
       canvasVideoBatch: { findFirst: async () => state.hasBatch ? { id: 'original-batch' } : null,
         findMany: async () => { state.sealScans++; return []; } },
-      asset: { findUnique: async ({ where }) => state.assets.get(where.id) || null },
+      asset: {
+        findUnique: async ({ where }) => state.assets.get(where.id) || null,
+        findMany: async ({ where }) => Array.from(state.assets.values()).filter(asset =>
+          where.original_url.in.includes(asset.original_url) && asset.type === where.type && asset.status !== where.status.not),
+      },
       referenceImage: { findFirst: async ({ where }) => state.references.get(where.id) || null },
       platformSetting: { findUnique: async ({ where }) => state.bindings.get(where.key) || null },
       workspace: {
@@ -237,7 +244,7 @@ if (!baseline) {
     assert.deepEqual((await inputs.resolveCanvasReferenceInputs(user, canonical, f.db)).references, result.references);
     assert.equal(f.state.balance, 1234); assert.deepEqual(f.state.unknown, { request_id: 'unknown-original', state: 'unknown' }); assert.equal(f.state.writes, 0);
   });
-  test('Seedance canvas quotes reject undersized originals and local audio/video before confirmation', async () => {
+  test('Seedance canvas quotes gate undersized images and private audio, and check authorized local video without signing', async () => {
     const f = fixture();
     const image = f.add('scene-image');
     const video = f.add('motion-video', 'video');
@@ -249,12 +256,40 @@ if (!baseline) {
     assert.equal((await inputs.resolveCanvasReferenceInputs(user, f.body([image]), f.db)).references.items.length, 1);
 
     dimensions.width = 1024;
-    for (const media of [video, audio]) {
-      const asset = f.state.assets.get(media.assetId);
-      const externalUrl = asset.original_url;
-      asset.original_url = `/uploads/assets/${media.assetId}`;
-      await assert.rejects(() => quote([image, media]), error => error.status === 400 && /原参考保留/.test(error.message));
-      asset.original_url = externalUrl;
+    const audioAsset = f.state.assets.get(audio.assetId);
+    const originalAudioUrl = audioAsset.original_url;
+    audioAsset.original_url = '/uploads/assets/owned-audio.mp3';
+    await assert.rejects(() => quote([image, audio]), error => error.status === 400 && /音频.*原参考保留/.test(error.message));
+    audioAsset.original_url = originalAudioUrl;
+
+    const videoAsset = f.state.assets.get(video.assetId);
+    const originalVideo = { ...videoAsset };
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'sd2-canvas-quote-video-'));
+    const cwd = process.cwd();
+    const settings = { NODE_ENV: 'test', PROVIDER_REFERENCE_MEDIA_ORDINARY_ENABLED: '1',
+      SESSION_SECRET: 'synthetic-canvas-video-reference-secret-not-production', SITE_PUBLIC_BASE_URL: 'https://canvas-quote.fixture.invalid' };
+    const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+    try {
+      process.chdir(scratch);
+      Object.assign(process.env, settings);
+      fs.mkdirSync('public/uploads/assets', { recursive: true });
+      fs.writeFileSync('public/uploads/assets/owned-video.mp4', 'local-fixture-only');
+      Object.assign(videoAsset, { original_url: '/uploads/assets/owned-video.mp4', file_size: 18, hash: 'a'.repeat(64) });
+      const prepared = await quote([image, video]);
+      assert.deepEqual(prepared.referenceVideoUrls, [videoAsset.original_url]);
+      process.env.PROVIDER_REFERENCE_MEDIA_ORDINARY_ENABLED = '0';
+      await assert.rejects(() => quote([image, video]), error => error.status === 409 && /安全交付.*原参考保留/.test(error.message));
+      process.env.PROVIDER_REFERENCE_MEDIA_ORDINARY_ENABLED = '1';
+      videoAsset.file_size++;
+      await assert.rejects(() => quote([image, video]), error => error.status === 409 && /安全交付.*原参考保留/.test(error.message));
+    } finally {
+      process.chdir(cwd);
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      Object.assign(videoAsset, originalVideo);
+      fs.rmSync(scratch, { recursive: true, force: true });
     }
     assert.deepEqual((await quote([image, video, audio])).references.items.map(item => item.assetId), [image.assetId, video.assetId, audio.assetId]);
     dimensions.width = null;

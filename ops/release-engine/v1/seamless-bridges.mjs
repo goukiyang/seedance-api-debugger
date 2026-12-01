@@ -188,8 +188,8 @@ export default {
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
   "src/app/api/tasks/create/route.ts": {
-    "previous": "03fab647076efbf8c4e9a9535e55f5c6e4798f2feb422f11f7f9b1b14e9c0c95",
-    "current": "6187bb01d8c9f8ce6b00997b954bec455553aaeecad63a8837203f61122087aa"
+    "previous": "6187bb01d8c9f8ce6b00997b954bec455553aaeecad63a8837203f61122087aa",
+    "current": "bfd01d494d947bce4664f061bf9719798fc31cc683a0258fd31096435ce1f85e"
   },
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
@@ -204,8 +204,8 @@ export default {
     "current": "207b31d3644745b6fe3061d4fe8d4bc2ae3dc71e8495269db441343236af1969"
   },
   "src/lib/generation-retry/video.ts": {
-    "previous": "c833a3af25281c0d93f0a3ca61aec19f2ae36b39c3d44c97c4505fa34b2de468",
-    "current": "97a2c5e09ad4e13c024e0a34fcccdd787e6a78940311dbadba57d39ca563f424"
+    "previous": "97a2c5e09ad4e13c024e0a34fcccdd787e6a78940311dbadba57d39ca563f424",
+    "current": "748b8ecf5f9fc3c5fb8409b3b8063afd0a110be611a8bba150f32b97ad97851a"
   },
   "src/lib/hooks/useWorkspace.ts": {
     "previous": "49d9611855fcdca853f541bd37ab339ec1bf69e8299f1e79d1762d87c670f01d",
@@ -240,8 +240,8 @@ export default {
     "current": "ffdc9ad2cf4a54240cb1dd78c3fe4fbb67c37c8e3bb0355ce1c5b88b1a8c0dfe"
   },
   "src/lib/provider/reference-video-delivery.server.ts": {
-    "previous": null,
-    "current": "bfb2755f8da7fbc395566981d30df01a462e61539ea6a28907633e577f73caa7"
+    "previous": "bfb2755f8da7fbc395566981d30df01a462e61539ea6a28907633e577f73caa7",
+    "current": "b273f8a9b682f3c8bf10cc26486ec415cc021bf86660e9956c9aed51031c8196"
   },
   "src/lib/provider/volcengine-ip.ts": {
     "previous": "563c1081e97cee22b2fc90ea5ccc1558fc69a00930efe6138e6ece135d21ca23",
@@ -479,8 +479,8 @@ export default {
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
   },
   "src/lib/canvas-reference-inputs.ts": {
-    "previous": "8e5d6b47744b09e1280fd396030deb25c207a9942224395ec28c5dc6d1b48516",
-    "current": "2cdb193d09efe1de84747838b69e1b021228dc37e37342cf6badd7617e94e360"
+    "previous": "2cdb193d09efe1de84747838b69e1b021228dc37e37342cf6badd7617e94e360",
+    "current": "2641f6fac409a5e87cf0f09982d23caab38d263d019e022ea76c961503d0af7e"
   },
   "src/lib/canvas-video-batches.ts": {
     "previous": "647558c66ecb95444424db34d5109b5488956f41d5fdebd205a58393e0e09f2a",
