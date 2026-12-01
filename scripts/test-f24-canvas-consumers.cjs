@@ -25,7 +25,9 @@ test('story reentry reads authorized saved video tasks without changing the draf
   const user = { id: 'author' };
   const run = { requestId: 'original', taskId: 'old-video', provider: 'seedance', status: 'running' };
   const openDraft = { id: 'story', type: 'text', data: {
-    storyPreparation: { videoRuns: { existing: run, unknown: { requestId: 'pending', status: 'unconfirmed' } } }
+    storyWorkflow: { shots: [{ id: 'existing' }, { id: 'unknown' }] },
+    storyPreparation: { videoRuns: { removed: { ...run, taskId: 'removed-video' }, existing: run,
+      unknown: { requestId: 'pending', status: 'unconfirmed' } } }
   } };
   const document = { status: 'active', project_id: 'project', revision: 9,
     document_json: JSON.stringify({ canvas: { nodes: [openDraft] } }) };

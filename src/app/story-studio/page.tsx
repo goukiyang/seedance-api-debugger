@@ -17,10 +17,15 @@ async function readStoryVideoResults(user: SessionUser, documentId: string, node
   const document = await readCanvasDocument(user, documentId);
   if (document.status !== 'active' || !document.project_id) return null;
   const graph = JSON.parse(document.document_json) as { canvas?: { nodes?: Array<{
-    id: string; type: string; data?: { storyPreparation?: { videoRuns?: Record<string, StoryVideoRun> } };
+    id: string; type: string; data?: {
+      storyWorkflow?: { shots?: Array<{ id: string }> };
+      storyPreparation?: { videoRuns?: Record<string, StoryVideoRun> };
+    };
   }> } };
   const source = graph.canvas?.nodes?.find(node => node.id === nodeId && ['text', 'script'].includes(node.type));
-  const taskIds = Object.values(source?.data?.storyPreparation?.videoRuns || {}).flatMap(run => run?.taskId || []).slice(0, 30);
+  const runs = source?.data?.storyPreparation?.videoRuns;
+  const shots = source?.data?.storyWorkflow?.shots || [];
+  const taskIds = shots.slice(0, 30).flatMap(shot => runs?.[shot.id]?.taskId || []);
   if (!taskIds.length) return null;
 
   const tasks = await prisma.videoTask.findMany({
