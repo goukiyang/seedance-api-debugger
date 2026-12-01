@@ -1,3 +1,7 @@
+## 2026-12-01 后台反馈资料
+
+本次 4 条原反馈、4 张原始截图及只读计数已归档。[本机工单](../../tasks/todo/2026-12-01-feedback-24h.md) · [本机资料](2026-12-01-feedback-24h/)
+
 <!-- FB-FIXPLAN-20261114-EVIDENCE -->
 FB-FIXPLAN-20261114：原设计依据沿planning-20261114T170939Z；本轮六组方案风险复核、8份定向Git源及修改前方案私有保于原资料plan-review-20261114T174817Z，复用原反馈/现网证据。未新访问生产/读取实际secret/测试，源码副本和私有原文不推Git。详[原单复核与准入缺口](/Volumes/Data/Projects/video-api-debugger/tasks/todo/2026-11-14-feedback-24h.md#fixplan-risk-review-1114)。
 <!-- /FB-FIXPLAN-20261114-EVIDENCE -->
