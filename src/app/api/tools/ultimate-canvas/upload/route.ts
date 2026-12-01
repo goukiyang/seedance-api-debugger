@@ -267,6 +267,8 @@ export async function GET(request: NextRequest) {
     const documentId = query.get('canvas_document_id') || '';
     const projectId = query.get('project_id') || '';
     const cardId = query.get('video_card_id') || '';
+    const nodeId = query.get('canvas_node_id');
+    const originalRequestId = query.get('request_id');
     const hash = query.get('hash') || '';
     const mimeType = query.get('mime_type') || '';
     const fileSize = Number(query.get('file_size'));
@@ -275,21 +277,22 @@ export async function GET(request: NextRequest) {
       || !Number.isSafeInteger(fileSize) || fileSize <= 0 || !/^(image|video|audio)\//.test(mimeType)) {
       return NextResponse.json({ error: '恢复目标或文件身份无效' }, { status: 400 });
     }
+    if (originalRequestId && !/^[A-Za-z0-9_-]{1,160}$/.test(originalRequestId)) throw new AuthError('原关联编号无效', 400);
+    if (nodeId && !/^[A-Za-z0-9_-]{1,160}$/.test(nodeId)) throw new AuthError('恢复节点编号无效', 400);
     await getProjectForGeneration(user, projectId);
     if (cardId) await assertCanGenerateInVideoCard(user, projectId, cardId);
+    // New drop targets only enter the saved canvas after their upload receipt arrives.
     const scope = await resolveCanvasWorkspaceScope(user, { projectId, documentId, cardId: cardId || null,
-      nodeId: query.get('canvas_node_id'), purpose: 'read' });
-    const originalRequestId = query.get('request_id');
+      nodeId: v2 && originalRequestId ? null : nodeId, purpose: 'read' });
     let receipt: Record<string, unknown> | null = null;
     if (originalRequestId) {
-      if (!/^[A-Za-z0-9_-]{1,160}$/.test(originalRequestId)) throw new AuthError('原关联编号无效', 400);
       const logs = await prisma.operationLog.findMany({ where: { operator_id: user.id, action: 'ultimate_canvas_asset_upload',
         detail: { contains: `"request_id":"${originalRequestId}"` } }, take: 2 });
       if (logs.length > 1) throw new AuthError('原关联有多个可能回执，请保留输入核对', 409);
       if (logs[0]) {
         const saved = JSON.parse(logs[0].detail || '{}');
         if (saved.request_id !== originalRequestId || saved.project_id !== projectId || saved.canvas_document_id !== documentId
-          || (saved.video_card_id || null) !== (cardId || null) || query.get('canvas_node_id') && saved.canvas_node_id !== query.get('canvas_node_id')) throw new AuthError('原关联属于其他目标，未重新上传', 409);
+          || (saved.video_card_id || null) !== (cardId || null) || nodeId && saved.canvas_node_id !== nodeId) throw new AuthError('原关联属于其他目标，未重新上传', 409);
         await readLegacyCanvasWorkspace(scope, saved.canvas_node_id, saved.workspace_id);
         const linked = await prisma.workspaceAsset.findFirst({ where: { id: saved.workspace_asset_id, workspace_id: saved.workspace_id, asset_id: logs[0].target_id! } });
         if (!linked) throw new AuthError('原关联已变化，未自动恢复', 409);
