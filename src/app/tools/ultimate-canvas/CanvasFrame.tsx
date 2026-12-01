@@ -63,7 +63,8 @@ async function uploadCanvasOriginal(file: File, context: Omit<UploadRequest, 'fi
           if (marker.nodeId === undefined && !result.associated) throw new Error('旧上传缺少原关联目标，原件保留，未重新关联');
           return result.asset!;
         }
-        localStorage.setItem(markerKey, JSON.stringify({ requestId: context.requestId, nodeId: context.nodeId, ...identity }));
+        localStorage.setItem(markerKey, JSON.stringify({ requestId: context.requestId, nodeId: context.nodeId,
+          projectId: context.projectId, cardId: context.cardId, fileName: file.name, ...identity }));
         return null;
       } });
     if (!matches()) throw new Error('画布或账号已变化，原素材保留，未写回旧画布');
@@ -130,12 +131,11 @@ export default function CanvasFrame({ documentId, focusNodeId }: { documentId?: 
         send({ nodeId: entry.nodeId, success: false, error: '画布或账号已变化，未写回旧画布；原素材保留' });
         break;
       }
-      let markerKey = '';
       let assetId: string | undefined;
       try {
         const original = await uploadCanvasOriginal(entry.file, { ...request, nodeId: entry.nodeId }, matches,
           progress => { if (matches()) send({ nodeId: entry.nodeId, progress }); });
-        const asset = original.asset; markerKey = original.markerKey;
+        const asset = original.asset;
         assetId = asset.id;
         if (!matches()) throw new Error('画布或账号已变化，原素材保留，未写回旧画布');
         const response = await fetch('/api/tools/ultimate-canvas/upload', { method: 'POST', credentials: 'same-origin',
@@ -145,7 +145,8 @@ export default function CanvasFrame({ documentId, focusNodeId }: { documentId?: 
         if (!response.ok || !result.success) throw new Error(result.error || '原件已上传，关联尚未确认；重试只恢复关联');
         if (!matches()) throw new Error('画布或账号已变化，未写回旧画布');
         send({ nodeId: entry.nodeId, success: true, result });
-        if (markerKey) localStorage.removeItem(markerKey);
+        // The iframe clears v3 drop markers when the upload node itself is saved.
+        if (original.markerKey && !original.markerKey.startsWith('sd2_canvas_upload:v3:')) localStorage.removeItem(original.markerKey);
       } catch (error) {
         send({ nodeId: entry.nodeId, success: false, ...(matches() ? { assetId } : {}),
           error: !matches() ? '画布或账号已变化，未写回旧画布；原素材保留'

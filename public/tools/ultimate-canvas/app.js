@@ -2229,6 +2229,7 @@
         canvasRuntime.contextSwitching = busy;
         renderRuntimeContextControls();
         updateDocumentInteraction();
+        if (!busy && canvasRuntime.documentLoaded) restoreCanvasUploadRows();
     }
 
     function invalidateGenerationContext() {
@@ -2237,6 +2238,11 @@
         cancelReferenceImport();
         canvasRuntime.pendingGenerationSubmissions.releaseAll(entry => entry.release?.(true));
         canvasRuntime.contextEpoch += 1;
+        document.querySelectorAll('[data-recovered-canvas-upload]').forEach(row => {
+            const tray = row.parentElement;
+            row.remove();
+            if (!tray.children.length) tray.remove();
+        });
         roleMediaContexts.clear();
         for (const request of roleMediaRequests.values()) request.reject(Error('画布已切换，未继续媒体来源操作。'));
         roleMediaRequests.clear();
@@ -3667,6 +3673,7 @@
             canvasRuntime.documentRevision = result.document?.revision ?? canvasRuntime.documentRevision;
             try {
                 const savedNodes = JSON.parse(snapshot.request.document_json)?.canvas?.nodes || [];
+                clearSavedCanvasUploadMarkers(savedNodes);
                 for (const savedNode of savedNodes) {
                     const currentNode = engine.nodes.get(savedNode.id);
                     const pendingRules = currentNode?._pendingTextRules;
@@ -3933,6 +3940,8 @@
             canvasRuntime.selectedVideoBranchId = branchId;
             canvasRuntime.documentWritable = documentToRestore.status === 'active' && canvasRuntime.startupDraftDocumentId !== documentToRestore.id;
             engine.restore(parsed.canvas || parsed);
+            clearSavedCanvasUploadMarkers((recoveredDraft ? JSON.parse(data.document.document_json) : parsed).canvas?.nodes || []);
+            restoreCanvasUploadRows();
             window.UltimateCanvasToolflow?.normalizeLoadedFlowNodes?.();
             recoveredTasklessVideoStatus = hydrateNodeViews();
             if (canvasRuntime.explicitFocusNode && /^[A-Za-z0-9_-]{1,160}$/.test(canvasRuntime.explicitFocusNode)
@@ -4322,6 +4331,108 @@
         });
         return { x, y: cy };
     }
+
+    function canvasUploadMarkers() {
+        const userId = canvasRuntime.bootstrap?.user?.id;
+        const documentId = canvasRuntime.documentId;
+        if (!userId || !documentId || !canvasWorkspaceKey()) return [];
+        const prefix = 'sd2_canvas_upload:v3:' + userId + ':' + documentId + ':';
+        try {
+            return Object.keys(localStorage).flatMap(key => {
+                if (!key.startsWith(prefix)) return [];
+                let marker;
+                try { marker = JSON.parse(localStorage.getItem(key)); } catch { return []; }
+                if (!marker || !/^node-upload-[a-zA-Z0-9_-]{1,148}$/.test(marker.nodeId)
+                    || !/^[a-zA-Z0-9_-]{1,160}$/.test(marker.requestId) || !/^[a-f0-9]{64}$/.test(marker.hash)
+                    || !Number.isSafeInteger(marker.fileSize) || marker.fileSize <= 0 || !/^(image|video|audio)\//.test(marker.mimeType)
+                    || key !== prefix + [marker.nodeId, marker.requestId, marker.hash].join(':')) return [];
+                const scopeRecorded = Object.hasOwn(marker, 'projectId');
+                if (scopeRecorded && (marker.projectId !== canvasRuntime.selectedProjectId
+                    || marker.cardId !== canvasRuntime.selectedVideoCardId)) return [];
+                return [{ ...marker, key, scopeRecorded }];
+            });
+        } catch { return []; }
+    }
+
+    function clearSavedCanvasUploadMarkers(savedNodes) {
+        const savedIds = new Set(savedNodes.filter(node => node.data?.source === 'upload' && node.data.assetId).map(node => node.id));
+        if (savedIds.size === 0) return;
+        for (const marker of canvasUploadMarkers()) {
+            if (savedIds.has(marker.nodeId)) {
+                try { localStorage.removeItem(marker.key); } catch { /* The verified upload node is still saved. */ }
+            }
+        }
+    }
+
+    async function recoverCanvasUpload(marker, expectedContext, onOriginalFound) {
+        const matches = () => expectedContext === uploadContextKey() && Boolean(canvasWorkspaceKey());
+        if (!matches() || !graphEditAllowed()) throw new Error('请先处理当前画布的保存或等待中的操作，再核对原上传。');
+        if (engine.nodes.has(marker.nodeId)) return '已加入画布，请核对保存状态。';
+        const projectId = canvasRuntime.selectedProjectId;
+        const documentId = canvasRuntime.documentId;
+        const cardId = canvasRuntime.selectedVideoCardId;
+        const scope = { canvas_document_id: documentId, project_id: projectId, video_card_id: cardId || '',
+            canvas_node_id: marker.nodeId, request_id: marker.requestId, creation_contract_version: '2' };
+        const query = new URLSearchParams({ ...scope, hash: marker.hash, file_size: String(marker.fileSize), mime_type: marker.mimeType });
+        const path = '/api/tools/ultimate-canvas/upload';
+        const result = await requestJson(path + '?' + query, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+        if (!matches()) throw new Error('画布已切换，未恢复原关联。');
+        if (!result.found || !result.asset?.id) throw new Error('原文件仍未确认入库，请稍后核对原上传。');
+        onOriginalFound(result.asset.fileName);
+        if (!result.associated && !marker.scopeRecorded) return '原件已找到。旧记录缺少原视频卡信息，可按文件名从素材库选用。';
+        if (!graphEditAllowed()) throw new Error('当前画布暂不可编辑，已保留原件，请稍后继续。');
+        const restored = result.associated ? { ...result.receipt, success: true, asset: result.asset }
+            : await postJson(path, { ...scope, asset_id: result.asset.id }, {
+                headers: workspaceHeaders(marker.nodeId), signal: AbortSignal.timeout(20000)
+            });
+        if (!matches() || !graphEditAllowed()) throw new Error('画布状态已变化，原关联已保留，请重新打开后核对。');
+        if (!restored.success || restored.asset?.id !== result.asset.id) throw new Error('原关联尚未确认，请核对同一笔上传。');
+        if (!engine.nodes.has(marker.nodeId)) {
+            const { x, y, width, height } = document.getElementById('canvas-container').getBoundingClientRect();
+            const point = canvasFilePosition(x + width / 2, y + height / 2);
+            const applied = engine.performUserEdit('恢复上传素材', () => createUploadedNode(restored, point.x, point.y, null, marker.nodeId));
+            if (!applied) throw new Error('原关联已找到，画布暂不可编辑，请稍后继续。');
+        }
+        return '已加入画布，请核对保存状态。';
+    }
+
+    function restoreCanvasUploadRows() {
+        const expectedContext = uploadContextKey();
+        for (const marker of canvasUploadMarkers()) {
+            if (engine.nodes.has(marker.nodeId) || document.querySelector('[data-recovered-canvas-upload="' + CSS.escape(marker.nodeId) + '"]')) continue;
+            const { row, label, status, retry, remove } = appendCanvasUploadRow(
+                typeof marker.fileName === 'string' && marker.fileName ? marker.fileName : '上次上传的素材 · ' + marker.nodeId.slice(-6),
+                '上次上传尚待核对。', '核对原上传');
+            row.dataset.recoveredCanvasUpload = marker.nodeId;
+            retry.hidden = false;
+            remove.title = '暂时隐藏此上传条目';
+            retry.addEventListener('click', async () => {
+                retry.disabled = remove.disabled = true;
+                status.textContent = '正在核对原上传';
+                try {
+                    status.textContent = await recoverCanvasUpload(marker, expectedContext, fileName => {
+                        if (fileName) label.textContent = fileName;
+                    });
+                } catch (error) {
+                    status.textContent = error?.message || '原上传尚未确认，请稍后再试。';
+                } finally { retry.disabled = remove.disabled = false; }
+            });
+        }
+    }
+
+    function appendCanvasUploadRow(name, initialStatus, retryTitle) {
+        let tray = document.querySelector('[data-canvas-upload-tray]');
+        if (!tray) { tray = document.createElement('div'); tray.dataset.canvasUploadTray = ''; tray.className = 'canvas-upload-tray'; document.body.appendChild(tray); }
+        const row = document.createElement('div'); row.className = 'canvas-upload-row';
+        const label = document.createElement('span'); label.textContent = name; row.appendChild(label);
+        const status = document.createElement('span'); status.setAttribute('role', 'status'); status.textContent = initialStatus; row.appendChild(status);
+        const retry = document.createElement('button'); retry.type = 'button'; retry.title = retryTitle; retry.innerHTML = window.UltimateCanvasIcons('RotateCcw', 14); retry.hidden = true; row.appendChild(retry);
+        const remove = document.createElement('button'); remove.type = 'button'; remove.title = '移除上传条目，不删除原素材'; remove.innerHTML = window.UltimateCanvasIcons('X', 14); row.appendChild(remove);
+        remove.addEventListener('click', () => { if (!remove.disabled) { row.remove(); if (!tray.children.length) tray.remove(); } });
+        tray.appendChild(row);
+        return { row, label, status, retry, remove };
+    }
+
     function queueCanvasFiles(files, cx, cy, pendingConnection = null, explicitPlacement = false) {
         if (!graphEditAllowed()) { showCanvasNotice('当前画布不可编辑或正在处理，未上传文件。', 'warn'); return; }
         const entries = Array.from(files || []);
@@ -4329,16 +4440,9 @@
         if (!entries.length) return;
         const queuedContext = uploadContextKey();
         const placedNodeIds = [];
-        let tray = document.querySelector('[data-canvas-upload-tray]');
-        if (!tray) { tray = document.createElement('div'); tray.dataset.canvasUploadTray = ''; tray.className = 'canvas-upload-tray'; document.body.appendChild(tray); }
         let chain = Promise.resolve();
         entries.forEach(file => {
-            const row = document.createElement('div'); row.className = 'canvas-upload-row';
-            const label = document.createElement('span'); label.textContent = file.name; row.appendChild(label);
-            const status = document.createElement('span'); status.textContent = '等待上传'; row.appendChild(status);
-            const retry = document.createElement('button'); retry.type = 'button'; retry.title = '恢复此文件'; retry.innerHTML = window.UltimateCanvasIcons('RotateCcw', 14); retry.hidden = true; row.appendChild(retry);
-            const remove = document.createElement('button'); remove.type = 'button'; remove.title = '移除上传条目，不删除原素材'; remove.innerHTML = window.UltimateCanvasIcons('X', 14); row.appendChild(remove);
-            tray.appendChild(row);
+            const { status, retry, remove } = appendCanvasUploadRow(file.name, '等待上传', '恢复此文件');
             let running = false, removed = false;
             const nodeId = `node-upload-${crypto.randomUUID()}`;
             const uploadRequestId = crypto.randomUUID();
@@ -4372,7 +4476,7 @@
                 }
             };
             retry.addEventListener('click', () => { chain = chain.then(run); });
-            remove.addEventListener('click', () => { if (!running) { removed = true; row.remove(); if (!tray.children.length) tray.remove(); } });
+            remove.addEventListener('click', () => { if (!running) removed = true; });
             chain = chain.then(run);
         });
     }

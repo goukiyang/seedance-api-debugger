@@ -311,6 +311,95 @@ test('actual upload recovery keeps original request and never resends unknown by
   await assert.rejects(() => actual.uploadCanvasOriginal({}, context, () => false));
   assert.equal(queries, 1); assert.ok(saved.has(key));
 });
+test('actual upload tray finds only this document and card, and clears markers after node save', () => {
+  const hash = 'a'.repeat(64);
+  const runtime = { bootstrap: { user: { id: 'owner' } }, documentId: 'canvas-a', selectedProjectId: 'project-a', selectedVideoCardId: 'card-a' };
+  const storage = Object.create(null);
+  Object.defineProperties(storage, {
+    getItem: { value: key => storage[key] },
+    removeItem: { value: key => delete storage[key] },
+  });
+  const add = (suffix, extra = {}, owner = 'owner', documentId = 'canvas-a') => {
+    const marker = { requestId: 'original-' + suffix, nodeId: 'node-upload-' + suffix, hash, fileSize: 10, mimeType: 'image/png', ...extra };
+    const key = ['sd2_canvas_upload', 'v3', owner, documentId, marker.nodeId, marker.requestId, marker.hash].join(':');
+    storage[key] = JSON.stringify(marker);
+    return key;
+  };
+  const original = add('a', { projectId: 'project-a', cardId: 'card-a', fileName: 'original.png' });
+  const legacy = add('legacy');
+  const otherCard = add('other-card', { projectId: 'project-a', cardId: 'different' });
+  const otherOwner = add('other-owner', {}, 'another-owner');
+  const otherDocument = add('other-document', {}, 'owner', 'another-canvas');
+  add('invalid', { fileSize: 0 });
+  const ctx = vm.createContext({ canvasRuntime: runtime, canvasWorkspaceKey: () => 'from-server', localStorage: storage });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['canvasUploadMarkers', 'clearSavedCanvasUploadMarkers'], ctx);
+  assert.deepEqual(plain(actual.canvasUploadMarkers().map(({ key, scopeRecorded }) => ({ key, scopeRecorded }))), [
+    { key: original, scopeRecorded: true }, { key: legacy, scopeRecorded: false },
+  ]);
+  actual.clearSavedCanvasUploadMarkers([{ id: 'node-upload-a', data: { assetId: 'original-asset' } }]);
+  assert.ok(storage[original], 'a graph node without an upload identity cannot clear the marker');
+  actual.clearSavedCanvasUploadMarkers([{ id: 'node-upload-a', data: { source: 'upload', assetId: 'original-asset' } }]);
+  assert.equal(storage[original], undefined);
+  for (const key of [legacy, otherCard, otherOwner, otherDocument]) assert.ok(storage[key]);
+});
+test('actual reopened upload follows the original file, receipt and target without sending bytes', async () => {
+  const marker = { requestId: 'original', nodeId: 'node-upload-a', hash: 'a'.repeat(64), fileSize: 10, mimeType: 'image/png', scopeRecorded: true };
+  const asset = { id: 'original-asset', fileName: 'original.png' };
+  for (const outcome of ['modern', 'legacy-receipt', 'legacy-unknown-scope', 'unknown-file', 'stale']) {
+    const operations = [];
+    let sameContext = true;
+    const ctx = vm.createContext({ URLSearchParams, AbortSignal,
+      canvasRuntime: { documentId: 'canvas-a', selectedProjectId: 'project-a', selectedVideoCardId: 'card-a' },
+      engine: { nodes: new Map(), performUserEdit: (_name, operation) => operation() },
+      uploadContextKey: () => sameContext ? 'original-context' : 'new-context',
+      graphEditAllowed: () => true, canvasWorkspaceKey: () => 'from-server',
+      workspaceHeaders: node => ({ 'x-canvas-node-id': node }),
+      requestJson: async url => {
+        operations.push('lookup');
+        const query = new URL('https://synthetic.invalid' + url).searchParams;
+        assert.equal(query.get('request_id'), marker.requestId);
+        assert.equal(query.get('canvas_node_id'), marker.nodeId);
+        assert.equal(query.get('video_card_id'), 'card-a');
+        assert.equal(query.get('hash'), marker.hash);
+        if (outcome === 'stale') sameContext = false;
+        if (outcome === 'unknown-file') return { found: false };
+        return { found: true, associated: outcome === 'legacy-receipt', receipt: { workspace_asset_id: 'existing-link' }, asset };
+      },
+      postJson: async (url, payload, options) => {
+        operations.push('associate');
+        assert.equal(url, '/api/tools/ultimate-canvas/upload');
+        assert.equal(payload.asset_id, asset.id);
+        assert.equal(payload.request_id, marker.requestId);
+        assert.equal(payload.canvas_node_id, marker.nodeId);
+        assert.equal(payload.canvas_document_id, 'canvas-a');
+        assert.equal(options.headers['x-canvas-node-id'], marker.nodeId);
+        return { success: true, workspace_asset_id: 'first-link', asset };
+      },
+      document: { getElementById: () => ({ getBoundingClientRect: () => ({ x: 0, y: 0, width: 20, height: 20 }) }) },
+      canvasFilePosition: (x, y) => ({ x, y }),
+      createUploadedNode: (result, _x, _y, _connection, nodeId) => {
+        operations.push('node');
+        assert.equal(nodeId, marker.nodeId);
+        assert.equal(result.asset.id, asset.id);
+        assert.equal(result.workspace_asset_id, outcome === 'legacy-receipt' ? 'existing-link' : 'first-link');
+        return nodeId;
+      },
+    });
+    const actual = functions('public/tools/ultimate-canvas/app.js', ['recoverCanvasUpload'], ctx);
+    const invoke = () => actual.recoverCanvasUpload({ ...marker, scopeRecorded: !outcome.startsWith('legacy') }, 'original-context',
+      name => { operations.push('name'); assert.equal(name, asset.fileName); });
+    if (outcome === 'stale' || outcome === 'unknown-file') {
+      await assert.rejects(invoke);
+      assert.deepEqual(operations, ['lookup']);
+    } else if (outcome === 'legacy-unknown-scope') {
+      assert.match(await invoke(), /从素材库选用/);
+      assert.deepEqual(operations, ['lookup', 'name']);
+    } else {
+      assert.match(await invoke(), /已加入画布/);
+      assert.deepEqual(operations, outcome === 'modern' ? ['lookup', 'name', 'associate', 'node'] : ['lookup', 'name', 'node']);
+    }
+  }
+});
 (async () => {
   let failed = 0;
   for (const { name, run } of tests) { try { await run(); console.log('ok ' + name); } catch (error) { failed++; console.log('FAIL ' + name + ': ' + error.stack); } }
