@@ -327,11 +327,11 @@ Ego 正式 v0.152.12，依次执行 T19 至 T22，最后核对 T23 的时间线�
 
 | 编号 | 结果 | 实际操作与证据 |
 |---|---|---|
-| T19 | **能力缺口** | 复用原 QA 项目 A。所有者在 Ego 普通和高级画布均无可操作的画布分享入口，现有控件为待接入状态，画布详情和写入仍限所有者。测试期间也无两个已授权普通账号。分享复制、源稿与副本隔离以及两种素材权限提示没有进入实际复制环节。按工单改从独立 B 稿继续。 [所有者界面](/tmp/canvas-qa-quote-RdeNq178/ego-supplement-T19-owner-entries.png) |
-| T20 | **通过** | B 私有画布 `canvas-0aa33a96cf2817956b261db02a34c0270db63d5424bf9c2e3b0171cfb0a21ee6`，先从素材库给两个镜头各加 R1，随后只把镜头 02 改为同角色的 R2。重开修订 5，镜头 01 保留 R1、镜头 02 保留 R2，两个估价分别使用对应素材 ID，均 HTTP 200、25 点。A 原任务冻结参考前后摘要一致。使用两份不同文件名与缩略画面来辨认版本。选择 R2 时一次权限核对的公共目录请求返回 409，界面笼统显示「素材权限核对失败，请重试」。保留选择重试后可关联。估价输入已验证，真实生成待验。 [双 R1](/tmp/canvas-qa-quote-RdeNq178/ego-supplement-T20-both-R1.png) [B 重开](/tmp/canvas-qa-quote-RdeNq178/ego-supplement-T20-B-reopened.png) |
-| T21 | **失败，按槽位下游引用另记能力缺口** | B 故事稿 `canvas-01a04cc2f91eacfd17c56457fc9f7dfda0d093e7086c87253a7a327b352d7ab9` 将九张不同旧图按 01–09 放入一个分镜组。以六次「上移镜头」把 08 移到第 2 格。第 5 格此时是原 04，从素材库选择另一张旧图 X 并应用，关联 HTTP 500「工作区标签标识无效」，仍保留 04 原图。取消后重开修订 7，顺序保持。分镜组记录镜头 ID，无按第 2、5、9 格跟随的下游入口。「送回画布」准备的 02、05、09 三个固定镜头节点仍各取对应原图，三笔估价均 HTTP 200、25 点。固定素材的估价输入已验证，真实生成待验。 [九镜原组](/tmp/canvas-qa-quote-RdeNq178/ego-supplement-T21-group-before.png) [换图报错](/tmp/canvas-qa-quote-RdeNq178/ego-supplement-T21-replace-error.png) [九镜重开](/tmp/canvas-qa-quote-RdeNq178/ego-supplement-T21-after-reopen.png) |
+| T19 | **能力缺口** | 复用原 QA 项目 A。所有者在 Ego 普通和高级画布均无可操作的画布分享入口，现有控件为待接入状态，画布详情和写入仍限所有者。测试期间也无两个已授权普通账号。分享复制、源稿与副本隔离以及两种素材权限提示没有进入实际复制环节。按工单改从独立 B 稿继续。 [所有者界面](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T19-owner-entries.png) |
+| T20 | **通过** | B 私有画布 `canvas-0aa33a96cf2817956b261db02a34c0270db63d5424bf9c2e3b0171cfb0a21ee6`，先从素材库给两个镜头各加 R1，随后只把镜头 02 改为同角色的 R2。重开修订 5，镜头 01 保留 R1、镜头 02 保留 R2，两个估价分别使用对应素材 ID，均 HTTP 200、25 点。A 原任务冻结参考前后摘要一致。使用两份不同文件名与缩略画面来辨认版本。选择 R2 时一次权限核对的公共目录请求返回 409，界面笼统显示「素材权限核对失败，请重试」。保留选择重试后可关联。估价输入已验证，真实生成待验。 [双 R1](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T20-both-R1.png) [B 重开](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T20-B-reopened.png) |
+| T21 | **固定素材路径通过，按槽位下游引用为能力缺口** | v0.152.13 已修复换图并在同一稿复测，见 §9.1。v0.152.12 基线使用 B 故事稿 `canvas-01a04cc2f91eacfd17c56457fc9f7dfda0d093e7086c87253a7a327b352d7ab9` 将九张不同旧图按 01–09 放入一个分镜组。以六次「上移镜头」把 08 移到第 2 格。第 5 格此时是原 04，从素材库选择另一张旧图 X 并应用，关联 HTTP 500「工作区标签标识无效」，仍保留 04 原图。取消后重开修订 7，顺序保持。分镜组记录镜头 ID，无按第 2、5、9 格跟随的下游入口。「送回画布」准备的 02、05、09 三个固定镜头节点仍各取对应原图，三笔估价均 HTTP 200、25 点。固定素材的估价输入已验证，真实生成待验。 [九镜原组](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-group-before.png) [换图报错](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-replace-error.png) [九镜重开](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-after-reopen.png) |
 | T22 | **能力缺口** | B 仍是所有者私有画布，Ego 无共同编辑入口。两位普通设计师的同修订保存及草稿找回耗时无法实测。此前 T12 的同账号双标签修订保护保留为单账号证据。 [已有 T12 证据](#811-双页冲突原保存回执和另存副本) |
-| T23 | **能力缺口** | B 的「添加节点 → 智能剪辑」在正式 Ego 可见但禁用，提示「智能剪辑尚未接入」。原生时间线的条件未满足，三段旧视频未进入轨道。 [入口截图](/tmp/canvas-qa-quote-RdeNq178/ego-supplement-T23-disabled-compose.png) |
+| T23 | **能力缺口** | B 的「添加节点 → 智能剪辑」在正式 Ego 可见但禁用，提示「智能剪辑尚未接入」。原生时间线的条件未满足，三段旧视频未进入轨道。 [入口截图](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T23-disabled-compose.png) |
 
 **T20 素材与原单**
 
@@ -343,3 +343,10 @@ Ego 正式 v0.152.12，依次执行 T19 至 T22，最后核对 T23 的时间线�
 - 改前 `01、02、03、04、05、06、07、08、09`。改序保存并重开 `01、08、02、03、04、05、06、07、09`。第 5 格替换目标 X 为 `studio-rate-e0f853b9dfce1388baa4eb525cc2cb068317f23675202a01e35b95987020d4de-0`，失败后仍为原 04 素材 `52abcaa7-d282-4054-a12c-b6365a05a583`。
 - 三个实际固定下游按镜头身份读回和估价。02 使用 `09074506-d23a-46ce-abe8-24d2b05fbadd`，05 使用 `studio-rate-28c9d58798e4450bd8657bd4d8b18341d19949ffa200732890f3efc0a772d41d-0`，09 使用 `studio-rate-1079fbb6491ab420de901022988da244698e285f63072da58518491ce5641bd7-0`。三镜的下游链接保留各自镜头身份，随着分镜的显示位置变化仍引用原素材。分镜组界面只显示镜头数量，未说明下游按固定镜头绑定。
 - 实际换图失败发生在选择确认后的关联写入。故事页为无参考编号的素材发送带冒号的旧 `x-tab-id`，现行工作区标签校验拒绝该格式。工单保留了原图和复现现场。
+
+### 9.1 v0.152.13 T21 换图修复与正式复测
+
+- 故事分镜使用服务器确认的画布工作区关联旧图。关联回执与当前镜头及素材匹配后才保存替换，失败保留原图。14 项定向回归通过。首次发布准备因辅助文件误放服务端契约目录而停止，改放前端目录后完整重建及相容性检查通过。
+- 源提交 `640e790d1cddcd1591f42e12a70e793cc5ae3bb0` 已推送。无感发布 `87f791c8-08ff-4506-97be-c19a6fcb63f9` 完成，主站 BUILD `m4zaNR7rElrqG42ogIJrF`，两条公网入口读回 v0.152.13。
+- Ego 从同一分镜修订 7 出发，点击第 5 格「更换原图」，选择同一旧图 X。关联从 HTTP 500 恢复为 HTTP 200，返回该画布的素材关联编号。刷新后九镜顺序仍为 `01、08、02、03、04、05、06、07、09`，第 5 格仍是镜头 04，已选原图是 X。展开「可选镜头设置与素材」后，可打开并查看实际图片。折叠时只见长文件名，无法直接辨认画面。 [重开截图](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-X-reopened.png) [图片预览](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-X-preview.png)
+- 把镜头 04「送回画布」，界面提示「视频节点已保存，尚未提交生成」。修订 9 确认四个视频节点分别绑定固定镜头和素材。04 的实际估价输入为 X，02、05、09 仍使用各自原图。四笔估价均 HTTP 200、25 点。项目 B 回查 HTTP 200，0 条生成记录、0 条成本流水，新增 0 点。估价输入已验证，真实生成待验。分镜组无按位置跟随的引用入口。 [估价和项目读回](/Volumes/Data/Projects/video-api-debugger/docs/materials/2026-11-30-canvas-workflow-test/ego-supplement-T21-X-estimate.json)
