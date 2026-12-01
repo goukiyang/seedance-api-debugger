@@ -35,6 +35,7 @@ import { ImageGenerationChannelSelect } from '@/components/ImageGenerationChanne
 import type { ImageGenerationChannelSnapshot } from '@/lib/integrations/image-generation-channel';
 import { useAppSession } from '@/lib/context/AppSessionContext';
 import { isClientSessionBlocked } from '@/lib/auth/client-session-boundary';
+import { storyVideoForDisplay, videoReceptionStatus, type StoryVideoRun, type StoryVideoResult } from './story-video-result';
 
 type Document = { id: string; owner_user_id: string; project_id: string; title: string; revision: number;
   status: string; updated_at: string; document_json: string; workspace_context?: CanvasWorkspaceContext | null };
@@ -53,13 +54,6 @@ function mediaFailureState(cause: unknown, sent: boolean): string {
   const status = Number(error?.status);
   return status >= 400 && status < 500 && ![408, 425, 429].includes(status) ? 'rejected' : 'unconfirmed';
 }
-function videoReceptionStatus(task: Record<string, unknown>): string {
-  const status = String(task.local_status || 'unconfirmed');
-  // Local refunds/failure markers do not prove the upstream rejected a disconnected POST.
-  if (task.submission_unconfirmed || task.error_code === 'IP_SUBMISSION_UNCONFIRMED'
-    || (['queued', 'submitted', 'running', 'processing', 'pending', 'failed'].includes(status) && !task.provider_task_id)) return 'unconfirmed';
-  return status;
-}
 type ImageHandoff = { moduleId: string; prompt: string; state: 'not_sent' | 'pending' | 'ready' | 'unconfirmed' };
 type Work = { draft: StoryDraft; request?: TextRequest; images: Record<string, ImageHandoff>;
   textModel?: string;
@@ -67,7 +61,7 @@ type Work = { draft: StoryDraft; request?: TextRequest; images: Record<string, I
   materials?: StoryMaterial[]; materialReferences?: Record<string, PickerItem>; materialsConfirmed?: string;
   groups?: Array<{ id: string; shotIds: string[] }>;
   imageRuns?: Record<string, { requestId: string; status: string; input: Record<string, unknown>; taskId?: string }>;
-  videoRuns?: Record<string, { requestId: string; status: string; taskId?: string; provider: string; previewAvailable?: boolean; stableDownloadReady?: boolean }>;
+  videoRuns?: Record<string, StoryVideoRun>;
   mediaSettings?: { imageModel: string; quality: string; resolution: string; ratio: string; videoModel: string; provider: string; videoResolution: string };
   view?: 'editor' | 'board';
   lineage: { scriptStory?: string; shotsScript?: string }; versions: StoryVersion[] };
@@ -101,7 +95,10 @@ function preparation(value: unknown): Partial<Work> {
   return Object.fromEntries(['materials', 'materialReferences', 'materialsConfirmed', 'groups', 'imageRuns', 'videoRuns', 'mediaSettings', 'view'].filter(key => record[key] !== undefined).map(key => [key, record[key]]));
 }
 
-export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, defaultTextModel }: { userId: string; documentId: string; nodeId: string; imageAllowed: boolean; defaultTextModel: string }) {
+export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, defaultTextModel, initialVideoResults }: {
+  userId: string; documentId: string; nodeId: string; imageAllowed: boolean; defaultTextModel: string;
+  initialVideoResults: { revision: number; results: Record<string, StoryVideoResult> } | null;
+}) {
   const { isAvailable: modelAvailable, reason: modelAvailabilityReason } = usePricingModelAvailability();
   const { user: sessionUser, loadingUser: sessionLoading, hasLoadedUser, userLoadError, sessionChanged, refreshUser } = useAppSession();
   const [document, setDocument] = useState<Document | null>(null);
@@ -125,6 +122,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
   const [focusVideoId, setFocusVideoId] = useState<string | null>(null);
   const [referencePreview, setReferencePreview] = useState<{ item: PickerItem; label: string } | null>(null);
   const [textModelIds, setTextModelIds] = useState<string[] | null>(null);
+  const [savedVideoResults, setSavedVideoResults] = useState<Record<string, StoryVideoResult>>({});
   const [mediaCapabilities, setMediaCapabilities] = useState<{ image: { model: string; imageChannels?: unknown }; video: { model: string; model_options: Array<{ value: string; label: string; provider: string; ready: boolean; resolutions: string[] }> } } | null>(null);
   const imageChannel = useImageStudioChannel(userId, 'story-studio', mediaCapabilities?.image.imageChannels, Boolean(mediaCapabilities),
     { model: work.mediaSettings?.imageModel || mediaCapabilities?.image.model || '', quality: work.mediaSettings?.quality || 'auto' });
@@ -218,6 +216,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
       && sessionScope.current.ready && sessionScope.current.owner === userId;
     setLoading(true);
     setTextModelIds(null);
+    setSavedVideoResults({});
     setLocalChoice(null); setCachedWork(''); setDirty(false); setConflict(false); failedSave.current = null; reviewRequired.current = false;
     scrollTouched.current = false;
     async function load() {
@@ -233,6 +232,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
         const graph = JSON.parse(doc.document_json) as Snapshot;
         const node = graph.canvas.nodes.find(item => item.id === nodeId && ['script', 'text'].includes(item.type));
         if (!node) throw Error('故事源节点已不存在，请回到画布重新选择');
+        if (initialVideoResults?.revision === doc.revision) setSavedVideoResults(initialVideoResults.results);
         const draft = node.data.storyWorkflow ? validateStoryDraft(node.data.storyWorkflow) : {
           ...blank(), story: String(node.data.prompt || node.data.generatedText || ''),
           script: String(node.data.generatedText || ''), sourceRevision: doc.revision,
@@ -279,7 +279,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
     }
     void load();
     return () => { cancelled = true; alive.current = false; };
-  }, [documentId, nodeId, userId, key, scrollKey, confirm, defaultTextModel, sessionReady]);
+  }, [documentId, nodeId, userId, key, scrollKey, confirm, defaultTextModel, sessionReady, initialVideoResults]);
 
   useEffect(() => {
     if (!sessionReady || loading || !document || pendingScroll.current === null || window.location.hash || scrollTouched.current) return;
@@ -666,6 +666,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
   }
   async function queryRuns() {
     const images = { ...current.current.imageRuns }, videos = { ...current.current.videoRuns };
+    const refreshedTaskIds = new Set<string>();
     for (const [id, run] of Object.entries(images)) {
       if (!run.requestId && !run.taskId) continue;
       const lookup = run.requestId ? `requestId=${encodeURIComponent(run.requestId)}` : `taskId=${encodeURIComponent(run.taskId!)}`;
@@ -684,8 +685,12 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
         videos[id] = { ...run, status: videoReceptionStatus({ ...task, local_status: task.local_status || run.status }),
           previewAvailable: task.preview_available === true || Boolean(task.result_video_url || task.local_video_path),
           stableDownloadReady: task.stable_download_ready === true || Boolean(task.public_video_url) };
+        refreshedTaskIds.add(run.taskId);
       }
     }
+    assertCurrentContext();
+    if (refreshedTaskIds.size) setSavedVideoResults(previous => Object.fromEntries(
+      Object.entries(previous).filter(([taskId]) => !refreshedTaskIds.has(taskId))));
     if (JSON.stringify(images) !== JSON.stringify(current.current.imageRuns || {}) || JSON.stringify(videos) !== JSON.stringify(current.current.videoRuns || {})) {
       change({ ...current.current, imageRuns: images, videoRuns: videos });
       await save(current.current, graph => {
@@ -923,8 +928,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
       loadMore={() => operate('读取更多生成结果', () => readResults(targetId, true))} emptyLabel="暂无生成结果"
       renderPrimaryActions={item => resultAssets[item.id] ? <button disabled={blocked} onClick={() => { void operate('选用原图', () => selectReference(targetId, resultAssets[item.id])); }}>选用此原图</button> : null} /></div>;
   }
-  function videoResult(shot: StoryShot) {
-    const run = work.videoRuns?.[shot.id];
+  function videoResult(run: StoryVideoRun | undefined) {
     if (!run?.taskId) return null;
     return <div className={styles.videoResult}>
       {run.status === 'succeeded' && run.previewAvailable && <><LoopVideo key={run.taskId} className={styles.media} controls playsInline preload="metadata" contentKey={`video_task:${run.taskId}`} src={`/api/video/play/${encodeURIComponent(run.taskId)}`} /><MultiviewEntry contentKey={`video_task:${run.taskId}`} /></>}
@@ -1026,7 +1030,8 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
         {work.view === 'board' && <div className={styles.storyboardHeader} role="row"><span>镜头</span><span>画面</span><span>原图</span><span>状态</span><span>操作</span></div>}
         {work.draft.shots.map((shot, index) => {
           const imageStatus = imageRunLabel[work.imageRuns?.[shot.id]?.status || 'not_sent'] || work.imageRuns?.[shot.id]?.status || '未派发';
-          const videoStatus = videoRunLabel[work.videoRuns?.[shot.id]?.status || 'not_sent'] || work.videoRuns?.[shot.id]?.status || '未派发';
+          const shownVideo = storyVideoForDisplay(work.videoRuns?.[shot.id], savedVideoResults);
+          const videoStatus = videoRunLabel[shownVideo?.status || 'not_sent'] || shownVideo?.status || '未派发';
           const titleAndDuration = <><label className={styles.inlineTitle}><span className={work.view === 'board' ? styles.visuallyHidden : undefined}>镜头名称</span><input disabled={Boolean(busy) || Boolean(localChoice)} value={shot.title} onChange={event => editShot(shot.id, { title: event.target.value })} /></label>
             <label className={styles.inlineDuration}><span>时长</span><input type="number" min={1} max={15} disabled={Boolean(busy) || Boolean(localChoice)} value={shot.durationSeconds} onChange={event => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 1 && value <= 15) editShot(shot.id, { durationSeconds: value }); }} /><span>秒</span></label></>;
           const rowActions = <div className={`${styles.actions} ${styles.rowActions}`}>
@@ -1060,7 +1065,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
                 {work.mediaNodes[shot.id] && <Link className={styles.link} href={`/tools/ultimate-canvas?document_id=${encodeURIComponent(documentId)}&focus_node=${encodeURIComponent(work.mediaNodes[shot.id])}`}><Clapperboard size={16} />打开此镜头视频</Link>}
               </div>
               {work.references[shot.id] && work.view !== 'board' && referenceButton(work.references[shot.id], `预览${shot.title || '镜头'}原图`)}
-              {videoResult(shot)}
+              {videoResult(shownVideo)}
             </details>
             {work.view !== 'board' && rowActions}
             <p className={styles.status}>图片：{imageStatus} · 视频：{videoStatus}</p>

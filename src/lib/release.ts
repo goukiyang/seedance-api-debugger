@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '故事与分镜入口和文字选型修复',
+  title: '故事分镜的成片状态修复',
   outline: [
-    '有正文的文字节点重新打开后，仍可进入故事与分镜',
-    '文字选型核对实际可用模型，原稿和已保存选型可找回'
+    '重开故事与分镜后，已完成的原镜头可查看和下载',
+    '读回任务状态时保留原分镜草稿和原请求'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

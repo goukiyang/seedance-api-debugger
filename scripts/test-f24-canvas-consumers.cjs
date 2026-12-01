@@ -21,6 +21,36 @@ function functions(file, names, context) {
 }
 const tests = [], test = (name, run) => tests.push({ name, run });
 const plain = value => JSON.parse(JSON.stringify(value));
+test('story reentry reads authorized saved video tasks without changing the draft or original receipt', async () => {
+  const user = { id: 'author' };
+  const run = { requestId: 'original', taskId: 'old-video', provider: 'seedance', status: 'running' };
+  const openDraft = { id: 'story', type: 'text', data: {
+    storyPreparation: { videoRuns: { existing: run, unknown: { requestId: 'pending', status: 'unconfirmed' } } }
+  } };
+  const document = { status: 'active', project_id: 'project', revision: 9,
+    document_json: JSON.stringify({ canvas: { nodes: [openDraft] } }) };
+  const task = { id: 'old-video', source_type: 'web', local_status: 'succeeded', public_video_url: 'existing-file' };
+  const scope = vm.createContext({ USER_VISIBLE_TASK_RETENTION_STATUSES: ['active', 'retained'],
+    readCanvasDocument: async (actor, id) => { assert.equal(actor, user); assert.equal(id, 'doc'); return document; },
+    prisma: { videoTask: { findMany: async ({ where }) => {
+      assert.deepEqual(plain(where), { id: { in: ['old-video'] }, project_id: 'project',
+        retention_status: { in: ['active', 'retained'] }, OR: [{ source_type: { not: 'customer_api' } }, { user_id: 'author' }] });
+      return [task];
+    } } }
+  });
+  Object.assign(scope, functions('src/app/story-studio/story-video-result.ts', ['videoReceptionStatus', 'storyVideoForDisplay'], scope));
+  Object.assign(scope, functions('src/lib/video/delivery-status.ts', ['videoDeliveryStageForTask', 'videoPlayableAvailableForTask', 'hasPreview', 'isInternalOnlyResultUrl'], scope));
+  scope.H3_INTERNAL_OUTPUT_SCHEME = 'h3-internal-output://';
+  const { readStoryVideoResults } = functions('src/app/story-studio/page.tsx', ['readStoryVideoResults'], scope);
+  const state = await readStoryVideoResults(user, 'doc', 'story');
+  assert.deepEqual(plain(state), { revision: 9, results: { 'old-video': { status: 'succeeded', previewAvailable: true, stableDownloadReady: true } } });
+  assert.deepEqual(plain(scope.storyVideoForDisplay(run, state.results)), { ...run, status: 'succeeded', previewAvailable: true, stableDownloadReady: true });
+  assert.equal(run.status, 'running');
+  const later = { ...run, taskId: 'new-video' };
+  assert.equal(scope.storyVideoForDisplay(later, state.results), later);
+  const unresolved = { requestId: 'pending', status: 'unconfirmed' };
+  assert.equal(scope.storyVideoForDisplay(unresolved, state.results), unresolved);
+});
 test('restoring a text or script body also restores its story entry', () => {
   const body = {
     entry: null,
