@@ -623,7 +623,8 @@ async function retryQuoteContext(tx: Tx, user: SessionUser, runId: string, nodeI
   return { run, snapshot, node, retry: { runId, nodeId, config: contract.config, remaining } };
 }
 
-async function reopenUnstartedDescendants(tx: Tx, run: RunSnapshot, runId: string, nodeId: string) {
+async function reopenRetryDescendants(tx: Tx, run: RunSnapshot, runId: string, nodeId: string) {
+  const nodes = nodeMap(run.graph);
   const pending = childNodes(run.graph, nodeId);
   const seen = new Set<string>();
   while (pending.length) {
@@ -631,9 +632,13 @@ async function reopenUnstartedDescendants(tx: Tx, run: RunSnapshot, runId: strin
     if (seen.has(id)) continue;
     seen.add(id);
     const node = await tx.toolFlowNodeRun.findUnique({ where: { run_id_node_id: { run_id: runId, node_id: id } } });
-    if (!node || ['cancelled', 'running', 'waiting_selection', 'waiting_confirmation'].includes(publicToolFlowState(node.status))
+    if (!node) continue;
+    const status = publicToolFlowState(node.status);
+    // Output nodes can append to a delivery without repeating generation or approval.
+    const canAppendOutput = nodes.get(id)?.type === 'flow-output' && status === 'succeeded';
+    if (!canAppendOutput && (['cancelled', 'running', 'waiting_selection', 'waiting_confirmation'].includes(status)
       || resultAssets(node).length || safeJsonArray(node.selected_asset_ids).length
-      || await tx.imageStudioTask.count({ where: { tool_flow_run_id: runId, tool_flow_node_id: id } })) continue;
+      || await tx.imageStudioTask.count({ where: { tool_flow_run_id: runId, tool_flow_node_id: id } }))) continue;
     await tx.toolFlowNodeRun.update({ where: { id: node.id }, data: {
       status: toolFlowState(run, 'pending'), error: null, finished_at: null,
     } });
@@ -870,12 +875,12 @@ export async function advanceToolFlowRun(runId: string) {
         progressed = true;
         continue;
       }
-      if (!inputAssetIds.length) {
+      if (!inputAssetIds.length && node.type !== 'flow-output') {
         await tx.toolFlowNodeRun.update({ where: { id: nodeRun.id }, data: {
-          status: node.type === 'flow-output' ? 'succeeded' : 'failed',
+          status: 'failed',
           input_asset_ids: stringify(inputAssetIds), output_asset_ids: '[]', error: '上游没有可用图片结果', finished_at: new Date(),
         } });
-        nodeRuns.set(node.id, { ...nodeRun, status: node.type === 'flow-output' ? 'succeeded' : 'failed', output_asset_ids: '[]', result_json: stringify({ error: '上游没有可用图片结果' }) });
+        nodeRuns.set(node.id, { ...nodeRun, status: 'failed', output_asset_ids: '[]', result_json: stringify({ error: '上游没有可用图片结果' }) });
         progressed = true;
         continue;
       }
@@ -918,12 +923,16 @@ export async function advanceToolFlowRun(runId: string) {
         continue;
       }
       if (node.type === 'flow-output') {
-        await markFinalAssets(tx, run.owner_id, inputAssetIds, run, node.id);
-        await tx.toolFlowNodeRun.update({ where: { id: nodeRun.id }, data: {
-          status: 'succeeded', input_asset_ids: stringify(inputAssetIds), output_asset_ids: stringify(inputAssetIds),
-          result_json: stringify({ succeededAssetIds: inputAssetIds }), finished_at: new Date(),
+        const publishedAssetIds = parseIds(JSON.parse(nodeRun.output_asset_ids), Infinity);
+        const newAssetIds = inputAssetIds.filter(id => !publishedAssetIds.includes(id));
+        const outputAssetIds = publishedAssetIds.concat(newAssetIds);
+        await markFinalAssets(tx, run.owner_id, newAssetIds, run, node.id);
+        const finalized = await tx.toolFlowNodeRun.update({ where: { id: nodeRun.id }, data: {
+          status: 'succeeded', input_asset_ids: stringify(inputAssetIds), output_asset_ids: stringify(outputAssetIds),
+          result_json: stringify({ succeededAssetIds: outputAssetIds }), finished_at: new Date(),
+          error: outputAssetIds.length ? null : '上游没有可用图片结果',
         } });
-        nodeRuns.set(node.id, { ...nodeRun, status: 'succeeded', output_asset_ids: stringify(inputAssetIds), result_json: stringify({ succeededAssetIds: inputAssetIds }) });
+        nodeRuns.set(node.id, finalized);
         progressed = true;
       }
     }
@@ -1203,7 +1212,7 @@ export async function updateToolFlowRun(user: SessionUser, runId: string, body: 
       const result = parseNodeResult(context.node.result_json);
       await tx.toolFlowNodeRun.update({ where: { id: context.node.id }, data: { status: toolFlowState(run, 'pending'), error: null,
         result_json: stringify({ ...result, retryCount: (result.retryCount || 0) + 1 }) } });
-      await reopenUnstartedDescendants(tx, snapshot, run.id, nodeId);
+      await reopenRetryDescendants(tx, snapshot, run.id, nodeId);
       const written = await tx.toolFlowRun.update({ where: { id: run.id }, data: { status: toolFlowState(run, 'running'),
         snapshot_json: stringify(snapshot), estimated_credits: estimate, finished_at: null, error: null } });
       assertCreditWriteback(written, { estimated_credits: estimate });
