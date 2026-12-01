@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { ArrowLeft, ArrowDown, ArrowUp, Clapperboard, Eye, ImagePlus, Plus, RefreshCw, Save, Trash2, WandSparkles } from 'lucide-react';
 import { buildStoryPrompt, parseStoryShots, validateStoryDraft, parseStoryMaterials, composeStoryShot, separateStoryPrompt, storyGenerationPrompt, type StoryMaterial, type StoryDraft, type StoryShot } from '@/lib/story-workflow';
 import { canvasImageReferencePolicy } from '@/lib/canvas-image-references';
-import { canvasWorkspaceHeaders, isCanvasWorkspaceKey, type CanvasWorkspaceContext } from '@/lib/canvas-workspace-client';
+import { canvasWorkspaceHeaders, isCanvasWorkspaceKey, type CanvasWorkspaceContext } from '@/components/canvas-workspace-client';
 import { IMAGE_STUDIO_MODELS, IMAGE_STUDIO_MODEL_LABELS, IMAGE_STUDIO_MODEL_QUALITY_OPTIONS, imageStudioModelForNewSelection, IMAGE_STUDIO_QUALITY_LABELS, imageResolutionOptions, imageStudioNewQualityOptions, imageStudioQualityLabel } from '@/lib/image-studio/model-catalog';
 import { STUDIO_RATIOS } from '@/lib/image-studio/ratios';
 import { useProductDialog } from '@/components/useProductDialog';

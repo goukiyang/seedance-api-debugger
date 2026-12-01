@@ -11,7 +11,7 @@ import type { ContentKey } from '@/lib/content-reactions/types';
 import { ResourceLibraryPicker } from '@/components/ResourceLibraryPicker';
 import { useAppSession } from '@/lib/context/AppSessionContext';
 import { uploadFileAsAsset, UploadNotAcceptedError } from '@/lib/http/file-upload';
-import { canvasWorkspaceHeaders as canvasHeaders, isCanvasWorkspaceKey as validWorkspace } from '@/lib/canvas-workspace-client';
+import { canvasWorkspaceHeaders as canvasHeaders, isCanvasWorkspaceKey as validWorkspace } from '@/components/canvas-workspace-client';
 import { readJsonResponse } from '@/lib/http/json-response';
 import type { PickerItem } from '@/lib/assets/picker-types';
 import { PromptMentionPopover, type PromptMentionCandidate } from '@/components/PromptMentionPopover';

@@ -245,7 +245,7 @@ test('story document requests declare both supported canvas capabilities', async
   assert.equal(requests[1].options.headers['x-canvas-capabilities'], undefined);
 });
 test('story replacement mounts only the selected old image in the server-confirmed canvas workspace', async () => {
-  const shared = functions('src/lib/canvas-workspace-client.ts', ['canvasWorkspaceHeaders', 'isCanvasWorkspaceKey'], vm.createContext({}));
+  const shared = functions('src/components/canvas-workspace-client.ts', ['canvasWorkspaceHeaders', 'isCanvasWorkspaceKey'], vm.createContext({}));
   const workspace = { version: 2, owner_id: 'user-a', document_id: 'doc-a', project_id: 'project-a',
     video_card_id: 'card-a', workspace_key: 'uc2_' + '8'.repeat(64) };
   const old = { type: 'image', identity: 'asset:old', assetId: 'old', referenceImageId: 'old-ref' };
