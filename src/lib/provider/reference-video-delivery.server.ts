@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseDotenv } from 'dotenv';
+import type { Prisma } from '@prisma/client';
 import type { CreateVideoInput } from '@/types';
 import type { SessionUser } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
@@ -61,27 +62,27 @@ export async function authorizedReferenceVideoFile(source: Pick<AuthorizedLocalR
   } catch { throw unavailable(); }
 }
 
-async function assertUse(user: SessionUser, assetId: string) {
-  if (await canUseDirectAsset(user, assetId)) return;
-  const references = await prisma.referenceImage.findMany({ where: { asset_id: assetId, status: 'active' }, select: { id: true } });
+async function assertUse(user: SessionUser, assetId: string, db: Prisma.TransactionClient = prisma) {
+  if (await canUseDirectAsset(user, assetId, db)) return;
+  const references = await db.referenceImage.findMany({ where: { asset_id: assetId, status: 'active' }, select: { id: true } });
   for (const ref of references) {
-    try { await assertCanUseReferenceImage(user, ref.id); return; } catch { /* Another album may carry the actual use grant. */ }
+    try { await assertCanUseReferenceImage(user, ref.id, db); return; } catch { /* Another album may carry the actual use grant. */ }
   }
   throw unavailable();
 }
 
 // Paths always come from a registered Asset after its actual use grant is checked.
-export async function authorizeLocalReferenceVideos(user: SessionUser, urls: string[]): Promise<AuthorizedLocalReferenceVideo[]> {
+export async function authorizeLocalReferenceVideos(user: SessionUser, urls: string[], db: Prisma.TransactionClient = prisma): Promise<AuthorizedLocalReferenceVideo[]> {
   const sources: AuthorizedLocalReferenceVideo[] = [];
   for (const url of urls) {
     const local = siteUploadPathFromUrl(url);
     if (!local) continue;
     if (!local.startsWith('/uploads/assets/')) throw unavailable();
     const aliases = [local, ...siteUploadBaseUrls().map(base => `${base}${local}`)];
-    const assets = await prisma.asset.findMany({ where: { original_url: { in: aliases }, type: 'video', status: { not: 'deleted' } } });
+    const assets = await db.asset.findMany({ where: { original_url: { in: aliases }, type: 'video', status: { not: 'deleted' } } });
     let selected: typeof assets[number] | undefined;
     for (const asset of assets) {
-      try { await assertUse(user, asset.id); selected = asset; break; } catch { /* A copied row does not grant its owner's use rights. */ }
+      try { await assertUse(user, asset.id, db); selected = asset; break; } catch { /* A copied row does not grant its owner's use rights. */ }
     }
     if (!selected || !/^[a-f0-9]{64}$/.test(selected.hash || '') || !Number.isSafeInteger(selected.file_size) || selected.file_size <= 0) throw unavailable();
     const source = { assetId: selected.id, source: selected.original_url, hash: selected.hash!, size: selected.file_size };
@@ -91,7 +92,8 @@ export async function authorizeLocalReferenceVideos(user: SessionUser, urls: str
   return sources;
 }
 
-export async function planReferenceVideoDelivery(user: SessionUser, input: CreateVideoInput, family: ReferenceVideoFamily,
+export async function planReferenceVideoDelivery(user: SessionUser,
+  input: Pick<CreateVideoInput, 'generation_mode' | 'reference_video_urls' | 'execution_expires_after'>, family: ReferenceVideoFamily,
   authorized?: AuthorizedLocalReferenceVideo[]): Promise<ReferenceVideoDelivery | undefined> {
   if (input.generation_mode !== 'all_in_one_reference') return;
   const sources = authorized || await authorizeLocalReferenceVideos(user, input.reference_video_urls || []);
