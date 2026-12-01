@@ -14,7 +14,7 @@ export type StudioProviderErrorBinding = {
 };
 export type StudioProviderErrorRequest = {
   dispatchObserved: boolean; endpointKind: 'generations' | 'edits' | 'generateContent' | null;
-  protocol: 'openai_images' | 'gemini_native' | null; model: string | null; sentModel: string | null;
+  protocol: 'openai_images' | 'gemini_native' | 'ark_seedream' | null; model: string | null; sentModel: string | null;
   quality: string | null; size: string | null; ratio: string | null; n: number | null; referenceCount: number | null;
 };
 export type StudioProviderErrorFrozen = {
@@ -84,7 +84,7 @@ export function sanitizeStudioProviderErrorRequest(value: unknown): StudioProvid
   const input = providerErrorObject(value) ? value : {};
   const dispatched = input.dispatchObserved === true;
   return { dispatchObserved: dispatched, endpointKind: member(input.endpointKind, ['generations', 'edits', 'generateContent']) as StudioProviderErrorRequest['endpointKind'],
-    protocol: member(input.protocol, ['openai_images', 'gemini_native']) as StudioProviderErrorRequest['protocol'],
+    protocol: member(input.protocol, ['openai_images', 'gemini_native', 'ark_seedream']) as StudioProviderErrorRequest['protocol'],
     model: model(input.model), sentModel: dispatched ? model(input.sentModel) : null,
     quality: dispatched ? member(input.quality, ['omitted', 'auto', 'low', 'medium', 'high', 'xhigh', 'standard', 'hd', 'max']) : null,
     size: dispatched ? size(input.size) : null, ratio: dispatched ? ratio(input.ratio) : null,

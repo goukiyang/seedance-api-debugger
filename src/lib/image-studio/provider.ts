@@ -251,7 +251,12 @@ type PrivateStudioDestination = { baseUrl: string; apiKey: string; model: string
   provider?: 'musk' | 'ai_media_vip'; protocol?: ImageGenerationChannelProtocol; images: unknown[]; privateOrigins?: PrivateOrigin[] };
 export function studioProviderEndpoint(params: PrivateStudioDestination) {
   const url = new URL(params.baseUrl);
-  if (params.protocol === 'gemini_native' || !params.protocol && params.provider !== 'ai_media_vip' && GEMINI_IMAGE_MODELS.has(params.model)) {
+  if (params.protocol === 'ark_seedream') {
+    if (url.origin !== 'https://ark.cn-beijing.volces.com' || url.username || url.password || url.search || url.hash) {
+      throw new StudioProviderError('request', 'invalid_ark_destination');
+    }
+    url.pathname = '/api/v3/images/generations';
+  } else if (params.protocol === 'gemini_native' || !params.protocol && params.provider !== 'ai_media_vip' && GEMINI_IMAGE_MODELS.has(params.model)) {
     const base = url.pathname.replace(/\/$/, '').replace(/\/v1$/, '').replace(/\/v1beta$/, '');
     url.pathname = `${base}/v1beta/models/${encodeURIComponent(params.upstreamModel || params.model)}:generateContent`;
   } else {
@@ -298,9 +303,13 @@ async function requestStudioImagesImplementation(params: {
   if (params.upstreamModel !== undefined && !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/.test(params.upstreamModel)) throw new Error('供应商型号名称无效');
   if (!Number.isInteger(params.count) || params.count < 1 || params.count > 8) throw new Error('生成张数必须为 1 到 8');
   if (params.images.length > MAX_REFERENCE_IMAGES) throw new Error(`最多使用 ${MAX_REFERENCE_IMAGES} 张参考图`);
+  const arkSeedream = params.protocol === 'ark_seedream';
+  if (arkSeedream !== (params.model === 'doubao-seedream-5-5-261028') || arkSeedream && (params.count !== 1 || params.resumeAsync)) {
+    throw new StudioProviderError('request', 'invalid_ark_image_request');
+  }
   const standardRatioContract = params.ratioContractVersion === 2;
   const requestRatio = standardRatioContract && params.ratio ? normalizeStudioRatio(params.ratio) : params.ratio;
-  const allowFourToOne = standardRatioContract || params.allowFourToOne === true && params.protocol === 'openai_images';
+  const allowFourToOne = arkSeedream || standardRatioContract || params.allowFourToOne === true && params.protocol === 'openai_images';
   const sendRatio = Boolean(requestRatio && (standardRatioContract || allowFourToOne && requestRatio === '4:1'));
   if (params.size && params.protocol !== 'gemini_native' && (params.protocol === 'openai_images' || !isGeminiImageModel(params.model) || params.provider === 'ai_media_vip') && !isValidImageDimension(params.size, allowFourToOne)) {
     throw new Error('生成尺寸无效');
@@ -336,7 +345,19 @@ async function requestStudioImagesImplementation(params: {
     headers['Idempotency-Key'] = params.idempotencyKey;
   }
   let body: BodyInit;
-  if (params.images.length) {
+  if (arkSeedream) {
+    headers['Content-Type'] = 'application/json';
+    const image = params.images.map(reference => `data:${reference.mimeType};base64,${Buffer.from(reference.bytes).toString('base64')}`);
+    body = JSON.stringify({
+      model: params.upstreamModel || params.model,
+      prompt: params.prompt,
+      size: params.size || '2K',
+      output_format: 'png',
+      response_format: 'url',
+      watermark: false,
+      ...(image.length ? { image: image.length === 1 ? image[0] : image } : {}),
+    });
+  } else if (params.images.length) {
     const form = new FormData();
     form.set('model', params.upstreamModel || params.model);
     form.set('prompt', params.prompt);
@@ -360,8 +381,8 @@ async function requestStudioImagesImplementation(params: {
   if (!asyncTask) {
     const serialized = body instanceof FormData ? { model: body.get('model'), quality: body.get('quality') ?? 'omitted', size: body.get('size'),
       ratio: body.get('ratio'), n: Number(body.get('n')) } : JSON.parse(body as string);
-    diagnostics.request(sanitizeStudioProviderErrorRequest({ dispatchObserved: true, endpointKind: params.images.length ? 'edits' : 'generations',
-      protocol: 'openai_images', model: params.model, sentModel: serialized.model, quality: serialized.quality ?? 'omitted',
+    diagnostics.request(sanitizeStudioProviderErrorRequest({ dispatchObserved: true, endpointKind: !arkSeedream && params.images.length ? 'edits' : 'generations',
+      protocol: arkSeedream ? 'ark_seedream' : 'openai_images', model: params.model, sentModel: serialized.model, quality: serialized.quality ?? 'omitted',
       size: serialized.size, ratio: serialized.ratio, n: serialized.n, referenceCount: params.images.length }));
     diagnostics.phase('initial_request');
     try { response = await transport(url, { method: 'POST', headers, body, signal: params.signal, redirect: params.protocol ? 'error' : 'follow' }); }
@@ -376,6 +397,7 @@ async function requestStudioImagesImplementation(params: {
       value = await boundedJson(response, params.count * MAX_STUDIO_GENERATED_BASE64 + 1024 * 1024,
         async (body, observation) => { diagnostics.body(body, observation.parseOutcome); });
       if (response.status === 202) {
+        if (arkSeedream) throw new StudioProviderError('response', 'unexpected_ark_async_response', 202);
         const taskId = value.task_id || value.id;
         if (typeof taskId !== 'string' || !/^[a-zA-Z0-9_-]{1,180}$/.test(taskId)) throw new StudioProviderError('response', 'async_receipt_invalid', 202);
         if (!params.onAsyncAccepted) throw new StudioProviderError('response', 'async_receipt_storage_required', 202);
