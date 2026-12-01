@@ -12,6 +12,7 @@ import { isVideoDeliveryFastPathTask } from '@/lib/video/delivery-policy';
 import { startTaskLocalization } from '@/lib/video/task-localization-runner';
 import { localPublicVideoPath } from '@/lib/video/thumbnail';
 import { VIDEO_SAVE_TOTAL_TIMEOUT_MS } from '@/lib/video/save-lock';
+import { signPublicVideoDownload } from '@/lib/video/public-delivery';
 import { observeVideoTaskDownload, recordVideoTaskTake } from '@/lib/works/recommendation-events';
 import { workVideoSourceRevision } from '@/lib/works/source-revision';
 import { apiOutputFile, webApiVideoResponse } from '@/lib/customer-api/output';
@@ -112,6 +113,9 @@ export async function GET(
     if (task.public_video_url) {
       if (revision && request.method === 'GET' && !request.headers.has('range'))
         void recordVideoTaskTake(user, task.id, revision, false).catch(() => console.warn('[works] video download intent deferred'));
+      const attachmentUrl = await signPublicVideoDownload(task, downloadHeaders(taskId)['Content-Disposition']).catch(() => null);
+      if (attachmentUrl) return NextResponse.redirect(attachmentUrl, { status: 302,
+        headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } });
       return NextResponse.redirect(task.public_video_url, 302);
     }
 

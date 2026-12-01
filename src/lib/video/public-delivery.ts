@@ -1,15 +1,33 @@
 import { stat } from 'fs/promises';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { prisma } from '@/lib/prisma';
 import type { VideoTask } from '@prisma/client';
 import { uploadPublicVideoFile, type PublicUploadResult } from '@/lib/assets/public-storage';
 import { cacheTaskVideoToLocal, type CacheableVideoTask, type LocalVideoCacheResult } from './local-cache';
-import { localPublicVideoPath } from './thumbnail';
+import { isSafeTaskId, localPublicVideoPath } from './thumbnail';
 import { isVideoDeliveryFastPathTask } from './delivery-policy';
 import { ingestTaskMediaFromProvider } from './media-ingest';
+import { videoFeishuRemoteLocation } from './feishu-source';
 import { assertVideoSaveOwnership, commitVideoSaveTask, withVideoSaveProcess, type VideoSaveOptions } from './save-lock';
 
 const VIDEO_MIME_TYPE = 'video/mp4';
 const LOCAL_FALLBACK_PROVIDER = 'not_configured';
+
+/** Call only after authorizing the completed task. The browser downloads directly from R2. */
+export async function signPublicVideoDownload(task: Parameters<typeof videoFeishuRemoteLocation>[0], contentDisposition: string) {
+  if (task.public_video_storage_provider !== 'r2' || task.local_status !== 'succeeded' || !isSafeTaskId(task.id)) return null;
+  const { R2_ACCOUNT_ID: account, R2_ACCESS_KEY_ID: accessKeyId, R2_SECRET_ACCESS_KEY: secretAccessKey, R2_BUCKET: bucket } = process.env;
+  if (!account || !/^[a-f0-9]{32}$/.test(account) || !accessKeyId || !secretAccessKey || !bucket) return null;
+  const { key } = videoFeishuRemoteLocation(task);
+  const client = new S3Client({ region: 'auto', endpoint: `https://${account}.r2.cloudflarestorage.com`, credentials: { accessKeyId, secretAccessKey } });
+  try {
+    const command = new GetObjectCommand({ Bucket: bucket, Key: key, ResponseContentDisposition: contentDisposition });
+    return await getSignedUrl(client, command, { expiresIn: 300 });
+  } finally {
+    client.destroy();
+  }
+}
 
 type PublicVideoDeliveryTask = CacheableVideoTask & {
   generation_mode?: string | null;
