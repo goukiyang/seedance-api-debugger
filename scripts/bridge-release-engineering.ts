@@ -17,15 +17,27 @@ async function main() {
   assert.equal(parsed.version, version);
   assert.equal(parsed.extension.url, release.extensions[1].url);
   assert.deepEqual(parsed.desktop.map(a => a.url), release.desktop.map(a => a.url));
+  const [appleSilicon, intel, windows] = release.desktop;
+  const windowsOnly = parseBridgeRelease(envelope({ ...release, extensions: [release.extensions[1]], desktop: [windows] }));
+  assert.deepEqual(windowsOnly.desktop, [windows]);
+  assert.equal(windowsOnly.extension.url, release.extensions[1].url);
+  for (const mac of [appleSilicon, intel]) {
+    const parsed = parseBridgeRelease(envelope({ ...release, desktop: [windows, mac] }));
+    assert.deepEqual(parsed.desktop, [mac, windows]);
+  }
   const signed = envelope(release);
   assert.throws(() => parseBridgeRelease({ ...signed, payload: signed.payload.replace('fixture', 'tampered') }));
-  assert.throws(() => parseBridgeRelease(envelope({ ...release, desktop: release.desktop.slice(1) })));
-  assert.throws(() => parseBridgeRelease(envelope({ ...release, desktop: [...release.desktop, release.desktop[0]] })));
+  assert.throws(() => parseBridgeRelease(envelope({ ...release, desktop: [appleSilicon, intel] })));
+  for (const duplicate of release.desktop) {
+    assert.throws(() => parseBridgeRelease(envelope({ ...release, desktop: [...release.desktop, duplicate] })));
+  }
   for (const url of ['https://example.invalid/evil.zip', `${BRIDGE_RELEASE_BASE}${version}/../evil.zip`, `${release.extensions[1].url}?redirect=1`]) {
     assert.throws(() => parseBridgeRelease(envelope({ ...release, extensions: [{ ...release.extensions[1], url }] })));
   }
-  console.log(JSON.stringify({ passed: 8, checks: ['five_artifact_manifest_selects_fixed_id_extension_and_each_desktop_arch',
-    'version_and_urls_follow_manifest', 'tampering_rejected', 'missing_platform_rejected', 'duplicate_platform_rejected',
-    'foreign_origin_rejected', 'path_traversal_rejected', 'query_redirect_rejected'], networkCalls: 0, generatedTasks: 0 }));
+  const checks = ['five_artifact_manifest_selects_fixed_id_extension_and_each_desktop_arch',
+    'version_and_urls_follow_manifest', 'windows_and_chrome_only', 'optional_mac_architectures_are_independent',
+    'tampering_rejected', 'missing_windows_rejected', 'duplicate_supported_platform_rejected',
+    'foreign_origin_rejected', 'path_traversal_rejected', 'query_redirect_rejected'];
+  console.log(JSON.stringify({ passed: checks.length, checks, networkCalls: 0, generatedTasks: 0 }));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

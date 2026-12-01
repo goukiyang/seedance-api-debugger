@@ -21,10 +21,15 @@ export function parseBridgeRelease(envelope: unknown): BridgeRelease {
       || !/^[a-f0-9]{64}$/.test(artifact.sha256) || !Number.isSafeInteger(artifact.size) || artifact.size <= 0) return fail();
   }
   const extensions = data.extensions.filter((a: Artifact) => typeof a.key === 'string' && a.key.length > 0);
+  if (extensions.length !== 1) return fail();
   const platforms = [['darwin', 'arm64'], ['darwin', 'x64'], ['win32', 'x64']];
-  if (extensions.length !== 1 || platforms.some(([platform, arch]) => data.desktop.filter((a: Artifact) => a.platform === platform && a.arch === arch).length !== 1)) return fail();
-  return { version: data.version, publishedAt: data.publishedAt, notes: data.notes, extension: extensions[0],
-    desktop: platforms.map(([platform, arch]) => data.desktop.find((a: Artifact) => a.platform === platform && a.arch === arch)) };
+  const desktop: Artifact[] = [];
+  for (const [platform, arch] of platforms) {
+    const matches = (data.desktop as Artifact[]).filter(a => a.platform === platform && a.arch === arch);
+    if (matches.length > 1 || (platform === 'win32' && matches.length === 0)) return fail();
+    desktop.push(...matches);
+  }
+  return { version: data.version, publishedAt: data.publishedAt, notes: data.notes, extension: extensions[0], desktop };
 }
 
 export async function readBridgeRelease() {
