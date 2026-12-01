@@ -117,8 +117,11 @@
             try {
                 const requestId = options.requestIdentity?.(scope) || uuid();
                 if (options.prepare) input = await options.prepare(scope, input, count, requestId);
+                const batchInput = clone(input);
+                // The creation intent already records the entry. Batch requests do not accept it in the child input.
+                delete batchInput.entry;
                 const body = { contract_version: input.creation_contract_version === 2 ? 2 : 1, request_id: requestId, document_id: scope.documentId,
-                    node_id: scope.nodeId, count, input: clone(input) };
+                    node_id: scope.nodeId, count, input: batchInput };
                 const quote = await options.request(endpoint, { method: 'POST', payload: { ...body, action: 'quote' } });
                 requireContext(scope);
                 if (!unchanged()) throw Error('参数已变化，未创建批次，请重新确认。');

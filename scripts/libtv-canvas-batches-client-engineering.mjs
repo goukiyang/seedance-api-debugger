@@ -68,7 +68,15 @@ function fixture(overrides = {}) {
 
 {
     const f = fixture();
-    assert.equal(await f.controller.start(scope, { prompt: 'frozen seed', seed: 8 }, 2, () => true), true);
+    const input = { prompt: 'frozen seed', seed: 8, creation_contract_version: 2, entry: 'canvas', intent_id: 'intent-1' };
+    assert.equal(await f.controller.start(scope, input, 2, () => true), true);
+    const batchRequests = f.calls.filter(item => item.url === endpoint && item.method === 'POST');
+    assert.deepEqual(batchRequests.map(item => item.payload.action), ['quote', 'prepare']);
+    for (const request of batchRequests) {
+        assert.equal(request.payload.contract_version, 2);
+        assert.deepEqual(request.payload.input, { prompt: 'frozen seed', seed: 8, creation_contract_version: 2, intent_id: 'intent-1' });
+    }
+    assert.equal(input.entry, 'canvas');
     assert.equal(f.maximumActive(), 1);
     assert.deepEqual(f.calls.filter(item => item.url.endsWith('/create')).map(item => item.payload.idempotency_key), ['child-key-1', 'child-key-2']);
     assert.deepEqual(counts(f.controller.peek(scope).batches[0]), { total: 2, accepted: 2, prepared: 0, unconfirmed: 0, succeeded: 0, failed: 0 });
