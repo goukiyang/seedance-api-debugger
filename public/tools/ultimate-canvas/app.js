@@ -6693,6 +6693,8 @@
             renderCanvasVideoBatch(nodeId);
         }
         if (node.data.taskId !== normalized.taskId) return true;
+        const previousSnapshot = node.data.generationResult;
+        const previousSubmissionState = node.data.videoSubmission?.state;
         if (node.data.videoSubmission?.taskId === normalized.taskId) node.data.videoSubmission.state = normalized.submissionUnconfirmed ? 'unconfirmed' : 'accepted';
         const previousStatus = node.data?.generationStatus;
         const nextStatus = normalized.status || previousStatus;
@@ -6737,10 +6739,12 @@
         else if (nextStatus === 'failed') setNodeGenerationStatus(nodeEl, 'error', normalized.errorMessage || '视频生成失败');
         else if (nextStatus === 'cancelled') setNodeGenerationStatus(nodeEl, 'warn', '视频任务已取消');
         else setNodeGenerationStatus(nodeEl, ['queued', 'submitted', 'running', 'processing', 'pending'].includes(nextStatus) ? 'loading' : 'warn', videoStageLabel(nextStatus));
-        if (nextStatus !== previousStatus || ['succeeded', 'failed', 'cancelled'].includes(nextStatus)) {
+        if (nextStatus !== previousStatus || node.data.videoSubmission?.state !== previousSubmissionState
+            || (['succeeded', 'failed', 'cancelled'].includes(nextStatus)
+                && JSON.stringify(node.data.generationResult) !== JSON.stringify(previousSnapshot))) {
             scheduleCanvasSave('video_status');
-            if (nextStatus !== previousStatus) notifyRoleMediaChanged(node);
         }
+        if (nextStatus !== previousStatus) notifyRoleMediaChanged(node);
         return true;
     }
 

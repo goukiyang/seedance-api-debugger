@@ -20,6 +20,40 @@ function functions(file, names, context) {
 }
 const tests = [], test = (name, run) => tests.push({ name, run });
 const plain = value => JSON.parse(JSON.stringify(value));
+test('rechecking a finished video saves only when its delivery or original request state changes', () => {
+  const saves = [];
+  const taskId = 'old-video';
+  const node = { data: { taskId, generationStatus: 'running', videoSubmission: { taskId, state: 'accepted' } } };
+  const context = vm.createContext({
+    engine: { nodes: new Map([['video', node]]) }, window: { UltimateCanvasGenerationNodes: workflow },
+    CSS: { escape: value => value }, document: { querySelector() {} },
+    beginVideoRead() {}, decorateGeneratedNode() {}, taskDescription() {}, renderGenerationNodeControls() {},
+    setNodeGenerationStatus() {}, notifyRoleMediaChanged() {}, scheduleCanvasSave: reason => saves.push(reason)
+  });
+  const { applyVideoTaskStatus } = functions('public/tools/ultimate-canvas/app.js', [
+    'applyVideoTaskStatus', 'videoTaskForNode', 'videoPreviewForTask'
+  ], context);
+  const prepared = { id: taskId, provider_task_id: 'provider-old-video', local_status: 'succeeded', playable_available: true, delivery_stage: 'preparing' };
+  const ready = { ...prepared, stable_download_ready: true, delivery_stage: 'ready' };
+  applyVideoTaskStatus('video', prepared);
+  assert.deepEqual(saves.splice(0), ['video_status']);
+  applyVideoTaskStatus('video', ready);
+  assert.deepEqual(saves.splice(0), ['video_status']);
+  assert.equal(node.data.videoDownloadUrl, '/api/video/download/old-video');
+  applyVideoTaskStatus('video', ready);
+  assert.deepEqual(saves.splice(0), []);
+  node.data.videoSubmission.state = 'unconfirmed';
+  applyVideoTaskStatus('video', ready);
+  assert.deepEqual(saves.splice(0), ['video_status']);
+  assert.equal(node.data.videoSubmission.state, 'accepted');
+  for (const status of ['failed', 'cancelled']) {
+    const terminal = { id: taskId, provider_task_id: prepared.provider_task_id, local_status: status };
+    applyVideoTaskStatus('video', terminal);
+    assert.deepEqual(saves.splice(0), ['video_status']);
+    applyVideoTaskStatus('video', terminal);
+    assert.deepEqual(saves.splice(0), []);
+  }
+});
 test('actual collector retains connected video/audio identity and clears disconnected references', () => {
   const engine = { nodes: new Map([
     ['target', { id: 'target', type: 'video', data: { mode: 'all-reference-video' } }],
