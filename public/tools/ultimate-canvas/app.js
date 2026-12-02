@@ -102,6 +102,8 @@
         videoCardCreateOpen: false,
         libraryLoaded: false,
         historyLoaded: false,
+        libraryScope: '',
+        libraryReads: new Map(),
         libraryItems: [],
         historyItems: [],
         videoCardDetails: new Map(),
@@ -2183,7 +2185,7 @@
             if (options.restoreDocument !== false) {
                 await loadCanvasDocument({ clearWhenMissing: options.clearWhenMissing !== false });
             }
-            await loadLibraryPanels();
+            void loadLibraryPanels();
             return data;
         } catch (error) {
             if (requestId !== canvasRuntime.bootstrapRequestId) return null;
@@ -2214,7 +2216,10 @@
         if (!before?.user?.id) return;
         modelAvailabilityRefreshPending = true;
         try {
-            const availability = await requestJson('/api/model-availability', { cache: 'no-store' });
+            const availability = await requestJson('/api/model-availability', {
+                cache: 'no-store', headers: { 'x-app-session-user': before.user.id }
+            });
+            if (before !== canvasRuntime.bootstrap || context !== uploadContextKey()) return;
             if (availability.menuRevision && availability.menuRevision === before.modelAvailabilityRevision) return;
             const url = new URL('/api/tools/ultimate-canvas/bootstrap', window.location.origin);
             if (canvasRuntime.selectedProjectId) url.searchParams.set('project_id', canvasRuntime.selectedProjectId);
@@ -2225,7 +2230,11 @@
             canvasRuntime.bootstrap = { ...before, capabilities: data.capabilities, modelAvailabilityRevision: data.modelAvailabilityRevision };
             updateGenerationLabels(canvasRuntime.bootstrap);
             void refreshCanvasTextModelDirectory(canvasRuntime.bootstrap);
-        } catch (error) { showCanvasNotice(error?.message || '模型开放状态尚未刷新，原参数已保留', 'warn'); }
+        } catch {
+            if (before === canvasRuntime.bootstrap && context === uploadContextKey()) {
+                showCanvasNotice('模型开放状态尚未刷新，原参数已保留。', 'warn');
+            }
+        }
         finally { modelAvailabilityRefreshPending = false; }
     }
     window.addEventListener('focus', () => void refreshCanvasModelAvailability());
@@ -2495,6 +2504,8 @@
         canvasRuntime.documentLoaded = false;
         canvasRuntime.libraryLoaded = false;
         canvasRuntime.historyLoaded = false;
+        canvasRuntime.libraryScope = '';
+        canvasRuntime.libraryReads.clear();
         canvasRuntime.libraryItems = [];
         canvasRuntime.historyItems = [];
         canvasRuntime.videoCardDetails.clear();
@@ -3348,6 +3359,7 @@
             Object.assign(canvasRuntime, previous);
             canvasRuntime.bootstrapLoaded = Boolean(previous.bootstrap);
             renderRuntimeContextControls();
+            void loadLibraryPanels();
             throw error;
         } finally {
             setContextSwitching(false);
@@ -4189,37 +4201,48 @@
     }
 
     async function loadLibraryPanels(force = false) {
-        if (!canvasRuntime.bootstrapLoaded || !canvasRuntime.selectedProjectId) return;
-        if (!force && canvasRuntime.libraryLoaded && canvasRuntime.historyLoaded) return;
         const projectId = canvasRuntime.selectedProjectId;
+        const userId = canvasRuntime.bootstrap?.user?.id;
+        if (!canvasRuntime.bootstrapLoaded || !projectId || !userId) return;
+        const scope = JSON.stringify([userId, projectId]);
+        if (canvasRuntime.libraryScope !== scope) {
+            canvasRuntime.libraryScope = scope;
+            canvasRuntime.libraryItems = [];
+            canvasRuntime.historyItems = [];
+            force = true;
+        }
+        if (force) {
+            canvasRuntime.libraryLoaded = false;
+            canvasRuntime.historyLoaded = false;
+            canvasRuntime.libraryReads.clear();
+        }
+        const history = activePanel === 'history-panel';
+        if (!history && activePanel !== 'assets-panel') return;
+        const loaded = history ? 'historyLoaded' : 'libraryLoaded';
+        const items = history ? 'historyItems' : 'libraryItems';
+        if (canvasRuntime[loaded] || canvasRuntime.libraryReads.has(items)) return;
+        const token = Symbol();
+        canvasRuntime.libraryReads.set(items, token);
+        const container = document.getElementById(`${activePanel}-body`);
+        const isCurrent = () => canvasRuntime.libraryReads.get(items) === token
+            && canvasRuntime.selectedProjectId === projectId && canvasRuntime.bootstrap?.user?.id === userId;
+        const label = history ? '生成历史' : '素材库';
+        if (container) container.innerHTML = `<div class="empty-state" role="status"><strong>正在读取${label}</strong></div>`;
         try {
-            const [assetItems, historyItems] = await Promise.all([
-                fetchLibraryItems({
-                    type: 'all',
-                    scope: 'project',
-                    status: 'all',
-                    sort: 'created_desc',
-                    project_id: projectId,
-                    limit: 24
-                }),
-                fetchLibraryItems({
-                    type: 'video',
-                    scope: 'project',
-                    status: 'all',
-                    sort: 'created_desc',
-                    project_id: projectId,
-                    limit: 24
-                })
-            ]);
-            if (projectId !== canvasRuntime.selectedProjectId) return;
-            canvasRuntime.libraryItems = assetItems;
-            canvasRuntime.historyItems = historyItems;
-            renderLibraryItems(document.getElementById('assets-panel-body'), assetItems, '暂无素材');
-            renderLibraryItems(document.getElementById('history-panel-body'), historyItems, '暂无生成历史');
-            canvasRuntime.libraryLoaded = true;
-            canvasRuntime.historyLoaded = true;
-        } catch (error) {
-            showCanvasNotice(error?.message || '素材/历史加载失败。', 'warn');
+            const result = await fetchLibraryItems({
+                type: history ? 'video' : 'all', scope: 'project', status: 'all',
+                sort: 'created_desc', project_id: projectId, limit: 24
+            });
+            if (!isCurrent()) return;
+            canvasRuntime[items] = result;
+            canvasRuntime[loaded] = true;
+            renderLibraryItems(container, result, history ? '暂无生成历史' : '暂无素材');
+        } catch {
+            if (isCurrent() && container) {
+                container.innerHTML = `<div class="empty-state" role="status"><strong>${label}读取失败</strong><button type="button" class="context-command" data-retry-canvas-library>重试</button></div>`;
+            }
+        } finally {
+            if (canvasRuntime.libraryReads.get(items) === token) canvasRuntime.libraryReads.delete(items);
         }
     }
 
@@ -4283,6 +4306,10 @@
     }
 
     document.addEventListener('click', (event) => {
+        if (event.target.closest('[data-retry-canvas-library]')) {
+            void loadLibraryPanels();
+            return;
+        }
         const libraryItem = event.target.closest('.canvas-library-item');
         if (!libraryItem) return;
         const itemId = libraryItem.dataset.libraryId;
@@ -8873,6 +8900,7 @@
         } else {
             activePanel = null;
         }
+        if (activePanel === 'assets-panel' || activePanel === 'history-panel') void loadLibraryPanels();
         if (activePanel === 'roles-panel') { void roleCreator?.openLibrary(roleOptions || {}); workflowHub?.render(); }
         if (activePanel === 'roles-panel' || activePanel === 'toolflow-panel') document.getElementById('tool-toolflow')?.classList.add('active');
     }
@@ -9569,8 +9597,7 @@
         } else if (action === 'upload') {
             triggerUpload(cx, cy, pendingConnection);
         } else if (action === 'from-history') {
-            showPanel('history-panel');
-            loadLibraryPanels(true);
+            if (activePanel !== 'history-panel') showPanel('history-panel');
         }
 
         engine._hideAddMenu();

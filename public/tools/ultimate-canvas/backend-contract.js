@@ -15,6 +15,7 @@
     });
     const CANVAS_PATHS = [
         /^\/api\/llm\/models$/,
+        /^\/api\/model-availability$/,
         /^\/api\/tools\/ultimate-canvas\/(?:bootstrap|document|upload|quote|text-settings|video-submission)$/,
         /^\/api\/tools\/ultimate-canvas\/video-batches(?:\/[A-Za-z0-9_-]+)?$/,
         /^\/api\/tools\/ultimate-canvas\/styles(?:\/(?:apply|generate|results))?$/,

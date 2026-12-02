@@ -96,6 +96,63 @@ test('ordinary canvas model choices intersect the active directory without rewri
   assert.equal(text.model, 'gpt-5.5');
   assert.equal(refreshed, true);
 });
+test('a returning canvas reads model availability for its account through the exact same-origin route', async () => {
+  const initial = { user: { id: 'designer' }, modelAvailabilityRevision: 'old', capabilities: {} };
+  const runtime = { bootstrap: initial, bootstrapLoaded: true, selectedProjectId: 'project', documentRevision: 8 };
+  const authorizations = [];
+  const context = vm.createContext({ canvasRuntime: runtime, modelAvailabilityRefreshPending: false,
+    window: { location: { origin: 'https://canvas.test' } }, URL, uploadContextKey: () => runtime.selectedProjectId,
+    requestJson: async (url, options) => {
+      const path = backend.resolveApiEndpoint(String(url), '', 'https://canvas.test');
+      authorizations.push(path);
+      if (path === '/api/model-availability') {
+        assert.equal(options.headers['x-app-session-user'], 'designer');
+        return { menuRevision: 'new' };
+      }
+      assert.equal(path, '/api/tools/ultimate-canvas/bootstrap?project_id=project');
+      return { user: initial.user, modelAvailabilityRevision: 'new', capabilities: { video: { enabled: false } } };
+    }, showCanvasNotice: message => assert.fail(message), updateGenerationLabels: () => {}, refreshCanvasTextModelDirectory: () => {} });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['refreshCanvasModelAvailability'], context);
+  await actual.refreshCanvasModelAvailability();
+  assert.equal(runtime.bootstrap.modelAvailabilityRevision, 'new');
+  assert.equal(runtime.bootstrap.capabilities.video.enabled, false);
+  assert.equal(runtime.documentRevision, 8);
+  assert.equal(backend.resolveApiEndpoint('https://elsewhere.test/api/model-availability', '', 'https://canvas.test'), '');
+  assert.equal(backend.resolveApiEndpoint('/api/model-availability/admin', '', 'https://canvas.test'), '');
+  assert.equal(authorizations.length, 2);
+});
+test('canvas opening leaves the library idle and the visible pane rejects data from the previous project', async () => {
+  const runtime = { bootstrapLoaded: true, selectedProjectId: 'old', bootstrap: { user: { id: 'designer' } }, libraryReads: new Map() };
+  const panels = { 'assets-panel-body': {}, 'history-panel-body': {} };
+  const requests = [];
+  const context = vm.createContext({ canvasRuntime: runtime, activePanel: null,
+    document: { getElementById: id => panels[id] },
+    fetchLibraryItems: query => new Promise(resolve => requests.push({ query, resolve })),
+    renderLibraryItems: (panel, items) => { panel.rows = items; } });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['loadLibraryPanels'], context);
+  await actual.loadLibraryPanels();
+  await actual.loadLibraryPanels(true);
+  assert.equal(requests.length, 0);
+  context.activePanel = 'assets-panel';
+  const old = actual.loadLibraryPanels();
+  await actual.loadLibraryPanels();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].query.type, 'all');
+  runtime.selectedProjectId = 'new';
+  const current = actual.loadLibraryPanels();
+  requests[0].resolve(['old project asset']);
+  await old;
+  assert.equal(panels['assets-panel-body'].rows, undefined);
+  requests[1].resolve(['current asset']);
+  await current;
+  assert.deepEqual(panels['assets-panel-body'].rows, ['current asset']);
+  context.activePanel = 'history-panel';
+  const history = actual.loadLibraryPanels();
+  assert.equal(requests[2].query.type, 'video');
+  requests[2].resolve(['current task']);
+  await history;
+  assert.deepEqual(panels['history-panel-body'].rows, ['current task']);
+});
 test('the actual canvas text route rejects a withdrawn model before sending the prompt', async () => {
   const calls = [];
   class MuskError extends Error {

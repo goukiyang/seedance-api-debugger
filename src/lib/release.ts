@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '画布上传音视频的预览修复',
+  title: '画布打开与模型状态刷新',
   outline: [
-    '已上传的站内音视频可以在画布里预览',
-    '有下载权限时可以取回上传的原文件'
+    '打开画布时先显示已保存的内容，展开素材和历史面板后读取列表',
+    '切回画布时恢复模型开放状态的刷新'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
