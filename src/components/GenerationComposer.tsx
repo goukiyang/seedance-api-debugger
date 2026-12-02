@@ -498,6 +498,7 @@ interface Props {
   submitError: string | null;
   submitErrorDebug?: object | null;
   isSubmitting: boolean;
+  hasRecordedSubmission?: boolean;
   result: {
     id: string;
     provider_task_id: string;
@@ -564,6 +565,7 @@ export function GenerationComposer({
   submitError,
   submitErrorDebug,
   isSubmitting,
+  hasRecordedSubmission = false,
   result,
   polledResult,
   isPolling,
@@ -1329,7 +1331,7 @@ export function GenerationComposer({
 
   const composerStatus = useMemo(() => {
     if (isSubmitting) {
-      return { message: '提交中...', tone: 'progress' as const };
+      return { message: hasRecordedSubmission ? null : '提交中...', tone: 'progress' as const };
     }
     if (durationBlocker) return { message: durationBlocker, tone: 'error' as const };
     if (mentionNotice && !submitBlocker && !submitDisabledReason) {
@@ -1349,7 +1351,7 @@ export function GenerationComposer({
       return { message: submitDisabledReason, tone: 'hint' as const };
     }
     return { message: null, tone: 'ok' as const };
-  }, [isSubmitting, durationBlocker, mentionNotice, prompt, videoRedesign, videoPromptGroups, submitBlocker, submitDisabledReason, submitBlockerState]);
+  }, [isSubmitting, hasRecordedSubmission, durationBlocker, mentionNotice, prompt, videoRedesign, videoPromptGroups, submitBlocker, submitDisabledReason, submitBlockerState]);
 
   const videoPricing = useVideoPricing({ provider: pricingProvider || selectedProvider || 'seedance',
     model: pricingModelId || selectedModel, resolution, duration, context: (pricingProvider || selectedProvider) === 'volcengine_ip' ? undefined : {
@@ -2946,6 +2948,7 @@ export function GenerationComposer({
           points={estimatedPoints}
           canSubmit={canPressSubmit || videoRedesign && ordinaryPromptMissing && canValidatePrompt}
           isSubmitting={isSubmitting}
+          hasRecordedSubmission={hasRecordedSubmission}
           onSubmit={handleSubmit}
           submitAccessory={submitAccessory}
           settingsOpen={settingsOpen}

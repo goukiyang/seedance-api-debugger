@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '画布上传素材更容易辨认和复用',
+  title: '视频提交更早显示原任务',
   outline: [
-    '素材面板显示本人上传的图片文件名，并列出当前画布工作区的音视频',
-    '用到工具流模板时再读取模板目录'
+    '查到原任务后，生成按钮停止转圈并显示已记录',
+    '等待提交回执时可直接查看原任务'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

@@ -86,6 +86,35 @@ async function main() {
     const button = html.match(/<button[^>]*>核对并结束本次准备<\/button>/)?.[0]; assert.ok(button);
     assert.equal(button.includes('disabled'), submitting); checks++;
   }
+
+  const { ComposerActionBar } = await import('../src/components/ComposerActionBar');
+  const actionProps: React.ComponentProps<typeof ComposerActionBar> = {
+    videoRedesign: true, generationMode: 'all_in_one_reference', ratio: '16:9', duration: 15, resolution: '480p',
+    canSubmit: true, isSubmitting: true, onSubmit() {}, onModeChange() {}, onRatioChange() {}, onDurationChange() {}, onResolutionChange() {},
+  };
+  for (const hasRecordedSubmission of [false, true]) {
+    const html = renderToStaticMarkup(React.createElement(ComposerActionBar, { ...actionProps, hasRecordedSubmission }));
+    const submitButton = html.match(/<button[^>]*class="composer-submit-btn"[^>]*>.*?<\/button>/)?.[0];
+    assert.ok(submitButton?.includes('disabled'));
+    assert.equal(submitButton.includes('class="loading"'), !hasRecordedSubmission);
+    assert.equal(submitButton.includes('原任务已记录'), hasRecordedSubmission);
+    checks++;
+  }
+  const idleHtml = renderToStaticMarkup(React.createElement(ComposerActionBar, { ...actionProps, isSubmitting: false }));
+  const idleSubmitButton = idleHtml.match(/<button[^>]*class="composer-submit-btn"[^>]*>.*?<\/button>/)?.[0];
+  assert.ok(idleSubmitButton?.includes('aria-label="生成视频"'));
+  assert.doesNotMatch(idleSubmitButton, /disabled|class="loading"/);
+  checks++;
+
+  const recordedHtml = renderToStaticMarkup(React.createElement(CreationAvailability, {
+    controller: { intent: null, context: null, loading: false, error: '', unconfirmedRequestId: null, contextKey: 'scope' } as unknown as React.ComponentProps<typeof CreationAvailability>['controller'],
+    submitting: true, recordedTaskId: 'original-task',
+  }));
+  assert.match(recordedHtml, /已记录原任务，等待提交回执/);
+  assert.match(recordedHtml, /href="\/tasks\/original-task\?/);
+  assert.doesNotMatch(recordedHtml, /核对并结束本次准备/);
+  checks++;
+
   console.log(JSON.stringify({ passed: true, checks, actualProbeCallback: true, actualPreparationComponentRendered: true,
     productionWrites: 0, providerCalls: 0, browserGeneration: false }));
 }
