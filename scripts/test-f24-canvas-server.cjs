@@ -66,6 +66,29 @@ test('actual duplicate writer must not discard typed input identity', () => {
   const graph = snapshot(); graph.canvas.nodes[0].data.canvas_references = { version: 1, items: [{ kind: 'audio', role: 'reference', assetId: 'audio-a', sourceVersion: 'a'.repeat(64) }] };
   assert.deepEqual(docs.f24DuplicateSnapshot(graph).canvas.nodes[0].data.canvas_references, graph.canvas.nodes[0].data.canvas_references);
 });
+if (!baseline) test('copy remaps linked plan and typed references without changing independent assets or the original', () => {
+  const graph = snapshot();
+  const [target] = graph.canvas.nodes;
+  graph.canvas.nodes.push({ id: 'original-source', type: 'image', x: 100, y: 0, data: { assetId: 'linked-image' } });
+  graph.canvas.connections.push({ from: 'original-source', to: target.id });
+  target.data.planReferences = [
+    { nodeId: 'snapshot-scene', kind: 'image', assetId: 'linked-image', sourceNodeId: 'original-source' },
+    { nodeId: 'library-material', kind: 'image', assetId: 'independent-image' },
+  ];
+  target.data.canvas_references = { version: 1, items: [
+    { kind: 'image', role: 'reference', assetId: 'linked-image', sourceNodeId: 'original-source' },
+    { kind: 'image', role: 'reference', assetId: 'independent-image' },
+  ] };
+  const before = JSON.stringify(graph);
+  const copy = docs.f24DuplicateSnapshot(graph);
+  const [copiedTarget, copiedSource] = copy.canvas.nodes;
+  assert.notEqual(copiedSource.id, 'original-source');
+  assert.deepEqual(copy.canvas.connections, [{ from: copiedSource.id, to: copiedTarget.id }]);
+  const expected = [['linked-image', copiedSource.id], ['independent-image', undefined]];
+  assert.deepEqual(copiedTarget.data.planReferences.map(item => [item.assetId, item.sourceNodeId]), expected);
+  assert.deepEqual(copiedTarget.data.canvas_references.items.map(item => [item.assetId, item.sourceNodeId]), expected);
+  assert.equal(JSON.stringify(graph), before);
+});
 if (!baseline) {
   const contract = load(path.join(root, 'src/lib/canvas-references.ts'));
   const workspace = load(path.join(root, 'src/lib/canvas-workspace.ts'));

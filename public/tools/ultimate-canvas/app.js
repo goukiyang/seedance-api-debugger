@@ -3568,9 +3568,10 @@
         const canvas = engine.serialize();
         canvas.nodes.forEach(node => {
             if (!['image', 'video'].includes(node.type)) return;
-            const items = generationReferenceItems(node.id);
+            const { items, imported } = generationReferenceState(node.id);
+            if (node.data?.planReferences) node.data.planReferences = imported;
             if (node.data?.canvas_references !== undefined || items.some(item => item.available) && !hasCurrentGenerationSubmission(node.id) && !engine.nodes.get(node.id)?.data?.styleJob) {
-                node.data.canvas_references = canvasReferencesForNode(node.id);
+                node.data.canvas_references = canvasReferencesForNode(node.id, items);
                 canvasRuntime.canvasReferenceVersion = 1;
             }
         });
@@ -4838,9 +4839,10 @@
         canvasRuntime.videoEstimates.set(nodeId, entry);
     }
 
-    function generationReferenceItems(nodeId) {
+    function generationReferenceState(nodeId) {
         const seen = new Set();
-        const saved = engine.nodes.get(nodeId)?.data?.canvas_references?.items || [];
+        const data = engine.nodes.get(nodeId)?.data;
+        const saved = data?.canvas_references?.items || [];
         const identity = item => `${item.kind || 'image'}:${item.assetId || item.referenceImageId || item.taskId || `node:${item.nodeId}`}`;
         const savedOrder = new Map(saved.map((item, index) => [identity(item), index]));
         const connected = engine.connections
@@ -4871,10 +4873,25 @@
                 };
             })
             ;
-        const imported = engine.nodes.get(nodeId)?.data?.planReferences || [];
+        const imported = (data?.planReferences || []).map(item => {
+            const matchesMedia = reference => (reference.kind || 'image') === (item.kind || 'image')
+                && (reference.assetId && item.assetId ? reference.assetId === item.assetId
+                    : Boolean(item.referenceImageId && item.referenceImageId === reference.referenceImageId
+                        || item.taskId && item.taskId === reference.taskId));
+            const savedSource = saved.find(reference => reference.sourceNodeId && matchesMedia(reference))?.sourceNodeId;
+            if (!item.sourceNodeId && !savedSource) return item;
+            // Old copies can carry a source from the original canvas in the auxiliary reference.
+            // An actual link for this asset in the current graph establishes the current source.
+            const matches = connected.filter(matchesMedia);
+            const source = matches.find(reference => reference.sourceNodeId === item.sourceNodeId)
+                || matches.find(reference => reference.sourceNodeId === savedSource) || matches[0];
+            if (source) return { ...item, ...(source.assetId ? { assetId: source.assetId } : {}), sourceNodeId: source.sourceNodeId };
+            const { sourceNodeId: _source, ...detached } = item;
+            return detached;
+        });
         const detached = saved.filter(item => !item.sourceNodeId && !imported.some(plan => item.assetId && plan.assetId === item.assetId || item.referenceImageId && plan.referenceImageId === item.referenceImageId || item.taskId && plan.taskId === item.taskId))
             .map(item => ({ ...item, nodeId: `typed-reference-${item.assetId || item.referenceImageId || item.taskId}`, available: true, title: item.kind === 'image' ? '图片参考' : item.kind === 'video' ? '视频参考' : '音频参考' }));
-        return [...imported, ...detached, ...connected].map(item => ({ ...item, kind: item.kind || 'image',
+        const items = [...imported, ...detached, ...connected].map(item => ({ ...item, kind: item.kind || 'image',
             available: item.available !== false && Boolean(item.assetId || item.referenceImageId || item.taskId),
             preview: (item.kind || 'image') === 'image' && item.referenceImageId ? `/api/reference-images/${encodeURIComponent(item.referenceImageId)}/content?variant=thumbnail` : item.preview || '' })).filter(item => {
                 const key = identity(item);
@@ -4882,6 +4899,11 @@
                 seen.add(key);
                 return true;
             }).sort((a, b) => (savedOrder.get(identity(a)) ?? saved.length) - (savedOrder.get(identity(b)) ?? saved.length));
+        return { items, imported };
+    }
+
+    function generationReferenceItems(nodeId) {
+        return generationReferenceState(nodeId).items;
     }
 
     function appendGenerationPlanReferences(node, additions) {
@@ -4897,11 +4919,11 @@
             .map(item => item.referenceImageId);
     }
 
-    function canvasReferencesForNode(nodeId) {
+    function canvasReferencesForNode(nodeId, items = generationReferenceItems(nodeId)) {
         const node = engine.nodes.get(nodeId);
         const frames = node?.type === 'video' && node.data?.mode === 'first-last-frame-video';
         return window.UltimateCanvasGenerationNodes.normalizeCanvasReferences({ version: 1,
-            items: generationReferenceItems(nodeId).filter(item => item.available).map((item, index) => ({
+            items: items.filter(item => item.available).map((item, index) => ({
                 kind: item.kind, role: frames ? index === 0 ? 'first' : 'last' : 'reference',
                 ...(item.assetId ? { assetId: item.assetId } : {}), ...(item.referenceImageId ? { referenceImageId: item.referenceImageId } : {}),
                 ...(item.taskId ? { taskId: item.taskId } : {}), ...(item.sourceNodeId ? { sourceNodeId: item.sourceNodeId } : {}),
@@ -5256,13 +5278,16 @@
 
     function removeGenerationReference(targetNodeId, sourceNodeId) {
         const node = engine.nodes.get(targetNodeId);
-        const removed = generationReferenceItems(targetNodeId).find(item => item.nodeId === sourceNodeId);
+        const { items, imported } = generationReferenceState(targetNodeId);
+        const removed = items.find(item => item.nodeId === sourceNodeId);
         if (!removed) return false;
         syncAllNodesFromDom();
         const edited = graphCommands.perform('移除参考素材', () => {
-            if (node.data?.planReferences?.some(item => item.nodeId === sourceNodeId)) {
-                node.data.planReferences = node.data.planReferences.filter(item => item.nodeId !== sourceNodeId);
-            } else if (removed.sourceNodeId && !engine.disconnectNodes(sourceNodeId, targetNodeId)) return false;
+            if (removed.sourceNodeId && !engine.disconnectNodes(removed.sourceNodeId, targetNodeId)) return false;
+            if (node.data?.planReferences) {
+                node.data.planReferences = imported.filter(item => item.nodeId !== sourceNodeId
+                    && (!removed.sourceNodeId || item.sourceNodeId !== removed.sourceNodeId));
+            }
             if (node.data?.canvas_references) node.data.canvas_references.items = node.data.canvas_references.items.filter(item =>
                 item.sourceNodeId !== sourceNodeId && !(removed.assetId && item.assetId === removed.assetId
                     || removed.referenceImageId && item.referenceImageId === removed.referenceImageId || removed.taskId && item.taskId === removed.taskId));

@@ -518,8 +518,13 @@ function duplicateSnapshot(snapshot: Snapshot): Snapshot {
           sourceNodeId: remap.get(String(data.planSource.sourceNodeId)) || null };
         if (object(data.storySource)) data.storySource = { ...data.storySource,
           nodeId: remap.get(String(data.storySource.nodeId)) || null };
-        if (Array.isArray(data.planReferences)) data.planReferences = data.planReferences.map(item => object(item)
-          ? { ...item, nodeId: remap.get(String(item.nodeId)) || item.nodeId } : item);
+        if (Array.isArray(data.planReferences)) data.planReferences = data.planReferences.map(item => {
+          if (!object(item)) return item;
+          const { sourceNodeId, ...reference } = item;
+          const copiedSource = typeof sourceNodeId === 'string' ? remap.get(sourceNodeId) : undefined;
+          return { ...reference, nodeId: remap.get(String(item.nodeId)) || item.nodeId,
+            ...(copiedSource ? { sourceNodeId: copiedSource } : {}) };
+        });
         if (data.canvas_references !== undefined) {
           const references = normalizeCanvasReferences(data.canvas_references)!;
           data.canvas_references = { version: 1, items: references.items.map(({ sourceNodeId, ...item }) => ({ ...item,

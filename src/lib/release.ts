@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '大画布的缩放修复',
+  title: '画布副本的素材引用修复',
   outline: [
-    '大画布适应视口后，缩小保持正确方向',
-    '保存后重开仍可缩回先前的全览比例'
+    '复制画布后，参考连线使用副本自己的节点',
+    '已有副本可以重新保存，原画布和素材保留'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

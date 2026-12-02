@@ -160,7 +160,7 @@ test('actual collector retains connected video/audio identity and clears disconn
     ['audio', { id: 'audio', type: 'audio', data: { assetId: 'audio-a', sourceVersion: 'a'.repeat(64) } }],
   ]), connections: [{ from: 'video', to: 'target' }, { from: 'audio', to: 'target' }] };
   const ctx = vm.createContext({ engine, window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
-  const actual = functions('public/tools/ultimate-canvas/app.js', ['generationReferenceItems', 'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], ctx);
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['generationReferenceState', 'generationReferenceItems', 'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], ctx);
   const result = plain(actual.canvasReferencesForNode('target'));
   assert.deepEqual(result.items.map(item => item.kind), ['video', 'audio']);
   assert.equal(result.items[0].taskId, 'task-a'); assert.equal(result.items[0].sourceNodeId, 'video');
@@ -247,7 +247,7 @@ test('background video quote uses the same reference order and mode as the video
   const ctx = vm.createContext({ engine, canvasRuntime: { selectedProjectId: 'p', documentId: 'd', selectedVideoCardId: 'c' },
     canvasWorkspaceKey: () => '', promptWithConnectedText: payload => payload.prompt,
     window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
-  const actual = functions('public/tools/ultimate-canvas/app.js', ['videoGenerationRequestInput', 'generationReferenceItems',
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['videoGenerationRequestInput', 'generationReferenceState', 'generationReferenceItems',
     'generationReferenceImageIds', 'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], ctx);
   const settings = { provider: 'seedance', model: 'dreamina-seedance-2-0-260128', ratio: '16:9', duration: 5, resolution: '480p' };
   const request = workflow.videoPricingRequest(actual.videoGenerationRequestInput({ nodeId: 'target', settings })).payload;
@@ -265,7 +265,7 @@ test('a library pick after an unsaved wire keeps the wire as first frame in the 
     canvasWorkspaceKey: () => '', promptWithConnectedText: payload => payload.prompt,
     window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
   const actual = functions('public/tools/ultimate-canvas/app.js', ['appendGenerationPlanReferences', 'videoGenerationRequestInput',
-    'generationReferenceItems', 'generationReferenceImageIds', 'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], context);
+    'generationReferenceState', 'generationReferenceItems', 'generationReferenceImageIds', 'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], context);
   actual.appendGenerationPlanReferences(target, [{ nodeId: 'import-lamp', kind: 'image', assetId: 'asset-lamp', referenceImageId: 'ref-lamp' }]);
   const expected = [['ref-door', 'first'], ['ref-lamp', 'last']];
   assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-door', 'ref-lamp']);
@@ -280,9 +280,13 @@ test('a library pick after an unsaved wire keeps the wire as first frame in the 
     assert.deepEqual(plain(payload.canvas_references.items.map(item => [item.referenceImageId, item.role])), expected);
   }
 });
-test('removing a connected reference records one edit and restores its original slot and edge on undo', () => {
+test('a reopened copy adopts the copied source and removing its reference also removes the copy edge', () => {
   const engine = { nodes: new Map([
     ['target', { id: 'target', type: 'video', data: { mode: 'first-last-frame-video',
+      planReferences: [
+        { nodeId: 'snapshot-door', kind: 'image', referenceImageId: 'ref-door', sourceNodeId: 'old-door' },
+        { nodeId: 'import-lamp', kind: 'image', assetId: 'asset-lamp', referenceImageId: 'ref-lamp' },
+      ],
       canvas_references: { version: 1, items: [
         { kind: 'image', role: 'first', assetId: 'asset-door', referenceImageId: 'ref-door', sourceNodeId: 'door' },
         { kind: 'image', role: 'last', assetId: 'asset-lamp', referenceImageId: 'ref-lamp' },
@@ -303,9 +307,16 @@ test('removing a connected reference records one edit and restores its original 
     renderGenerationNodeControls() {}, renderReferenceSelectionStatus() {}, scheduleCanvasSave() {},
     window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
   const actual = functions('public/tools/ultimate-canvas/app.js', ['removeGenerationReference', 'generationReferenceItems',
-    'generationReferenceImageIds', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], context);
+    'generationReferenceState', 'canvasReferencesForNode', 'generationReferenceImageIds',
+    'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], context);
+  const state = actual.generationReferenceState('target');
+  assert.equal(state.imported[0].sourceNodeId, 'door');
+  assert.equal(state.imported[0].assetId, 'asset-door');
+  assert.deepEqual(plain(actual.canvasReferencesForNode('target', state.items)).items.map(item => [item.role, item.sourceNodeId ?? null]),
+    [['first', 'door'], ['last', null]]);
   assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-door', 'ref-lamp']);
-  assert.equal(actual.removeGenerationReference('target', 'door'), true);
+  assert.equal(actual.removeGenerationReference('target', 'snapshot-door'), true);
+  assert.equal(engine.connections.length, 0);
   assert.deepEqual(plain(actual.generationReferenceImageIds('target')), ['ref-lamp']);
   assert.ok(graphCommands.undo());
   assert.equal(engine.connections.length, 1);
