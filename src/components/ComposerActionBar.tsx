@@ -119,6 +119,7 @@ interface Props {
   points?: number | null;
   canSubmit: boolean;
   isSubmitting: boolean;
+  hasRecordedSubmission?: boolean;
   onSubmit: () => void;
   submitAccessory?: React.ReactNode;
   parameterAccessory?: React.ReactNode;
@@ -162,6 +163,7 @@ export function ComposerActionBar({
   points = 45,
   canSubmit,
   isSubmitting,
+  hasRecordedSubmission = false,
   onSubmit,
   submitAccessory,
   parameterAccessory,
@@ -399,9 +401,9 @@ export function ComposerActionBar({
           className="composer-submit-btn"
           disabled={!canSubmit || !durationValid || isSubmitting}
           onClick={onSubmit}
-          aria-label="生成视频"
+          aria-label={hasRecordedSubmission ? '原任务已记录' : '生成视频'}
         >
-          {isSubmitting ? (
+          {hasRecordedSubmission ? '已记录' : isSubmitting ? (
             <span className="loading" style={{ width: 20, height: 20, borderWidth: 2 }} />
           ) : videoRedesign ? <><Sparkles size={19} aria-hidden="true" /><span>生成</span></> : (
             <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">

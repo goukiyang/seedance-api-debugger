@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '画布打开与模型状态刷新',
+  title: '视频提交更早显示原任务',
   outline: [
-    '打开画布时先显示已保存的内容，展开素材和历史面板后读取列表',
-    '切回画布时恢复模型开放状态的刷新'
+    '查到原任务后，生成按钮停止转圈并显示已记录',
+    '等待提交回执时可直接查看原任务'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

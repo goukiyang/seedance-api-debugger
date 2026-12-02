@@ -32,7 +32,7 @@ function AcceptedCreationNotice({ busy, onQuery }: { busy: boolean; onQuery: () 
   </div>;
 }
 
-export default function CreationAvailability({ controller, onBaselineChange, hideSummary = false, submitting = false, transientAcceptedNotice = false }: { controller: CreationContextController; submitting?: boolean; onBaselineChange?: (id: string) => void; hideSummary?: boolean; transientAcceptedNotice?: boolean }) {
+export default function CreationAvailability({ controller, onBaselineChange, hideSummary = false, submitting = false, recordedTaskId, transientAcceptedNotice = false }: { controller: CreationContextController; submitting?: boolean; onBaselineChange?: (id: string) => void; hideSummary?: boolean; recordedTaskId?: string; transientAcceptedNotice?: boolean }) {
   const { context, intent, loading, error } = controller;
   const resolved = isResolvedCreationIntent(intent);
   const viewKey = JSON.stringify([controller.contextKey, context?.project.id]);
@@ -103,6 +103,10 @@ export default function CreationAvailability({ controller, onBaselineChange, hid
     } catch (cause) { if (active()) setMessage(cause instanceof Error ? cause.message : '原准备暂时无法确认'); }
     finally { if (active()) setBusy(false); }
   };
+  if (submitting && recordedTaskId) return <div className={styles.acceptedReceipt}>
+    <span className={styles.acceptedMessage} role="status"><Check aria-hidden size={15} />已记录原任务，等待提交回执。</span>
+    <a className={styles.textAction} href={taskDetailHref(recordedTaskId, null)} target="_blank" rel="noopener noreferrer">查看原任务</a>
+  </div>;
   if (!loading && !error && !intent && !controller.unconfirmedRequestId && !message) return context && !hideSummary ? <p className={styles.summary}>保存到 {context.project.name} · {context.payer.label}{context.legacyCard ? ` · 原视频卡：${context.legacyCard.title}` : ''}</p> : null;
   const acceptedNotice = transientAcceptedNotice && resolved && intent && Boolean(intent.accepted_task_id || intent.batch_id);
   const showStatus = !acceptedNotice || loading || error || originalTask || message;

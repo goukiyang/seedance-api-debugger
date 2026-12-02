@@ -3359,6 +3359,8 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       : '展开后可切换或创建视频卡';
   const showRecentTaskSurface = recentTasksLoadingInitial || recentTasks.length > 0 || Boolean(recentTasksError || unconfirmedGenerationRequest || submitting);
   const normalVideoRedesign = !studioHandoff && !imageResultHandoff;
+  const recordedTaskId = normalVideoRedesign && !isIpSurface && submitting && !unconfirmedGenerationRequest
+    && submissionProgress?.scopeKey === generationScopeKey ? submissionProgress.taskId : undefined;
   const originalVideoTaskPending = (unconfirmedGenerationRequest && submissionProgress?.scopeKey === generationScopeKey)
     || (reuseIntent && reuseIntent.accountId === currentUser?.id
       && recentTasks.some(task => task.id === reuseIntent.taskId && isVideoSubmissionUnconfirmed(task)));
@@ -3366,7 +3368,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     && currentUser && !isExternalUser(currentUser) && selectedProjectId && originalVideoTaskPending && !submitting
     ? independentVideoTaskHref(selectedProjectId)
     : null;
-  const creationAvailability = <CreationAvailability controller={creation} submitting={submitting} hideSummary={normalVideoRedesign} transientAcceptedNotice={normalVideoRedesign} onBaselineChange={(id) => {
+  const creationAvailability = <CreationAvailability controller={creation} submitting={submitting} recordedTaskId={recordedTaskId} hideSummary={normalVideoRedesign} transientAcceptedNotice={normalVideoRedesign} onBaselineChange={(id) => {
     setCreationBaselineId(id);
     if (creation.intent && creationDraftBodyRef.current) void creation.prepare({ ...creationDraftBodyRef.current, baseline_task_id: id }, creation.intent.request_id, creation.intent).catch(cause => setError(cause.message));
   }} />;
@@ -3789,6 +3791,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
           creationRecoveryMessage={normalVideoRedesign ? creation.error || (creation.loading ? '正在确认保存位置' : null) : null}
           submitErrorDebug={errorDebug}
           isSubmitting={submitting}
+          hasRecordedSubmission={Boolean(recordedTaskId)}
           result={result}
           polledResult={polledResult}
           isPolling={isPolling}
@@ -3827,7 +3830,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
             <div className="composer-recent-title">最近任务</div>
             {(recentTasks.length > 0 || unconfirmedGenerationRequest || submitting) && (
               <div className="composer-recent-grid">
-                {(unconfirmedGenerationRequest || submitting) && <article className="composer-task-card" aria-busy={submitting}>
+                {(unconfirmedGenerationRequest || submitting) && <article className="composer-task-card" aria-busy={submitting && !recordedTaskId}>
                   <div className="composer-task-card-preview sd2-result-handoff" role="status">
                     {unconfirmedGenerationRequest ? '提交结果待确认' : submissionProgress?.scopeKey === generationScopeKey ? '已记录原任务，等待本次提交返回' : '正在提交视频任务…'}
                   </div>
