@@ -178,8 +178,12 @@ export default {
     "current": "187a814ce5fd31995029018f54f6afe0e12b8e248c12c56c7cc361c7246aa957"
   },
   "src/app/api/assets/library/route.ts": {
-    "previous": "565200c1406940675240e61da925484827d7c51aa159d78d2cace09411335f93",
-    "current": "d84d56aac497c2a493fa85145b1bc6afe00eb393302f396483baa9edeaddcf3a"
+    "previous": "d84d56aac497c2a493fa85145b1bc6afe00eb393302f396483baa9edeaddcf3a",
+    "current": "470eccef6155d75ec812b6dafa545bd75e6948ee91b6b8d59e68a52b9b22228d"
+  },
+  "src/app/api/workspace/route.ts": {
+    "previous": "1334abd450e2dbb74b47dee002bbbc6272db3596c54415eab44694bde24ecfbe",
+    "current": "bad2dec7247af778a789b6de97e7b9bbe13c507b6f5ce953754734415046f102"
   },
   "src/app/api/content-reactions/media/route.ts": {
     "previous": "5a957d5240a043edac99b2cf192a428d5f29d281173cf897af50b4c96400807b",
