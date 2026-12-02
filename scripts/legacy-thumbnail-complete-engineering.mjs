@@ -156,6 +156,10 @@ async function main() {
     assert.equal(serializeAsset({ ...asset, status: 'deleted' }).thumbnailUrl, oldUrl); assert.equal(serializeAsset({ ...asset, status: 'hidden' }).thumbnailUrl, oldUrl); assert.equal(serializeAsset({ ...asset, type: 'video' }).thumbnailUrl, oldUrl);
     const ref = { id: 'fixture-ref', status: 'active', url: wide.url, thumbnail_url: oldUrl, created_at: new Date(), asset: null };
     assert.equal(serializeReferenceImage(ref).thumbnailUrl, '/api/reference-images/fixture-ref/content?variant=thumbnail'); assert.equal(serializeReferenceImage({ ...ref, status: 'deleted' }).thumbnailUrl, oldUrl); assert.equal(serializeReferenceImage({ ...ref, asset: { status: 'hidden' } }).thumbnailUrl, oldUrl);
+    const canvasUpload = { ...ref, source_type: 'upload', album: { name: '无限画布上传素材' }, asset: { ...asset, file_name: '横版主视觉.png' } };
+    assert.equal(serializeReferenceImage(canvasUpload, user.id).title, '横版主视觉.png');
+    assert.equal(serializeReferenceImage(canvasUpload, 'other-viewer').title, '无限画布上传素材');
+    assert.equal(serializeReferenceImage({ ...canvasUpload, album: { name: '个人参考' } }, user.id).title, '个人参考');
     let workspaceAssets = [{ id: 'wa', asset, reference_image_id: null, reference_image: null }];
     modules.set('@/lib/prisma', { prisma: { workspace: { findUnique: async () => ({ id: 'fixture-workspace' }) }, workspaceAsset: { findMany: async () => workspaceAssets } } });
     modules.set('uuid', { v4: () => 'fixture-id' });

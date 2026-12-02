@@ -122,10 +122,15 @@ test('a returning canvas reads model availability for its account through the ex
   assert.equal(authorizations.length, 2);
 });
 test('canvas opening leaves the library idle and the visible pane rejects data from the previous project', async () => {
-  const runtime = { bootstrapLoaded: true, selectedProjectId: 'old', bootstrap: { user: { id: 'designer' } }, libraryReads: new Map() };
+  const runtime = { bootstrapLoaded: true, documentLoaded: true, selectedProjectId: 'old', bootstrap: { user: { id: 'designer' } }, libraryReads: new Map() };
   const panels = { 'assets-panel-body': {}, 'history-panel-body': {} };
   const requests = [];
   const context = vm.createContext({ canvasRuntime: runtime, activePanel: null,
+    canvasWorkspaceKey: () => 'workspace-' + runtime.selectedProjectId,
+    requestJson: async (url) => {
+      assert.equal(backend.resolveApiEndpoint(url, '', 'https://canvas.test'), '/api/workspace?view=canvas-media');
+      return { items: [runtime.selectedProjectId + ' attached media'] };
+    },
     document: { getElementById: id => panels[id] },
     fetchLibraryItems: query => new Promise(resolve => requests.push({ query, resolve })),
     renderLibraryItems: (panel, items) => { panel.rows = items; } });
@@ -145,13 +150,53 @@ test('canvas opening leaves the library idle and the visible pane rejects data f
   assert.equal(panels['assets-panel-body'].rows, undefined);
   requests[1].resolve(['current asset']);
   await current;
-  assert.deepEqual(panels['assets-panel-body'].rows, ['current asset']);
+  assert.deepEqual(plain(panels['assets-panel-body'].rows), ['new attached media', 'current asset']);
   context.activePanel = 'history-panel';
   const history = actual.loadLibraryPanels();
   assert.equal(requests[2].query.type, 'video');
   requests[2].resolve(['current task']);
   await history;
-  assert.deepEqual(panels['history-panel-body'].rows, ['current task']);
+  assert.deepEqual(plain(panels['history-panel-body'].rows), ['current task']);
+});
+test('the canvas media view requires a confirmed workspace and only reads active audio and video owned by this actor', async () => {
+  class AuthError extends Error { constructor(message, status) { super(message); this.status = status; } }
+  const actor = { id: 'owner' };
+  let scope = null, reads = 0;
+  const context = vm.createContext({ AuthError, URL, privateHeaders: {},
+    getSession: async () => actor,
+    canvasWorkspaceFromHeaders: async (user, _headers, purpose) => { assert.equal(user, actor); assert.equal(purpose, 'read'); return scope; },
+    readWorkspaceForTab: async (key, owner) => { assert.equal(key, 'saved-workspace'); assert.equal(owner, 'owner'); return { id: 'binding' }; },
+    getOrCreateWorkspace: () => assert.fail('an authorized media view cannot create a default workspace'),
+    getWorkspaceWithAssets: () => assert.fail('the media view must use its filtered projection'),
+    prisma: { asset: { findMany: async query => {
+      reads++;
+      assert.deepEqual(plain(query.where), { owner_id: 'owner', status: 'active', type: { in: ['video', 'audio'] }, workspace_assets: { some: { workspace_id: 'binding' } } });
+      return [{ id: 'vertical', type: 'video', file_name: '竖版.mp4' }];
+    } } }, NextResponse: { json: (value, options) => ({ value, status: options?.status || 200 }) } });
+  const { GET } = functions('src/app/api/workspace/route.ts', ['GET'], context);
+  const request = new Request('https://canvas.test/api/workspace?view=canvas-media');
+  assert.equal((await GET(request)).status, 409);
+  assert.equal(reads, 0);
+  scope = { workspace_key: 'saved-workspace' };
+  const response = await GET(request);
+  assert.equal(response.status, 200);
+  assert.equal(response.value.items[0].title, '竖版.mp4');
+  assert.equal(response.value.items[0].previewUrl, '/api/content-reactions/media?key=asset%3Avertical&variant=preview');
+});
+test('saved plain canvases leave the toolflow template directory idle and a restored template fetches it once', async () => {
+  const canvas = { nodes: new Map([['image', { type: 'image' }]]) };
+  const state = { templateDirectory: null };
+  const calls = [];
+  const context = vm.createContext({ state, engine: () => canvas, addFlowNodeDefaults: () => {}, renderNodeSettings: () => {},
+    renderGuided: () => {}, request: async path => { calls.push(path); return path.endsWith('/presets') ? { presets: [{ id: 'old' }] } : { modules: [] }; } });
+  const actual = functions('public/tools/ultimate-canvas/toolflow-workflow.js', ['loadPresets', 'loadTemplateDirectory', 'normalizeLoadedFlowNodes'], context);
+  actual.normalizeLoadedFlowNodes();
+  assert.equal(calls.length, 0);
+  canvas.nodes.set('template', { type: 'flow-template' });
+  actual.normalizeLoadedFlowNodes();
+  await actual.loadTemplateDirectory();
+  assert.deepEqual(calls, ['/api/image-studio/presets', '/api/image-studio/modules']);
+  assert.equal(state.presets[0].id, 'old');
 });
 test('the actual canvas text route rejects a withdrawn model before sending the prompt', async () => {
   const calls = [];

@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getOrCreateWorkspace, getWorkspaceWithAssets, readWorkspaceForTab } from '@/lib/assets/workspace';
 import { getSession, AuthError } from '@/lib/auth/session';
 import { canvasWorkspaceFromHeaders, writeCanvasWorkspace } from '@/lib/canvas-workspace';
+import { prisma } from '@/lib/prisma';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,6 +27,23 @@ export async function GET(request: NextRequest) {
     const tabId = request.headers.get('x-tab-id') || 'default';
 
     const scope = await canvasWorkspaceFromHeaders(user, request.headers, 'read');
+    if (new URL(request.url).searchParams.get('view') === 'canvas-media') {
+      if (!scope) throw new AuthError('缺少当前画布的工作区', 409);
+      const binding = await readWorkspaceForTab(scope.workspace_key, user.id);
+      const media = binding ? await prisma.asset.findMany({
+        where: { owner_id: user.id, status: 'active', type: { in: ['video', 'audio'] },
+          workspace_assets: { some: { workspace_id: binding.id } } },
+        orderBy: [{ created_at: 'desc' }, { id: 'asc' }], take: 24,
+        select: { id: true, type: true, file_name: true, width: true, height: true, thumbnail_url: true },
+      }) : [];
+      const items = media.map(asset => {
+        const mediaPath = `/api/content-reactions/media?key=${encodeURIComponent(`asset:${asset.id}`)}`;
+        return { id: `asset:${asset.id}`, assetId: asset.id, kind: asset.type, title: asset.file_name, source: 'asset',
+          width: asset.width, height: asset.height, thumbnailUrl: asset.thumbnail_url ? `${mediaPath}&variant=thumbnail` : null,
+          previewUrl: `${mediaPath}&variant=preview`, downloadUrl: `${mediaPath}&variant=download` };
+      });
+      return NextResponse.json({ items }, { headers: privateHeaders });
+    }
     const binding = scope ? await readWorkspaceForTab(scope.workspace_key, user.id) : await getOrCreateWorkspace(tabId, user.id);
     if (!binding) return NextResponse.json({ workspace: null, tabId }, { headers: privateHeaders });
     const workspaceId = binding.id;

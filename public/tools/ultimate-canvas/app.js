@@ -2185,7 +2185,7 @@
             if (options.restoreDocument !== false) {
                 await loadCanvasDocument({ clearWhenMissing: options.clearWhenMissing !== false });
             }
-            void loadLibraryPanels();
+            if (canvasRuntime.documentLoaded) void loadLibraryPanels();
             return data;
         } catch (error) {
             if (requestId !== canvasRuntime.bootstrapRequestId) return null;
@@ -4018,6 +4018,7 @@
                     });
                 }
                 if (canvasRuntime.documentLoaded) { void recheckBoundVideoNodes(); void readCanvasVideoBatches(); }
+                if (canvasRuntime.documentLoaded) void loadLibraryPanels();
             }
         }
     }
@@ -4167,6 +4168,7 @@
     }
 
     function itemPreview(item) {
+        if (item.kind === 'audio' || item.kind === 'video' && !item.thumbnailUrl) return '';
         return item.thumbnailUrl || item.previewUrl || item.downloadUrl || '';
     }
 
@@ -4203,8 +4205,9 @@
     async function loadLibraryPanels(force = false) {
         const projectId = canvasRuntime.selectedProjectId;
         const userId = canvasRuntime.bootstrap?.user?.id;
-        if (!canvasRuntime.bootstrapLoaded || !projectId || !userId) return;
-        const scope = JSON.stringify([userId, projectId]);
+        if (!canvasRuntime.bootstrapLoaded || !canvasRuntime.documentLoaded || !projectId || !userId) return;
+        const workspaceKey = canvasWorkspaceKey();
+        const scope = JSON.stringify([userId, projectId, workspaceKey]);
         if (canvasRuntime.libraryScope !== scope) {
             canvasRuntime.libraryScope = scope;
             canvasRuntime.libraryItems = [];
@@ -4225,18 +4228,25 @@
         canvasRuntime.libraryReads.set(items, token);
         const container = document.getElementById(`${activePanel}-body`);
         const isCurrent = () => canvasRuntime.libraryReads.get(items) === token
-            && canvasRuntime.selectedProjectId === projectId && canvasRuntime.bootstrap?.user?.id === userId;
+            && canvasRuntime.selectedProjectId === projectId && canvasRuntime.bootstrap?.user?.id === userId
+            && canvasWorkspaceKey() === workspaceKey;
         const label = history ? '生成历史' : '素材库';
         if (container) container.innerHTML = `<div class="empty-state" role="status"><strong>正在读取${label}</strong></div>`;
         try {
-            const result = await fetchLibraryItems({
-                type: history ? 'video' : 'all', scope: 'project', status: 'all',
-                sort: 'created_desc', project_id: projectId, limit: 24
-            });
+            const [projectItems, canvasMedia] = await Promise.all([
+                fetchLibraryItems({ type: history ? 'video' : 'all', scope: 'project', status: 'all',
+                    sort: 'created_desc', project_id: projectId, limit: 24 }),
+                history || !workspaceKey ? [] : requestJson('/api/workspace?view=canvas-media', { cache: 'no-store' })
+                    .then(data => Array.isArray(data.items) ? data.items : null).catch(() => null)
+            ]);
             if (!isCurrent()) return;
+            const result = [...(canvasMedia || []), ...projectItems];
             canvasRuntime[items] = result;
-            canvasRuntime[loaded] = true;
+            canvasRuntime[loaded] = canvasMedia !== null;
             renderLibraryItems(container, result, history ? '暂无生成历史' : '暂无素材');
+            if (canvasMedia === null && container) {
+                container.insertAdjacentHTML('beforeend', '<div class="empty-state"><strong>当前画布音视频未读到</strong><button type="button" class="context-command" data-retry-canvas-library>重试</button></div>');
+            }
         } catch {
             if (isCurrent() && container) {
                 container.innerHTML = `<div class="empty-state" role="status"><strong>${label}读取失败</strong><button type="button" class="context-command" data-retry-canvas-library>重试</button></div>`;
@@ -4250,11 +4260,12 @@
         if (!item) return;
         const center = canvasCenter();
         const isVideo = item.kind === 'video';
+        const isAudio = item.kind === 'audio';
         const referenceTargetId = canvasRuntime.pendingGenerationReferenceTargetId;
         const referenceTarget = referenceTargetId ? engine.nodes.get(referenceTargetId) : null;
         const nodeX = referenceTarget ? referenceTarget.x - 720 : center.x;
         const nodeY = referenceTarget ? referenceTarget.y : center.y;
-        const nodeId = engine.addNode(isVideo ? 'video' : 'image', nodeX, nodeY, {
+        const nodeId = engine.addNode(item.kind, nodeX, nodeY, {
             title: item.title,
             prompt: item.prompt || item.title,
             description: item.prompt || item.title,
@@ -4281,14 +4292,14 @@
                 taskId: item.taskId,
                 videoUrl: item.previewUrl,
                 downloadUrl: item.downloadUrl
-            } : isVideo && item.assetId ? {
-                mediaType: 'video', mediaUrl: `/api/content-reactions/media?key=${encodeURIComponent(`asset:${item.assetId}`)}&variant=preview`
+            } : (isVideo || isAudio) && item.assetId ? {
+                mediaType: item.kind, mediaUrl: `/api/content-reactions/media?key=${encodeURIComponent(`asset:${item.assetId}`)}&variant=preview`
             } : {
                 imageUrl: item.originalUrl || item.downloadUrl || itemPreview(item),
                 downloadUrl: item.downloadUrl || item.originalUrl || itemPreview(item)
             }
         );
-        if (referenceTargetId && !isVideo && engine.nodes.has(referenceTargetId)) {
+        if (referenceTargetId && item.kind === 'image' && engine.nodes.has(referenceTargetId)) {
             if (canvasRuntime.referenceSelection?.targetNodeId === referenceTargetId) {
                 selectCanvasReference(nodeId);
             } else {
@@ -4315,8 +4326,8 @@
         const itemId = libraryItem.dataset.libraryId;
         const item = [...(canvasRuntime.libraryItems || []), ...(canvasRuntime.historyItems || [])]
             .find(entry => entry.id === itemId);
-        if (canvasRuntime.pendingGenerationReferenceTargetId && item?.kind === 'video') {
-            showCanvasNotice('视频不能作为图片参考，请选择一张已入库图片。', 'warn');
+        if (canvasRuntime.pendingGenerationReferenceTargetId && item && item.kind !== 'image') {
+            showCanvasNotice('请选择一张已入库图片作为图片参考。', 'warn');
             return;
         }
         engine.performUserEdit('添加素材节点', () => createNodeFromLibraryItem(item));
@@ -8901,6 +8912,7 @@
             activePanel = null;
         }
         if (activePanel === 'assets-panel' || activePanel === 'history-panel') void loadLibraryPanels();
+        if (activePanel === 'toolflow-panel') void window.UltimateCanvasToolflow?.loadTemplateDirectory?.();
         if (activePanel === 'roles-panel') { void roleCreator?.openLibrary(roleOptions || {}); workflowHub?.render(); }
         if (activePanel === 'roles-panel' || activePanel === 'toolflow-panel') document.getElementById('tool-toolflow')?.classList.add('active');
     }

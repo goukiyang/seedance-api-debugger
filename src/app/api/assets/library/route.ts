@@ -418,8 +418,8 @@ function serializeReferenceImage(image: {
   owner: LibraryUser | null;
   album: { id: string; name: string } | null;
   asset_id: string | null;
-  asset: { width: number | null; height: number | null; status: string } | null;
-}): LibraryItem {
+  asset: { width: number | null; height: number | null; status: string; owner_id?: string; file_name?: string } | null;
+}, viewerId?: string): LibraryItem {
   const originalUrl = publicAssetUrl(image.url);
   const thumbnailUrl = image.status === 'active' && (!image.asset || image.asset.status === 'active')
     ? `/api/reference-images/${encodeURIComponent(image.id)}/content?variant=thumbnail`
@@ -432,7 +432,9 @@ function serializeReferenceImage(image: {
     taskId: null,
     assetId: image.asset_id,
     referenceImageId: image.id,
-    title: image.album?.name || `参考素材 ${image.id.slice(0, 8)}`,
+    title: (viewerId && image.asset?.owner_id === viewerId && image.source_type === 'upload'
+      && image.album?.name === '无限画布上传素材' ? image.asset.file_name : '')
+      || image.album?.name || `参考素材 ${image.id.slice(0, 8)}`,
     prompt: image.source_type,
     thumbnailUrl,
     previewUrl: originalUrl,
@@ -948,7 +950,7 @@ async function loadReferenceItems(options: {
         status: true,
         created_at: true,
         asset_id: true,
-        asset: { select: { id: true, owner_id: true, metadata_json: true, width: true, height: true, status: true } },
+        asset: { select: { id: true, owner_id: true, file_name: true, metadata_json: true, width: true, height: true, status: true } },
         project: { select: { id: true, name: true, type: true, status: true } },
         owner: { select: { id: true, name: true, username: true, email: true, avatar_url: true, account_type: true } },
         album: { select: { id: true, name: true } },
@@ -958,7 +960,7 @@ async function loadReferenceItems(options: {
   ]);
 
   const origins = await generationOrigins(options.user, images.flatMap(image => image.asset ? [image.asset] : []), Boolean(options.directoryPage));
-  return { items: images.map(image => ({ ...serializeReferenceImage(image), generationOrigin: image.asset ? assetGenerationOrigin(image.asset, origins) : image.source_type === 'generated' ? { kind: 'unknown' as const, label: '来源待识别' } : undefined })), total };
+  return { items: images.map(image => ({ ...serializeReferenceImage(image, options.user.id), generationOrigin: image.asset ? assetGenerationOrigin(image.asset, origins) : image.source_type === 'generated' ? { kind: 'unknown' as const, label: '来源待识别' } : undefined })), total };
 }
 
 export async function GET(request: NextRequest) {

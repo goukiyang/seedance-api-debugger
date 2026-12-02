@@ -4,6 +4,8 @@
     const state = {
         flows: [],
         presets: [],
+        templateDirectory: null,
+        templateDirectoryPending: false,
         studioSettings: { model: 'gpt-image-2', revision: 0, providerReady: false, prices: {} },
         selectedFlowId: '',
         run: null,
@@ -341,7 +343,7 @@
             </section>`).join('');
         return `<div class="guided-template-picker">
             <input class="guided-template-search" data-toolflow-template-search value="${escapeHtml(state.templateSearch)}" placeholder="搜索模板名称或分组">
-            ${body || '<div class="guided-empty">没有找到匹配模板</div>'}
+            ${body || `<div class="guided-empty">${state.templateDirectoryPending ? '正在读取模板' : '没有找到匹配模板'}</div>`}
         </div>`;
     }
 
@@ -451,7 +453,7 @@
             notice(error?.message || '模板读取失败，请刷新重试。', 'error');
             renderNodeSettings();
             renderGuided();
-            return;
+            return false;
         }
         const presets = presetResult.status === 'fulfilled' && Array.isArray(presetResult.value.presets)
             ? presetResult.value.presets.map(item => ({ ...item, source: 'preset' }))
@@ -466,6 +468,19 @@
         if (errors.length) notice('部分模板读取失败，已显示当前可用模板。', 'warn');
         renderNodeSettings();
         renderGuided();
+        return true;
+    }
+
+    function loadTemplateDirectory() {
+        if (state.templateDirectory) return state.templateDirectory;
+        state.templateDirectoryPending = true;
+        state.templateDirectory = loadPresets().then(ok => {
+            if (!ok) state.templateDirectory = null;
+        }).finally(() => {
+            state.templateDirectoryPending = false;
+            renderGuided();
+        });
+        return state.templateDirectory;
     }
 
     async function loadStudioSettings() {
@@ -745,12 +760,14 @@
         const current = engine();
         if (!current) return;
         current.nodes.forEach(addFlowNodeDefaults);
+        if ([...current.nodes.values()].some(node => node.type === 'flow-template')) void loadTemplateDirectory();
         current.refreshToolflowNodes?.();
         renderNodeSettings();
     }
 
     window.UltimateCanvasToolflow = window.UltimateCanvasToolflow || {};
     window.UltimateCanvasToolflow.normalizeLoadedFlowNodes = normalizeLoadedFlowNodes;
+    window.UltimateCanvasToolflow.loadTemplateDirectory = loadTemplateDirectory;
 
     function ensureGuidedGraph() {
         if (state.mode !== 'guided' || !engine()) return;
@@ -1241,8 +1258,15 @@
             } catch { /* unrelated drop payload */ }
         });
         const originalAdd = engine()?.addNode?.bind(engine());
-        if (engine() && originalAdd) engine().addNode = (...args) => { const id = originalAdd(...args); addFlowNodeDefaults(engine().nodes.get(id)); renderNodeSettings(); return id; };
-        loadFlows(); loadPresets(); loadStudioSettings(); loadGuidedAssets(); restoreRun();
+        if (engine() && originalAdd) engine().addNode = (...args) => {
+            const id = originalAdd(...args);
+            const node = engine().nodes.get(id);
+            addFlowNodeDefaults(node);
+            if (node?.type === 'flow-template') void loadTemplateDirectory();
+            renderNodeSettings();
+            return id;
+        };
+        loadFlows(); loadStudioSettings(); loadGuidedAssets(); restoreRun();
         renderGuided();
         window.setTimeout(loadFlows, 900);
     }
