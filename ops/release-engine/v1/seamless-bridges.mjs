@@ -1,5 +1,10 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // Canvas duplicates keep the existing reference payload and point its linked inputs at the copied nodes.
+  "src/lib/canvas-documents.ts": {
+    "previous": "c7ceabbcb38a6b4504ca0c9b2b3adaafe9e6382ef9e8b58094e8c953f087f6fa",
+    "current": "366b97bc6ec6eef74a64e894241837902fb04aedd1792319862742a78387f2b1"
+  },
   // A successful retry appends assets at the existing terminal output. Both versions read the same run and asset fields.
   "src/lib/tools/toolflow-runtime.ts": {
     "previous": "1dcaa3ce4b0fbe38353a253c6aae434f2a19349db29cb2c6381c8cd1d8244da6",
