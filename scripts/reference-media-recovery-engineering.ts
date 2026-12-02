@@ -17,6 +17,8 @@ type TestInstance = {
 type Renderer = { root: TestInstance; toJSON(): unknown; update(element: unknown): void; unmount(): void };
 type TestRenderer = { create(element: unknown): Renderer; act(callback: () => void | Promise<void>): void | Promise<void> };
 
+// The release runner sets NODE_ENV=production, but React act requires the test renderer build.
+process.env.NODE_ENV = 'test';
 const nativeRequire = createRequire(import.meta.url);
 const React = nativeRequire('react') as typeof import('react');
 const rendererApi = nativeRequire('react-test-renderer') as TestRenderer;
