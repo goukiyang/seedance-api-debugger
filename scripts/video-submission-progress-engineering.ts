@@ -95,14 +95,16 @@ async function main() {
   for (const hasRecordedSubmission of [false, true]) {
     const html = renderToStaticMarkup(React.createElement(ComposerActionBar, { ...actionProps, hasRecordedSubmission }));
     const submitButton = html.match(/<button[^>]*class="composer-submit-btn"[^>]*>.*?<\/button>/)?.[0];
-    assert.ok(submitButton?.includes('disabled'));
+    assert.ok(submitButton);
+    assert.match(submitButton, /disabled/);
     assert.equal(submitButton.includes('class="loading"'), !hasRecordedSubmission);
     assert.equal(submitButton.includes('原任务已记录'), hasRecordedSubmission);
     checks++;
   }
   const idleHtml = renderToStaticMarkup(React.createElement(ComposerActionBar, { ...actionProps, isSubmitting: false }));
   const idleSubmitButton = idleHtml.match(/<button[^>]*class="composer-submit-btn"[^>]*>.*?<\/button>/)?.[0];
-  assert.ok(idleSubmitButton?.includes('aria-label="生成视频"'));
+  assert.ok(idleSubmitButton);
+  assert.match(idleSubmitButton, /aria-label="生成视频"/);
   assert.doesNotMatch(idleSubmitButton, /disabled|class="loading"/);
   checks++;
 
