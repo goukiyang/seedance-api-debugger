@@ -358,6 +358,13 @@ async function checkContentReactionRoute(tempFile: string) {
   let thumbnailStats = 0;
   let readFailure: unknown;
   const diagnostics: Props[] = [];
+  const siteUrls = loadModule('src/lib/assets/site-url.ts', {});
+  const publicUrls = loadModule('src/lib/media/public-url.ts', {});
+  const imageValidators = { isImagePrefetch: (request: Request) => request.headers.get('x-image-read-intent') === 'prefetch' };
+  const preview = loadModule('src/lib/media/preview-response.ts', {
+    'next/server': { NextResponse: FakeNextResponse }, '@/lib/assets/site-url': siteUrls,
+    './public-url': publicUrls, './image-validators': imageValidators,
+  });
   const route = loadModule('src/app/api/content-reactions/media/route.ts', {
     'next/server': { NextResponse: FakeNextResponse },
     '@/lib/content-reactions/http': {
@@ -374,8 +381,10 @@ async function checkContentReactionRoute(tempFile: string) {
       discardHdViewingInterest: async () => undefined,
       recordImageReadDiagnostic: (input: Props) => { diagnostics.push(input); },
     },
-    '@/lib/media/public-url': { isPrivateNetworkHost: () => false },
-    '@/lib/media/image-validators': { isImagePrefetch: (request: Request) => request.headers.get('x-image-read-intent') === 'prefetch' },
+    '@/lib/assets/site-url': siteUrls,
+    '@/lib/media/preview-response': preview,
+    '@/lib/media/public-url': publicUrls,
+    '@/lib/media/image-validators': imageValidators,
   });
   const get = route.GET as (request: Request) => Promise<Response>;
   resolved = {
@@ -418,6 +427,44 @@ async function checkContentReactionRoute(tempFile: string) {
   assert.equal(failureDiagnostic.readId, failedId, 'failure response and diagnostic must share one start-time read-id');
   assert.equal(failureDiagnostic.stage, 'read');
   assert.equal(failureDiagnostic.error, readFailure);
+
+  const fixtureRoot = await mkdtemp(resolve(tmpdir(), 'local-asset-stream-'));
+  const cwd = process.cwd();
+  try {
+    const assetPath = `/uploads/assets/${'a'.repeat(64)}.mp4`;
+    const bytes = Buffer.from('fixture media bytes');
+    await mkdir(resolve(fixtureRoot, 'public/uploads/assets'), { recursive: true });
+    await writeFile(resolve(fixtureRoot, `public${assetPath}`), bytes);
+    process.chdir(fixtureRoot);
+    const media = { category: 'video', previewUrl: '/preview', downloadUrl: '/download' };
+    resolved = { summary: media, source: { url: assetPath, fileName: "修理铺's.mp4", mimeType: 'video/mp4' } };
+    const localRequest = (variant: string, init?: RequestInit) =>
+      get(new Request(`http://127.0.0.1:3302/api/content-reactions/media?key=asset%3A1&variant=${variant}`, init));
+    const partial = await localRequest('preview', { headers: { Range: 'bytes=0-6' } });
+    assert.equal(partial.status, 206);
+    assert.equal(partial.headers.get('content-type'), 'video/mp4');
+    assert.equal(partial.headers.get('content-range'), `bytes 0-6/${bytes.length}`);
+    assert.equal(partial.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(Buffer.from(await partial.arrayBuffer()), bytes.subarray(0, 7));
+    const head = await localRequest('preview', { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('content-length'), String(bytes.length));
+    assert.equal(head.body, null);
+    const download = await localRequest('download');
+    assert.equal(download.status, 200);
+    assert.equal(download.headers.get('content-disposition'), "attachment; filename*=UTF-8''%E4%BF%AE%E7%90%86%E9%93%BA%27s.mp4");
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+    resolved.summary = { ...media, downloadUrl: null };
+    assert.equal((await localRequest('download')).status, 403);
+    resolved.summary = media;
+    resolved.source = { url: 'https://cdn.test/video.mp4' };
+    const remote = await localRequest('preview');
+    assert.equal(remote.status, 302);
+    assert.equal(remote.headers.get('location'), 'https://cdn.test/video.mp4');
+  } finally {
+    process.chdir(cwd);
+    await rm(fixtureRoot, { recursive: true, force: true });
+  }
 }
 
 function nextRequest(url: string, init?: RequestInit) {

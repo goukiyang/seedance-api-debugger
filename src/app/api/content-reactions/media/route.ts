@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { reactionError, reactionUser } from '@/lib/content-reactions/http';
 import { parseContentKey, ReactionError, resolveContent } from '@/lib/content-reactions/content';
+import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { readStudioThumbnail, statStudioDisplayImage } from '@/lib/image-studio/media';
 import { authorizedImageResponse, discardHdViewingInterest, recordImageReadDiagnostic, type ImageVariant } from '@/lib/media/authorized-image-response';
+import { mediaPreviewResponse } from '@/lib/media/preview-response';
 import { performance } from 'node:perf_hooks';
 import { isPrivateNetworkHost } from '@/lib/media/public-url';
 import { randomUUID } from 'node:crypto';
@@ -55,6 +57,16 @@ export async function GET(request: Request) {
       return completed(new NextResponse(new Uint8Array(bytes), { headers: { ...headers, 'Content-Type': 'image/webp', 'Content-Length': String(bytes.length) } }));
     }
     if (variant === 'thumbnail') throw new ReactionError('暂无封面', 404);
+    const localUpload = siteUploadPathFromUrl(resolved.source.url);
+    if (localUpload && /^\/uploads\/assets\/[\w-][\w.-]*\.[a-z0-9]+$/i.test(localUpload)) {
+      readStage = 'read';
+      const response = await mediaPreviewResponse(request, localUpload, resolved.source.mimeType || 'application/octet-stream');
+      if (response.ok && variant === 'download') {
+        const fileName = (resolved.source.fileName || '素材').replace(/[\r\n]/g, '');
+        response.headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName).replace(/'/g, '%27')}`);
+      }
+      return completed(response);
+    }
     // Existing public media may remain externally reachable; reactions do not grant or revoke old URLs.
     const target = new URL(resolved.source.url, request.url);
     if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password || isPrivateNetworkHost(target.hostname)) throw new ReactionError('媒体地址暂不可用', 503);
