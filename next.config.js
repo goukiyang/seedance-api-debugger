@@ -4,6 +4,11 @@ const distDir = process.env.NEXT_DIST_DIR?.trim();
 const nextConfig = {
   ...(distDir ? { distDir } : {}),
 
+  // The app never renders next/image. With the optimizer off, Next answers /_next/image
+  // with 404 before any optimizer code runs, so framework advisories against that
+  // endpoint cannot reach this server. (Next serves it ahead of middleware; nginx closes it too.)
+  images: { unoptimized: true },
+
   // 允许访问 public 目录下的上传文件
   // 文件保存到 public/uploads/，通过 /uploads/... 路径访问
 
