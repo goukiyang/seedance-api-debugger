@@ -33,7 +33,7 @@ export const PRIVATE_PROMPTS_SOURCES = [
   'src/lib/image-studio/private-migration.server.ts', 'src/lib/image-studio/private-context-migration.server.ts',
   'src/lib/image-studio/private-storage.server.ts', 'src/lib/image-studio/context-version.ts',
   'src/lib/image-studio/private-compat-receipt.server.ts',
-  'src/lib/image-studio/tasks.ts', 'src/lib/image-studio/worker.ts', 'src/lib/image-studio/response-recovery.ts',
+  'src/lib/image-studio/tasks.ts', 'src/lib/image-studio/worker.ts',
   'src/lib/video/private-migration.server.ts', 'src/lib/video/multiview-preset.server.ts',
   'src/lib/template-studio/private-migration.server.ts', 'src/lib/template-studio/private-storage.server.ts',
   'src/lib/template-studio/projection.ts', 'src/lib/template-studio/runs.ts',

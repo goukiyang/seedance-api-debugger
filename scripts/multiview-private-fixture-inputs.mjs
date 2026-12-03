@@ -63,7 +63,6 @@ export const MULTIVIEW_PRIVATE_FIXTURE_SOURCES = Object.freeze([
 
   'src/app/api/multiview/generations/route.ts',
   'src/app/multiview/MultiviewGenerationPanel.tsx',
-  'src/app/multiview/MultiviewGenerations.tsx',
   'src/app/multiview/MultiviewPromptDialog.tsx',
   'src/app/multiview/MultiviewSettingsPicker.tsx',
   'src/app/multiview/page.tsx',

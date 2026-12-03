@@ -163,26 +163,27 @@ async function main() {
   assertIncludes(referenceStrip, 'UploadProgressIndicator', '生成工作台参考图上传必须显示进度组件');
   assertIncludes(referenceStrip, 'onUpload(file, (progress)', '生成工作台参考图上传必须接收真实上传进度');
   assertIncludes(referenceStrip, 'ref-strip-upload-progress', '生成工作台参考图上传必须有稳定进度条样式入口');
-  assertIncludes(referenceStrip, '参考图最多 ${SEEDANCE_REFERENCE_IMAGE_LIMIT} 张', '参考区容量文案必须按图片/视频/音频分开说明');
+  assertIncludes(referenceStrip, 'const mediaLimits = seedanceReferenceMediaCapabilities(model)', '参考区容量必须按当前模型的真实上限计算');
+  assertIncludes(referenceStrip, '参考图最多 ${mediaLimits.imageLimit} 张，视频/音频各最多 ${mediaLimits.videoLimit}/${mediaLimits.audioLimit} 个', '参考区容量文案必须按图片/视频/音频分开说明');
   assertIncludes(referenceStrip, '图 ${referenceCounts.image}', '参考区计数必须按图片/视频/音频分开展示');
   assertNotIncludes(referenceStrip, 'MAX_REFS', '参考区不能继续用总 9 个硬限制隐藏素材或禁用添加');
 
   const uploadedImagePicker = read('src/components/UploadedImagePicker.tsx');
-  assertIncludes(uploadedImagePicker, 'UploadProgressIndicator', '历史素材弹窗必须显示进度组件');
-  assertIncludes(uploadedImagePicker, 'onUploadFile(file, (progress)', '历史素材弹窗必须接收真实上传进度');
-  assertIncludes(uploadedImagePicker, 'uploaded-picker-progress', '历史素材弹窗必须有稳定进度条样式入口');
-  assertIncludes(uploadedImagePicker, 'type: \'all\'', '生成页历史素材弹窗必须读取 image/video/audio 全部历史素材');
-  assertIncludes(uploadedImagePicker, 'accept="image/*,video/*,audio/*"', '历史素材弹窗文件选择必须允许视频和音频');
-  assertIncludes(uploadedImagePicker, "file.type.startsWith('video/')", '历史素材弹窗不能继续过滤掉视频文件');
-  assertIncludes(uploadedImagePicker, "file.type.startsWith('audio/')", '历史素材弹窗不能继续过滤掉音频文件');
-  assertIncludes(uploadedImagePicker, '<video', '历史素材弹窗必须能展示视频素材');
+  // The history dialog is the site-wide shared picker; the rules below hold there.
+  const picker = read('src/components/ResourceLibraryPicker.tsx');
+  assertIncludes(uploadedImagePicker, '<ResourceLibraryPicker {...props} />', '历史素材弹窗必须走全站统一的素材选择与上传模块');
   assertIncludes(uploadedImagePicker, 'type UploadedAssetSelection', '历史素材弹窗必须把选择素材类型回传给生成页');
-  assertIncludes(uploadedImagePicker, 'attachUploadedAssets', '历史素材弹窗上传成功后必须进入加入参考区的统一恢复函数');
-  assertIncludes(uploadedImagePicker, 'await onConfirm(assetIds, assets)', '历史素材弹窗上传成功后必须复用已上传 assetId 加入当前参考区并回传素材类型');
-  assertIncludes(uploadedImagePicker, 'retryPendingAttach', '历史素材弹窗加入参考区失败后必须能不重传文件直接重试');
-  assertIncludes(uploadedImagePicker, '正在加入参考区', '历史素材弹窗必须提示上传后正在挂载参考区');
-  assertIncludes(uploadedImagePicker, '生成前会按当前模型规则检查数量和素材参数', '历史素材弹窗不能继续把总 9 个说成加入参考区限制');
-  assertNotIncludes(uploadedImagePicker, 'MAX_REFS', '历史素材弹窗不能继续用总 9 个硬限制阻止选择或上传');
+  assertIncludes(picker, '<UploadProgressIndicator busy', '历史素材弹窗必须显示进度组件');
+  assertIncludes(picker, 'await onUploadFile(file, p => { if (token === session.current) setProgress(p); })', '历史素材弹窗必须接收真实上传进度');
+  assertIncludes(picker, "type: 'all'", '生成页历史素材弹窗必须读取 image/video/audio 全部历史素材');
+  assertIncludes(picker, "acceptedTypes || ['image', 'video', 'audio']", '历史素材弹窗默认必须同时接受图片、视频和音频');
+  assertIncludes(picker, 'accept={types.map(t => `${t}/*`).join(\',\')}', '历史素材弹窗文件选择必须按允许的类型放行视频和音频');
+  assertIncludes(picker, '<MediaPreview', '历史素材弹窗必须能预览视频和音频素材');
+  assertIncludes(picker, 'Keep uploaded IDs even when metadata retrieval fails, so a retry never retransmits them.', '历史素材弹窗加入参考区失败后必须能不重传文件直接重试');
+  assertIncludes(picker, 'await onConfirm(uniqueItems.map(i => i.id), uniqueItems)', '历史素材弹窗确认时必须复用已上传 assetId 并回传素材类型');
+  assertIncludes(picker, "'正在添加'", '历史素材弹窗必须提示正在加入参考区');
+  assertIncludes(picker, 'next.filter(i => i.type === type).length > typeLimits[type]!', '历史素材弹窗必须按图片/视频/音频各自上限检查');
+  assertNotIncludes(picker, 'MAX_REFS', '历史素材弹窗不能继续用总 9 个硬限制阻止选择或上传');
 
   const assetHistoryRoute = read('src/app/api/assets/history/route.ts');
   assertIncludes(assetHistoryRoute, "type HistoryAssetType = AssetType | 'all'", '历史素材接口必须支持 all 类型查询');
@@ -227,11 +228,11 @@ async function main() {
   assertIncludes(albumDetail, 'pendingAlbumAttach', '图集详情页挂载失败后必须保留可重试的 assetIds');
   assertIncludes(albumDetail, 'UploadProgressIndicator', '图集详情页上传必须显示进度组件');
   assertIncludes(albumDetail, 'album-upload-progress', '图集详情页上传必须有稳定进度条样式入口');
-  assertIncludes(albumDetail, '正在上传', '图集详情页上传开始后必须告诉用户正在处理');
+  assertIncludes(albumDetail, 'onUploadFile={(file, onProgress) => uploadFileAsAsset(file, { onProgress })}', '图集详情页上传必须走统一选择器并传递真实进度');
   assertIncludes(albumDetail, '上传成功，正在刷新图集列表', '图集详情页上传成功后必须显示刷新状态');
   assertIncludes(albumDetail, '已上传 ${uploadedCount} 个素材到图集', '图集详情页刷新后必须显示上传成功提示');
   assertIncludes(albumDetail, 'await loadAlbum()', '图集详情页上传成功后必须等待列表刷新完成');
-  assertIncludes(albumDetail, '上传处理中...', '图集详情页上传期间按钮文案必须反馈状态');
+  assertIncludes(albumDetail, "'加入处理中...'", '图集详情页上传期间按钮文案必须反馈状态');
 
   const referenceAlbumPicker = read('src/components/ReferenceAlbumPicker.tsx');
   assertIncludes(referenceAlbumPicker, 'type ReferenceAlbumSelection', '图集选择器必须把选择素材类型回传给生成页');
@@ -247,9 +248,8 @@ async function main() {
   assertIncludes(assetLibraryPage, "{ id: 'audio', label: '音频' }", '资产管理页必须提供音频筛选 tab');
   assertIncludes(assetLibraryPage, "file.type.startsWith('audio/')", '资产管理页上传成功后必须能切到音频分类');
   assertIncludes(assetLibraryPage, 'accept="image/*,video/*,audio/*"', '资产管理页本地上传必须允许音频文件');
-  assertIncludes(assetLibraryPage, 'asset-library-upload-progress', '资产管理页本地上传必须有稳定进度条样式入口');
-  assertIncludes(assetLibraryPage, '支持图片、视频、音频上传', '资产管理页上传文案不能把生成时长限制说成上传限制');
-  assertIncludes(assetLibraryPage, '生成前会按当前模型规则检查时长、格式和分辨率', '资产管理页必须说明生成限制发生在生成前');
+  assertIncludes(assetLibraryPage, 'percent={assetUploadProgress.percent}', '资产管理页本地上传进度必须显示真实百分比');
+  assertIncludes(assetLibraryPage, '选择图片、视频、音频，或在这里粘贴图片。音频最大 15MB。', '资产管理页上传文案只说明上传限制，不能把生成时长限制说成上传限制');
 
   const assetLibraryRoute = read('src/app/api/assets/library/route.ts');
   assertIncludes(assetLibraryRoute, "const ITEM_TYPES = new Set(['all', 'video', 'image', 'audio', 'reference'])", '资产库接口必须允许 audio 类型筛选');
@@ -262,27 +262,21 @@ async function main() {
   assertIncludes(promptEditor, '当前图片参考或历史素材', '提示词输入框必须区分图片 @ 引用和历史素材入口');
   assertIncludes(promptEditor, '音频会自动作为参考音频传入', '提示词提示必须说明音频不会占用 @图片 标记');
 
-  const modeSelector = read('src/components/ModeSelector.tsx');
-  assertIncludes(modeSelector, '图片、视频和音频作为整体参考', '全能参考模式必须说明支持音频素材');
-  assertIncludes(modeSelector, '音频需要配图片或视频', '全能参考模式必须说明音频不能单独使用');
-  assertIncludes(modeSelector, 'imageAssetCount', '图片模式校验不能继续按全部素材数量计算');
-  assertIncludes(modeSelector, '首尾帧模式至少需要 <strong>2 个图片参考</strong>', '首尾帧模式必须提示图片参考数量不足');
+  assertIncludes(generationComposer, '首尾帧模式至少需要 2 个图片参考，当前 ${imageReferenceAssets.length} 个', '首尾帧模式必须按图片参考数量提示不足');
 
   assertIncludes(generationComposer, 'validateSeedanceReferenceMediaPreflight', '生成页必须在前端复用 Seedance 参考素材准入规则');
   assertIncludes(referenceMediaPolicy, 'REFERENCE_AUDIO_REQUIRES_VISUAL', '生成页复用的规则必须在前端拦截单独音频参考，避免创建任务和冻结点数');
   assertIncludes(generationComposer, 'const imageReferenceAssets = useMemo', '生成页必须单独计算图片参考，避免音频占用 @图片 序号');
-  assertIncludes(generationComposer, 'checkPrompt(prompt, imageReferenceAssets.length', '提示词 @图片 校验只能按图片参考数量计算');
+  assertIncludes(generationComposer, 'checkPrompt(prompt, selectedCharacters.length ? orderedReferenceInputs.length : imageReferenceAssets.length', '提示词 @图片 校验只能按图片参考数量计算');
   assertIncludes(generationComposer, 'asset.type === \'image\'', '历史素材加入提示词时必须只给图片素材生成 @图片 标记');
-  assertIncludes(generationComposer, '<audio src={previewMedia.url}', '生成页音频缩略图预览必须走音频播放器，不能当图片渲染');
+  assertIncludes(generationComposer, 'type={previewMedia.type}', '生成页音频缩略图预览必须走音频播放器，不能当图片渲染');
 
-  const globals = read('src/app/globals.css');
-  assertIncludes(globals, '.asset-library-upload-panel', '资产管理页上传条必须有稳定布局样式');
-  assertIncludes(globals, '.asset-library-upload-progress', '资产管理页上传进度必须有稳定样式入口');
+  assertIncludes(assetLibraryPage, 'className={assetStyles.uploadContent}', '资产管理页上传条必须有稳定布局样式');
 
   const referenceThumb = read('src/components/ReferenceThumb.tsx');
-  assertIncludes(referenceThumb, '<video', '工作区参考素材缩略图必须能展示视频预览');
+  assertIncludes(referenceThumb, 'className="ref-thumb-video"', '工作区参考素材缩略图必须能展示视频预览');
   assertIncludes(referenceThumb, 'ref-thumb-media-placeholder', '工作区参考素材缩略图必须能展示音频占位');
-  assertIncludes(referenceThumb, 'onPreview(imageSrc, asset.type)', '工作区参考素材预览必须把音频/视频类型传给弹窗');
+  assertIncludes(referenceThumb, 'onPreview(previewSrc, asset.type', '工作区参考素材预览必须把音频/视频类型传给弹窗');
 
   await assertMediaUploadValidation();
 

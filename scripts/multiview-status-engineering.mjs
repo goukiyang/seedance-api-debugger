@@ -45,7 +45,7 @@ async function pollFixture(mode) {
   const unknown = mode !== 'manual-overlap';
   const receiptRef = { current: { key: 'original-request', taskId: unknown ? null : 'original-task',
     phase: unknown ? 'unknown' : 'accepted' } };
-  const timers = new Map();
+  const timers = new Map(), delays = new Map();
   let nextTimer = 0, calls = 0, cleanup, releaseStatus, state;
   const statusReady = new Promise(resolve => { releaseStatus = resolve; });
   const sandbox = {
@@ -61,7 +61,7 @@ async function pollFixture(mode) {
     setTaskProgress: update => { state = update(state); },
     multiviewGenerationProgress, message: value => String(value),
     emittedReady: { current: null }, propsRef: { current: { onReady: () => assert.fail('Unexpected ready') } },
-    setTimeout: callback => { const id = ++nextTimer; timers.set(id, callback); return id; },
+    setTimeout: (callback, delay) => { const id = ++nextTimer; timers.set(id, callback); delays.set(id, delay); return id; },
     clearTimeout: id => timers.delete(id),
     readJsonResponse: response => response.json(),
     fetch: async url => {
@@ -94,7 +94,10 @@ async function pollFixture(mode) {
     assert.equal(calls, 0, 'A busy check cannot issue or consume unknown lookups');
     sandbox.checkLock.current = null;
     for (let i = 0; i < 12; i++) await runNext();
-    assert.equal(calls, 12); assert.equal(timers.size, 0, 'Unknown lookup limit was lost');
+    // An unknown submission blocks new generations, so polling never gives up: after the first
+    // minute of lookups (12 x 5s) it continues in the background every 30s (0.105.14).
+    assert.equal(calls, 12); assert.equal(timers.size, 1, 'An unknown submission keeps one background lookup');
+    assert.equal(delays.get([...timers.keys()][0]), 30000, 'Lookups slow down after the first minute');
   } else {
     assert.equal(timers.size, 1, 'A concurrent check retired the polling loop');
     const before = calls;

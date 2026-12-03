@@ -19,11 +19,7 @@ async function main() {
   const scratch = path.join(root, '.role-tests'); fs.mkdirSync(scratch, { recursive: true, mode: 0o700 });
   assert.ok(fs.lstatSync(scratch).isDirectory() && !fs.lstatSync(scratch).isSymbolicLink());
   const previousUmask = process.umask(0o077), directory = fs.mkdtempSync(path.join(scratch, 'image-submit-receipt-'));
-  const databasePath = path.join(directory, 'synthetic.db'), schemaPath = path.join(directory, 'schema.prisma');
-  const generatedClientPath = path.join(directory, 'generated-client');
-  const schema = fs.readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8').replace(
-    /generator client \{/, `generator client {\n  output = ${JSON.stringify(generatedClientPath)}`);
-  fs.writeFileSync(schemaPath, schema, { mode: 0o600 });
+  const databasePath = path.join(directory, 'synthetic.db'), schemaPath = path.join(root, 'prisma/schema.prisma');
   assert.equal(Reflect.get(globalThis, 'prisma'), undefined, 'The fixture must start before a real database client is loaded');
   process.env.DATABASE_URL = `file:${databasePath}`; Object.assign(process.env, { NODE_ENV: 'test', PRIVATE_PROMPTS_MIN_STATE: 'legacy-read' });
   delete process.env.PRIVATE_PROMPTS_POLICY_FILE; delete process.env.IMAGE_STUDIO_REQUEST_CLOSE_ENABLED;
@@ -34,10 +30,9 @@ async function main() {
   const schemaLog = execFileSync(process.execPath, [path.join(path.dirname(prismaPackage), 'build/index.js'), 'db', 'push', '--skip-generate', '--schema', schemaPath],
     { cwd: directory, env, encoding: 'utf8', timeout: 120000 });
   fs.writeFileSync(path.join(directory, 'schema.log'), schemaLog, { mode: 0o600 });
-  const generationLog = execFileSync(process.execPath, [path.join(path.dirname(prismaPackage), 'build/index.js'), 'generate', '--schema', schemaPath],
-    { cwd: directory, env, encoding: 'utf8', timeout: 120000 });
-  fs.writeFileSync(path.join(directory, 'client-generation.log'), generationLog, { mode: 0o600 });
-  const { PrismaClient } = require(generatedClientPath) as typeof import('@prisma/client'); const db = new PrismaClient();
+  // The project's own client, never a second generated copy: each Prisma engine embeds its own SQLite, and two
+  // copies in one process release each other's file locks (app modules open @prisma/client clients on import).
+  const { PrismaClient } = require('@prisma/client') as typeof import('@prisma/client'); const db = new PrismaClient();
   let failEvidenceRead = false, externalCalls = 0;
   const client = db.$extends({ query: { creditLedger: { async findFirst({ args, query }) {
     if (failEvidenceRead) throw new Error('Synthetic evidence read unavailable');
