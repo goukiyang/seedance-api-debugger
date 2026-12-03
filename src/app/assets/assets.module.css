@@ -85,24 +85,6 @@
   object-fit: contain;
 }
 
-.detailPreviewExpand {
-  position: absolute;
-  z-index: 5;
-  inset-block-start: 8px;
-  inset-inline-end: 8px;
-  display: grid;
-  place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
-  padding: 0;
-  border: 1px solid oklch(0.95 0.01 245 / 0.24);
-  border-radius: 6px;
-  color: oklch(0.96 0.01 245);
-  background: oklch(0.12 0.008 250 / 0.9);
-  cursor: zoom-in;
-}
-
-.detailPreviewExpand:focus-visible,
 .detailPreviewImageButton:focus-visible {
   outline: 2px solid oklch(0.76 0.12 188);
   outline-offset: 2px;

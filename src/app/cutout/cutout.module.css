@@ -126,11 +126,7 @@
 .sectionTitle,
 .toolbar,
 .buttonRow,
-.historyActions,
 .resultActions,
-.sourceHeading,
-.assetLine,
-.jobHeading,
 .jobMeta,
 .sliderTopline,
 .modeTabs,
@@ -140,9 +136,7 @@
   align-items: center;
 }
 
-.sectionHeading,
-.sourceHeading,
-.jobHeading {
+.sectionHeading {
   justify-content: space-between;
   gap: 12px;
 }
@@ -171,8 +165,7 @@
 .sourceHint,
 .emptyHint,
 .jobMeta,
-.imageCaption,
-.resultDetail {
+.imageCaption {
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.55;
@@ -334,24 +327,6 @@
   font-size: 12px;
 }
 
-.hiddenInput {
-  display: none;
-}
-
-.sourceHeading {
-  margin: 12px 0 8px;
-}
-
-.sourceHeading strong {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sourceStage,
 .imageStage {
   position: relative;
   display: flex;
@@ -392,18 +367,6 @@
   margin-top: 6px;
 }
 
-.assetLine {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin-top: 10px;
-}
-
-.assetLine span {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
 .settingsPanel {
   min-width: 0;
   padding-top: 18px;
@@ -436,8 +399,7 @@
 }
 
 .selectControl,
-.numberInput,
-.textInput {
+.numberInput {
   min-width: 0;
   min-height: 36px;
   padding: 7px 9px;
@@ -559,8 +521,7 @@
   font-size: 12px;
 }
 
-.numberInput,
-.textInput {
+.numberInput {
   width: 100%;
 }
 
@@ -630,14 +591,6 @@
 .progressMeta {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-}
-
-.historyToolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
 }
 
 .historyList {
@@ -749,58 +702,6 @@
   margin-bottom: 14px;
 }
 
-.resultGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px;
-}
-
-.resultTile {
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 5px;
-  background: var(--bg-panel);
-}
-
-.resultTileHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 7px;
-}
-
-.resultTileHeader strong {
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.imageFrame {
-  display: flex;
-  min-height: 140px;
-  max-height: 320px;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 3px;
-  background-color: var(--bg-input);
-  background-image: linear-gradient(45deg, var(--bg-hover) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--bg-hover) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--bg-hover) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--bg-hover) 75%);
-  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
-  background-size: 12px 12px;
-}
-
-.imageFrame .resultImage {
-  max-height: 310px;
-}
-
 .imageCaption {
   display: flex;
   justify-content: space-between;
@@ -868,10 +769,6 @@
 
 .emptyHint {
   padding: 12px 0;
-}
-
-.zoomLayer {
-  z-index: 1200;
 }
 
 .timeText {
