@@ -1,0 +1,43 @@
+name: CI
+
+# Offline checks on every push and pull request: no secrets, no network calls to
+# providers, no paid generation. The production build needs ~10 GB of heap and
+# runs in the release engine instead.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CHECKPOINT_DISABLE: '1'
+      PRISMA_HIDE_UPDATE_MESSAGE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Video handling (thumbnails, previews, uploads) runs ffmpeg in production and in its tests.
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Type check
+        run: npx tsc --noEmit --incremental false -p .
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+      - name: Lint
+        run: npx next lint
+      - name: Offline regression suite
+        run: npm test

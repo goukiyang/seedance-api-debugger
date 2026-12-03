@@ -71,9 +71,6 @@
 .au-advanced > label { width: 160px; }
 .au-inline-form { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; }
 .au-inline-form input { width: 180px; }
-.au-filter-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.au-filter-tag { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--au-line); border-radius: 4px; color: var(--au-ink); background: var(--au-soft); font-size: 12px; padding: 4px 7px; text-align: left; }
-.au-filter-tag svg { flex-shrink: 0; }
 .au-link, .au-text-button, .au-name-link, .au-quiet-link { color: var(--au-accent); }
 .au-link, .au-text-button { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .au-text-button { border: 0; background: transparent; padding: 5px 2px; min-height: 30px; text-align: left; }

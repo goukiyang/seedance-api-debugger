@@ -7,7 +7,7 @@ import { VOLCENGINE_IP_VIDEO_PROVIDER } from '@/lib/provider/volcengine-ip';
 import { finalizeVideoTaskStatus, isTerminalLocalStatus } from '@/lib/video/task-finalizer';
 import { enqueueVideoDeliveryJob, videoDeliveryProjection } from '@/lib/video/delivery-queue';
 import { isCodexInternalServiceUser } from '@/lib/integrations/codex';
-import { isVideoDeliveryFastPathTask } from '@/lib/video/delivery-policy';
+import { isVideoDeliveryFastPathTask, withoutDeliveryCallback } from '@/lib/video/delivery-policy';
 import { visibleProviderErrorMessage } from '@/lib/provider/error-message';
 import { publicVideoTaskPricing } from '@/lib/pricing/video';
 import { getVideoTaskStatusByClientRequestId } from '@/lib/provider/jimeng';
@@ -32,7 +32,7 @@ function serializeTaskIdentity<T extends {
   local_status?: string | null;
 } & TaskProtectionSource>(task: T) {
   return projectPrivateMultiviewTask({
-    ...publicVideoTaskPricing(task),
+    ...withoutDeliveryCallback(publicVideoTaskPricing(task)),
     owner: task.owner || task.user || null,
     submitted_user: task.user || null,
     error_message: task.local_status === 'failed'
@@ -185,6 +185,9 @@ export async function GET(
 
     return NextResponse.json(serializeTaskIdentity(responseTask), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
+    if (error instanceof AuthError) {
+      return NextResponse.json({ error: '权限不足', message: error.message }, { status: error.status });
+    }
     if (protectedTask) {
       const failure = privateMultiviewFailure(error instanceof Error ? error.message : '', 'unknown');
       console.error('Get protected multiview task status error:', failure?.code);

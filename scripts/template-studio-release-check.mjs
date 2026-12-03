@@ -17,6 +17,8 @@ function run(name, command, args, env = {}) {
   return passed;
 }
 const bin = (name) => path.join(root, 'node_modules', '.bin', name);
+// Server modules import 'server-only'; standalone Node needs the same marker Next substitutes.
+const tsx = (script) => ['--require', './scripts/server-runtime.cjs', '--import', 'tsx', path.join('scripts', script)];
 const prisma = bin('prisma');
 const temporary = mkdtempSync('/tmp/sd2-template-studio-test-');
 const isolated = { DATABASE_URL: `file:${path.join(temporary, 'build.db')}` };
@@ -36,28 +38,28 @@ for (const script of [
   'seedance-draft-upgrade-smoke.ts',
   'banana-image-channel-smoke.ts',
 ]) {
-  run(script, process.execPath, ['--import', 'tsx', path.join('scripts', script)], isolated);
+  run(script, process.execPath, tsx(script), isolated);
 }
 // Each integration suite owns a disposable database, never the inherited URL.
 for (const script of ['template-studio-contract-smoke.ts', 'template-studio-flow-smoke.ts']) {
   const env = { DATABASE_URL: `file:/tmp/${path.basename(temporary)}-${script}.db` };
   if (initializeDatabase(`initialize ${script}`, env)) {
-    run(script, process.execPath, ['--import', 'tsx', path.join('scripts', script)], env);
+    run(script, process.execPath, tsx(script), env);
   }
 }
 const imageDirectory = mkdtempSync('/tmp/sd2-image-studio-test-');
 const imageEnv = { DATABASE_URL: `file:${path.join(imageDirectory, 'regression.db')}` };
 if (initializeDatabase('initialize image regression', imageEnv)) {
-  run('image-studio-integration-smoke.ts', process.execPath,
-    ['--import', 'tsx', 'scripts/image-studio-integration-smoke.ts'], imageEnv);
+  run('image-studio-integration-smoke.ts', process.execPath, tsx('image-studio-integration-smoke.ts'), imageEnv);
 }
 if (initializeDatabase('initialize build database', isolated)) {
-  const built = run('production build', 'npm', ['run', 'build'], isolated);
+  // `npm run build` adds the release engine's prebuild gate, which needs a root it prepares; this check
+  // builds the application itself (lint ran above).
+  const built = run('production build', bin('next'), ['build', '--no-lint'],
+    { ...isolated, NODE_OPTIONS: process.env.NODE_OPTIONS || '--max-old-space-size=10240' });
   if (built) {
-    run('template-studio-http-smoke.ts', process.execPath,
-      ['--import', 'tsx', 'scripts/template-studio-http-smoke.ts'], isolated);
-    run('template-studio-browser-smoke.ts', process.execPath,
-      ['--import', 'tsx', 'scripts/template-studio-browser-smoke.ts'], isolated);
+    run('template-studio-http-smoke.ts', process.execPath, tsx('template-studio-http-smoke.ts'), isolated);
+    run('template-studio-browser-smoke.ts', process.execPath, tsx('template-studio-browser-smoke.ts'), isolated);
   }
 }
 process.stdout.write(`\n${JSON.stringify({ results, isolatedDirectory: temporary }, null, 2)}\n`);

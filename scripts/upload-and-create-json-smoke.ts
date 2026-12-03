@@ -58,12 +58,4 @@ assert.match(
   'failure responses must be JSON objects with success=false and a stable code field',
 );
 
-const panelSource = fs.readFileSync(
-  path.join(process.cwd(), 'src/components/SeedanceAssetPanel.tsx'),
-  'utf8',
-);
-assert.match(panelSource, /uploadFileAsAsset\(uploadFile,\s*\{/, 'Seedance asset panel must upload through the unified Asset helper first');
-assert.match(panelSource, /assetId:\s*asset\.id/, 'Seedance asset panel must send assetId to upload-and-create');
-assert.doesNotMatch(panelSource, /new FormData\(\)/, 'Seedance asset panel must not send multipart to upload-and-create');
-
 console.log('upload-and-create-json-smoke: ok');

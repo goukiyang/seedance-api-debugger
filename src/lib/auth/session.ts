@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { verifyPassword } from './password';
 import { SESSION_COOKIE_MAX_AGE, sessionAccountPayload, sessionAccountPayloadMatches, type SessionAccount, type VerifiedFeishuSession } from './session-account-binding';
 import { authenticatePrivateIdentity, authenticateVerifiedFeishuSession, PRIVATE_IDENTITY_COOKIE } from '@/lib/security/private-prompt-identity.server';
+import { sessionSecret } from '@/lib/security/session-secret';
 
 export interface SessionUser {
   id: string;
@@ -30,7 +31,6 @@ export interface SessionUser {
 }
 
 export const SESSION_COOKIE = 'session';
-const SESSION_SECRET = process.env.SESSION_SECRET || 'dev-secret-change-in-production';
 
 export function parseSessionCookie(rawCookie: string): string | null {
   const cookieHeader = rawCookie.trim();
@@ -64,11 +64,31 @@ export async function getSession(): Promise<SessionUser | null> {
   return user;
 }
 
+// Session nonce, 24 bytes as 32 base64url characters: version byte 2, issue time
+// in seconds (5 bytes), 18 random bytes. The issue time bounds every session's
+// server-side lifetime to the cookie's maximum age.
+const SESSION_NONCE_VERSION = 2;
+
+function newSessionNonce(now = Date.now()) {
+  const bytes = Buffer.alloc(24);
+  bytes[0] = SESSION_NONCE_VERSION;
+  bytes.writeUIntBE(Math.floor(now / 1000), 1, 5);
+  crypto.randomBytes(18).copy(bytes, 6);
+  return bytes.toString('base64url');
+}
+
+function sessionNonceIsFresh(nonce: string, now = Date.now()) {
+  const bytes = Buffer.from(nonce, 'base64url');
+  if (bytes.length !== 24 || bytes[0] !== SESSION_NONCE_VERSION) return false;
+  const issuedAt = bytes.readUIntBE(1, 5) * 1000;
+  return issuedAt <= now + 60_000 && now - issuedAt <= SESSION_COOKIE_MAX_AGE * 1000;
+}
+
 function signedSessionPayload(token: string): string | null {
   if (token.length > 8192) return null;
   const [payload, sig, extra] = token.split('.');
   if (!payload || !sig || extra !== undefined) return null;
-  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64');
+  const expected = crypto.createHmac('sha256', sessionSecret()).update(payload).digest('base64');
   const actualBytes = Buffer.from(sig), expectedBytes = Buffer.from(expected);
   if (actualBytes.length !== expectedBytes.length || !crypto.timingSafeEqual(actualBytes, expectedBytes)) return null;
   return Buffer.from(payload, 'base64').toString('utf8');
@@ -105,7 +125,7 @@ export function bindVerifiedFeishuSession(token: string, identity: { tenant: str
   const raw = Buffer.from(JSON.stringify(provenance)).toString('base64url');
   if (!parseSessionProvenance(raw)) throw new Error('Invalid verified Feishu identity');
   const body = Buffer.from(`${payload}~${raw}`).toString('base64');
-  return `${body}.${crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64')}`;
+  return `${body}.${crypto.createHmac('sha256', sessionSecret()).update(body).digest('base64')}`;
 }
 
 export async function getSessionByToken(token?: string | null): Promise<SessionUser | null> {
@@ -114,9 +134,13 @@ export async function getSessionByToken(token?: string | null): Promise<SessionU
     const decodedPayload = signedSessionPayload(token);
     if (!decodedPayload) return null;
     const [accountPayload, nonce, rawProvenance, extra] = decodedPayload.split('~');
-    if (extra !== undefined || nonce !== undefined && !/^[A-Za-z0-9_-]{32}$/.test(nonce)) return null;
+    // Every session carries a nonce; the old nonce-less format was the same string
+    // forever for a user, so it is no longer accepted.
+    if (extra !== undefined || nonce === undefined || !/^[A-Za-z0-9_-]{32}$/.test(nonce)) return null;
     const provenance = rawProvenance === undefined ? null : parseSessionProvenance(rawProvenance);
-    if (rawProvenance !== undefined && (!nonce || !provenance)) return null;
+    if (rawProvenance !== undefined && !provenance) return null;
+    // Feishu OAuth sessions expire through their provenance; all others through the nonce's issue time.
+    if (!provenance && !sessionNonceIsFresh(nonce)) return null;
     const userId = accountPayload.split(':')[0];
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -148,7 +172,7 @@ export async function getSessionByToken(token?: string | null): Promise<SessionU
 
     if (user.role !== 'admin' && user.role !== 'user') return null;
     if (user.account_type !== 'internal' && user.account_type !== 'external') return null;
-    if (!sessionAccountPayloadMatches(accountPayload, user, SESSION_SECRET)) return null;
+    if (!sessionAccountPayloadMatches(accountPayload, user, sessionSecret())) return null;
     const sessionUser: SessionUser = {
       id: user.id,
       name: user.name,
@@ -188,11 +212,11 @@ export async function createSession(userId: string, authenticatedAccount?: Sessi
   if (!user || user.status !== 'active' || (user.expires_at && user.expires_at.getTime() <= Date.now())) {
     throw new Error('Cannot create a session for an unavailable account');
   }
-  if (authenticatedAccount && sessionAccountPayload(user, SESSION_SECRET) !== sessionAccountPayload(authenticatedAccount, SESSION_SECRET)) {
+  if (authenticatedAccount && sessionAccountPayload(user, sessionSecret()) !== sessionAccountPayload(authenticatedAccount, sessionSecret())) {
     throw new Error('Account changed during authentication');
   }
-  const payload = Buffer.from(`${sessionAccountPayload(user, SESSION_SECRET)}~${crypto.randomBytes(24).toString('base64url')}`).toString('base64');
-  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64');
+  const payload = Buffer.from(`${sessionAccountPayload(user, sessionSecret())}~${newSessionNonce()}`).toString('base64');
+  const sig = crypto.createHmac('sha256', sessionSecret()).update(payload).digest('base64');
   return `${payload}.${sig}`;
 }
 

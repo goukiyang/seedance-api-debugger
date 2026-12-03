@@ -28,11 +28,11 @@ import { findVerifiedOwnUpload, publishVerifiedFile, registerVerifiedUpload, rea
   verifyExistingUpload, VerifiedUploadError, type UploadReceipt, type VerifiedUpload } from './verified-upload';
 import { prepareVerifiedUploadThumbnail } from './storage';
 import { enqueueUploadSimilarity, uploadSimilarityStatus, type UploadSimilarityStatus } from './upload-similarity';
+import { sessionSecret } from '@/lib/security/session-secret';
 
 const DIRECT_UPLOAD_EXPIRES_SECONDS = 10 * 60;
 const DIRECT_UPLOAD_PREFIX = 'seedance-direct-uploads';
 const DIRECT_UPLOAD_TOKEN_VERSION = 1;
-const SESSION_SECRET = process.env.SESSION_SECRET || 'dev-secret-change-in-production';
 const MULTIPART_UPLOAD_EXPIRES_SECONDS = 24 * 60 * 60;
 export const MULTIPART_UPLOAD_PART_SIZE_BYTES = 8 * 1024 * 1024;
 
@@ -306,14 +306,14 @@ function createObjectKey(ownerId: string, mimeType: string) {
 
 function signToken(payload: DirectUploadTokenPayload) {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const signature = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
+  const signature = crypto.createHmac('sha256', sessionSecret()).update(body).digest('base64url');
   return `${body}.${signature}`;
 }
 
 function verifyToken(token: string, ownerId: string, allowExpired = false): DirectUploadTokenPayload {
   const [body, signature] = token.split('.');
   if (!body || !signature) throw new Error('上传票据格式无效，请重新上传。');
-  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
+  const expected = crypto.createHmac('sha256', sessionSecret()).update(body).digest('base64url');
   const providedBuffer = Buffer.from(signature);
   const expectedBuffer = Buffer.from(expected);
   if (

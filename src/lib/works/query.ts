@@ -10,11 +10,12 @@ import { readWorkActivity } from './activity';
 import { recommendationVisibleSql, recommendationReadCtes } from './recommendation-read';
 import { recommendationSchemaReady } from './recommendation-events';
 import { WORK_EDITORIAL_PREFIX, WORK_DISCOVERY_DAYS, WORK_DISCOVERY_LIMIT, readWorkEditorial, workEditorialCte, workAutomaticDiscoveryKey } from './editorial';
+import { sessionSecret } from '@/lib/security/session-secret';
 
 type PageKey = WorkPermissionRow & { completed_at: Date; project_visible: number | bigint; feed_round?: number; feed_tier?: number; feed_score?: number };
 type Position = { time: string; id: string; rank?: [number, number, number] };
 type WindowToken = { v: 1; owner: string; query: string; upper: string; position?: Position };
-const secret = () => process.env.SESSION_SECRET || 'works-local-window-v1';
+const secret = () => sessionSecret();
 const sign = (body: string) => createHmac('sha256', secret()).update(body).digest('base64url');
 function encode(value: WindowToken) { const body = Buffer.from(JSON.stringify(value)).toString('base64url'); return `${body}.${sign(body)}`; }
 function decode(value: string, owner: string, query: string): WindowToken {

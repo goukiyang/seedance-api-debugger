@@ -109,11 +109,6 @@
 .root .resultImage { padding: 0; display: flex; width: min(100%, 520px); min-height: 300px; align-items: center; justify-content: center; border-radius: 2px; }
 .resultImage img { object-fit: contain; width: 100%; max-height: calc(100dvh - 230px); min-height: 300px; }
 .canvasActions [data-result-details], .viewHeadingActions [data-result-details] { flex: 0 0 36px; width: 36px; height: 36px; min-height: 36px; padding: 0; border-color: var(--lab-line); }
-.versionStrip { display: flex; align-items: center; gap: 8px; overflow-x: auto; border-top: 1px solid var(--lab-line); margin-top: 9px; padding-top: 10px; }
-.versionStrip > span { font-size: 11px; color: var(--lab-muted); flex-shrink: 0; }
-.versionStrip button { display: flex; flex-direction: column; flex: 0 0 52px; padding: 3px; gap: 3px; border-color: var(--lab-line); font-size: 10px; }
-.versionStrip img { width: 36px; height: 48px; object-fit: contain; }
-.versionStrip [aria-pressed='true'] { border-color: var(--lab-green); color: var(--lab-green); }
 .controls { padding: 18px 15px; display: flex; flex-direction: column; gap: 22px; }
 .controls h2 { margin-bottom: 14px; }
 .controls > section + section, .controls > details { padding-top: 20px; border-top: 1px solid var(--lab-line); }
@@ -157,12 +152,9 @@
 .actionPair { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 25px; }
 .actionPair button { flex: 1; white-space: nowrap; min-height: 43px; font-size: 12px; }
 .adjustments > button { width: 100%; margin-top: 18px; }
-.historyPanel { background: var(--lab-panel); border: 1px solid var(--lab-line); border-radius: 8px; margin-bottom: 14px; padding: 12px; }
-.historyPanel > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.historyPanel > p { color: var(--lab-muted); font-size: 13px; }
 .historyRows { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 10px; max-height: 320px; overflow-y: auto; }
 .historyRows > button { justify-content: flex-start; text-align: left; border: 1px solid var(--lab-line); gap: 10px; }
-.historyRows img, .historyPlaceholder { width: 62px; height: 66px; object-fit: contain; flex: 0 0 62px; background: var(--lab-bg); border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+.historyRows img { width: 62px; height: 66px; object-fit: contain; flex: 0 0 62px; background: var(--lab-bg); border-radius: 4px; display: flex; align-items: center; justify-content: center; }
 .historyRows strong { display: block; font-size: 12px; font-weight: 500; }
 .historyRows small { display: block; color: var(--lab-muted); margin-top: 6px; font-size: 10px; }
 .historyRows small button { font-size: 10px; min-height: 20px; padding: 1px; }
@@ -224,7 +216,7 @@
 .promptFooter small { margin-right: auto; }
 .promptFooter p { width: 100%; font-size: 12px; }
 .promptPreview { margin-top: 12px; font-size: 12px; }
-.promptPreview summary, .viewHistory summary { cursor: pointer; color: var(--lab-blue); }
+.promptPreview summary { cursor: pointer; color: var(--lab-blue); }
 .promptPreview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; color: var(--lab-muted); }
 .viewBoard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
 .viewSlot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -238,10 +230,6 @@
 .viewEmpty { display: grid; place-items: center; padding: 10px; text-align: center; color: var(--lab-muted); }
 .viewActions, .savedSheets, .savedSheets > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .viewActions a, .savedSheets a { padding: 8px; color: var(--lab-blue); }
-.viewHistory { font-size: 12px; }
-.viewHistory > div { display: flex; gap: 6px; flex-wrap: wrap; }
-.viewHistory button { flex-direction: column; }
-.viewHistory img { width: 70px; height: 70px; object-fit: contain; }
 .savedSheets > div { border: 1px solid var(--lab-line); border-radius: 6px; }
 .refineEntry, .refineSource { display: flex; align-items: center; gap: 12px; }
 .refineEntry img { width: 66px; height: 66px; object-fit: contain; }
@@ -257,7 +245,6 @@
 .candidateImage .imageCrop, .selectedFaces .imageCrop, .faceReference .imageCrop, .viewImage .imageCrop { height: 100%; }
 .refineEntry .imageCrop { width: 66px; flex: 0 0 66px; }
 .refineSource .imageCrop { width: min(42%, 190px); flex: none; }
-.viewHistory .imageCrop { width: 70px; }
 .imagePreviewBackdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(0 0 0 / 75%); z-index: 2147000000; }
 .imagePreviewLoading { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 28px; border: 1px solid var(--lab-line); border-radius: 8px; background: var(--lab-panel); color: var(--lab-text); }
 .root .bodyIntro { color: var(--lab-muted); margin: 0 0 14px; font-size: 13px; }
@@ -280,13 +267,10 @@
 .sourceMismatch button { margin-top: 6px; color: var(--lab-green); padding-inline: 0; }
 .historyItem { border: 1px solid var(--lab-line); border-radius: 6px; padding: 5px; }
 .historyItem > button { width: 100%; justify-content: flex-start; text-align: left; gap: 10px; }
-.historyText { min-width: 0; }
 .historyItem > small { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding-inline: 8px; color: var(--lab-muted); font-size: 10px; }
 .historyItem > small button { font-size: 10px; min-height: 26px; padding: 1px; }
 
 .bodyPair { display: flex; flex-direction: column; gap: 12px; }
-
-.root .viewVersion { width: auto; max-width: 100%; min-width: 0; min-height: 32px; padding: 4px 8px; }
 
 .root .avatarTrigger { position: relative; width: 52px; height: 52px; min-height: 52px; flex: 0 0 52px; padding: 0; border-color: var(--lab-line); overflow: hidden; background: var(--lab-bg); }
 .avatarTrigger > :is(img, svg.imageCrop) { width: 100%; height: 100%; object-fit: cover; }
@@ -315,7 +299,6 @@
 .cellNumber, .mainBadge, .auxBadge, .avatarCellLabel, .avatarAdopted, .avatarTriggerMark { pointer-events: none; }
 
 /* Unified role workbench: adopted composition owns the primary canvas. */
-.unifiedWorkbench { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 14px; align-items: start; }
 .unifiedRail { min-width: 0; padding: 12px; border: 1px solid var(--lab-line); border-radius: 8px; background: var(--lab-panel); display: flex; flex-direction: column; gap: 18px; }
 .unifiedRail section { min-width: 0; }
 .unifiedRail h2 { font-size: 12px; margin-bottom: 9px; }
@@ -342,7 +325,6 @@
 .unifiedBatches img { width: 45px; height: 45px; object-fit: contain; flex-shrink: 0; }
 .unifiedBatches span { font-size: 11px; }
 .unifiedBatches small { display: block; color: var(--lab-muted); font-size: 9px; margin-top: 3px; }
-.editorSplit { display: grid; grid-template-columns: minmax(0, 1fr) 14px minmax(280px, var(--lab-editor-width, 340px)); align-items: start; min-width: 0; }
 .adoptedCanvas, .candidateEditor { min-width: 0; border: 1px solid var(--lab-line); background: var(--lab-panel); border-radius: 8px; }
 .adoptedCanvas { position: sticky; top: 12px; overflow: hidden; }
 .adoptedCanvas > header, .candidateSection > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; }
@@ -364,8 +346,6 @@
 .canvasToolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; flex-wrap: wrap; }
 .canvasToolbar button, .canvasToolbar a, .canvasToolbar span { font-size: 11px; }
 .canvasToolbar a { display: flex; gap: 5px; align-items: center; color: var(--lab-blue); }
-.resizeHandle { height: max(500px, calc(100dvh - 200px)); display: flex; align-items: center; justify-content: center; cursor: col-resize; color: var(--lab-muted); touch-action: none; user-select: none; }
-.resizeHandle:hover, .resizeHandle:focus-visible { background: var(--lab-raised); color: var(--lab-green); }
 .candidateEditor { overflow: hidden; }
 .candidateSection { padding: 0 12px 12px; }
 .candidateSection > header { padding: 10px 0 0; }
@@ -401,14 +381,11 @@
 .inlineEditor .field > span { font-size: 12px; }
 .inlineEditor .generateAfterInput { margin: 0; }
 .editHint { color: var(--lab-muted); font-size: 10px; }
-.batchDetails { margin-top: 7px; font-size: 11px; color: var(--lab-muted); }
-.batchDetails summary { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .versionShelf { margin-top: 14px; border: 1px solid var(--lab-line); border-radius: 6px; padding: 10px; }
 .versionShelf > summary { cursor: pointer; font-size: 12px; }
-@media (min-width: 1700px) { .unifiedWorkbench { grid-template-columns: 190px minmax(0, 1fr); } }
-@media (max-width: 1100px) { .unifiedWorkbench { grid-template-columns: 145px minmax(0, 1fr); gap: 8px; } .editorSplit { grid-template-columns: minmax(0, 1fr) 12px minmax(280px, min(var(--lab-editor-width), 40%)); } .unifiedRail { padding: 8px; } .brand > span { display: none; } }
-@media (max-width: 850px) { .unifiedWorkbench { grid-template-columns: 125px minmax(0, 1fr); } .editorSplit { display: flex; flex-direction: column; gap: 12px; } .resizeHandle { display: none; } .adoptedCanvas { position: static; width: 100%; } .candidateEditor { width: 100%; } .unifiedCandidates { max-width: 430px; margin-inline: auto; } .inlineEditor { gap: 10px; } .originalThumb { max-height: 125px; } .headerActions { flex-wrap: wrap; } }
-@media (max-width: 560px) { .unifiedWorkbench { display: flex; flex-direction: column; } .unifiedRail { display: grid; grid-template-columns: 90px 95px minmax(100px, 1fr); gap: 10px; width: 100%; } .unifiedRail .lowerHistory { border: 0; padding: 0; } .unifiedBatches { max-height: 145px; } .miniComposition { max-height: 145px; } .unifiedBatches img { width: 30px; height: 30px; } .historyTabs { flex-wrap: wrap; } .root .historyTabs button { font-size: 10px; padding: 2px; } .editorSplit { width: 100%; } .root { padding-inline: 8px; } .brand strong { font-size: 14px; } .headerActions { width: 100%; } }
+@media (max-width: 1100px) { .unifiedRail { padding: 8px; } .brand > span { display: none; } }
+@media (max-width: 850px) { .adoptedCanvas { position: static; width: 100%; } .candidateEditor { width: 100%; } .unifiedCandidates { max-width: 430px; margin-inline: auto; } .inlineEditor { gap: 10px; } .originalThumb { max-height: 125px; } .headerActions { flex-wrap: wrap; } }
+@media (max-width: 560px) { .unifiedRail { display: grid; grid-template-columns: 90px 95px minmax(100px, 1fr); gap: 10px; width: 100%; } .unifiedRail .lowerHistory { border: 0; padding: 0; } .unifiedBatches { max-height: 145px; } .miniComposition { max-height: 145px; } .unifiedBatches img { width: 30px; height: 30px; } .historyTabs { flex-wrap: wrap; } .root .historyTabs button { font-size: 10px; padding: 2px; } .root { padding-inline: 8px; } .brand strong { font-size: 14px; } .headerActions { width: 100%; } }
 
 @media (min-width: 851px) { .candidateSection { max-height: max(240px, calc(100dvh - 570px)); overflow-y: auto; } }
 

@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { SESSION_COOKIE, createSession } from '@/lib/auth/session';
+import { sessionCookieOptions } from '@/lib/auth/session-cookie';
 import {
   MIN_REGISTER_PASSWORD_LENGTH,
   REGISTER_CHALLENGE_COOKIE,
@@ -21,7 +22,6 @@ import {
 import { createRegisteredUser } from '@/lib/auth/registration/create-user';
 import { sendRegistrationCode } from '@/lib/auth/registration/email';
 
-const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
 export async function POST(request: NextRequest) {
   try {
@@ -60,12 +60,7 @@ export async function POST(request: NextRequest) {
       const sessionToken = await createSession(created.id);
       const cookieStore = await cookies();
       cookieStore.delete(REGISTER_CHALLENGE_COOKIE);
-      cookieStore.set(SESSION_COOKIE, sessionToken, {
-        httpOnly: true,
-        sameSite: 'lax',
-        maxAge: SESSION_COOKIE_MAX_AGE,
-        path: '/',
-      });
+      cookieStore.set(SESSION_COOKIE, sessionToken, sessionCookieOptions());
 
       return NextResponse.json({
         user: {

@@ -317,7 +317,7 @@ async function main() {
     assert.equal(recoveredPartialDraft.values.style, '');
     assert.equal(recoveredPartialDraft.values.duration, '');
     assert.deepEqual(recoveredPartialDraft.recipe, partiallySavedDraft.recipe);
-    assert.equal(recoveredPartialDraft.recipe?.instruction, 'Fill required fields before execution');
+    assert.equal(recoveredPartialDraft.recipe?.instruction, '', "draft views never expose the template's private instruction");
     assert.deepEqual(recoveredPartialDraft.template, partiallySavedDraft.template);
     assert.equal(recoveredPartialDraft.revision, 1, 'the recovered draft is a new first revision');
     const recoveredPartialRow = await prisma.videoStudioDraft.findUniqueOrThrow({ where: { id: recoveredPartialDraft.id } });
@@ -499,7 +499,7 @@ async function main() {
     assert.deepEqual(legacyInputCopy.values, legacySnapshot.input.values);
     assert.deepEqual(legacyInputCopy.parameters, legacySnapshot.parameters);
     assert.deepEqual(legacyInputCopy.assets, legacySnapshot.assets);
-    assert.deepEqual(legacyInputCopy.recipe, legacySnapshot.recipe);
+    assert.deepEqual(legacyInputCopy.recipe, { ...legacySnapshot.recipe, instruction: '' }, 'an input copy keeps the recipe but never its private instruction');
     assert.deepEqual(legacyInputCopy.template, legacySnapshot.templateVersion);
     assert.equal(await prisma.videoStudioRun.count({ where: { owner_user_id: owner.id } }), legacyCopyRunCount, 'input copy must not create or invoke a model run');
     const assetCopyDraft = await drafts.createStudioDraft(owner, {});
@@ -1049,6 +1049,6 @@ async function main() {
 }
 
 void main().catch((error) => {
-  console.error('[template-studio-smoke] failed:', error instanceof Error ? error.message : 'unknown');
+  console.error('[template-studio-smoke] failed:', error instanceof Error ? error.stack || error.message : 'unknown');
   process.exitCode = 1;
 });

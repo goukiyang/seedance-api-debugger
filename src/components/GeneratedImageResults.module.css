@@ -74,7 +74,6 @@
 .pendingStatus { position: absolute; inset: 8px 8px 48px; z-index: 2; pointer-events: none; overflow-wrap: anywhere; text-align: center; }
 .pendingStatusMain { position: absolute; top: 50%; left: 50%; width: 100%; transform: translate(-50%, -50%); }
 .pendingStatus .phase { position: static; display: block; max-width: 100%; transform: none; }
-.pendingStatusIssue { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); pointer-events: auto; }
 .pendingStatus .issueTrigger { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 2px 7px; pointer-events: auto; }
 .pendingStatus .issueTrigger[data-reason] { width: 32px; padding: 0; }
 .waitInline { position: relative; inset: auto; width: 100%; background: transparent; }
@@ -87,7 +86,6 @@
 }
 @container (max-width: 160px) {
   .pendingStatus { inset: 6px 6px 44px; }
-  .pendingStatusIssue { top: calc(100% + 4px); }
   .pendingStatus .waitCopy { gap: 4px; }
   .pendingStatus .waitCopy strong { font-size: 14px; line-height: 18px; }
   .pendingStatus .waitTrack, .pendingStatus .waitPercent { display: none; }
