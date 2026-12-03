@@ -98,6 +98,9 @@ async function main() {
     templateVersion: null,
     recipe: null,
     prompt: 'immutable source prompt',
+    // Current direct runs record their private context separately; a run without it is read as a legacy run
+    // whose stored prompt may embed hidden instructions, so only the person's own input is ever returned.
+    privateContext: { global: '', module: '', globalRevision: 0, moduleRevision: 0 },
     parameters: { provider: 'seedance', generationMode: 'all_in_one_reference' },
     assets: [],
     owner: {

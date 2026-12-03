@@ -66,9 +66,6 @@ async function routeRequest(request: NextRequest, trace?: RequestTrace) {
   if (redirectUrl) return NextResponse.redirect(redirectUrl, 308);
 
   const { pathname } = request.nextUrl;
-  // The app never renders next/image. Its optimizer endpoint stays closed so
-  // framework advisories against it cannot reach this server (nginx closes it too).
-  if (pathname === '/_next/image') return new NextResponse(null, { status: 404 });
   let mediaPath = pathname;
   try { mediaPath = decodeURIComponent(mediaPath); } catch { return NextResponse.json({ error: '图片地址无效' }, { status: 400 }); }
   if (mediaPath.startsWith('/uploads/')) {
