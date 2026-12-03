@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
 import { getSession, getSessionByToken, type SessionUser } from '@/lib/auth/session';
+import { sessionSecret } from '@/lib/security/session-secret';
 
 /**
  * 浮窗工作台短期令牌：插件 SW（带 SD2 Cookie）换取，经 postMessage 交给嵌在浮窗里的 /bridge/panel 页面，
@@ -9,14 +10,14 @@ import { getSession, getSessionByToken, type SessionUser } from '@/lib/auth/sess
  * 账号停用/改密/过期等现有吊销规则全部继承；令牌本身 15 分钟失效，泄露也拿不到原 session。
  */
 const TTL_MS = 15 * 60 * 1000;
-const KEY = crypto.createHash('sha256')
-  .update(`${process.env.SESSION_SECRET || 'dev-secret-change-in-production'}:sd2b-panel-token:v1`)
+const panelKey = () => crypto.createHash('sha256')
+  .update(`${sessionSecret()}:sd2b-panel-token:v1`)
   .digest();
 
 export function issuePanelToken(sessionValue: string, deviceId: string) {
   const exp = Date.now() + TTL_MS;
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', KEY, iv);
+  const c = crypto.createCipheriv('aes-256-gcm', panelKey(), iv);
   const body = Buffer.concat([c.update(JSON.stringify({ s: sessionValue, exp, did: deviceId.slice(0, 100) }), 'utf8'), c.final()]);
   const token = ['p1', iv.toString('base64url'), body.toString('base64url'), c.getAuthTag().toString('base64url')].join('.');
   return { token, expiresAt: exp };
@@ -26,7 +27,7 @@ function openPanelToken(token: string): { s: string; exp: number; did: string } 
   try {
     const [v, iv, body, tag] = token.split('.');
     if (v !== 'p1' || !iv || !body || !tag || token.length > 4096) return null;
-    const d = crypto.createDecipheriv('aes-256-gcm', KEY, Buffer.from(iv, 'base64url'));
+    const d = crypto.createDecipheriv('aes-256-gcm', panelKey(), Buffer.from(iv, 'base64url'));
     d.setAuthTag(Buffer.from(tag, 'base64url'));
     const raw = Buffer.concat([d.update(Buffer.from(body, 'base64url')), d.final()]).toString('utf8');
     const p = JSON.parse(raw);

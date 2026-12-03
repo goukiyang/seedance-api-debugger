@@ -3,7 +3,7 @@ import { observeRetryCallback } from '@/lib/generation-retry/video';
 import { prisma } from '@/lib/prisma';
 import { finalizeVideoTaskStatus } from '@/lib/video/task-finalizer';
 import { enqueueVideoDeliveryJob } from '@/lib/video/delivery-queue';
-import { getExternalCallbackUrlFromParams } from '@/lib/video/delivery-policy';
+import { getExternalCallbackUrlFromParams, isValidVideoDeliveryCallbackToken } from '@/lib/video/delivery-policy';
 import { isPrivateMultiviewTask, projectPrivateMultiviewTask } from '@/lib/video/multiview-task-privacy';
 import { hasVideoPromptGroups } from '@/lib/video/prompt-groups';
 import { isPublicHttpUrl } from '@/lib/media/public-url';
@@ -49,9 +49,8 @@ function callbackSecret() {
   return expected || null;
 }
 
-function verifyCallbackRequest(request: NextRequest, expected: string) {
-  const token = request.nextUrl.searchParams.get('token') || request.headers.get('x-video-delivery-token');
-  return token === expected;
+function callbackToken(request: NextRequest) {
+  return request.nextUrl.searchParams.get('token') || request.headers.get('x-video-delivery-token');
 }
 
 function mergeForwardStatus(
@@ -131,9 +130,8 @@ export async function POST(request: NextRequest) {
       { status: 503 },
     );
   }
-  if (!verifyCallbackRequest(request, expectedSecret)) {
-    return NextResponse.json({ error: 'invalid_callback_token' }, { status: 401 });
-  }
+  const token = callbackToken(request);
+  if (!token) return NextResponse.json({ error: 'invalid_callback_token' }, { status: 401 });
 
   const payload = await readCallbackPayload(request);
   const taskIdFromQuery = request.nextUrl.searchParams.get('taskId')?.trim() || null;
@@ -144,11 +142,10 @@ export async function POST(request: NextRequest) {
       ? await prisma.videoTask.findFirst({ where: { provider_task_id: providerTaskId } })
       : null;
 
-  if (!task) {
-    return NextResponse.json(
-      { error: 'task_not_found', message: '未找到对应的视频任务' },
-      { status: 404 },
-    );
+  // The token is bound to one task, so it is checked after the lookup. A missing
+  // task answers like a bad token, so the endpoint cannot be used to probe task ids.
+  if (!task || !isValidVideoDeliveryCallbackToken(task, token, expectedSecret)) {
+    return NextResponse.json({ error: 'invalid_callback_token' }, { status: 401 });
   }
 
   if (await observeRetryCallback(task, providerTaskId)) return NextResponse.json({ ok: true, task_id: task.id, original_attempt_retained: true });

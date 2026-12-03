@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { getDefaultFeatureProfileId } from '@/lib/users/profiles';
 import { hashPassword } from './password';
 import { bindVerifiedFeishuSession, createSession, type SessionUser } from './session';
+import { scopedSecret } from '@/lib/security/session-secret';
 
 const DEFAULT_AUTHORIZE_URL = 'https://accounts.feishu.cn/open-apis/authen/v1/authorize';
 const DEFAULT_OPENAPI_BASE_URL = 'https://open.feishu.cn';
@@ -88,7 +89,7 @@ function splitEnvList(value: string | undefined) {
 }
 
 function getAuthSecret() {
-  return process.env.FEISHU_STATE_SECRET || process.env.SESSION_SECRET || 'dev-secret-change-in-production';
+  return scopedSecret(process.env.FEISHU_STATE_SECRET);
 }
 
 function signPayload(payload: string) {
