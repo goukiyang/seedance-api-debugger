@@ -26,7 +26,6 @@
 .exp-detail { max-width: var(--exp-detail-width); }
 .exp-heading { gap: var(--exp-heading-gap); }
 .exp-browse-toolbar { gap: var(--exp-control-gap); min-width: 0; }
-.exp-card-grid { column-gap: var(--exp-section-gap); row-gap: var(--exp-section-gap); }
 .exp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--exp-control-gap); min-width: 0; }
 .exp-actions > :is(button, a) { flex-shrink: 0; max-width: 100%; }
 .exp-actions > :is(button, a) svg { flex-shrink: 0; }

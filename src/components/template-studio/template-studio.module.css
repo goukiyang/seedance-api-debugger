@@ -112,7 +112,6 @@
 .quietButton:disabled, .primaryButton:disabled, .iconButton:disabled, .listAction:disabled { opacity: .48; cursor: not-allowed; }
 .dangerButton { color: var(--muted); }
 .iconButton { width: 34px; min-width: 34px; padding: 6px; border-color: var(--line); background: var(--panel); }
-.buttonLabel { display: inline; }
 
 .layout { display: grid; grid-template-columns: minmax(245px, 290px) minmax(0, 1fr); min-height: calc(100dvh - 166px); }
 .sidebar {

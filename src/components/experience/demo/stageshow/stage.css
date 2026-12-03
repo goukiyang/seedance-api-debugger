@@ -347,14 +347,6 @@
     transition: none !important;
   }
 
-  @keyframes ss-spin {
-    to { transform: rotate(1turn); }
-  }
-
-  @keyframes ss-fade-in {
-    from { opacity: 0; filter: blur(2px); transform: translateY(3px); }
-  }
-
   /* A still (reduced motion, or no script) is the poster, settled: nothing in
      it transitions or animates, so it never shows a frame caught mid-fade */
   .ss-stage[data-still] *,

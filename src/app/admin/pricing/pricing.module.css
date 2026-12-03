@@ -130,7 +130,6 @@
 .previewChanges > div > span:last-child { text-align: right; flex-shrink: 0; }
 .previewChanges strong, .simulation > div:nth-child(2) dd { color: var(--accent-primary, #16b6e8); }
 .preview ul { padding-left: 18px; font-size: 12px; }
-.simTitle { margin-top: 20px !important; padding-top: 20px; border-top: 1px solid var(--border-color); }
 .simulation { margin: 12px 0; }
 .simulation > div { display: flex; justify-content: space-between; gap: 10px; margin: 12px 0; }
 .simulation dd { margin: 0; font-weight: 650; }
@@ -191,7 +190,6 @@
   .workbench { grid-template-columns: minmax(0, 1fr); }
   .preview { display: block; }
   .previewChanges, .preview > details { grid-column: 1 / -1; }
-  .preview .simTitle { grid-column: 1 / -1; }
 }
 @media (max-width: 800px) {
   .page h1 { font-size: 22px; }

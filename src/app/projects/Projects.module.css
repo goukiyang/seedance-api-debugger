@@ -19,7 +19,6 @@
 .cardMeta details { margin-left: auto; }
 .cardMeta summary { cursor: pointer; }
 .cardMeta details > div { padding-block: 6px; }
-.cardOperations { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .sections { display: flex; gap: 6px; align-items: center; border-bottom: 1px solid var(--border-color); margin-bottom: 20px; overflow-x: auto; }
 .sections button { flex-shrink: 0; padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 14px; }
 .sections button[aria-pressed='true'] { color: var(--accent-primary, var(--text-primary)); border-bottom-color: currentColor; font-weight: 650; }
