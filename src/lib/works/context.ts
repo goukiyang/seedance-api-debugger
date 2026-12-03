@@ -9,11 +9,12 @@ import { WorkError } from './types';
 import { readIndexedWorkMethod } from './context-method';
 import { worksContextSchemaReady } from './context-index';
 import type { WorkContext, WorkContextGroupId } from './context-types';
+import { sessionSecret } from '@/lib/security/session-secret';
 
 type ContextKey = WorkPermissionRow & { completed_at: Date; project_visible: number | bigint; diversity_rank: number | bigint };
 const labels: Record<WorkContextGroupId, string> = { 'same-submission': '同次提交', source: '来源作品', derived: '衍生作品', 'same-template': '同模板其他作品' };
 type Cursor = { v: 1; viewer: string; work: string; media: string; group: WorkContextGroupId; upper: string; rank: number; time: string; id: string };
-const signature = (value: string) => createHmac('sha256', process.env.SESSION_SECRET || 'works-local-context-v1').update(value).digest('base64url');
+const signature = (value: string) => createHmac('sha256', sessionSecret()).update(value).digest('base64url');
 function encode(value: Cursor) { const body = Buffer.from(JSON.stringify(value)).toString('base64url'); return `${body}.${signature(body)}`; }
 function decode(value: string): Cursor {
   try {

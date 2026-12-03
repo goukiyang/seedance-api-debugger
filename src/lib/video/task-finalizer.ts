@@ -274,6 +274,8 @@ export async function settleTask(
 
     const effectiveFrozenAmount = Math.max(0, Number(freshTask.frozen_cost ?? frozenAmount ?? 0));
     if (effectiveFrozenAmount <= 0) {
+      // Nothing frozen and already settled: a repeated finalizer must not reset the recorded cost.
+      if (freshTask.actual_cost !== null || freshTask.refund_amount !== null) return;
       const settledTask = await tx.videoTask.update({
         where: { id: taskId },
         data: terminalStatus === 'succeeded'
@@ -715,6 +717,11 @@ export async function finalizeVideoTaskStatus(
         if (shouldSettleTerminalCosts(task)) await settleTask(taskId, task.user_id!, task.frozen_cost || 0, task.local_status);
         await finishRetry('video', taskId, task.local_status === 'succeeded' ? 'succeeded' : 'failed');
       }
+      if (!retry && task.provider !== 'volcengine_ark' && isTerminal && !shouldDeferH3Settlement
+        && task.user_id && (task.frozen_cost ?? 0) > 0) {
+        // Terminal but still frozen: settlement was interrupted before it committed.
+        await settleTask(taskId, task.user_id, task.frozen_cost ?? 0, task.local_status);
+      }
       if (task.provider === 'volcengine_ark' && isTerminalLocalStatus(task.local_status)) {
         if (shouldSettleTerminalCosts(task)) {
           await settleTask(taskId, task.user_id as string, task.frozen_cost ?? 0, task.local_status);
@@ -759,23 +766,20 @@ export async function finalizeVideoTaskStatus(
       };
     }
 
-    if (task.provider === 'volcengine_ark' || retry) {
-      const changed = await prisma.$transaction(async tx => {
-        const result = await tx.videoTask.updateMany({ where: { id: taskId, local_status: task.local_status, provider_task_id: task.provider_task_id, updated_at: task.updated_at }, data: updateData });
-        if (result.count && isTerminal && !shouldDeferH3Settlement) await settleVideoCreationBatch(tx, taskId);
-        return result;
-      });
-      if (!changed.count) {
-        const current = await prisma.videoTask.findUnique({ where: { id: taskId } });
-        return { task: current, statusRefreshed: false, terminal: isTerminalLocalStatus(current?.local_status || null), skippedReason: 'concurrent_status_change' };
+    // One guarded write for every provider: the status change and its settlement
+    // commit together, and only the finalizer that observed the current row wins.
+    // Callback, polling, localization and the sweeper can all arrive at once.
+    const changed = await prisma.$transaction(async tx => {
+      const result = await tx.videoTask.updateMany({ where: { id: taskId, local_status: task.local_status, provider_task_id: task.provider_task_id, updated_at: task.updated_at }, data: updateData });
+      if (result.count && isTerminal && !shouldDeferH3Settlement) {
+        await settleVideoCreationBatch(tx, taskId);
+        if (shouldSettleTerminalCosts(task)) await settleTask(taskId, task.user_id as string, task.frozen_cost ?? 0, statusResult.local_status, tx);
       }
-    } else {
-      await prisma.$transaction(async tx => { await tx.videoTask.update({ where: { id: taskId }, data: updateData });
-        if (isTerminal && !shouldDeferH3Settlement) await settleVideoCreationBatch(tx, taskId); });
-    }
-
-    if (isTerminal && !shouldDeferH3Settlement && shouldSettleTerminalCosts(task)) {
-      await settleTask(taskId, task.user_id as string, task.frozen_cost ?? 0, statusResult.local_status);
+      return result;
+    });
+    if (!changed.count) {
+      const current = await prisma.videoTask.findUnique({ where: { id: taskId } });
+      return { task: current, statusRefreshed: false, terminal: isTerminalLocalStatus(current?.local_status || null), skippedReason: 'concurrent_status_change' };
     }
     if (retry && isTerminal) await finishRetry('video', task.id, statusResult.local_status === 'succeeded' ? 'succeeded' : 'failed');
 

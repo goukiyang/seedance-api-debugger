@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
 import { workAccessSql } from './access';
 import { WorkError } from './types';
+import { sessionSecret } from '@/lib/security/session-secret';
 
 /** A small authorized name directory, independent of the currently cached card pages. */
 export async function readWorkFilters(user: SessionUser, params: URLSearchParams) {
@@ -12,7 +13,7 @@ export async function readWorkFilters(user: SessionUser, params: URLSearchParams
   if (!['authors', 'projects'].includes(kind)) throw new WorkError('筛选目录类型无效');
   const requested = Number(params.get('limit')), limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(40, requested) : 20;
   const fingerprint = createHash('sha256').update(JSON.stringify([user.id, kind, search])).digest('hex');
-  const signature = (body: string) => createHmac('sha256', process.env.SESSION_SECRET || 'works-local-window-v1').update(body).digest('base64url');
+  const signature = (body: string) => createHmac('sha256', sessionSecret()).update(body).digest('base64url');
   let after: { name: string; id: string } | null = null;
   if (params.get('after')) {
     try {

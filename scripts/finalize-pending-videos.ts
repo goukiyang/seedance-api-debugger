@@ -152,14 +152,15 @@ async function main() {
       },
       select,
     });
-    tasks = task && (isFinalizeCandidate(task) || task.source_type === 'customer_api' &&
-      terminalApiStatuses.includes(task.local_status) && (task.frozen_cost ?? 0) > 0) ? [task] : [];
+    tasks = task && (isFinalizeCandidate(task)
+      || terminalApiStatuses.includes(task.local_status) && (task.frozen_cost ?? 0) > 0) ? [task] : [];
   } else {
     const statusRefreshTasks = await prisma.videoTask.findMany({
       where: {
         OR: [
           { provider_task_id: { not: null }, local_status: { in: ['submitted', 'running'] } },
-          { source_type: 'customer_api', local_status: { in: terminalApiStatuses }, frozen_cost: { gt: 0 } },
+          // Any terminal task still holding a freeze, whatever its source.
+          { local_status: { in: terminalApiStatuses }, frozen_cost: { gt: 0 } },
         ],
       },
       orderBy: [
@@ -264,7 +265,7 @@ async function main() {
     }
 
     try {
-      if (task.source_type === 'customer_api' && terminalApiStatuses.includes(task.local_status)
+      if (terminalApiStatuses.includes(task.local_status)
         && task.user_id && (task.frozen_cost ?? 0) > 0) {
         await settleTask(task.id, task.user_id, task.frozen_cost!, task.local_status);
         if (task.local_status !== 'succeeded') {

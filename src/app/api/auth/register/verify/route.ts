@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
-import { createSession } from '@/lib/auth/session';
+import { SESSION_COOKIE, createSession } from '@/lib/auth/session';
+import { sessionCookieOptions } from '@/lib/auth/session-cookie';
 import {
   REGISTER_CHALLENGE_COOKIE,
   isValidRegisterEmail,
@@ -14,8 +15,6 @@ import {
 } from '@/lib/auth/registration/challenge';
 import { createRegisteredUser } from '@/lib/auth/registration/create-user';
 
-const SESSION_COOKIE = 'session';
-const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
 export async function POST(request: NextRequest) {
   try {
@@ -65,12 +64,7 @@ export async function POST(request: NextRequest) {
 
     const sessionToken = await createSession(created.id);
     cookieStore.delete(REGISTER_CHALLENGE_COOKIE);
-    cookieStore.set(SESSION_COOKIE, sessionToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: SESSION_COOKIE_MAX_AGE,
-      path: '/',
-    });
+    cookieStore.set(SESSION_COOKIE, sessionToken, sessionCookieOptions());
 
     return NextResponse.json({
       user: {

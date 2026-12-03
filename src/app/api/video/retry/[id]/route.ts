@@ -310,6 +310,7 @@ export async function POST(
 
     return NextResponse.json(data, { status: createResponse.status });
   } catch (error) {
+    if (error instanceof AuthError) return NextResponse.json({ error: '无权重试', message: error.message }, { status: error.status });
     if (error instanceof CreationError) return NextResponse.json({ error: error.code, code: error.code, message: error.message }, { status: error.status });
     const pricingError = videoPricingError(error);
     if (pricingError) return NextResponse.json({ error: pricingError.message, code: pricingError.code }, { status: pricingError.status });

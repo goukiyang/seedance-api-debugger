@@ -66,13 +66,10 @@ async function routeRequest(request: NextRequest, trace?: RequestTrace) {
   if (redirectUrl) return NextResponse.redirect(redirectUrl, 308);
 
   const { pathname } = request.nextUrl;
+  // The app never renders next/image. Its optimizer endpoint stays closed so
+  // framework advisories against it cannot reach this server (nginx closes it too).
+  if (pathname === '/_next/image') return new NextResponse(null, { status: 404 });
   let mediaPath = pathname;
-  if (pathname === '/_next/image') {
-    try {
-      const source = new URL(request.nextUrl.searchParams.get('url') || '', request.nextUrl.origin);
-      if (source.origin === request.nextUrl.origin) mediaPath = source.pathname;
-    } catch { /* An invalid image URL is rejected by Next's image handler. */ }
-  }
   try { mediaPath = decodeURIComponent(mediaPath); } catch { return NextResponse.json({ error: '图片地址无效' }, { status: 400 }); }
   if (mediaPath.startsWith('/uploads/')) {
     const internalOrigin = `http://127.0.0.1:${process.env.PORT || '3302'}`;
