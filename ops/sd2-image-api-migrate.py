@@ -5,9 +5,9 @@ Adds ApiKey.product and ApiQuote.product (default 'video'), the ApiImageRequest 
 Existing rows are never written; older code ignores the new columns, so the old release keeps working
 against the migrated database and a program rollback needs no database rollback.
 
-Usage (on the server, as root, before switching web and image together):
-  python3 ops/sd2-image-api-migrate.py --database /path/prod.db --backup-dir /data/.../image-api-migration --sql-sha256 <sha>
-  ... same with --apply
+Same interface as ops/sd2-customer-api-original.py, which the seamless engine calls:
+  check-schema   --database DB --migration SQL                      -> {"schemaReady": true} or exit 1
+  migrate-schema --database DB --migration SQL --backup-dir NEW_DIR  -> backup, apply, confirm (staged before delivery)
 """
 import argparse
 import datetime
@@ -19,7 +19,6 @@ import re
 import sqlite3
 import sys
 
-SQL = Path(__file__).resolve().parent.parent / 'prisma/migrations/20261204120000_customer_image_api/migration.sql'
 NEW_OBJECTS = {
     'ApiImageRequest', 'ApiKey_customer_id_product_active_idx', 'ApiImageRequest_batch_id_key', 'ApiImageRequest_quote_id_key',
     'ApiImageRequest_customer_id_day_key_idx', 'ApiImageRequest_customer_id_month_key_idx',
@@ -65,8 +64,8 @@ def state(db):
     return 'partial'
 
 
-def statements():
-    text = '\n'.join(line for line in SQL.read_text().splitlines() if not line.strip().startswith('--'))
+def statements(sql):
+    text = '\n'.join(line for line in sql.read_text().splitlines() if not line.strip().startswith('--'))
     items = [part.strip() for part in text.split(';') if part.strip()]
     allowed = (r'CREATE TABLE "ApiImageRequest" \(.*\)',
                r'ALTER TABLE "Api(Key|Quote)" ADD COLUMN "product" TEXT NOT NULL DEFAULT \'video\'',
@@ -78,25 +77,21 @@ def statements():
     return items
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--database', required=True, type=Path)
-    parser.add_argument('--backup-dir', required=True, type=Path)
-    parser.add_argument('--sql-sha256', required=True)
-    parser.add_argument('--apply', action='store_true')
-    args = parser.parse_args()
-    require(digest(SQL) == args.sql_sha256, 'Reviewed SQL differs')
-    require(not args.database.is_symlink() and args.database.is_file(), 'Database must be an existing regular file')
-    items = statements()
+def check(args):
+    statements(args.migration)
+    with sqlite3.connect(args.database.as_uri() + '?mode=ro', uri=True, timeout=30) as db:
+        require(state(db) == 'applied', 'Image API schema is missing or different')
+    return {'schemaReady': True, 'schemaObjects': len(NEW_OBJECTS), 'columns': len(NEW_COLUMNS)}
+
+
+def migrate(args):
+    items = statements(args.migration)
     with sqlite3.connect(args.database.as_uri() + '?mode=ro', uri=True, timeout=30) as db:
         current = state(db)
     require(current != 'partial', 'Partial or conflicting schema exists; inspect before continuing')
     if current == 'applied':
-        print(json.dumps({'state': 'applied', 'alreadyApplied': True, 'businessRowsWritten': 0}))
-        return
-    if not args.apply:
-        print(json.dumps({'state': 'absent', 'ready': True, 'statements': len(items)}))
-        return
+        return {**check(args), 'alreadyApplied': True, 'businessRowsWritten': 0}
+    require(args.backup_dir is not None, '--backup-dir is required to apply')
     free = os.statvfs(args.backup_dir.parent)
     require(free.f_bavail * free.f_frsize >= max(args.database.stat().st_size * 3, 1 << 30), 'Insufficient backup space')
     args.backup_dir.mkdir(mode=0o700)
@@ -125,10 +120,24 @@ def main():
         except BaseException:
             db.execute('ROLLBACK')
             raise
-    receipt = {'state': 'applied', 'backupSha256': digest(backup_file), 'businessRowsWritten': 0, 'tableCounts': before_counts,
+    receipt = {'schemaReady': True, 'backupSha256': digest(backup_file), 'businessRowsWritten': 0, 'tableCounts': before_counts,
                'at': datetime.datetime.now(datetime.timezone.utc).isoformat()}
     (args.backup_dir / 'receipt.json').write_text(json.dumps(receipt, indent=2))
-    print(json.dumps(receipt))
+    return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='action', required=True)
+    for command in ('check-schema', 'migrate-schema'):
+        action = commands.add_parser(command)
+        action.add_argument('--database', required=True, type=Path)
+        action.add_argument('--migration', required=True, type=Path)
+        if command == 'migrate-schema':
+            action.add_argument('--backup-dir', type=Path)
+    args = parser.parse_args()
+    require(not args.database.is_symlink() and args.database.is_file(), 'Database must be an existing regular file')
+    print(json.dumps(check(args) if args.action == 'check-schema' else migrate(args)))
 
 
 if __name__ == '__main__':

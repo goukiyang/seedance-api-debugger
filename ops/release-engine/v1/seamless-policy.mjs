@@ -59,6 +59,13 @@ export const SEAMLESS_CONTROL = '/data/video-api-debugger/controls/seamless-web-
 export const SEAMLESS_STATIC = '/data/video-api-debugger/seamless-static';
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export const CUSTOMER_API_MIGRATION = 'prisma/migrations/20261127200000_customer_api/migration.sql';
+export const IMAGE_API_MIGRATION = 'prisma/migrations/20261204120000_customer_image_api/migration.sql';
+// Reviewed additive migrations that are applied ahead of seamless delivery, each with the script that
+// prepares it (migrate-schema) and proves it (check-schema). Old code ignores the additions.
+export const STAGED_MIGRATIONS = Object.freeze({
+  [CUSTOMER_API_MIGRATION]: 'ops/sd2-customer-api-original.py',
+  [IMAGE_API_MIGRATION]: 'ops/sd2-image-api-migrate.py',
+});
 
 function persistedSchema(entry) {
   return Object.fromEntries(Object.entries(entry.sourceFiles).filter(([name]) =>
@@ -72,11 +79,11 @@ export function assertSeamlessCompatible(previous, main, guard, read, bridges, v
   const beforeSchema = persistedSchema(old), nextSchema = persistedSchema(main);
   const schemaChanges = [...new Set([...Object.keys(beforeSchema), ...Object.keys(nextSchema)])]
     .filter(file => beforeSchema[file] !== nextSchema[file]).sort();
-  const customerApiMigration = schemaChanges.includes(CUSTOMER_API_MIGRATION);
-  if (customerApiMigration) {
-    assert.deepEqual(schemaChanges, [CUSTOMER_API_MIGRATION, 'prisma/schema.prisma'].sort(),
-      'Only the reviewed customer API additive migration can be staged ahead of seamless delivery');
-    assert.equal(beforeSchema[CUSTOMER_API_MIGRATION], undefined);
+  const stagedMigrations = schemaChanges.filter(file => STAGED_MIGRATIONS[file]);
+  if (stagedMigrations.length) {
+    assert.deepEqual(schemaChanges, [...stagedMigrations, 'prisma/schema.prisma'].sort(),
+      'Only reviewed additive migrations can be staged ahead of seamless delivery');
+    for (const file of stagedMigrations) assert.equal(beforeSchema[file], undefined);
     assert.notEqual(guard.source, previous.releases[1].source, 'Schema migration needs a fresh compatible recovery build');
   }
   if (guard.source !== previous.releases[1].source) {
@@ -106,5 +113,5 @@ export function assertSeamlessCompatible(previous, main, guard, read, bridges, v
   }
   return { schema: 'sd2-seamless-admission.v1', previousSource: old.source, mainSource: main.source,
     guardSource: guard.source, sameSchema: schemaChanges.length === 0, unchangedPersistedContracts: true,
-    sqlExecuted: false, coldFallbackAllowed: false, ...(customerApiMigration ? { customerApiMigration: true } : {}) };
+    sqlExecuted: false, coldFallbackAllowed: false, ...(stagedMigrations.length ? { stagedMigrations } : {}) };
 }
