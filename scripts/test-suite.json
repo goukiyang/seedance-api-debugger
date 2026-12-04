@@ -69,6 +69,7 @@
     "scripts/multiview-progress-smoke.ts",
     "scripts/multiview-reference-cutout-engineering.ts",
     "scripts/multiview-status-engineering.mjs",
+    "scripts/plugin-downloads.test.ts",
     "scripts/pre34-story-handoff-smoke.ts",
     "scripts/pricing-activation-engineering.mjs",
     "scripts/pricing-admin-ui-contract-fixture.ts",

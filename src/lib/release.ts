@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'Seedance 2.5 支持续写原视频',
+  title: '登录和上传文件安全加固',
   outline: [
-    '在全能参考里加入一段视频，即可在卡片上选择续写',
-    '续写时画幅跟随原视频，关闭可恢复原画幅'
+    '上传的素材只有有权限的人才能打开',
+    '用账号密码登录的需要重新登录一次，飞书登录不受影响'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
