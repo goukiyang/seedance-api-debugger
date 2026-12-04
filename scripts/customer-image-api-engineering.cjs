@@ -1,4 +1,11 @@
 // Offline: isolated SQLite, production handlers for the member image API. No supplier, Feishu or network calls.
+// It loads TypeScript sources, so it runs itself under the same runtime as the .ts tests when started with plain node.
+if (!process.env.SD2_IMAGE_API_TEST_CHILD) {
+  const { status } = require('node:child_process').spawnSync(process.execPath,
+    ['--require', './scripts/server-runtime.cjs', '--import', 'tsx', __filename],
+    { stdio: 'inherit', env: { ...process.env, SD2_IMAGE_API_TEST_CHILD: '1' } });
+  process.exit(status ?? 1);
+}
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
