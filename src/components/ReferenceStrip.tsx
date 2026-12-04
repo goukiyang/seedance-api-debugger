@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { ArrowLeft, ArrowRight, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, UsersRound, X } from 'lucide-react';
 import type { CharacterAssetDTO } from '@/lib/character-assets/types';
 import type { WorkspaceAssetItem, UploadStatus, FrameRole } from '@/types';
 import { UploadProgressIndicator } from '@/components/UploadProgressIndicator';
@@ -33,6 +33,7 @@ interface Props {
   /** Visual-only character rows never enter workspace upload or file operations. */
   characterPreviews?: Record<string, { asset?: CharacterAssetDTO; name: string; issue?: string }>;
   onInsertReference?: (label: string) => void;
+  videoExtension?: { assetId: string; enabled: boolean; disabled: boolean; onChange: (enabled: boolean) => void };
 }
 
 type ReferenceUploadProgress = {
@@ -115,6 +116,7 @@ export function ReferenceStrip({
   loading = false,
   characterPreviews,
   onInsertReference,
+  videoExtension,
 }: Props) {
   const mediaLimits = seedanceReferenceMediaCapabilities(model);
   const [orderedAssets, setOrderedAssets] = useState<WorkspaceAssetItem[]>(assets);
@@ -412,6 +414,7 @@ export function ReferenceStrip({
         {displayAssets.map((asset, idx) => {
           const itemKey = getItemKey(asset);
           const uploadStatus = uploadStatuses[asset.assetId] ?? 'uploaded';
+          const extension = videoExtension?.assetId === asset.assetId && uploadStatus === 'uploaded' ? videoExtension : undefined;
           const frameRole = getFrameRole(asset, idx, orderedAssets, generationMode);
           const isDragging = draggedKey === itemKey;
           const isInsertBefore = dragInsertIndex === idx && !isDragging;
@@ -452,6 +455,7 @@ export function ReferenceStrip({
               onDragStart={(e) => e.preventDefault()}
               className={[
                 'ref-thumb-wrap',
+                extension ? 'ref-thumb-wrap--extension' : '',
                 isDragging ? 'ref-thumb-dragging' : '',
                 isInsertBefore ? 'ref-thumb-insert-before' : '',
                 isInsertAfter ? 'ref-thumb-insert-after' : '',
@@ -474,11 +478,27 @@ export function ReferenceStrip({
                 asset={asset}
                 index={displayAssets.slice(0, idx + 1).filter(item => item.type === asset.type).length - 1}
                 uploadStatus={uploadStatus}
+                wideVideo={Boolean(extension)}
                 frameRole={frameRole}
                 onRemove={onRemove}
                 onReplace={handleReplaceClick}
                 onPreview={onPreview}
               />}
+              {extension && <div className="ref-extension-details">
+                <strong title={asset.fileName}>{asset.fileName}</strong>
+                {asset.width && asset.height ? <span>{asset.width} × {asset.height}</span> : null}
+                <label className="ref-extension-choice" onPointerDown={event => event.stopPropagation()}>
+                  <span>续写原视频</span>
+                  <input type="checkbox" role="switch" aria-label="续写原视频" checked={extension.enabled} disabled={extension.disabled}
+                    onChange={event => extension.onChange(event.currentTarget.checked)} />
+                  {extension.enabled && <small>画幅跟随原视频</small>}
+                </label>
+                <button type="button" className="ref-extension-remove" title="移除参考视频"
+                  aria-label={`移除${asset.fileName}`} disabled={extension.disabled}
+                  onPointerDown={event => event.stopPropagation()} onClick={() => { void onRemove(asset.assetId); }}>
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>}
               {isLowResolution && <span className="ref-thumb-warning-badge">低清</span>}
               {accessibleOrdering && displayAssets.length > 1 && <div className="ref-order-actions">
                 {[-1, 1].map(step => <button type="button" key={step} title={step < 0 ? '前移素材' : '后移素材'} aria-label={step < 0 ? '前移素材' : '后移素材'}

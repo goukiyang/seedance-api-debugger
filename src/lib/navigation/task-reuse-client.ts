@@ -11,6 +11,7 @@ export type TaskReuseInputBackup = { version: 1; hadInput?: boolean; workspace: 
   characterAssetReferences?: Array<{ characterAssetId: string; revision: number; name: string; assetId: string; uri: string; position: number }>;
   referenceImageIssue?: string | null;
   draftMode?: boolean;
+  extensionSourceId?: string;
   unapplied?: { videoPromptGroups?: VideoPromptGroupRef[]; draftMode?: boolean; auxiliary?: string | null; feishu?: boolean; h3?: boolean };
 } };
 export type TaskReuseTarget = { projectId: string; videoCardId: string; videoBranchId: string };
@@ -82,7 +83,7 @@ export function taskReuseUndoMatches(record: CompletedTaskReuse, current: TaskRe
 export function hasTaskReuseInput(backup: TaskReuseInputBackup) { return backup.hadInput === true || Boolean(backup.fields.prompt.trim() || backup.workspace.items.length || backup.fields.videoPromptGroups?.length || backup.fields.referenceImageInputs?.length || backup.fields.referenceImageIssue); }
 export function taskReuseInputSignature(backup: TaskReuseInputBackup) {
   const fields = backup.fields;
-  return JSON.stringify([['prompt', 'generationMode', 'ratio', 'duration', 'resolution', 'seed', 'generateAudio', 'returnLastFrame', 'watermark', 'resolutionApprovalConfirmed', 'model', 'provider', 'auxiliary', 'draftMode', 'unapplied', 'referenceImageInputs', 'referenceImageIssue', 'characterAssetReferences']
+  return JSON.stringify([['prompt', 'generationMode', 'ratio', 'duration', 'resolution', 'seed', 'generateAudio', 'returnLastFrame', 'watermark', 'resolutionApprovalConfirmed', 'model', 'provider', 'auxiliary', 'draftMode', 'unapplied', 'referenceImageInputs', 'referenceImageIssue', 'characterAssetReferences', 'extensionSourceId']
     .map(key => fields[key as keyof typeof fields] ?? null), [...backup.workspace.items].sort((a, b) => a.sortOrder - b.sortOrder || a.assetId.localeCompare(b.assetId))
     .map(item => [item.assetId, item.referenceImageId || null, item.role || null, item.sortOrder]), fields.videoPromptGroups || []]);
 }
@@ -147,6 +148,7 @@ export function modeSwitchInput(source: TaskReuseInputBackup, target: VideoModel
   return { ...source, fields: { ...fields, model: target.model, provider: target.model === 'h3' ? 'h3' : 'seedance',
     videoPromptGroups: fields.videoPromptGroups,
     draftMode: target.surface === 'ip' ? false : fields.unapplied?.draftMode ?? fields.draftMode,
+    extensionSourceId: undefined,
     auxiliary: target.surface === 'ip' ? null : fields.unapplied?.auxiliary ?? fields.auxiliary,
     unapplied } };
 }

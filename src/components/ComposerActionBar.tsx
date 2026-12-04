@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as Popper from '@radix-ui/react-popper';
-import { Settings2, Sparkles } from 'lucide-react';
+import { Lock, Settings2, Sparkles } from 'lucide-react';
 import { useDialogDismiss } from '@/components/useDialogDismiss';
 import { ParamChip } from '@/components/ParamChip';
 import type { GenerationMode, VideoRatio, VideoDuration, VideoResolution } from '@/types';
@@ -114,6 +114,7 @@ interface Props {
   videoRedesign?: boolean;
   generationMode: GenerationMode;
   ratio: VideoRatio;
+  followsReferenceVideo?: boolean;
   duration: VideoDuration;
   resolution: VideoResolution;
   points?: number | null;
@@ -158,6 +159,7 @@ export function ComposerActionBar({
   videoRedesign = false,
   generationMode,
   ratio,
+  followsReferenceVideo = false,
   duration,
   resolution,
   points = 45,
@@ -251,7 +253,7 @@ export function ComposerActionBar({
   const durationOptions = seedanceVideoDurationOptions(durationModel);
   const durationValid = isSeedanceVideoDuration(duration, durationModel);
   const ratioLocked = lockedRatio || followsFirstFrame;
-  const ratioLabel = followsFirstFrame ? '跟随首帧' : ratio;
+  const ratioLabel = followsReferenceVideo ? '画幅跟随原视频' : followsFirstFrame ? '跟随首帧' : ratio;
   const [showResolutionMenu, setShowResolutionMenu] = useState(false);
   const shouldShowProviderStatus = Boolean(providerStatus && providerStatus.visible !== false);
 
@@ -337,7 +339,8 @@ export function ComposerActionBar({
 
         {/* 比例选择 */}
         <div className="composer-chip-wrap">
-          {ratioLocked ? <ParamChip label={ratioLabel} disabled
+          {followsReferenceVideo ? <span className="composer-chip composer-chip-disabled"><Lock size={13} aria-hidden="true" />{ratioLabel}</span>
+            : ratioLocked ? <ParamChip label={ratioLabel} disabled
             title={followsFirstFrame ? 'Seedance 2.5 首尾帧的画面比例由首帧决定；需要固定比例时，请先调整首帧图片。' : lockReason} />
             : <ComposerOptionMenu label="视频比例" triggerLabel={ratioLabel} open={showRatioMenu} onOpenChange={setShowRatioMenu}
               selectedId={ratio} options={RATIO_OPTIONS.map(id => ({ id, label: RATIO_LABELS[id] }))}

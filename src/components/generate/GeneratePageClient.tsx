@@ -46,6 +46,7 @@ import {
 } from '@/lib/preferences/generation';
 import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelLabel, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 import { SEEDANCE_2_5_MODEL_ID, SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
+import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { usePricingModelAvailability } from '@/lib/pricing/use-model-availability';
 import { orderRecentTaskCards, recentTaskHasVisualPreview } from '@/lib/video/recent-task-card-order';
 import type { StudioGenerationHandoff } from '@/lib/template-studio/types';
@@ -127,6 +128,7 @@ type GenerationSubmitParams = {
   prompt: string;
   generationMode: GenerationMode;
   ratio: VideoRatio;
+  extendVideo?: boolean;
   duration: VideoDuration;
   resolution: VideoResolution;
   seed: number;
@@ -292,6 +294,7 @@ interface ProjectOption {
 
 interface ReuseDraft {
   draft?: boolean;
+  extendVideo?: boolean;
   referenceImageInputs?: ReferenceImageInput[];
   characterAssetReferences?: TaskReuseInputBackup['fields']['characterAssetReferences'];
   videoPromptGroups?: VideoPromptGroupRef[];
@@ -643,6 +646,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     upgrade_enabled: false,
     message: '供应商 Draft 能力尚未完成核验，暂不可用。',
   });
+  const [seedanceVideoExtensionEnabled, setSeedanceVideoExtensionEnabled] = useState<boolean>();
   const [draftUpgradeTaskId, setDraftUpgradeTaskId] = useState<string | null>(null);
   const [h3StatusChecking, setH3StatusChecking] = useState(false);
   const [selectedH3LoraId, setSelectedH3LoraId] = useState('');
@@ -1384,6 +1388,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
           ? !data.ip_video.enabled ? 'disabled' : data.ip_video.ready ? 'ready' : 'unready' : 'unknown');
         setH3CapabilitiesReady(true);
         if (data?.seedance_draft) setSeedanceDraftCapability(data.seedance_draft);
+        setSeedanceVideoExtensionEnabled(data?.seedance_video_extension_enabled === true);
       })
       .catch(() => {
         if (!cancelled) {
@@ -2087,7 +2092,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
           reference_image_inputs?: ReferenceImageInput[];
           characterAssetReferences?: TaskReuseInputBackup['fields']['characterAssetReferences'];
           generation_mode?: GenerationMode;
-          ratio?: VideoRatio;
+          ratio?: VideoRatio | typeof SEEDANCE_EXTENSION_RATIO;
           duration?: VideoDuration;
           resolution?: VideoResolution;
           seed?: number;
@@ -2255,7 +2260,8 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
         referenceImageInputs: data.draft.reference_image_inputs,
         characterAssetReferences: data.draft.characterAssetReferences,
         generationMode: data.draft.generation_mode || 'all_in_one_reference',
-        ratio: data.draft.ratio || '16:9',
+        ratio: data.draft.ratio === SEEDANCE_EXTENSION_RATIO ? '16:9' : data.draft.ratio || '16:9',
+        extendVideo: data.draft.provider === 'seedance' && data.draft.ratio === SEEDANCE_EXTENSION_RATIO,
         duration: data.draft.duration || 5,
         resolution: data.draft.resolution || '480p',
         seed: data.draft.seed ?? -1,
@@ -2951,7 +2957,8 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
         prompt: params.prompt,
         ...(params.videoPromptGroups?.length ? { video_prompt_groups: params.videoPromptGroups, video_prompt_groups_contract: 1 } : {}),
         generation_mode: params.generationMode,
-        ratio: params.ratio,
+        ratio: params.extendVideo ? SEEDANCE_EXTENSION_RATIO : params.ratio,
+        ...(params.extendVideo ? { omni_reference_task_type: 'extend' } : {}),
         duration: params.duration,
         resolution: params.resolution,
         seed: params.seed,
@@ -3816,6 +3823,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
           auxiliaryOptions={activeH3LoraOptions}
           selectedAuxiliary={selectedH3LoraId}
           onAuxiliaryChange={setSelectedH3LoraId}
+          seedanceVideoExtensionEnabled={seedanceVideoExtensionEnabled}
           seedanceDraft={{
             createEnabled: seedanceDraftCapability.create_enabled,
             message: seedanceDraftCapability.message,

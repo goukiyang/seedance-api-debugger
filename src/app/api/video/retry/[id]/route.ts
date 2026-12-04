@@ -16,6 +16,7 @@ import { uniquePreserveOrder } from '@/lib/reference-albums/permissions';
 import { isPrivateMultiviewTask, isPrivateMultiviewActionTask, projectSelectedMultiviewTask, readMultiviewPrivateTaskMarker } from '@/lib/video/multiview-task-privacy';
 import { hasVideoPromptGroups } from '@/lib/video/prompt-groups';
 import { isFailedSeedanceVideoExtensionRatioTask, providerFailureUserMessage, VIDEO_EXTENSION_RATIO_REQUIRED } from '@/lib/provider/error-message';
+import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { createPrivateMultiviewRetry } from '@/lib/video/multiview-private-create.server';
 import {
   PAID_GENERATION_INTENT_HEADER,
@@ -141,6 +142,13 @@ export async function POST(
       return NextResponse.json({
         code: VIDEO_EXTENSION_RATIO_REQUIRED,
         error: providerFailureUserMessage(VIDEO_EXTENSION_RATIO_REQUIRED).message,
+        reuse_path: `/generate?reuse_source_task_id=${encodeURIComponent(originalTask.id)}`,
+      }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
+    }
+    if (originalTask.provider === 'seedance' && originalTask.local_status === 'failed' && originalTask.ratio === SEEDANCE_EXTENSION_RATIO) {
+      return NextResponse.json({
+        code: 'VIDEO_EXTENSION_REUSE_REQUIRED',
+        error: '请复用原输入并确认续写设置后再提交。',
         reuse_path: `/generate?reuse_source_task_id=${encodeURIComponent(originalTask.id)}`,
       }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
     }

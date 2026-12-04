@@ -39,6 +39,7 @@ import { useMaterialArrival } from '@/components/useMaterialArrival';
 import { UploadedImagePicker, type UploadedAssetSelection } from '@/components/UploadedImagePicker';
 import MediaPreview from '@/components/MediaPreview';
 import { useVideoPricing } from '@/lib/pricing/use-video-pricing';
+import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { taskDetailHref } from '@/lib/navigation/return-to';
 import { seedanceReferenceMediaCapabilities, validateSeedanceReferenceMediaPreflight } from '@/lib/provider/reference-media-policy';
 import { SEEDANCE_2_5_MODEL_ID, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
@@ -418,6 +419,7 @@ interface Props {
     resolution?: VideoResolution | null;
   } | null;
   reuseDraft?: {
+    extendVideo?: boolean;
     draft?: boolean;
     videoCardId?: string | null;
     model?: string | null;
@@ -466,6 +468,7 @@ interface Props {
     videoPromptGroups?: VideoPromptGroupRef[];
     generationMode: GenerationMode;
     ratio: VideoRatio;
+    extendVideo?: boolean;
     duration: VideoDuration;
     resolution: VideoResolution;
     seed: number;
@@ -536,6 +539,7 @@ interface Props {
     createEnabled: boolean;
     message: string;
   };
+  seedanceVideoExtensionEnabled?: boolean;
 }
 
 export function GenerationComposer({
@@ -610,6 +614,7 @@ export function GenerationComposer({
   auxiliaryOptions = [],
   selectedAuxiliary = null,
   onAuxiliaryChange,
+  seedanceVideoExtensionEnabled,
   seedanceDraft = {
     createEnabled: false,
     message: '暂未读取到样片能力配置，请刷新页面后重试。',
@@ -690,6 +695,7 @@ export function GenerationComposer({
   const [watermark, setWatermark] = useState(false);
   const [selectedModel, setSelectedModel] = useState(modelOptions[0]?.id || '');
   const [draftMode, setDraftMode] = useState(false);
+  const [extensionSource, setExtensionSource] = useState<string | null>(null);
   const [referenceImageInputs, setReferenceImageInputs] = useState<ReferenceImageInput[] | undefined>();
   const [referenceImageIssue, setReferenceImageIssue] = useState<string | null>(null);
   const [characterAssetReferences, setCharacterAssetReferences] = useState<TaskReuseInputBackup['fields']['characterAssetReferences']>();
@@ -825,12 +831,13 @@ export function GenerationComposer({
     const restoreTarget = onCaptureInputRecoveryTarget?.();
     const backup: TaskReuseInputBackup = { version: 1, hadInput: Boolean(prompt.trim() || videoPromptGroups.length || snapshot.items.length || settingsTouchedRef.current), workspace: snapshot,
       fields: { prompt, videoPromptGroups, referenceImageInputs: referenceImageInputs === undefined ? undefined : orderedReferenceInputs, referenceImageIssue, characterAssetReferences, generationMode, ratio, duration, resolution, seed, generateAudio, returnLastFrame, watermark, resolutionApprovalConfirmed, draftMode, unapplied,
+        ...(extensionSource ? { extensionSourceId: extensionSource } : {}),
         model: selectedModel, provider: selectedProvider, auxiliary: selectedAuxiliary, projectId: recoveryContextRef.current?.().projectId || '',
         videoBranchId: recoveryContextRef.current?.().videoBranchId || '', videoCardId: selectedVideoCardId || '' } };
     return { workspace: snapshot, backup, restoreFields: () => {
       settingsTouchedRef.current = true; appliedVideoCardDefaultsRef.current = selectedVideoCardId || null;
       setPrompt(prompt); setVideoPromptGroups(videoPromptGroups); restoreReferenceInputs(referenceImageInputs, referenceImageIssue, characterAssetReferences); setGenerationMode(generationMode); setRatio(ratio); setDuration(duration); setResolution(resolution); setSeed(seed);
-      setGenerateAudio(generateAudio); setReturnLastFrame(returnLastFrame); setWatermark(watermark); setDraftMode(draftMode);
+      setGenerateAudio(generateAudio); setReturnLastFrame(returnLastFrame); setWatermark(watermark); setDraftMode(draftMode); setExtensionSource(extensionSource);
       setUnapplied(unapplied);
       setResolutionApprovalConfirmed(resolutionApprovalConfirmed); setSelectedModel(selectedModel);
       setCurrentReferenceAlbumId(currentReferenceAlbumId); setCurrentReferenceAlbumName(currentReferenceAlbumName);
@@ -839,7 +846,7 @@ export function GenerationComposer({
       restoreTarget?.();
     } };
   }, [workspace.captureRecovery, selectedVideoCardId, prompt, videoPromptGroups, generationMode, ratio, duration, resolution, seed, generateAudio,
-    returnLastFrame, watermark, draftMode, resolutionApprovalConfirmed, selectedModel, selectedProvider, selectedAuxiliary, onProviderChange, onModelChange, onAuxiliaryChange,
+    returnLastFrame, watermark, draftMode, extensionSource, resolutionApprovalConfirmed, selectedModel, selectedProvider, selectedAuxiliary, onProviderChange, onModelChange, onAuxiliaryChange,
     currentReferenceAlbumId, currentReferenceAlbumName, onCaptureInputRecoveryTarget, unapplied, referenceImageInputs, orderedReferenceInputs, referenceImageIssue, characterAssetReferences, restoreReferenceInputs]);
   const captureInputRecovery = useCallback(() => {
     const value = makeInputRecovery();
@@ -893,6 +900,7 @@ export function GenerationComposer({
     setGenerationMode(value.generationMode as GenerationMode); setRatio(value.ratio as VideoRatio); setDuration(value.duration as VideoDuration);
     setResolution(value.resolution as VideoResolution); setSeed(value.seed); setGenerateAudio(value.generateAudio); setReturnLastFrame(value.returnLastFrame);
     setWatermark(value.watermark); setDraftMode(videoSurface === 'ip' ? false : value.draftMode === true); setResolutionApprovalConfirmed(false);
+    setExtensionSource(videoSurface === 'normal' && typeof value.extensionSourceId === 'string' ? value.extensionSourceId : null);
     setUnapplied(value.unapplied); setSelectedModel(value.model); onModelChange?.(value.model);
     if (videoSurface !== 'ip' && value.auxiliary != null) onAuxiliaryChange?.(value.auxiliary);
   }, [videoSurface, onModelChange, onAuxiliaryChange, restoreReferenceInputs]);
@@ -966,6 +974,7 @@ export function GenerationComposer({
           setDuration(saved.duration); setResolution(saved.resolution); setSeed(saved.seed); setGenerateAudio(saved.generateAudio === true);
           setReturnLastFrame(saved.returnLastFrame === true); setWatermark(saved.watermark === true); setResolutionApprovalConfirmed(false);
           setDraftMode(videoSurface === 'ip' ? false : saved.draftMode === true);
+          setExtensionSource(videoSurface === 'normal' && typeof saved.extensionSourceId === 'string' ? saved.extensionSourceId : null);
           setUnapplied(saved.unapplied);
           if (saved.model) { setSelectedModel(saved.model); onModelChange?.(saved.model); }
         }
@@ -1158,6 +1167,19 @@ export function GenerationComposer({
     return workspace.assets.filter((asset) => asset.type === 'image'
       && (!studioHandoff || studioRoleForAsset(asset.assetId, asset.role, studioHandoff) === 'reference'));
   }, [studioHandoff, workspace.assets]);
+
+  const referenceVideos = useMemo(() => workspace.assets.filter(asset => asset.type === 'video' && Boolean(asset.originalUrl)
+    && (!studioHandoff || studioRoleForAsset(asset.assetId, asset.role, studioHandoff) === 'reference')), [studioHandoff, workspace.assets]);
+  const referenceVideoUrls = useMemo(() => referenceVideos.map(asset => asset.originalUrl), [referenceVideos]);
+  const extensionAvailable = seedanceVideoExtensionEnabled === true && videoSurface === 'normal' && !templateEnabled && !studioHandoff
+    && selectedProvider === 'seedance' && selectedModel === SEEDANCE_2_5_MODEL_ID && generationMode === 'all_in_one_reference' && !draftMode;
+  const extensionReference = extensionAvailable && referenceVideos.length === 1 ? referenceVideos[0] : undefined;
+  const extendVideo = Boolean(extensionReference && extensionSource === extensionReference.assetId);
+
+  useEffect(() => {
+    if (extensionSource && preferencesReady && modeSwitchReady && seedanceVideoExtensionEnabled !== undefined
+      && workspace.workspace && !workspace.loading && !extendVideo) setExtensionSource(null);
+  }, [extendVideo, extensionSource, preferencesReady, modeSwitchReady, seedanceVideoExtensionEnabled, workspace.workspace, workspace.loading]);
 
   const validation = useMemo(() => {
     return checkPrompt(prompt, selectedCharacters.length ? orderedReferenceInputs.length : imageReferenceAssets.length, duration);
@@ -1355,7 +1377,8 @@ export function GenerationComposer({
 
   const videoPricing = useVideoPricing({ provider: pricingProvider || selectedProvider || 'seedance',
     model: pricingModelId || selectedModel, resolution, duration, context: (pricingProvider || selectedProvider) === 'volcengine_ip' ? undefined : {
-      project_id: pricingProjectId, video_card_id: selectedVideoCardId, ratio,
+      project_id: pricingProjectId, video_card_id: selectedVideoCardId, ratio: extendVideo ? SEEDANCE_EXTENSION_RATIO : ratio,
+      ...(extendVideo ? { omni_reference_task_type: 'extend', creation_contract_version: 2, entry: 'ordinary', generation_mode: generationMode } : {}),
       ...(referenceImageInputs !== undefined ? { reference_image_inputs: orderedReferenceInputs } : {}),
       ...(promptGroupsEnabled && videoPromptGroups.length ? { video_prompt_groups: videoPromptGroups, video_prompt_groups_contract: 1,
         creation_contract_version: 2, entry: 'ordinary', prompt, generation_mode: generationMode, seed,
@@ -1365,8 +1388,7 @@ export function GenerationComposer({
           .map(a => a.referenceImageId).filter(Boolean),
         reference_audio_urls: workspace.assets.filter(a => a.type === 'audio').map(a => a.originalUrl) } : {}),
       draft: selectedProvider === 'seedance' && selectedModel === SEEDANCE_2_5_MODEL_ID && draftMode,
-      reference_video_urls: workspace.assets.filter(asset => asset.type === 'video' && Boolean(asset.originalUrl)
-        && (!studioHandoff || studioRoleForAsset(asset.assetId, asset.role, studioHandoff) === 'reference')).map(asset => asset.originalUrl),
+      reference_video_urls: referenceVideoUrls,
       template_studio_run_id: studioHandoff?.runId,
       ...(studioHandoff ? { template_studio_assets: workspace.assets.map(asset => ({ assetId: asset.assetId,
         role: studioRoleForAsset(asset.assetId, asset.role, studioHandoff), type: asset.type,
@@ -1604,7 +1626,8 @@ export function GenerationComposer({
     restoreReferenceInputs(reuseDraft.referenceImageInputs, null, reuseDraft.characterAssetReferences);
     setVideoPromptGroups(parseVideoPromptGroupRefs(reuseDraft.videoPromptGroups));
     setGenerationMode(reuseDraft.generationMode);
-    setRatio(reuseDraft.ratio);
+    if (!reuseDraft.extendVideo) setRatio(reuseDraft.ratio);
+    setExtensionSource(null);
     setDuration(reuseDraft.duration);
     if (reuseDraft.model) {
       setSelectedModel(reuseDraft.model);
@@ -1623,15 +1646,19 @@ export function GenerationComposer({
     void runWorkspaceOperation(() => workspace.refresh(), false, true).then(result => {
       if (!reuseMountedRef.current || appliedReuseDraftRef.current !== reuseKey) return;
       if (!result.applied) { onReuseDraftApplied?.(reuseDraft.taskId, reuseDraft.reuseKey, 'read_failed', result.error || '服务器已完成，参考区读取尚未确认；可以重新读取同一结果。'); return; }
+      if (reuseDraft.extendVideo && videoSurface === 'normal') {
+        const videos = result.workspace?.assets.filter(asset => asset.type === 'video' && asset.originalUrl) ?? [];
+        if (videos.length === 1) setExtensionSource(videos[0].assetId);
+      }
       setReuseReadCompleteKey(reuseKey);
     }).catch(() => onReuseDraftApplied?.(reuseDraft.taskId, reuseDraft.reuseKey, 'read_failed', '服务器已完成，参考区暂不可读。'));
-  }, [reuseDraft, studioHandoff, require1080pApproval, workspace, modelOptions, onModelChange, runWorkspaceOperation, restoreReferenceInputs, onReuseDraftApplied]);
+  }, [reuseDraft, studioHandoff, require1080pApproval, workspace, modelOptions, onModelChange, runWorkspaceOperation, restoreReferenceInputs, onReuseDraftApplied, videoSurface]);
 
   useEffect(() => {
     if (!reuseDraft || !onReuseDraftApplied || studioHandoff || workspace.loading || workspace.error) return;
     const reuseKey = `${reuseDraft.taskId}:${reuseDraft.reuseKey}`;
     if (reuseReadCompleteKey !== reuseKey || reportedReuseAppliedRef.current === reuseKey) return;
-    if (prompt !== reuseDraft.prompt || generationMode !== reuseDraft.generationMode || ratio !== reuseDraft.ratio
+    if (prompt !== reuseDraft.prompt || generationMode !== reuseDraft.generationMode || !reuseDraft.extendVideo && ratio !== reuseDraft.ratio
       || duration !== reuseDraft.duration || resolution !== reuseDraft.resolution || seed !== reuseDraft.seed
       || generateAudio !== reuseDraft.generateAudio || returnLastFrame !== reuseDraft.returnLastFrame
       || watermark !== reuseDraft.watermark || typeof reuseDraft.draft === 'boolean' && draftMode !== reuseDraft.draft
@@ -1772,7 +1799,7 @@ export function GenerationComposer({
   }, [preferencesReady, onSettingsChange, studioHandoff, imageResultHandoff, isRestoringStudioSettings, interactionLocked, ordinaryDraftKey, ordinaryDraftLoaded, reuseDraft, selectedModel, generationMode, ratio, duration, resolution, generateAudio, returnLastFrame, watermark]);
 
   const handleSubmit = useCallback(async () => {
-    if (submitBlocker || submitDisabledReason || isSubmitting || !videoRedesign && !videoPricing.quote) return;
+    if (submitBlocker || submitDisabledReason || isSubmitting || (!videoRedesign || extendVideo) && !videoPricing.quote) return;
     if (ordinaryPromptMissing) {
       setPromptAttempted(true);
       generationComposerRef.current?.querySelector<HTMLTextAreaElement>('.composer-prompt-textarea')?.focus();
@@ -1783,6 +1810,7 @@ export function GenerationComposer({
       ...(promptGroupsEnabled ? { videoPromptGroups } : {}),
       generationMode,
       ratio,
+      extendVideo,
       duration,
       resolution,
       seed,
@@ -1796,9 +1824,7 @@ export function GenerationComposer({
         .sort((left, right) => imageResultHandoff?.intent === 'video' ? Number(right.role === 'first_frame') - Number(left.role === 'first_frame') : 0)
         .map((asset) => asset.referenceImageId)
         .filter((id): id is string => Boolean(id)),
-      referenceVideoUrls: workspace.assets
-        .filter((asset) => asset.type === 'video' && Boolean(asset.originalUrl) && (!studioHandoff || studioRoleForAsset(asset.assetId, asset.role, studioHandoff) === 'reference'))
-        .map((asset) => asset.originalUrl),
+      referenceVideoUrls,
       referenceAudioUrls: workspace.assets
         .filter((asset) => asset.type === 'audio' && Boolean(asset.originalUrl) && (!studioHandoff || studioRoleForAsset(asset.assetId, asset.role, studioHandoff) === 'reference'))
         .map((asset) => asset.originalUrl),
@@ -1856,6 +1882,8 @@ export function GenerationComposer({
     videoPromptGroups,
     generationMode,
     ratio,
+    extendVideo,
+    referenceVideoUrls,
     duration,
     resolution,
     seed,
@@ -2765,6 +2793,15 @@ export function GenerationComposer({
               addLabel={videoRedesign ? '素材' : undefined}
               model={selectedModel}
               assets={visualReferenceAssets}
+              videoExtension={extensionReference && {
+                assetId: extensionReference.assetId,
+                enabled: extendVideo,
+                disabled: interactionLocked || isSubmitting || workspace.loading,
+                onChange: enabled => {
+                  markReuseInputChanged();
+                  setExtensionSource(enabled ? extensionReference.assetId : null);
+                },
+              }}
               characterPreviews={characterPreviews}
               onInsertReference={label => setInsertReferenceRequest({ id: Date.now(), label })}
               arrivedIds={referenceArrival.arrived}
@@ -2779,6 +2816,7 @@ export function GenerationComposer({
               generationMode={generationMode}
               loading={workspace.loading}
             />
+            {extensionAvailable && referenceVideos.length > 1 && <p className="ref-extension-hint">如需续写，请只保留一段参考视频。</p>}
           </>
         )}
 
@@ -2943,6 +2981,7 @@ export function GenerationComposer({
           videoRedesign={videoRedesign}
           generationMode={generationMode}
           ratio={ratio}
+          followsReferenceVideo={extendVideo}
           duration={duration}
           resolution={resolution}
           points={estimatedPoints}

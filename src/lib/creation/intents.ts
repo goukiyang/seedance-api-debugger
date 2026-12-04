@@ -34,6 +34,9 @@ export function normalizeVideoCreationSpec(body: Record<string, unknown>): Video
   videoReferenceImageInputs(body);
   if (Buffer.byteLength(JSON.stringify(body)) > 262144) throw new CreationError('创作输入过大', 400, 'creation_input_invalid');
   const action = body.action || 'generate', entry = body.entry || 'ordinary';
+  if (body.omni_reference_task_type === 'extend' && (action !== 'generate' || entry !== 'ordinary' || body.provider !== 'seedance' || (body.count ?? 1) !== 1)) {
+    throw new CreationError('续写原视频仅支持普通生成页的 Seedance 2.5 单条生成。', 400, 'video_extension_invalid');
+  }
   if (!['generate', 'enhance', 'draft_upgrade'].includes(String(action))
     || !['ordinary', 'ip', 'template', 'canvas', 'multiview', 'enhance', 'draft_upgrade'].includes(String(entry))) throw new CreationError('创作入口无效', 400);
   const project = creationIdentity(body.project_id, 'project_id')!, card = creationIdentity(body.video_card_id, 'video_card_id', true),

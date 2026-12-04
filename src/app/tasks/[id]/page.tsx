@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import type { TaskGenerationMode } from '@/types';
 import { TASK_GENERATION_MODE_LABELS } from '@/types';
+import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { ThumbnailCard } from '@/components/ThumbnailCard';
 import UserIdentityBadge from '@/components/UserIdentityBadge';
 import EnhanceVideoAction from '@/components/EnhanceVideoAction';
@@ -862,7 +863,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
   const [autoPoll, setAutoPoll] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const retrySupported = Boolean(task && (!task.provider || ['seedance', 'h3'].includes(task.provider))
-    && task.local_status === 'failed' && task.error_code !== undefined
+    && task.local_status === 'failed' && task.ratio !== SEEDANCE_EXTENSION_RATIO && task.error_code !== undefined
     && !task.error_code?.includes('UNCONFIRMED') && task.frozen_cost === 0);
   const retryPricing = useVideoPricing({ provider: task?.provider === 'h3' ? 'h3' : 'seedance',
     model: task?.model || '', resolution: task?.resolution || '480p', duration: task?.duration || 5, context: { retry_task_id: task?.id } }, retrySupported);
@@ -1812,7 +1813,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
         ...(task.is_draft ? [{ label: '任务类型', value: '样片 Draft' }] : []),
         ...(task.source_draft_task_id ? [{ label: '来源 Draft', value: shortId(task.source_draft_task_id, 16) }] : []),
         { label: '模式', value: modeLabel },
-        { label: '比例', value: task.ratio || '-' },
+        { label: '比例', value: task.ratio === SEEDANCE_EXTENSION_RATIO ? '跟随原视频' : task.ratio || '-' },
         { label: '时长', value: task.duration ? `${task.duration} 秒` : '-' },
         { label: '分辨率', value: task.resolution || '-' },
       ];
@@ -1882,7 +1883,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
       ].filter(Boolean)
     : [
         modeLabel,
-        task.ratio,
+        task.ratio === SEEDANCE_EXTENSION_RATIO ? '跟随原视频' : task.ratio,
         task.duration ? `${task.duration}s` : null,
         task.resolution,
         referenceImages.length > 0 ? `${referenceImages.length} 张参考图` : null,
@@ -2254,7 +2255,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
                   </strong>
                 </div>
                 <div><span>模型</span><strong>{task.model || task.provider}</strong></div>
-                <div><span>视频规格</span><strong>{[task.duration ? `${task.duration}秒` : null, task.ratio, task.resolution].filter(Boolean).join(' · ') || '待同步'}</strong></div>
+                <div><span>视频规格</span><strong>{[task.duration ? `${task.duration}秒` : null, task.ratio === SEEDANCE_EXTENSION_RATIO ? '跟随原视频' : task.ratio, task.resolution].filter(Boolean).join(' · ') || '待同步'}</strong></div>
                 <div><span>点数扣除</span><strong>{taskCreditText}</strong></div>
                 <div><span>视频保存</span><strong>{resultStorageText}</strong></div>
                 <div><span>项目</span><strong>{task.project?.name || '未归属'}</strong></div>

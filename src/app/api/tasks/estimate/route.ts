@@ -143,7 +143,8 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
     }
     const canvasInput = body ? await resolveCanvasReferenceInputs(user, { ...body, provider, model: parsedModel.model }, prisma, { target: 'video', forVideoQuote: true }) : null;
     if (body) body = applyCanvasReferenceInputs(body, canvasInput);
-    const context = provider !== 'volcengine_ip' && body && (body.project_id || body.video_card_id) ? await resolveVideoPricingContext(user, {
+    const context = body && (body.omni_reference_task_type === 'extend'
+      || provider !== 'volcengine_ip' && (body.project_id || body.video_card_id)) ? await resolveVideoPricingContext(user, {
       ...body, provider, model: parsedModel.model, resolution, duration,
     }) : undefined;
     let sourceFacts: Partial<ReturnType<typeof enhanceVideoSourcePricing>> = {};

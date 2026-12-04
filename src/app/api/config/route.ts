@@ -5,6 +5,7 @@ import { getProviderConfig, isApiKeyConfigured } from '@/lib/provider/jimeng';
 import { getAiMediaKitApiSettings, safeAiMediaKitConfigDto } from '@/lib/integrations/aimediakit';
 import { getH3ApiSettings, safeH3ConfigDto } from '@/lib/integrations/h3';
 import { seedanceDraftCapability } from '@/lib/provider/seedance-draft';
+import { isSeedanceVideoExtensionEnabled } from '@/lib/provider/seedance-video-extension';
 import { seedanceVideoDurationCapabilities } from '@/lib/provider/seedance-models';
 import { volcengineIpCapabilities } from '@/lib/integrations/volcengine-ip-models';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady } from '@/lib/integrations/volcengine-ip';
@@ -29,6 +30,7 @@ export async function GET() {
     ip_video: { provider: 'volcengine_ark', models: volcengineIpCapabilities().filter(model => pricingModelAvailable(availability, 'video', model.id, {}, 'volcengine_ark')), draft: false, edit: false, extend: false, ...ipStatus },
     api_key_configured: isApiKeyConfigured(),
     seedance_draft: seedanceDraftCapability(),
+    seedance_video_extension_enabled: isSeedanceVideoExtensionEnabled(),
     aimediakit_enhance_video: {
       enabled: aiMediaKitConfig.enabled && pricingModelAvailable(availability, 'enhance', 'enhance-video'),
       ready: aiMediaKitConfig.ready && pricingModelAvailable(availability, 'enhance', 'enhance-video'),

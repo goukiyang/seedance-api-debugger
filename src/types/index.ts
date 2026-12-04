@@ -17,7 +17,7 @@ export type LocalStatus = 'draft' | 'submitted' | 'running' | 'succeeded' | 'fai
 
 // Create video task input
 export interface CreateVideoInput {
-  omni_reference_task_type?: 'edit';
+  omni_reference_task_type?: 'edit' | 'extend';
   prompt: string;
   generation_mode: GenerationMode;
   ratio?: VideoRatio;

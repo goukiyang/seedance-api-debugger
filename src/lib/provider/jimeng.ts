@@ -17,6 +17,7 @@ import { privateMultiviewOrigins } from '@/lib/video/private-storage.server';
 import { normalizeProviderErrorMessage, providerFailureUserMessage } from './error-message';
 import {
   DEFAULT_SEEDANCE_VIDEO_MODEL_ID,
+  SEEDANCE_2_5_MODEL_ID,
   SEEDANCE_VIDEO_MODEL_OPTIONS,
   resolveSeedanceVideoModel,
   seedanceRatioFollowsFirstFrame,
@@ -27,6 +28,7 @@ import {
 } from './seedance-models';
 import { buildSeedanceDraftContent, SeedanceDraftSubmissionError } from './seedance-draft';
 import { seedanceVideoEditParameters, type SeedanceProviderInput } from './seedance-video-edit';
+import { SEEDANCE_EXTENSION_RATIO } from './seedance-video-extension';
 import { providerCreateDiagnostic, providerCreateKnownFailure, type ProviderCreateDiagnostic, type ProviderCreateKnownFailure, type ProviderCreatePhase } from './create-diagnostic';
 import { createProviderReferenceMediaRedactor, sanitizeProviderReferenceMedia } from './reference-media-redaction';
 import { privateMultiviewFailure } from '../video/multiview-task-privacy';
@@ -415,7 +417,16 @@ export function buildSeedanceVideoPayload(input: SeedanceProviderInput & { gener
   if (input.resolution) {
     payload.resolution = input.resolution;
   }
-  Object.assign(payload, seedanceVideoEditParameters(input));
+  if (input.omni_reference_task_type === 'extend') {
+    if (model !== SEEDANCE_2_5_MODEL_ID || input.generation_mode !== 'all_in_one_reference'
+      || input.draft || input.reference_video_urls?.length !== 1) {
+      throw new Error('续写原视频需要 Seedance 2.5 全能参考和一段参考视频。');
+    }
+    payload.omni_reference_task_type = 'extend';
+    payload.ratio = SEEDANCE_EXTENSION_RATIO;
+  } else {
+    Object.assign(payload, seedanceVideoEditParameters(input));
+  }
   if (input.seed !== undefined) {
     payload.seed = input.seed;
   }

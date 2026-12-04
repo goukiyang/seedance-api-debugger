@@ -78,6 +78,7 @@ import {
   type SeedanceProviderInput,
   type SeedanceEditReference,
 } from '@/lib/provider/seedance-video-edit';
+import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import {
   canCreateSeedanceDraft,
   isSeedanceDraftCreateEnabled,
@@ -982,6 +983,7 @@ export async function POST(request: NextRequest) {
     return errorJson(`generation_mode 必须是 ${VALID_GENERATION_MODES.join(', ')}`, 400);
   }
 
+  const videoExtensionRequested = body.omni_reference_task_type === 'extend';
   const ratio = body.ratio || '16:9';
   const duration: VideoDuration = body.duration ?? 5;
   const resolution: VideoResolution = body.resolution || '720p';
@@ -1037,7 +1039,11 @@ export async function POST(request: NextRequest) {
   }
   const promptUserEdited = body.prompt_user_edited === true;
 
-  if (!VALID_RATIOS.includes(ratio)) return errorJson('ratio 无效', 400);
+  if (videoExtensionRequested
+    ? ratio !== SEEDANCE_EXTENSION_RATIO || !creationV2 || requestSource.source_type !== 'web'
+    : !VALID_RATIOS.includes(ratio)) {
+    return errorJson(videoExtensionRequested ? '续写原视频仅支持普通网页生成，画幅必须跟随原视频。' : 'ratio 无效', 400);
+  }
   if (!VALID_RESOLUTIONS.includes(resolution)) return errorJson('resolution 无效', 400);
   const h3Settings = requestedProvider === H3_VIDEO_PROVIDER ? await getH3ApiSettings() : null;
   let selectedModel: string;
@@ -1089,7 +1095,7 @@ export async function POST(request: NextRequest) {
 
   const draftRequested = body.draft === true;
   const editModeError = validateSeedanceEditMode({
-    taskType: body.omni_reference_task_type, provider: requestedProvider,
+    taskType: videoExtensionRequested ? undefined : body.omni_reference_task_type, provider: requestedProvider,
     model: selectedModel, mode: generationMode, draft: draftRequested,
   });
   if (editModeError) return errorJson(editModeError, 400);
@@ -1416,6 +1422,7 @@ export async function POST(request: NextRequest) {
     model: selectedModel,
     generationMode,
     ratio,
+    ...(videoExtensionRequested ? { omni_reference_task_type: 'extend' } : {}),
     duration,
     resolution,
     seed: body.seed ?? -1,
@@ -1530,7 +1537,8 @@ export async function POST(request: NextRequest) {
       provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, draft: draftRequested });
     priceQuote = await quoteVideoPricing({ provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, context: pricingContext });
     requireVideoPricingRevision(priceQuote, body.pricing_revision);
-    requireScopeCredential = Boolean(groupRefs.length || multiviewAction || multiviewGeneration?.settingsBinding) || Boolean(body.pricing_quote_token) || await videoPricingRequiresContext(selectedModel, priceQuote.identity.channelId);
+    requireScopeCredential = videoExtensionRequested || Boolean(groupRefs.length || multiviewAction || multiviewGeneration?.settingsBinding)
+      || Boolean(body.pricing_quote_token) || await videoPricingRequiresContext(selectedModel, priceQuote.identity.channelId);
     if (requireScopeCredential) verifyVideoPricingCredential(body.pricing_quote_token, pricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
   } catch (error) {
     logVideoPricingFailure('acceptance', error);
@@ -2086,9 +2094,10 @@ export async function POST(request: NextRequest) {
 
   const providerInput: SeedanceProviderInput = {
     ...(videoEditRequested ? { omni_reference_task_type: 'edit' as const, seedance_edit_reference: editReference } : {}),
+    ...(videoExtensionRequested ? { omni_reference_task_type: 'extend' as const } : {}),
     prompt: promptRendered,
     generation_mode: generationMode,
-    ratio: ratio as CreateVideoInput['ratio'],
+    ratio: videoExtensionRequested ? undefined : ratio as CreateVideoInput['ratio'],
     duration: duration as CreateVideoInput['duration'],
     resolution: resolution as CreateVideoInput['resolution'],
     seed,
@@ -2212,6 +2221,7 @@ export async function POST(request: NextRequest) {
           referenceCount: preparedImages.length + (multiviewSystemReference ? 1 : 0),
           requested_ratio: ratio,
           ratio: seedanceRatioFollowsFirstFrame(selectedModel, generationMode) ? 'adaptive' : ratio,
+          ...(videoExtensionRequested ? { omni_reference_task_type: 'extend' } : {}),
           ...(videoEditRequested ? { requested_duration: duration, source_video: editReference, ...seedanceVideoEditParameters(providerInput) } : {}) }),
   });
   const taskParams = {
@@ -2222,6 +2232,7 @@ export async function POST(request: NextRequest) {
     ...(multiviewGeneration ? { multiviewGeneration } : {}),
     ...(body.max_estimated_cost !== undefined ? { max_estimated_cost: body.max_estimated_cost } : {}),
     ...(videoEditRequested ? { omni_reference_task_type: 'edit', seedance_edit_reference: editReference } : {}),
+    ...(videoExtensionRequested ? { omni_reference_task_type: 'extend' } : {}),
     provider: requestedProvider,
     model: selectedModel, generationMode,
     ratio, duration, resolution, seed,

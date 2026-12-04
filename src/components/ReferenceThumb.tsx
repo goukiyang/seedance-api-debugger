@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { Play } from 'lucide-react';
 import type { WorkspaceAssetItem, UploadStatus, FrameRole } from '@/types';
 import { ZoomableImagePreview } from '@/components/ZoomableImagePreview';
 import type { ContentKey } from '@/lib/content-reactions/types';
@@ -10,12 +11,13 @@ interface Props {
   index: number;
   uploadStatus?: UploadStatus;
   frameRole?: FrameRole;
+  wideVideo?: boolean;
   onRemove: (assetId: string) => void;
   onReplace: (assetId: string) => void;
   onPreview: (src: string, type?: WorkspaceAssetItem['type'], title?: string, poster?: string, contentKey?: ContentKey) => void;
 }
 
-export function ReferenceThumb({ asset, index, uploadStatus = 'uploaded', frameRole, onRemove, onReplace, onPreview }: Props) {
+export function ReferenceThumb({ asset, index, uploadStatus = 'uploaded', frameRole, wideVideo = false, onRemove, onReplace, onPreview }: Props) {
   const protectedSource = asset.type === 'image' && uploadStatus === 'uploaded'
     ? asset.referenceImageId ? `/api/reference-images/${encodeURIComponent(asset.referenceImageId)}/content`
       : asset.assetId ? `/api/content-reactions/media?key=${encodeURIComponent(`asset:${asset.assetId}`)}` : null
@@ -59,7 +61,7 @@ export function ReferenceThumb({ asset, index, uploadStatus = 'uploaded', frameR
         type="button"
         className="ref-thumb-img-btn"
         aria-busy={isImage && imageStatus === 'loading'}
-        aria-label={isImage && imageStatus === 'failed' ? `图${index + 1}预览暂不可用，重试` : undefined}
+        aria-label={wideVideo ? `预览${asset.fileName}` : isImage && imageStatus === 'failed' ? `图${index + 1}预览暂不可用，重试` : undefined}
         onClick={() => {
           if (isImage && imageStatus === 'failed' && src) {
             const nextAttempt = retryAttempt + 1;
@@ -104,6 +106,7 @@ export function ReferenceThumb({ asset, index, uploadStatus = 'uploaded', frameR
         ) : (
           <div className="ref-thumb-placeholder" />
         )}
+        {wideVideo && <span className="ref-extension-play"><Play size={15} fill="currentColor" aria-hidden="true" /></span>}
         {isImage && imageStatus === 'loading' && (
           <span className="ref-thumb-upload-overlay" role="status" style={{ color: 'white', fontSize: 10 }}>读取中</span>
         )}
@@ -129,7 +132,7 @@ export function ReferenceThumb({ asset, index, uploadStatus = 'uploaded', frameR
       )}
 
       {/* 图号标签 */}
-      <div className="ref-thumb-label">{isImage ? '图' : mediaLabel}{index + 1}</div>
+      {!wideVideo && <div className="ref-thumb-label">{isImage ? '图' : mediaLabel}{index + 1}</div>}
 
       {/* Frame 角色标签 */}
       {frameRole === 'first_frame' && (
@@ -153,7 +156,7 @@ export function ReferenceThumb({ asset, index, uploadStatus = 'uploaded', frameR
       >
         ↺
       </button>
-      <button
+      {!wideVideo && <button
         type="button"
         className="ref-thumb-remove"
         onPointerDown={(event) => event.stopPropagation()}
@@ -165,7 +168,7 @@ export function ReferenceThumb({ asset, index, uploadStatus = 'uploaded', frameR
         aria-label={`移除图${index + 1}`}
       >
         ×
-      </button>
+      </button>}
       {previewOpen && canZoomPreview && contentKey && (
         <ZoomableImagePreview
           src={previewSrc}

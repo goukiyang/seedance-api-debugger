@@ -19,6 +19,7 @@ import type { PricingVideoPurpose, PricingReferenceVideo } from './pricing-autho
 import { parseMultiviewSettingsBinding } from '@/lib/video/multiview-generation-contract';
 import { resolveCanvasReferenceInputs } from '@/lib/canvas-reference-inputs';
 import { resolveMultiviewActionForGeneration } from '@/lib/video/multiview-action.server';
+import { isSeedanceVideoExtensionEnabled, seedanceExtensionRequestIssue } from '@/lib/provider/seedance-video-extension';
 import { parseMultiviewActionBinding } from '@/lib/video/multiview-action-contract';
 import { assertVideoPromptGroupSurface } from '@/lib/video/prompt-groups';
 import { resolveVideoPromptGroups } from '@/lib/video/prompt-groups.server';
@@ -126,6 +127,11 @@ async function resolveContext(user: SessionUser, body: Record<string, unknown>,
         .sort((left, right) => left.id.localeCompare(right.id)) };
   }
   const { referenceVideo, referenceVideoCount, referenceVideoFingerprint } = normalizedVideoPricingReferenceScope(body.reference_video_urls, templateVideoUrls);
+  if (body.omni_reference_task_type === 'extend') {
+    const issue = seedanceExtensionRequestIssue(body, referenceVideoCount);
+    if (issue) throw new VideoPricingContextError(issue, 400, 'pricing_video_extension_invalid');
+    if (!isSeedanceVideoExtensionEnabled()) throw new VideoPricingContextError('当前线路的续写原视频尚未启用。', 409, 'pricing_video_extension_unavailable');
+  }
   const purpose = operation === 'draft_upgrade' ? 'draft_upgrade' : body.draft === true ? 'draft' : 'standard';
   const snapshot = body.multiview_generation && typeof body.multiview_generation === 'object' && !Array.isArray(body.multiview_generation)
     ? body.multiview_generation as Record<string, unknown> : null;
@@ -139,6 +145,7 @@ async function resolveContext(user: SessionUser, body: Record<string, unknown>,
   const fingerprint = pricingFingerprint({ v: 1, actorId: user.id, projectId, videoCardId, payer,
     provider: body.provider || 'seedance', model: body.model, resolution: body.resolution, duration: body.duration,
     ratio: body.ratio || null, sourceDraftTaskId: body.source_draft_task_id || null, purpose, referenceVideo, referenceVideoFingerprint, templateBinding,
+    ...(body.omni_reference_task_type === 'extend' ? { omniReferenceTaskType: 'extend' } : {}),
     ...(canvasInput ? { canvas_references: canvasInput.references } : {}),
     ...(characterReferences === undefined ? {} : { reference_image_inputs: body.reference_image_inputs, characterAssetReferences: characterReferences, prompt: body.prompt }),
     ...(multiviewSettings ? { multiviewSettings } : {}),
