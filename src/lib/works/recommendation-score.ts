@@ -40,36 +40,39 @@ export function makeWorkRecommendationPages(rows: readonly ScoredWork[], now: nu
   const placed = new Set<string>();
   const pages: string[][] = [];
   let remaining = ranked;
+  let lastAuthor: string | undefined, consecutive = 0;
+  const followsRunLimit = (row: ScoredWork) => row.authorId !== lastAuthor || consecutive < 2;
   while (remaining.length) {
     const page: string[] = [];
     const counts = new Map<string, number>();
-    let nextRanked = 0, nextFresh = 0;
-    let lastAuthor: string | undefined;
-    const eligible = (row: ScoredWork) => !placed.has(row.id) && (counts.get(row.authorId) || 0) < authorLimit;
+    const take = (row: ScoredWork) => {
+      placed.add(row.id);
+      page.push(row.id);
+      consecutive = row.authorId === lastAuthor ? consecutive + 1 : 1;
+      lastAuthor = row.authorId;
+    };
+    const pick = (candidates: ScoredWork[], eligible: (row: ScoredWork) => boolean) =>
+      (page.length % 6 === 5 ? rotation.find(eligible) : undefined) ?? candidates.find(eligible);
+    const capped = (row: ScoredWork) => !placed.has(row.id) && (counts.get(row.authorId) || 0) < authorLimit && followsRunLimit(row);
     while (page.length < WORK_RECOMMENDATION_PAGE_SIZE) {
-      let picked: ScoredWork | undefined;
-      if ((page.length + 1) % 6 === 0) {
-        while (nextFresh < rotation.length && !eligible(rotation[nextFresh])) nextFresh++;
-        picked = rotation[nextFresh++];
-      }
-      if (!picked) {
-        while (nextRanked < remaining.length && !eligible(remaining[nextRanked])) nextRanked++;
-        picked = remaining[nextRanked++];
-      }
+      const picked = pick(remaining, capped);
       if (!picked) break;
-      placed.add(picked.id);
+      take(picked);
       counts.set(picked.authorId, (counts.get(picked.authorId) || 0) + 1);
-      page.push(picked.id);
-      lastAuthor = picked.authorId;
     }
     remaining = remaining.filter(row => !placed.has(row.id));
-    // Keep ranked order among the eligible alternatives, even after the cap is exhausted.
     while (page.length < WORK_RECOMMENDATION_PAGE_SIZE && remaining.length) {
-      const differentAuthor = remaining.findIndex(row => row.authorId !== lastAuthor);
-      const [picked] = remaining.splice(Math.max(0, differentAuthor), 1);
-      placed.add(picked.id);
-      page.push(picked.id);
-      lastAuthor = picked.authorId;
+      // The remaining list is still in score order, so the first work per author is their best.
+      const round = new Map<string, ScoredWork>();
+      for (const row of remaining) if (!round.has(row.authorId)) round.set(row.authorId, row);
+      const eligible = (row: ScoredWork) => round.get(row.authorId)?.id === row.id && followsRunLimit(row);
+      while (page.length < WORK_RECOMMENDATION_PAGE_SIZE && round.size) {
+        // A blocked author can be the only choice at the start of a round with just one author left.
+        const picked = pick(Array.from(round.values()), eligible) ?? round.values().next().value!;
+        take(picked);
+        round.delete(picked.authorId);
+      }
+      remaining = remaining.filter(row => !placed.has(row.id));
     }
     pages.push(page);
   }
