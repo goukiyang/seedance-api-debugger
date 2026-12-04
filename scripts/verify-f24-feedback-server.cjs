@@ -59,12 +59,15 @@ async function main() {
     return requestContext(headers, () => route[method](request, { params: { id: 'f24-feedback' } }));
   };
   phase = 'atomic_enqueue_rollback';
+  const settingsBeforeRollback = await prisma.platformSetting.count();
   await assert.rejects(feedbackDb.$transaction(async tx => {
     const item = await tx.feedback.create({ data: { id: 'f24-rollback', user_id: 'f24-author', content: 'Synthetic rollback' } });
     await notification.enqueueFeedbackNotification(tx, item, { id: 'f24-author', name: 'Synthetic' }, 0);
     throw new Error('f24_expected_rollback');
   }), /f24_expected_rollback/);
-  assert.equal(await prisma.feedback.count(), 0); assert.equal(await prisma.platformSetting.count(), 0); assert.equal(await prisma.notification.count(), 0);
+  assert.equal(await prisma.feedback.count(), 0);
+  assert.equal(await prisma.platformSetting.count(), settingsBeforeRollback);
+  assert.equal(await prisma.notification.count(), 0);
   passed.push(phase);
   const item = await feedbackDb.$transaction(async tx => {
     const created = await tx.feedback.create({ data: { id: 'f24-feedback', user_id: 'f24-author', content: 'Synthetic issue', admin_note: 'synthetic-internal-note', status: 'reviewed' } });
@@ -152,10 +155,10 @@ async function main() {
   const work = require('../src/lib/feedback/cx-work.ts');
   const cxFeedback = await feedbackDb.feedback.create({ data: { id: 'f24-cx-feedback', user_id: 'f24-author', content: 'Synthetic CX work' } });
   const target = { id: cxFeedback.id, owner: 'f24-admin', thread: '88888888-1111-1111-1111-999999999999' };
-  const claim = extra => feedbackDb.$transaction(tx => work.reserveFeedbackWork(tx, { ...target, ...extra }));
-  const competing = await Promise.allSettled([claim({}), claim({ batchId: 'f24-synthetic-batch' })]);
+  const claim = (db, extra) => db.$transaction(tx => work.reserveFeedbackWork(tx, { ...target, ...extra }));
+  const competing = await Promise.allSettled([claim(feedbackDb, {}), claim(prisma, { batchId: 'f24-synthetic-batch' })]);
   assert.equal(competing.filter(result => result.status === 'fulfilled' && result.value.accepted).length, 1);
-  const replay = await claim({});
+  const replay = await claim(feedbackDb, {});
   assert.equal(replay.accepted, false); assert.equal(replay.work.state, 'pending');
   assert.equal((await work.readCxWork(feedbackDb, cxFeedback.id)).value.runId, replay.work.runId);
   assert.equal(await prisma.notification.count({ where: { type: work.CX_STARTED_NOTICE, target_user_id: 'f24-author' } }), 2);
