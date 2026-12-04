@@ -14,12 +14,18 @@ import styles from './feedback-flow.module.css';
 
 type View = { revision: number; currentRound: number; receivedAt: number | null;
   feedback: { content: string; created_at: string; image_urls_json: string | null };
+  work?: null | { ticket: string; state: string; explanation: string | null; release: string | null; round: number | null };
   round: null | { number: number; summary: string; publishedAt: number; operationId?: string;
     review: null | { operationId: string; result: 'passed' | 'needs_work'; note: string; imageUrls: string[]; at: number };
     delivery: { status: string; error: string | null } } };
 type Body = { operationId: string; revision?: number; summary?: string; round?: number; result?: 'passed' | 'needs_work'; note?: string; uploadedAssetIds?: string[]; imageUrls?: string[] };
 type Draft = { summary: string; note: string; result: 'passed' | 'needs_work'; assets: Array<{ id: string; url: string; originalUrl: string }> };
 const empty: Draft = { summary: '', note: '', result: 'passed', assets: [] };
+export function feedbackWorkLabel(state: string) {
+  const labels: Record<string, string> = { pending: '已建单，等待处理', sending: '正在投递', queued: '已排队，等待处理',
+    delivered: '已送达，等待处理', unknown: '送达待核对', working: '正在修改', blocked: '等待补充或核对', retest: '已修复，等待验收' };
+  return labels[state] || '待核对';
+}
 function deliveryLabel(status: string, error: string | null) {
   if (status === 'sent') return '回测通知已发送';
   if (status === 'pending') return '回测通知待发送';
@@ -96,6 +102,24 @@ export function FeedbackLifecyclePanel({ owner, feedbackId, admin = false, initi
     // Only identity confirmation and an explicit round change initiate a read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, scope, round, session.hasLoadedUser, session.user?.id, session.sessionChanged, session.userLoadError]);
+  async function continueWork() {
+    if (!admin || !usable() || lock.current || !view?.work) return;
+    lock.current = true;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'x-app-session-user': owner },
+        signal: AbortSignal.timeout(15_000), body: JSON.stringify({ action: 'continue_cx_work' }) });
+      const data = await response.json();
+      if (!usable()) return;
+      if (!response.ok) throw new Error(data.error || '原工单状态待核对');
+      await refresh();
+    } catch (cause) {
+      if (usable()) setError(cause instanceof Error ? cause.message : '原工单状态待核对');
+    } finally {
+      lock.current = false;
+      if (usable()) setBusy(false);
+    }
+  }
   async function submit() {
     if (!usable() || lock.current || !view || hydrated !== scope) return;
     const body: Body = pending || (admin ? { operationId: crypto.randomUUID(), revision: view.revision, summary: draft.summary.trim() }
@@ -139,6 +163,13 @@ export function FeedbackLifecyclePanel({ owner, feedbackId, admin = false, initi
     {!view && busy && <LoadingSkeleton label="正在读取处理记录" />}
     {!admin && view && <><p className={styles.body}>{view.feedback.content}</p><RelativeTime value={view.feedback.created_at} /><div className={styles.images}>{images(view.feedback.image_urls_json).map(picture)}</div></>}
     {view && <p className={styles.meta}>{view.receivedAt ? <>已收到 · <RelativeTime value={new Date(view.receivedAt).toISOString()} /></> : '尚未收到接收确认'}</p>}
+    {view?.work && <div className={styles.meta}>
+      <p>工单 {view.work.ticket} · {view.work.state === 'retest' && selected?.number === view.work.round && selected.review
+        ? selected.review.result === 'passed' ? '本人已验收' : '验收仍有问题' : feedbackWorkLabel(view.work.state)}</p>
+      {view.work.explanation && <p>{view.work.explanation}</p>}
+      {admin && (view.work.state === 'blocked' || view.work.state === 'retest' && selected?.number === view.currentRound && selected.review?.result === 'needs_work') &&
+        <button type="button" disabled={busy || Boolean(pending)} onClick={() => void continueWork()}>继续处理原工单</button>}
+    </div>}
     {view && view.currentRound > 0 && <label className={styles.round}>修复轮次<select disabled={busy || Boolean(pending)} value={selected?.number || view.currentRound} onChange={event => setRound(Number(event.target.value))}>
       {Array.from({ length: view.currentRound }, (_, i) => view.currentRound - i).map(n => <option key={n} value={n}>第{n}轮</option>)}</select></label>}
     {selected ? <div><p className={styles.body}>{selected.summary}</p><p className={styles.meta}><RelativeTime value={new Date(selected.publishedAt).toISOString()} /> · {deliveryLabel(selected.delivery.status, selected.delivery.error)}</p>

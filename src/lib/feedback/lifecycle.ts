@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { feedbackConfig, FEEDBACK_ACK_NOTIFICATION_TYPE, FEEDBACK_SITE, parseFeedbackDelivery, recipientIdentity, safeFeedbackSummary, validFeedbackRecipient } from './notification';
 import { snapshotFeedbackAttachments } from './attachments';
+import { feedbackCxView } from './cx-work';
 import { FeedbackFlowError, feedbackRoundKey, parseFeedbackRound, readFeedbackFlow, saveFeedbackFlow,
   validFeedbackId, type FeedbackRepairRound } from './flow-state';
 
@@ -119,7 +120,7 @@ export async function reviewFeedbackFix(db: Prisma.TransactionClient, userId: st
   if (input.result === 'needs_work') await db.feedback.update({ where: { id: feedbackId }, data: { status: 'new', archived_at: null, archived_by: null } });
   return { round: updated, replayed: false };
 }
-export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: {
+export async function resolveFeedbackCard(db: Prisma.TransactionClient, input: {
   feedbackId: unknown; nonce: unknown; openId: unknown; messageId: unknown;
 }) {
   if (!validFeedbackId(input.feedbackId) || typeof input.nonce !== 'string' || !/^[a-f0-9]{48}$/.test(input.nonce)
@@ -137,10 +138,16 @@ export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: {
     || notification.target_user_id !== recipient!.id || notification.status !== 'sent'
     || !meta || meta.identity !== ack.identity || meta.uuid !== ack.notificationId || meta.ackNonce !== ack.nonce
     || meta.feedbackId !== input.feedbackId || meta.receiptId !== input.messageId) throw new FeedbackFlowError('原通知回执尚未确认，请稍后或在后台查看');
+  return { before, ack, feedbackId: input.feedbackId, recipientId: recipient!.id, message: meta.message };
+}
+
+export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: Parameters<typeof resolveFeedbackCard>[1],
+  resolved?: Awaited<ReturnType<typeof resolveFeedbackCard>>) {
+  const { before, ack, recipientId, message } = resolved ?? await resolveFeedbackCard(db, input);
   const receivedAt = ack.receivedAt ?? Date.now();
   if (ack.receivedAt === null) await saveFeedbackFlow(db, before, { ...before.flow, revision: before.flow.revision + 1,
-    acknowledgment: { ...ack, receivedAt } }, recipient!.id);
-  return { receivedAt, message: meta.message };
+    acknowledgment: { ...ack, receivedAt } }, recipientId);
+  return { receivedAt, message };
 }
 export async function feedbackLifecycleView(db: Prisma.TransactionClient, userId: string, feedbackId: string, options: {
   admin?: boolean; round?: number;
@@ -155,6 +162,7 @@ export async function feedbackLifecycleView(db: Prisma.TransactionClient, userId
   const delivery = selected?.notificationId ? await db.notification.findUnique({ where: { id: selected.notificationId },
     select: { status: true, error_message: true } }) : null;
   return { feedback, revision: flow.revision, currentRound: flow.currentRound, receivedAt: flow.acknowledgment?.receivedAt ?? null,
+    work: await feedbackCxView(db, feedbackId, Boolean(options.admin)),
     round: selected ? { number: selected.round, summary: selected.summary, publishedAt: selected.publishedAt,
       ...(options.admin ? { operationId: selected.operationId } : {}),
       review: selected.review ? { operationId: selected.review.operationId, result: selected.review.result, note: selected.review.note, imageUrls: selected.review.imageUrls, at: selected.review.at } : null,

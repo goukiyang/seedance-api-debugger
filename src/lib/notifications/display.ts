@@ -85,6 +85,8 @@ export function notificationStatusLabel(status: string) {
 
 export function notificationTypeLabel(type: string) {
   const labels: Record<string, string> = {
+    feedback_cx_started_v1: '反馈工单',
+    feedback_cx_retest_v1: '反馈验收',
     multiview_share: '3D多视图分享',
     approval_project_create_approved: '立项审批',
     approval_budget_increase_approved: '预算审批',
@@ -107,6 +109,13 @@ export function notificationTone(notification: Pick<AppNotification, 'status' | 
 }
 
 export function notificationHref(notification: AppNotification) {
+  if (notification.type === 'feedback_cx_started_v1' || notification.type === 'feedback_cx_retest_v1') {
+    const { feedbackId, round } = parseNotificationMetadata(notification.metadata_json);
+    if (typeof feedbackId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(feedbackId)) {
+      const detail = '/feedback/' + encodeURIComponent(feedbackId);
+      return typeof round === 'number' && Number.isSafeInteger(round) && round > 0 ? detail + '?round=' + round : detail;
+    }
+  }
   if (notification.type === 'multiview_share') {
     const value = parseNotificationMetadata(notification.metadata_json).shareId;
     if (typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value)) return `/multiview?shareId=${encodeURIComponent(value)}`;
@@ -130,6 +139,8 @@ export function notificationHref(notification: AppNotification) {
 }
 
 export function notificationActionLabel(notification: AppNotification) {
+  if (notification.type === 'feedback_cx_started_v1') return '查看原工单';
+  if (notification.type === 'feedback_cx_retest_v1') return '打开并回测';
   if (notification.type === 'multiview_share') return '打开方案';
   if (notification.videoCard?.id) return showVideoCardManagementUi ? '打开视频卡' : '打开项目';
   if (notification.project?.id) return '打开项目';

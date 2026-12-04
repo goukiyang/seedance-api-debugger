@@ -5,6 +5,8 @@ import { errorJson, getAdminUser } from '@/lib/auth/api-helpers';
 import { feedbackPrisma } from '@/lib/feedback/notification';
 import { feedbackLifecycleView, markFeedbackFixed } from '@/lib/feedback/lifecycle';
 import { FeedbackFlowError } from '@/lib/feedback/flow-state';
+import { feedbackCxConfig } from '@/lib/feedback/cx-config';
+import { reserveFeedbackWork } from '@/lib/feedback/cx-work';
 
 import { feedbackSources } from '@/lib/feedback/submission';
 
@@ -59,6 +61,17 @@ async function patchFeedbackRequest(request: NextRequest, { params }: { params: 
 
   try {
     const body = await request.json();
+    if (body?.action === 'continue_cx_work') {
+      const config = feedbackCxConfig();
+      if (!config?.enabled) return errorJson('反馈转 CX 暂未开放', 503);
+      try {
+        const result = await feedbackPrisma.$transaction(tx => reserveFeedbackWork(tx,
+          { id: params.id, owner: admin.id, thread: config.thread, continueWork: true }));
+        return NextResponse.json({ accepted: result.accepted }, { headers: { 'Cache-Control': 'private, no-store' } });
+      } catch (error) {
+        return errorJson(error instanceof FeedbackFlowError ? error.message : '原工单状态待核对', error instanceof FeedbackFlowError ? error.status : 503);
+      }
+    }
     if (body?.action === 'mark_fixed') {
       try {
         const result = await feedbackPrisma.$transaction(tx => markFeedbackFixed(tx, admin.id, params.id, body));

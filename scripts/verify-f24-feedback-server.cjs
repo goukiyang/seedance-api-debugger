@@ -16,7 +16,7 @@ async function main() {
   assert.equal(globalThis.prisma, undefined); assert.equal(globalThis.feedbackPrisma, undefined);
   directory = fs.mkdtempSync('/tmp/f24-feedback-'); fs.chmodSync(directory, 0o700);
   const database = path.join(directory, 'proof.db'); fs.writeFileSync(database, '', { flag: 'wx', mode: 0o600 });
-  for (const key of Object.keys(process.env)) if (/^(FEISHU_|PRIVATE_PROMPTS_|R2_|TOS_|SESSION_SECRET$|DATABASE_URL$)/.test(key)) delete process.env[key];
+  for (const key of Object.keys(process.env)) if (/^(FEISHU_|FEEDBACK_CX_|PRIVATE_PROMPTS_|R2_|TOS_|SESSION_SECRET$|DATABASE_URL$)/.test(key)) delete process.env[key];
   Object.assign(process.env, { DATABASE_URL: `file:${database}`, SESSION_SECRET: randomBytes(48).toString('hex'),
     FEISHU_APP_ID: 'f24-synthetic-app', FEISHU_APP_SECRET: randomBytes(32).toString('hex'), FEISHU_ALLOWED_TENANT_KEY: 'f24-synthetic-tenant',
     FEISHU_FEEDBACK_ENABLED: 'true', FEISHU_FEEDBACK_RECIPIENT_USER_ID: 'f24-admin' });
@@ -148,6 +148,21 @@ async function main() {
   const delivery = require('../src/lib/feedback/retest-delivery.ts');
   assert.equal((await delivery.processFeedbackRetestDeliveries()).sent, 1);
   assert.equal((await delivery.processFeedbackRetestDeliveries()).sent, 0); assert.equal(sent.length, 1); passed.push(phase);
+  phase = 'cx_concurrent_original_work_and_author_notice';
+  const work = require('../src/lib/feedback/cx-work.ts');
+  const cxFeedback = await feedbackDb.feedback.create({ data: { id: 'f24-cx-feedback', user_id: 'f24-author', content: 'Synthetic CX work' } });
+  const target = { id: cxFeedback.id, owner: 'f24-admin', thread: '88888888-1111-1111-1111-999999999999' };
+  const claim = extra => feedbackDb.$transaction(tx => work.reserveFeedbackWork(tx, { ...target, ...extra }));
+  const competing = await Promise.allSettled([claim({}), claim({ batchId: 'f24-synthetic-batch' })]);
+  assert.equal(competing.filter(result => result.status === 'fulfilled' && result.value.accepted).length, 1);
+  const replay = await claim({});
+  assert.equal(replay.accepted, false); assert.equal(replay.work.state, 'pending');
+  assert.equal((await work.readCxWork(feedbackDb, cxFeedback.id)).value.runId, replay.work.runId);
+  assert.equal(await prisma.notification.count({ where: { type: work.CX_STARTED_NOTICE, target_user_id: 'f24-author' } }), 2);
+  assert.equal(await prisma.notification.count({ where: { type: work.CX_STARTED_NOTICE, target_user_id: 'f24-foreign' } }), 0);
+  assert.equal((await lifecycle.feedbackLifecycleView(feedbackDb, 'f24-author', cxFeedback.id)).work.ticket, work.feedbackTicket(cxFeedback.id));
+  await assert.rejects(lifecycle.feedbackLifecycleView(feedbackDb, 'f24-foreign', cxFeedback.id), error => error.status === 404);
+  passed.push(phase);
   assert.equal(await prisma.creditLedger.count(), 0); assert.equal(await prisma.videoTask.count(), 0); assert.equal(externalAttempts, 0);
   write('result.json', { syntheticOnly: true, passed, externalRequests: externalAttempts, simulatedMessages: sent.length, productionOrOriginalMutation: false });
   console.log(JSON.stringify({ passed: passed.length, evidence: directory, externalRequests: externalAttempts, scope: 'real Prisma and signed synthetic HTTP/callback; external Feishu replaced, no functional acceptance' }));

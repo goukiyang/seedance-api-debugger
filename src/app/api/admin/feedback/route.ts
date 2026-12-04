@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { errorJson, getAdminUser } from '@/lib/auth/api-helpers';
 
 import { feedbackSources } from '@/lib/feedback/submission';
+import { feedbackCxView, readCxBatch, type CxBatch } from '@/lib/feedback/cx-work';
 
 const VALID_STATUS = new Set(['new', 'reviewed', 'archived']);
 
@@ -25,6 +26,19 @@ async function getFeedbackRequest(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
+  const batchId = searchParams.get('workBatch');
+  if (batchId) {
+    if (!/^[a-f0-9]{32}$/.test(batchId)) return errorJson('批次编号无效', 400);
+    const row = await readCxBatch(prisma, batchId);
+    if (!row) return errorJson('原批次不存在', 404);
+    const batch = JSON.parse(row.value_json) as CxBatch;
+    const page = numberParam(searchParams.get('page'), 1, 10_000);
+    const ids = batch.accepted.slice((page - 1) * 20, page * 20);
+    const work = await Promise.all(ids.map(async id => ({ id, value: await feedbackCxView(prisma, id, true) })));
+    return NextResponse.json({ batch: { id: batch.id, cutoff: batch.cutoff, done: batch.done, blocked: Boolean(batch.blocked),
+      accepted: batch.accepted.length, skipped: batch.skipped, page, hasMore: batch.accepted.length > page * 20, work } },
+    { headers: { 'Cache-Control': 'private, no-store' } });
+  }
   const status = searchParams.get('status') || '';
   const hasImage = searchParams.get('hasImage') || '';
   const keyword = (searchParams.get('keyword') || '').trim();

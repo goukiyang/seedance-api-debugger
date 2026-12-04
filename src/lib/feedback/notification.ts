@@ -4,6 +4,7 @@ import { sqliteClient } from '@/lib/sqlite-client';
 import { adminNavItems, isNavItemActive, userNavItems } from '@/lib/navigation';
 import { feedbackAttachmentNotice, validFeedbackAttachments, type FeedbackAttachments } from './attachments';
 import { initializeFeedbackAcknowledgment } from './flow-state';
+import { feedbackCxConfig } from './cx-config';
 import { feedbackPluginPageName } from './source';
 import { FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
 
@@ -81,13 +82,23 @@ export function feedbackEventId(feedbackId: string, acknowledgment = false) {
 }
 
 function acknowledgmentButton(feedbackId: string, nonce: string | undefined) {
-  return nonce ? [{ tag: 'button', type: 'default', text: { tag: 'plain_text', content: '已收到' },
-    value: { source: FEEDBACK_CARD_SOURCE, feedbackId, nonce, action: 'ack' } }] : [];
+  if (!nonce) return [];
+  const actions = [{ action: 'ack', label: '已收到', type: 'default' }];
+  if (feedbackCxConfig()?.enabled) actions.push(
+    { action: 'repair', label: '直接修改', type: 'primary' },
+    { action: 'repair_batch', label: '一键全部解决', type: 'default' },
+  );
+  return actions.map(({ action, label, type }) => ({ tag: 'button', type, text: { tag: 'plain_text', content: label },
+    value: { source: FEEDBACK_CARD_SOURCE, feedbackId, nonce, action } }));
+}
+
+export function hasSensitiveFeedbackContent(content: string) {
+  // Unstructured pasted diagnostics are not safe notification excerpts.
+  return /(?:password|passwd|secret|token|cookie|authorization|credential|api[_ -]?key|bearer|密码|口令|密钥|凭据|令牌|验证码|私钥|-----BEGIN|[?&](?:x-amz-signature|x-tos-signature|x-oss-signature|signature|sig)=)/i.test(content);
 }
 
 export function safeFeedbackSummary(content: string) {
-  // Unstructured pasted diagnostics are not safe notification excerpts.
-  if (/(?:password|passwd|secret|token|cookie|authorization|credential|api[_ -]?key|bearer|密码|口令|密钥|凭据|令牌|验证码|私钥|-----BEGIN)/i.test(content)) {
+  if (hasSensitiveFeedbackContent(content)) {
     return '内容可能包含敏感信息，请在后台查看。';
   }
   return content

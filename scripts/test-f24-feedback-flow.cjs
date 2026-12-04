@@ -16,15 +16,28 @@ function fixture() {
     role: id === 'admin' ? 'admin' : 'user', expires_at: null, feishu_open_id: `synthetic-${id}`, feishu_tenant_key: env.FEISHU_ALLOWED_TENANT_KEY }]));
   const feedback = new Map([['feedback-one', { id: 'feedback-one', user_id: 'author', content: 'Synthetic issue', pathname: '/generate',
     task_id: null, image_urls_json: null, created_at: new Date().toISOString(), status: 'reviewed', admin_note: 'internal-only-do-not-publish' }]]);
-  const settings = new Map(), notifications = new Map(), transactionOptions = [], sends = [];
+  const settings = new Map(), notifications = new Map(), transactionOptions = [], sends = [], cxSends = [];
+  const cxThread = '88888888-1111-1111-1111-999999999999';
+  let cxResponse = 'queued';
   let sendError = false;
   const select = (row, projection) => row == null ? null : projection ? Object.fromEntries(Object.keys(projection).map(key => [key, row[key]])) : clone(row);
   const insert = (map, key, data) => { if (map.has(key)) throw Object.assign(new Error('duplicate synthetic record'), { code: 'P2002' }); map.set(key, clone(data)); return clone(data); };
   const db = {
     user: { findUnique: async ({ where, select: fields }) => select(users.get(where.id), fields) },
-    feedback: { findUnique: async ({ where, select: fields }) => select(feedback.get(where.id), fields),
+    feedback: { findUnique: async ({ where, select: fields }) => {
+      const row = feedback.get(where.id);
+      return select(row && { ...row, created_at: new Date(row.created_at) }, fields);
+    },
+      findMany: async ({ where, take, select: fields }) => [...feedback.values()].filter(row => {
+        const date = new Date(row.created_at);
+        return date >= where.created_at.gte && date <= where.created_at.lte &&
+          (!where.OR || date > where.OR[0].created_at.gt || (+date === +where.OR[1].created_at && row.id > where.OR[1].id.gt));
+      }).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)).slice(0, take)
+        .map(row => select({ ...row, created_at: new Date(row.created_at) }, fields)),
       update: async ({ where, data }) => { const row = { ...feedback.get(where.id), ...data }; feedback.set(where.id, row); return row; } },
     platformSetting: { findUnique: async ({ where }) => clone(settings.get(where.key)) ?? null,
+      findMany: async ({ where, take }) => [...settings.values()]
+        .filter(row => row.key.startsWith(where.key.startsWith) && row.value_json.includes(where.value_json.contains)).slice(0, take).map(clone),
       create: async ({ data }) => insert(settings, data.key, data),
       updateMany: async ({ where, data }) => {
         const row = settings.get(where.key);
@@ -38,7 +51,7 @@ function fixture() {
         if (!row || row.status !== where.status || row.metadata_json !== where.metadata_json) return { count: 0 };
         Object.assign(row, data); return { count: 1 };
       },
-      create: async ({ data }) => insert(notifications, data.id, data) },
+      create: async ({ data }) => insert(notifications, data.id || crypto.randomUUID(), data) },
     asset: { findMany: async () => [] },
     $transaction: async (run, options) => { transactionOptions.push(options); return run(db); },
   };
@@ -59,11 +72,24 @@ function fixture() {
       'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
       '@/lib/auth/api-helpers': { getAdminUser: async () => users.get('admin'), errorJson: (error, status) => Response.json({ error }, { status }) },
       '@/lib/navigation': { adminNavItems: [], userNavItems: [], isNavItemActive: () => false },
+      '@/lib/release': { release: { version: '1.2.3' } },
+      'node:fs/promises': { readFile: async name => name === '.deployed-commit' ? 'a'.repeat(40) : 'synthetic-build' },
       '@/lib/assets/site-url': { siteUploadPathFromUrl: value => typeof value === 'string' && value.startsWith('/uploads/') ? value : null },
     };
     vm.runInNewContext(`(function(require,module,exports){${output}\n})`, {
       Buffer, URL, Headers, Request, Response, console, process: { env }, setTimeout, clearTimeout, AbortSignal,
       fetch: async (url, init) => {
+        if (url === 'https://cx.synthetic.invalid/api/turn_status') {
+          return Response.json({ ok: true, threadId: cxThread, archived: false, cwd: cxResponse === 'wrong-project' ? '/wrong' : '/sd2' });
+        }
+        if (url === 'https://cx.synthetic.invalid/api/turn') {
+          const body = JSON.parse(init.body); cxSends.push(body);
+          const sent = [...settings.values()].find(row => row.key.startsWith('feedback-cx-work:v1:') && JSON.parse(row.value_json).runId === body.intent_id);
+          assert.equal(JSON.parse(sent.value_json).state, 'sending');
+          if (cxResponse === 'unknown') throw new Error('synthetic CX timeout');
+          return Response.json({ ok: true, submitted: true, confirmed: true, delivery_state: 'queued',
+            queueId: 'synthetic-queue-id', thread_id: cxThread, intent_id: body.intent_id });
+        }
         if (url.includes('tenant_access_token')) return Response.json({ code: 0, tenant_access_token: 'synthetic-token' });
         const body = JSON.parse(init.body); sends.push(body);
         const row = notifications.get(body.uuid), metadata = JSON.parse(row.metadata_json);
@@ -76,6 +102,8 @@ function fixture() {
       if (name.startsWith('node:') || name === 'sharp') return require(name);
       if (name === '@/lib/feishu/feedback-relay') return load('src/lib/feishu/feedback-relay.ts');
       if (name === '@/lib/feishu/notification-delivery') return load('src/lib/feishu/notification-delivery.ts');
+      if (name === '@/lib/notifications' || name === '../notifications') return load('src/lib/notifications/index.ts');
+      if (name === '../feishu/notification-delivery') return load('src/lib/feishu/notification-delivery.ts');
       if (name.startsWith('@/lib/feedback/')) return load(`src/lib/feedback/${name.slice('@/lib/feedback/'.length)}.ts`);
       if (name.startsWith('./')) return load(path.posix.join(path.posix.dirname(file), name.slice(2) + '.ts'));
       throw new Error(`Unexpected fixture dependency: ${name}`);
@@ -87,7 +115,10 @@ function fixture() {
   const notification = load('src/lib/feedback/notification.ts');
   const flow = load('src/lib/feedback/flow-state.ts');
   return { env, users, feedback, settings, notifications, db, load, lifecycle, notification, flow, transactionOptions, sends,
-    failSend: () => { sendError = true; } };
+    failSend: () => { sendError = true; }, cxSends, cxThread, setCxResponse: value => { cxResponse = value; },
+    enableCx: () => Object.assign(env, { FEEDBACK_CX_ENABLED: 'true', FEEDBACK_CX_ORIGIN: 'https://cx.synthetic.invalid',
+      FEEDBACK_CX_THREAD_ID: cxThread, FEEDBACK_CX_PROJECT_PATH: '/sd2',
+      FEEDBACK_CX_SEND_TOKEN: 't'.repeat(48), FEEDBACK_CX_RESULT_SECRET: 's'.repeat(48) }) };
 }
 test('actual admin PATCH has an explicit repair action, distinct from reviewed/archive', async () => {
   const f = fixture(), route = f.load('src/app/api/admin/feedback/[id]/route.ts');
@@ -248,4 +279,127 @@ test('actual callback checks independent purpose; card rendering cannot undo dur
   assert.equal(response.status, 200); assert.equal(data.toast.type, 'success'); assert.equal(data.card, undefined);
   assert.ok(JSON.parse(f.settings.get(f.flow.feedbackFlowKey('feedback-one')).value_json).acknowledgment.receivedAt);
   assert.equal(f.transactionOptions.at(-1).maxWait, 750); assert.equal(f.transactionOptions.at(-1).timeout, 1250);
+});
+
+async function setupCxCard(f, enabled = true) {
+  if (enabled) f.enableCx();
+  await f.notification.enqueueFeedbackNotification(f.db, f.feedback.get('feedback-one'), { id: 'author', name: 'Synthetic' }, 0);
+  const job = [...f.notifications.values()][0], meta = JSON.parse(job.metadata_json);
+  job.status = 'sent'; meta.receiptId = 'synthetic-message'; meta.state = 'sent'; job.metadata_json = JSON.stringify(meta);
+  const route = f.load('src/app/api/feishu/feedback-actions/route.ts');
+  return async (action, messageId = 'synthetic-message') => {
+    const body = JSON.stringify({
+      header: { app_id: f.env.FEISHU_APP_ID, tenant_key: f.env.FEISHU_ALLOWED_TENANT_KEY, event_type: 'card.action.trigger' },
+      event: { operator: { open_id: 'synthetic-admin' }, action: { value: {
+        source: 'sd2_feedback_ack_v1', feedbackId: 'feedback-one', nonce: meta.ackNonce, action,
+      } } },
+      context: { open_message_id: messageId },
+    });
+    const time = String(Date.now());
+    const signature = crypto.createHmac('sha256', f.env.FEISHU_APP_SECRET).update('sd2-feedback-relay-v1\n' + time + '\n' + body).digest('hex');
+    const response = await route.POST(new Request('https://synthetic.invalid/api/feishu/feedback-actions', {
+      method: 'POST', body, headers: { 'x-sd2-feedback-time': time, 'x-sd2-feedback-signature': signature },
+    }));
+    return response.json();
+  };
+}
+
+function cxCardActionNames(data) {
+  return data.card.data.elements.flatMap(element => element.actions || []).map(action => action.text.content);
+}
+
+test('existing card works with CX disabled and cannot be forged into a repair button after enabling', async () => {
+  const f = fixture(), click = await setupCxCard(f, false);
+  f.enableCx();
+  assert.equal((await click('repair')).toast.type, 'error');
+  assert.ok(cxCardActionNames(await click('ack')).includes('查看意见'));
+  assert.equal([...f.settings.keys()].filter(key => key.startsWith('feedback-cx-work:')).length, 0);
+});
+
+test('card acknowledgment preserves repair actions and a repair click reserves one work item and original author notices', async () => {
+  const f = fixture(), click = await setupCxCard(f);
+  const acked = cxCardActionNames(await click('ack'));
+  assert.ok(acked.includes('直接修改')); assert.ok(acked.includes('一键全部解决')); assert.ok(!acked.includes('已收到'));
+  assert.equal((await click('repair', 'forged-card')).toast.type, 'error');
+  assert.ok(cxCardActionNames(await click('repair')).includes('查看工单'));
+  assert.ok(cxCardActionNames(await click('ack')).includes('查看工单'));
+  await click('repair');
+  const store = f.load('src/lib/feedback/cx-work.ts');
+  assert.equal((await store.readCxWork(f.db, 'feedback-one')).value.state, 'pending');
+  const author = [...f.notifications.values()].filter(item => item.type === store.CX_STARTED_NOTICE);
+  assert.equal(author.length, 2);
+  assert.ok(author.every(item => item.target_user_id === 'author'));
+  assert.equal(f.cxSends.length, 0);
+});
+
+test('same-card batch reuses cutoff and excludes out-of-window, archived and already claimed feedback', async () => {
+  const f = fixture(), click = await setupCxCard(f);
+  const seed = f.feedback.get('feedback-one');
+  f.feedback.set('earlier', { ...seed, id: 'earlier', created_at: new Date(Date.now() - 25 * 3600000).toISOString() });
+  f.feedback.set('archived', { ...seed, id: 'archived', status: 'archived' });
+  f.feedback.set('eligible', { ...seed, id: 'eligible' });
+  await click('repair');
+  assert.ok(cxCardActionNames(await click('repair_batch')).includes('查看批次'));
+  const store = f.load('src/lib/feedback/cx-work.ts');
+  const before = [...f.settings.values()].find(row => row.key.startsWith(store.CX_BATCH_PREFIX));
+  await click('repair_batch');
+  assert.equal(f.settings.get(before.key).value_json, before.value_json);
+  await store.advanceCxBatch(f.db, before.key, f.cxThread);
+  const batch = JSON.parse(f.settings.get(before.key).value_json);
+  assert.deepEqual(batch.accepted, ['eligible']); assert.equal(batch.skipped, 2); assert.equal(batch.done, true);
+});
+
+test('dispatcher requires the fixed project, preserves the original text and does not resubmit an unknown send', async () => {
+  const f = fixture(), click = await setupCxCard(f);
+  const store = f.load('src/lib/feedback/cx-work.ts');
+  const worker = f.load('src/lib/feedback/cx-dispatch.ts');
+  await click('repair');
+  f.setCxResponse('wrong-project');
+  await worker.processFeedbackCxWork();
+  assert.equal(f.cxSends.length, 0);
+  assert.equal((await store.readCxWork(f.db, 'feedback-one')).value.state, 'pending');
+  assert.equal(f.sends.length, 1, 'bound author was notified before dispatch');
+  f.setCxResponse('unknown');
+  await worker.processFeedbackCxWork();
+  await worker.processFeedbackCxWork();
+  assert.equal(f.cxSends.length, 1);
+  const [sent] = f.cxSends;
+  assert.equal(sent.tid, f.cxThread); assert.match(sent.text, /Synthetic issue/);
+  assert.doesNotMatch(sent.text, /internal-only-do-not-publish|synthetic-admin/);
+  assert.equal((await store.readCxWork(f.db, 'feedback-one')).value.state, 'unknown');
+});
+
+test('fixed result verifies target and live build, reuses one repair round and notifies the unbound author in site', async () => {
+  const f = fixture(), click = await setupCxCard(f);
+  f.users.get('author').feishu_open_id = null;
+  await click('repair');
+  const worker = f.load('src/lib/feedback/cx-dispatch.ts');
+  await worker.processFeedbackCxWork();
+  const store = f.load('src/lib/feedback/cx-work.ts');
+  const work = (await store.readCxWork(f.db, 'feedback-one')).value;
+  assert.equal(work.state, 'queued');
+  const config = f.load('src/lib/feedback/cx-config.ts');
+  const route = f.load('src/app/api/feedback/cx-result/route.ts');
+  const base = { feedbackId: work.id, runId: work.runId, thread: f.cxThread };
+  const send = (fields, valid = true) => {
+    const time = String(Date.now()), body = JSON.stringify({ ...base, ...fields });
+    return route.POST(new Request('https://synthetic.invalid/api/feedback/cx-result', { method: 'POST', body,
+      headers: { 'x-sd2-feedback-cx-time': time, 'x-sd2-feedback-cx-signature': valid
+        ? config.signFeedbackCxResult(f.env.FEEDBACK_CX_RESULT_SECRET, time, body) : 'a'.repeat(64) },
+    }));
+  };
+  assert.equal((await send({ state: 'working' }, false)).status, 401);
+  assert.equal((await send({ state: 'working', thread: 'another-chat' })).status, 403);
+  assert.equal((await send({ state: 'working', runId: 'old-run' })).status, 409);
+  assert.equal((await send({ state: 'working' })).status, 200);
+  const result = { state: 'published', summary: 'Corrected the asset view', source: 'a'.repeat(40), build: 'synthetic-build' };
+  assert.equal((await send({ ...result, build: 'not-live' })).status, 409);
+  assert.equal((await send(result)).status, 200);
+  assert.equal((await (await send(result)).json()).replayed, true);
+  const notices = [...f.notifications.values()].filter(item => item.type === store.CX_RETEST_NOTICE);
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].channel, 'in_app');
+  assert.equal(notices[0].target_user_id, 'author');
+  assert.deepEqual(JSON.parse(notices[0].metadata_json), { feedbackId: work.id, round: 1 });
+  await assert.rejects(f.lifecycle.feedbackLifecycleView(f.db, 'foreign', work.id));
 });

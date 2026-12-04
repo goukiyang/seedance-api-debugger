@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import PageBanner from '@/components/PageBanner';
 import { useProductDialog } from '@/components/useProductDialog';
 import { RelativeTime } from '@/components/RelativeTime';
@@ -13,7 +14,7 @@ import { RotateCcw, X } from 'lucide-react';
 import { usePageExitRisk } from '@/lib/hooks/page-exit-guard';
 import { ZoomableImagePreview } from '@/components/ZoomableImagePreview';
 import workbenchStyles from '../integrations/workbench.module.css';
-import { FeedbackLifecyclePanel } from '@/components/feedback/FeedbackLifecyclePanel';
+import { FeedbackLifecyclePanel, feedbackWorkLabel } from '@/components/feedback/FeedbackLifecyclePanel';
 
 import { feedbackPluginPageName, type FeedbackSource } from '@/lib/feedback/source';
 
@@ -83,6 +84,28 @@ function feedbackExportFilename(date = new Date()) {
 
 export default function AdminFeedbackClient({ currentUser, feedbackId }: { currentUser: FeedbackUser; feedbackId?: string }) {
   const searchParams = useSearchParams();
+  const batchId = searchParams.get('workBatch');
+  const batchPage = searchParams.get('batchPage') || '1';
+  const [batch, setBatch] = useState<null | { id: string; done: boolean; blocked: boolean; accepted: number; skipped: number;
+    page: number; hasMore: boolean; work: Array<{ id: string; value: { ticket: string; state: string } | null }> }>(null);
+  const [batchError, setBatchError] = useState('');
+  const [batchRevision, setBatchRevision] = useState(0);
+  useEffect(() => {
+    setBatch(null); setBatchError('');
+    if (!batchId) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ workBatch: batchId, page: batchPage });
+    fetch('/api/admin/feedback?' + query, { cache: 'no-store', signal: controller.signal,
+      headers: { 'x-app-session-user': currentUser.id } }).then(async response => {
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) throw new Error(data.error || '批次暂不可读取');
+      setBatch(data.batch);
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setBatchError(cause instanceof Error ? cause.message : '批次暂不可读取');
+    });
+    return () => controller.abort();
+  }, [batchId, batchPage, batchRevision, currentUser.id]);
   const { confirm, productDialog } = useProductDialog();
   const actionLock = useRef(false);
   const readSequence = useRef(0);
@@ -357,6 +380,17 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
         description="查看、归档、备注和导出用户提交的反馈材料。"
         actions={<UserIdentityBadge user={currentUser} size="sm" showEmail />}
       />
+      {batchId && <section aria-label="反馈批次" className={workbenchStyles.surface}>
+        <button type="button" onClick={() => setBatchRevision(value => value + 1)}>刷新批次</button>
+        {batchError ? <p role="alert">{batchError}</p> : batch ? <>
+          <p role="status">{batch.blocked ? '批次权限已变化，等待核对' : batch.done ? '批次已整理' : '正在整理批次'}
+            {' · 已登记 ' + batch.accepted + ' 条 · 跳过 ' + batch.skipped + ' 条'}</p>
+          <ul>{batch.work.map(item => <li key={item.id}><Link href={'/admin/feedback?feedbackId=' + encodeURIComponent(item.id)}>
+            {item.value?.ticket || '查看原反馈'}</Link>{item.value && ' · ' + feedbackWorkLabel(item.value.state)}</li>)}</ul>
+          {batch.page > 1 && <Link href={'/admin/feedback?' + new URLSearchParams({ workBatch: batch.id, batchPage: String(batch.page - 1) })}>上一页</Link>}
+          {batch.hasMore && <Link href={'/admin/feedback?' + new URLSearchParams({ workBatch: batch.id, batchPage: String(batch.page + 1) })}>下一页</Link>}
+        </> : <p role="status">正在读取原批次</p>}
+      </section>}
 
       {(message || error) && (
         <div style={{
