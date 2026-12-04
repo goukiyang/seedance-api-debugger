@@ -15,56 +15,29 @@ import { workVideoSourceRevision } from './source-revision';
 
 export type RecommendationEvent = {
   key: string; work: string; version: string; actor: string; purpose: string; chain: string;
-  fact: string; signal: 'revisit' | 'take' | 'input' | 'retained' | 'method'; slot?: string;
+  fact: string; signal: 'revisit' | 'take' | 'download' | 'input' | 'retained' | 'method'; slot?: string;
   evidence?: { id: string; version: string }; at: Date;
 };
 export const recommendationKey = (...parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 
 /** Old readers/writers can run while the additive schema is being installed. */
 export async function recommendationSchemaReady(db: Prisma.TransactionClient = prisma) {
-  const rows = await db.$queryRaw<Array<{ name: string }>>`SELECT name FROM sqlite_master WHERE type='table'
-    AND name IN ('WorkRecommendationEvent','WorkRecommendationJob','WorkRecommendationResult')`;
-  return rows.length === 3;
-}
-
-export async function enqueueWorkRecommendation(db: Prisma.TransactionClient, workId: string) {
-  await db.$executeRaw(Prisma.sql`INSERT INTO WorkRecommendationJob(work_id,revision,viewer_cursor,updated_at)
-    VALUES(${workId},1,'',${new Date()}) ON CONFLICT(work_id) DO UPDATE
-    SET revision=revision+1,viewer_cursor='',updated_at=excluded.updated_at`);
-}
-
-export async function invalidateWorkRecommendations(db: Prisma.TransactionClient, workId: string) {
-  if (!await recommendationSchemaReady(db)) return;
-  const affected = await db.$queryRaw<Array<{ work_id: string }>>(Prisma.sql`SELECT DISTINCT work_id FROM WorkRecommendationEvent WHERE evidence_work_id=${workId}`);
-  for (const id of Array.from(new Set([workId, ...affected.map(row => row.work_id)]))) await enqueueWorkRecommendation(db, id);
+  const rows = await db.$queryRaw<Array<{ name: string }>>`SELECT name FROM sqlite_master
+    WHERE type='table' AND name='WorkRecommendationEvent'`;
+  return rows.length === 1;
 }
 
 /** Call after the real operation succeeds. This records evidence; it never scores. */
 export async function appendRecommendationEvent(db: Prisma.TransactionClient, event: RecommendationEvent) {
-  const changed = await db.$executeRaw(Prisma.sql`INSERT OR IGNORE INTO WorkRecommendationEvent
+  await db.$executeRaw(Prisma.sql`INSERT OR IGNORE INTO WorkRecommendationEvent
     (event_key,work_id,media_version_id,actor_id,purpose_key,chain_key,fact_key,signal,slot_key,evidence_work_id,evidence_media_version_id,occurred_at)
     SELECT ${event.key},id,current_version_id,${event.actor},${event.purpose},${event.chain},${event.fact},${event.signal},${event.slot ?? null},
       ${event.evidence?.id ?? null},${event.evidence?.version ?? null},${event.at}
     FROM Work WHERE id=${event.work} AND current_version_id=${event.version}`);
-  if (!changed) return;
-  await enqueueWorkRecommendation(db, event.work);
-  if (event.slot) {
-    // A successful replacement affects the preceding inputs in this exact slot.
-    const previous = await db.$queryRaw<Array<{ work_id: string }>>(Prisma.sql`SELECT DISTINCT work_id FROM WorkRecommendationEvent
-      WHERE actor_id=${event.actor} AND purpose_key=${event.purpose} AND slot_key=${event.slot} AND work_id<>${event.work}`);
-    for (const row of previous) await enqueueWorkRecommendation(db, row.work_id);
-  }
-  const versions = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT sibling.id FROM Work source
-    JOIN VideoTask task ON source.source_kind='video_task' AND task.id=source.source_id
-    JOIN VideoTask peer ON peer.lineage_root_task_id=COALESCE(task.lineage_root_task_id,task.id)
-      OR peer.id=COALESCE(task.lineage_root_task_id,task.id)
-    JOIN Work sibling ON sibling.source_kind='video_task' AND sibling.source_id=peer.id
-    WHERE source.id=${event.work} AND sibling.id<>source.id`);
-  for (const row of versions) await enqueueWorkRecommendation(db, row.id);
 }
 
 /** Clipboard success and deliberate comparison-return are supplied by their actual UI callbacks. */
-export async function recordRecommendationEvidence(user: SessionUser, workId: string, input: Record<string, unknown>) {
+export async function recordRecommendationEvidence(user: SessionUser, workId: string, input: Record<string, unknown>, completedDownload = false) {
   assertWorkViewer(user, input.viewerId);
   assertWorkId(input.mediaVersion, '作品版本');
   if (input.kind !== 'copy' && input.kind !== 'revisit') throw new WorkError('作品行为无效');
@@ -72,7 +45,7 @@ export async function recordRecommendationEvidence(user: SessionUser, workId: st
   if (!access?.canPreview || !access.work.discoverable || access.media.id !== input.mediaVersion)
     throw new WorkError('作品已不可用或已换版', 404);
   const purpose = `actor:${user.id}`;
-  let key = recommendationKey('take', access.media.video_task_id ? `video:${access.media.video_task_id}` : access.media.asset_id || workId,
+  let key = recommendationKey(completedDownload ? 'download' : 'take', access.media.video_task_id ? `video:${access.media.video_task_id}` : access.media.asset_id || workId,
     access.media.video_task_id ? access.media.source_revision : access.media.content_hash || access.media.id, user.id), chain = purpose;
   let evidence: RecommendationEvent['evidence'];
   if (input.kind === 'copy' && !access.canDownload && !access.reuse) throw new WorkError('当前无原图复制权限', 403);
@@ -93,27 +66,27 @@ export async function recordRecommendationEvidence(user: SessionUser, workId: st
   if (!await recommendationSchemaReady()) return;
   await prisma.$transaction(tx => appendRecommendationEvent(tx, {
     key, work: workId, version: access.media.id, actor: user.id, purpose, chain, fact: key,
-    signal: input.kind === 'copy' ? 'take' : 'revisit', evidence, at: new Date(),
+    signal: completedDownload ? 'download' : input.kind === 'copy' ? 'take' : 'revisit', evidence, at: new Date(),
   }), { timeout: 1500 });
 }
 
 /** A newly completed asset can be copied before background catalog admission. */
-export async function recordOriginalAssetTake(user: SessionUser, assetId: string) {
+export async function recordOriginalAssetTake(user: SessionUser, assetId: string, completedDownload = false) {
   if (!canUseWorksPreview(user) || !await recommendationSchemaReady()) return;
   const asset = await prisma.asset.findUnique({ where: { id: assetId } });
   if (!asset || asset.type !== 'image' || asset.status !== 'active' || !asset.hash || !await canReadStudioAsset(user, asset)) return;
   const works = await prisma.work.findMany({ where: { versions: { some: { asset_id: assetId, content_hash: asset.hash } } },
     include: { versions: { where: { asset_id: assetId, content_hash: asset.hash } } }, take: 3 });
   const current = works.filter(work => work.versions.some(version => version.id === work.current_version_id));
-  if (current.length === 1) return recordRecommendationEvidence(user, current[0].id, { viewerId: user.id, mediaVersion: current[0].current_version_id, kind: 'copy' });
+  if (current.length === 1) return recordRecommendationEvidence(user, current[0].id, { viewerId: user.id, mediaVersion: current[0].current_version_id, kind: 'copy' }, completedDownload);
   if (current.length || asset.owner_id !== user.id || !await prisma.imageStudioTask.findFirst({ where: {
     owner_id: user.id, asset_id: asset.id, deleted_at: null, AND: [studioOutputTaskWhere],
   }, select: { id: true } })) return;
-  const key = recommendationKey('take', asset.id, asset.hash, user.id), purpose = `actor:${user.id}`;
+  const key = recommendationKey(completedDownload ? 'download' : 'take', asset.id, asset.hash, user.id), purpose = `actor:${user.id}`;
   // This pending identity cannot create a Work or broaden its future audience.
   await prisma.$executeRaw(Prisma.sql`INSERT OR IGNORE INTO WorkRecommendationEvent
     (event_key,work_id,media_version_id,actor_id,purpose_key,chain_key,fact_key,signal,occurred_at)
-    VALUES(${key},${'asset:' + asset.id},${asset.hash},${user.id},${purpose},${purpose},${key},'take',${new Date()})`);
+    VALUES(${key},${'asset:' + asset.id},${asset.hash},${user.id},${purpose},${purpose},${key},${completedDownload ? 'download' : 'take'},${new Date()})`);
 }
 
 /** Bind already recorded asset facts only after the normal output catalog admits them. */
@@ -135,9 +108,8 @@ export async function bindPendingRecommendationTakes(db = prisma) {
         : Prisma.sql`w.source_kind='video_task' AND w.source_id=${event.work_id.slice(6)} AND v.source_revision=${event.media_version_id}`} LIMIT 2`);
     if (rows.length !== 1) continue;
     await db.$transaction(async tx => {
-      const changed = await tx.workRecommendationEvent.updateMany({ where: { id: event.id, work_id: event.work_id, media_version_id: event.media_version_id },
+      await tx.workRecommendationEvent.updateMany({ where: { id: event.id, work_id: event.work_id, media_version_id: event.media_version_id },
         data: { work_id: rows[0].id, media_version_id: rows[0].version } });
-      if (changed.count) await enqueueWorkRecommendation(tx, rows[0].id);
     }, { timeout: 1500 });
   }
 }
@@ -153,12 +125,12 @@ export async function recordVideoTaskTake(user: SessionUser, taskId: string, exp
   const work = await prisma.work.findUnique({ where: { source_kind_source_id_output_role: { source_kind: 'video_task', source_id: task.id, output_role: 'output' } } });
   const media = work?.current_version_id ? await prisma.workMediaVersion.findUnique({ where: { id: work.current_version_id } }) : null;
   if (confirmed && work && media?.source_revision === expectedRevision)
-    return recordRecommendationEvidence(user, work.id, { viewerId: user.id, mediaVersion: media.id, kind: 'copy' });
-  const key = recommendationKey(confirmed ? 'take' : 'take-intent', `video:${task.id}`, expectedRevision, user.id), purpose = `actor:${user.id}`;
+    return recordRecommendationEvidence(user, work.id, { viewerId: user.id, mediaVersion: media.id, kind: 'copy' }, true);
+  const key = recommendationKey(confirmed ? 'download' : 'take-intent', `video:${task.id}`, expectedRevision, user.id), purpose = `actor:${user.id}`;
   await prisma.$executeRaw(Prisma.sql`INSERT OR IGNORE INTO WorkRecommendationEvent
     (event_key,work_id,media_version_id,actor_id,purpose_key,chain_key,fact_key,signal,occurred_at)
     VALUES(${key},${media?.source_revision === expectedRevision ? work!.id : 'video:' + task.id},
-      ${media?.source_revision === expectedRevision ? media.id : expectedRevision},${user.id},${purpose},${purpose},${key},${confirmed ? 'take' : 'take-intent'},${new Date()})`);
+      ${media?.source_revision === expectedRevision ? media.id : expectedRevision},${user.id},${purpose},${purpose},${key},${confirmed ? 'download' : 'take-intent'},${new Date()})`);
 }
 
 export function observeVideoTaskDownload(request: Request, response: Response, user: SessionUser, taskId: string, expectedRevision: string) {
@@ -167,11 +139,11 @@ export function observeVideoTaskDownload(request: Request, response: Response, u
 
 /** A complete single original transfer is observable; a saved file on disk is not. */
 export function observeWorkDownload(request: Request, response: Response, user: SessionUser, workId: string, version: string) {
-  return observeOriginalTransfer(request, response, () => recordRecommendationEvidence(user, workId, { viewerId: user.id, mediaVersion: version, kind: 'copy' }));
+  return observeOriginalTransfer(request, response, () => recordRecommendationEvidence(user, workId, { viewerId: user.id, mediaVersion: version, kind: 'copy' }, true));
 }
 
 export function observeOriginalAssetDownload(request: Request, response: Response, user: SessionUser, assetId: string) {
-  return observeOriginalTransfer(request, response, () => recordOriginalAssetTake(user, assetId));
+  return observeOriginalTransfer(request, response, () => recordOriginalAssetTake(user, assetId, true));
 }
 
 function observeOriginalTransfer(request: Request, response: Response, completed: () => Promise<void>) {

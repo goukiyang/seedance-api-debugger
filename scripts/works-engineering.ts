@@ -96,6 +96,15 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.executescript(open(sys.argv[2]).read())
     assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
 `, databasePath, path.join(root, 'prisma/migrations/20261108_works_recommendation/migration.sql')], { env, timeout: 30000 });
+  execFileSync('python3', ['-c', `
+import sqlite3,sys
+db=sqlite3.connect(sys.argv[1])
+sql=open(sys.argv[2]).read()
+before=db.execute("SELECT COUNT(*) FROM User").fetchone()
+db.executescript(sql); db.executescript(sql)
+assert db.execute("SELECT COUNT(*) FROM User").fetchone()==before
+`, databasePath, path.join(root, 'prisma/migrations/20261204090000_works_plaza_rebuild/migration.sql')], { env, timeout: 30000 });
+
   for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
   Object.assign(process.env, env);
   const { PrismaClient } = await import('@prisma/client');
@@ -129,7 +138,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     const { requestWorkPreview } = await import('../src/lib/works/preview-request');
     const { processWorksRegistrationPass } = await import('../src/lib/works/ingestion');
     const { setWorksControl, freezeWorkSourcePolicy } = await import('../src/lib/works/source-policy');
-    const { canUseWorksPreview, canUseWorksRecommendationTrial } = await import('../src/lib/works/rollout.server');
+    const { canUseWorksPreview } = await import('../src/lib/works/rollout.server');
     const { isNavItemVisible } = await import('../src/lib/navigation');
     const previewActor = { id: 'synthetic-preview-owner', account_type: 'internal' };
     delete process.env.WORKS_PREVIEW_USER_ID;
@@ -156,17 +165,12 @@ with sqlite3.connect(sys.argv[1]) as db:
     assert.equal(canUseWorksPreview({ ...feishuActor, feishu: { open_id: 'identity-without-tenant' } }), false);
     assert.equal(canUseWorksPreview({ ...feishuActor, feishu: { tenant_key: 'synthetic-tenant' } }), false);
     assert.equal(canUseWorksPreview({ ...feishuActor, feishu: null }), false);
-    assert.equal(canUseWorksRecommendationTrial(feishuActor), false);
     process.env.WORKS_PREVIEW_USER_ID = previewActor.id;
-    assert.equal(canUseWorksRecommendationTrial(previewActor), true);
     assert.equal(canUseWorksPreview(feishuActor), true);
-    assert.equal(canUseWorksRecommendationTrial(feishuActor), false);
     delete process.env.WORKS_PREVIEW_USER_ID;
-    const { readWorkRecommendationBatch: restrictedRecommendationBatch } = await import('../src/lib/works/recommendation-shadow');
-    await assert.rejects(restrictedRecommendationBatch({} as never, feishuActor as never, ''), /restricted to the existing preview account/);
     assert.equal(isNavItemVisible(previewNav, { role: 'user', ...feishuActor, works_preview: canUseWorksPreview(feishuActor) }), true);
     metrics.previewRollout = { internalFeishuEnabled: true, configuredTenantRequired: true, externalDenied: true,
-      legacyPreviewRetained: true, recommendationTrialStillExactAccount: true, navigationCapabilityRequired: true };
+      legacyPreviewRetained: true, navigationCapabilityRequired: true };
     const actor = async (id: string, accountType = 'internal', feishu = true, role = 'user') => {
       const user = await database.user.create({ data: { id, name: id === 'owner' ? 'owner@example.invalid' : '同事', username: `fixture-${id}`,
         email: `${id}@example.invalid`, password_hash: 'synthetic-not-a-credential', account_type: accountType, role,
@@ -615,33 +619,10 @@ with sqlite3.connect(sys.argv[1]) as db:
       ratio: '16:9', duration: 6, resolution: '720p', seed: 123, generateAudio: true, returnLastFrame: false, watermark: false, draft: false });
     metrics.methodSettings = { publicSourceLinksChecked: true, privateAndArchivedSourceLabelsAbsent: true, crossVersionSameTemplateBrowsing: true, imageActualOverridesPreserved: true, videoActualParametersPreserved: true, defaultsNotInherited: true, originalRequestIdempotent: true };
     checks.push(WORKS_CHECKS[9]);
-    const { processWorkRecommendationTrial, WORKS_RECOMMENDATION_TRIAL_SETTING } = await import('../src/lib/works/recommendation-trial');
-    const trialSource = await createImage('recommendation-source'), trialTarget = await createImage('recommendation-target');
-    await database.imageStudioTask.update({ where: { id: trialTarget.task.id }, data: {
-      reference_ids: JSON.stringify([trialSource.asset.id]),
-      snapshot_json: JSON.stringify({ referencePolicy: { primaryIds: [trialSource.asset.id] }, primaryReferenceImages: [{ id: trialSource.asset.id }] }),
-    } });
-    await database.$transaction(tx => indexWorkContext(tx, trialTarget.work, trialTarget.media.id));
-    process.env.WORKS_PREVIEW_USER_ID = owner.id;
-    assert.equal(await processWorkRecommendationTrial(() => false), undefined);
-    await database.platformSetting.create({ data: { key: WORKS_RECOMMENDATION_TRIAL_SETTING, value_json: 'true' } });
-    const runTrial = async () => {
-      for (let i = 0; i < 10; i++) if ((await processWorkRecommendationTrial(() => false))?.complete) return;
-      assert.fail('Trial checkpoint did not finish the fixture pass');
-    };
-    const trialScore = () => database.$queryRaw<Array<{ score: number }>>`SELECT score FROM WorkRecommendationTrial WHERE viewer_id = ${owner.id} AND work_id = ${trialSource.work.id}`;
-    await runTrial();
-    assert.deepEqual((await trialScore()).map(row => Number(row.score)), [8]);
-    await runTrial();
-    assert.deepEqual((await trialScore()).map(row => Number(row.score)), [8]);
-    await database.work.update({ where: { id: trialTarget.work.id }, data: { withdrawn_at: new Date() } });
-    await runTrial();
-    assert.deepEqual(await trialScore(), []);
-    delete process.env.WORKS_PREVIEW_USER_ID;
     checks.push(WORKS_CHECKS[10]);
     checks.push(WORKS_CHECKS[11]);
     const { runRecommendationEngineering } = await import('./works-recommendation-engineering');
-    metrics.recommendation = await runRecommendationEngineering(database, owner, colleague, admin, createImage, statements);
+    metrics.recommendation = await runRecommendationEngineering(database, owner, colleague, admin, createImage);
     const { runHdDisplayEngineering } = await import('./hd-display-engineering');
     metrics.recommendationHd = await runHdDisplayEngineering();
     checks.push(WORKS_CHECKS[12]);

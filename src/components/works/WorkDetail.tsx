@@ -8,7 +8,7 @@ import { ExperienceActions, OperationReceipt } from '@/components/experience/Exp
 import { RelativeTime } from '@/components/RelativeTime';
 import { WorkActions, reuseWorkTemplate, type WorkOperate } from './WorkActions';
 import { worksRead, WorksClientError, workWorkspaceTabId, recordWorkEvidence } from '@/lib/works/client';
-import { workAudienceLabels, type WorkActivity, type WorkCard } from '@/lib/works/types';
+import { type WorkActivity, type WorkCard } from '@/lib/works/types';
 import { AssetPlaybackCoordinator, releaseAssetMediaSource } from '@/lib/media/asset-playback';
 import { WorkMedia } from './WorkMedia';
 import { WorkPreviewImage } from './WorkPreviewImage';
@@ -17,6 +17,7 @@ import { invalidateImageReadSource } from '@/lib/media/image-read-session';
 import { authorizeTaskReuseHref } from '@/lib/navigation/task-reuse';
 import { authorizeImageReferenceHref } from '@/lib/navigation/image-reference-intent';
 import { WorkAuthor } from './WorkAuthor';
+import { WorkSharing } from './WorkSharing';
 import { WorkLearning } from './WorkLearning';
 import { WorkCompare } from './WorkCompare';
 import type { WorkContext, WorkContextGroup } from '@/lib/works/context-types';
@@ -196,7 +197,7 @@ export function WorkDetail({ id, viewerId, preparation, revision, likesRevision,
             {replacement ? <div className={styles.previewMessage} role="status"><p>媒体版本已变化，请打开当前版本后重新操作。</p><button type="button" onClick={openCurrentVersion}>打开当前版本</button></div> : mediaFailed || !previewSource ? <div className={styles.previewMessage} role="status"><p>{mediaFailed ? '预览读取未完成。' : work.previewStatus === 'preparing' ? '预览正在准备。' : '当前预览不可用。'}</p><button type="button" disabled={reading} onClick={retryPreview}>{reading ? '正在读取…' : mediaFailed ? '重试预览' : '重新读取预览'}</button></div> : work.medium === 'image' ? <button type="button" className={styles.imageZoomTrigger} onClick={() => setZoomed(true)} aria-label="放大图片"><WorkPreviewImage key={`${work.mediaVersion}:${mediaAttempt}`} work={work} preparation={preparation} attempt={mediaAttempt} onFailure={() => setMediaFailed(true)} /><span className={styles.zoomHint}><Maximize2 size={16} /></span></button> : <video key={`${work.mediaVersion}:${mediaAttempt}`} ref={video} src={previewSource!} poster={work.thumbnailUrl || undefined} controls playsInline muted preload="metadata" onError={() => setMediaFailed(true)} onLoadedMetadata={event => { if (seekTarget.current !== null) { event.currentTarget.currentTime = Math.min(seekTarget.current, event.currentTarget.duration); seekTarget.current = null; } }} onPlay={event => { detailLease.current = playback.claimDetail(`${work.id}:${work.mediaVersion}`, previewSource!, event.currentTarget); }} onPause={event => { if (detailLease.current !== null) playback.releaseDetail(detailLease.current, `${work.id}:${work.mediaVersion}`, previewSource!, event.currentTarget); detailLease.current = null; }} />}
           </div>}
           <div className={styles.detailInfo}>
-            <div className={styles.detailByline}><WorkAuthor author={work.author} onClick={() => onFilter('author', work.author.id)} /><RelativeTime value={work.completedAt} /><WorkActions work={work} busy={blocked} operate={operate} onClassify={onClassify} /></div>
+            <div className={styles.detailByline}><WorkAuthor author={work.author} onClick={() => onFilter('author', work.author.id)} /><RelativeTime value={work.completedAt} /><WorkSharing work={work} busy={blocked} operate={operate} /><WorkActions work={work} busy={blocked} operate={operate} onClassify={onClassify} /></div>
             <h1 ref={heading} tabIndex={-1} id="work-detail-title" className={styles.sourceTitle}>{source ? <a href={source.href}>{source.label}</a> : '作品详情'}</h1>
             <ExperienceActions label="继续使用作品" className={styles.detailSource}>
               {work.provenance?.template && <a href={work.provenance.tool.href}>{work.provenance.tool.label}</a>}
@@ -208,7 +209,7 @@ export function WorkDetail({ id, viewerId, preparation, revision, likesRevision,
             <WorkLearning work={work} viewerId={viewerId} disabled={blocked || comparing} onSeek={work.medium === 'video' && !comparing ? seek : undefined} />
             <details className={styles.metadata}><summary>作品信息与操作</summary>
               {work.title && <p>{work.title}</p>}
-              <p>{workAudienceLabels[work.audience]}{work.width && work.height ? ` · ${work.width} × ${work.height}` : ''}</p>
+              {work.width && work.height && <p>{work.width} × {work.height}</p>}
               {work.project && <button type="button" onClick={() => onFilter('project', work.project!.id)}>{work.project.name}</button>}
               {context?.delivery && <p>{context.delivery.label}</p>}
               {context?.method?.settings.length ? <dl className={styles.methodSettings}>{context.method.settings.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{typeof item.value === 'boolean' ? item.value ? '是' : '否' : String(item.value)}</dd></div>)}</dl> : null}
@@ -220,7 +221,6 @@ export function WorkDetail({ id, viewerId, preparation, revision, likesRevision,
                 {work.medium === 'video' && work.previewStatus === 'not-prepared' && <button type="button" disabled={blocked} onClick={() => void operate(`preview:${work.id}:${work.mediaVersion}`, `/api/works/${work.id}/preview`, { expectedMediaVersion: work.mediaVersion })}>准备轻预览</button>}
                 <button type="button" disabled={reading} onClick={retryPreview}>{reading ? '正在读取…' : '重新读取预览'}</button>
               </div>
-              {work.withdrawn && <p>已撤回分享</p>}{!work.discoverable && <p>已移出广场</p>}
             </details>
             <details open={compareOpen} onToggle={event => setCompareOpen(event.currentTarget.open)} className={styles.metadata}><summary>比较作品</summary><div ref={compareArea} className={styles.compareArea}>
               {compareOpen && <GuidedDemo kind="compare" />}

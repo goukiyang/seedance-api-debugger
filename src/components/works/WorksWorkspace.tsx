@@ -17,7 +17,6 @@ import { WorkFilterPicker } from './WorkFilterPicker';
 import { WorkDetail } from './WorkDetail';
 import { ClassifyWork, CollectionManager, useWorkCollections } from './WorkCollections';
 import { AddWorkPicker } from './AddWorkPicker';
-import { WorkDiscoveries } from './WorkDiscoveries';
 import type { WorkOperate } from './WorkActions';
 import styles from './Works.module.css';
 
@@ -34,9 +33,7 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
   const query = useMemo(() => parseWorksQuery(new URLSearchParams(paramsKey)), [paramsKey]), queryKey = worksQueryString(query).toString(), workId = searchParams.get('work') || '';
   const [ready, setReady] = useState(false), [pages, setPages] = useState<WorkPage[]>([]), [loading, setLoading] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [methodHref, setMethodHref] = useState(''), [failedDirection, setFailedDirection] = useState<'initial' | 'before' | 'after'>('initial');
   const [refresh, setRefresh] = useState(0), [detailRevision, setDetailRevision] = useState(0), [detailLikesRevision, setDetailLikesRevision] = useState(0), [collectionRevision, setCollectionRevision] = useState(0), [classify, setClassify] = useState<WorkCard | null>(null), [adding, setAdding] = useState(false), [search, setSearch] = useState(query.q || ''), [busy, setBusy] = useState<string[]>([]), [pending, setPending] = useState<PendingWorkOperation[]>([]), [restore, setRestore] = useState<WorkRestore | null>(null), [filtersOpen, setFiltersOpen] = useState(false), [filterNames, setFilterNames] = useState<Record<string, string>>({});
-  const [discoveryLayout, setDiscoveryLayout] = useState(0);
-  const discoveryResized = useCallback(() => setDiscoveryLayout(value => value + 1), []);
-  const layoutKey = `${outerLayoutKey}:${discoveryLayout}`;
+  const layoutKey = outerLayoutKey;
   const epoch = useRef(0), alive = useRef(true), loadBusy = useRef(false), pagesRef = useRef(pages), queryRef = useRef(queryKey), loadedQueryRef = useRef(queryKey), resetWindow = useRef(false), restoringList = useRef(false), operationLocks = useRef(new Set<string>()), detailOpenedHere = useRef(false), pendingDetailBack = useRef(false), navigationEpoch = useRef(0), restoreGeneration = useRef(0), workIdRef = useRef(workId), previousWorkId = useRef<string | null>(null), sentinel = useRef<HTMLDivElement>(null), autoAttempt = useRef(''), autoMore = useRef<() => void>(() => {});
   pagesRef.current = pages; queryRef.current = queryKey; workIdRef.current = workId;
   const playback = useMemo(() => new AssetPlaybackCoordinator(), []), directory = useWorkCollections(viewerId, collectionRevision);
@@ -51,6 +48,7 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
   const items = useMemo(() => pages.flatMap(page => page.items).filter((work, index, all) => all.findIndex(other => other.id === work.id) === index).filter(work => {
     if (query.scope === 'managed') return true;
     if (work.withdrawn || !work.discoverable && query.scope !== 'favorites' && !query.collection || (query.scope === 'hidden' ? !work.personal.hidden : work.personal.hidden)) return false;
+    if (query.scope === 'recommended' && work.sharing?.excluded) return false;
     if (query.scope === 'favorites' && !work.personal.favorited) return false;
     return !query.collection || work.collectionIds.includes(query.collection);
   }), [pages, query.scope, query.collection]);
@@ -101,7 +99,11 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
       restoringList.current = Boolean(!data.anchorUnavailable && position && navigation === navigationEpoch.current);
       setRestore(!data.anchorUnavailable && position && navigation === navigationEpoch.current ? { ...position, navigationEpoch: navigation, generation: ++restoreGeneration.current } : null);
       if (data.anchorUnavailable) setNotice('原位置当前不可访问，已显示附近可读作品。'); resetWindow.current = false;
-    } catch (cause) { if (alive.current && token === epoch.current) setError(cause instanceof WorksClientError && [401, 403].includes(cause.status) ? '当前账号暂时无法访问作品广场，请确认登录或权限。' : cause instanceof Error ? cause.message : '作品读取未完成'); }
+    } catch (cause) {
+      if (alive.current && token === epoch.current && cause instanceof WorksClientError && cause.code === 'WORKS_WINDOW_CHANGED') {
+        resetWindow.current = true;
+        setRefresh(value => value + 1);
+      } else if (alive.current && token === epoch.current) setError(cause instanceof WorksClientError && [401, 403].includes(cause.status) ? '当前账号暂时无法访问作品广场，请确认登录或权限。' : cause instanceof Error ? cause.message : '作品读取未完成'); }
     finally { if (alive.current && token === epoch.current) { loadBusy.current = false; setLoading(false); } }
   }, [queryKey, viewerId]);
   useEffect(() => { if (!ready) return; const token = ++epoch.current; loadBusy.current = false; pagesRef.current = []; setPages([]); setNotice(''); playback.stopAll('filter'); void load('initial', token); }, [ready, load, refresh, playback]);
@@ -115,6 +117,7 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
       const current = pagesRef.current, anchor = visibleWorkAnchor(), latest = !current[0]?.previousCursor && rect.top >= 32;
       if (!latest && !anchor) return;
       const token = epoch.current, navigation = navigationEpoch.current, params = new URLSearchParams(queryKey);
+      if (latest && query.scope === 'recommended' && current[0]) params.set('window', current[0].window);
       if (!latest && current[0]) { params.set('window', current[0].window); params.set('anchor', anchor!.id); }
       if (!latest && query.scope === 'recommended') {
         const cached = current.flatMap(page => page.items), position = cached.findIndex(work => work.id === anchor?.id);
@@ -145,6 +148,10 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
         }
         setError('');
       } catch (cause) {
+        if (!cancelled && token === epoch.current && cause instanceof WorksClientError && cause.code === 'WORKS_WINDOW_CHANGED') {
+          resetWindow.current = true;
+          setRefresh(value => value + 1);
+        }
         if (!cancelled && token === epoch.current && cause instanceof WorksClientError && [401, 403].includes(cause.status)) setError('当前账号暂时无法访问作品广场，请确认登录或权限。');
         // Keep the readable list during transient failures; the next visible refresh can recover.
       } finally { if (token === epoch.current) loadBusy.current = false; }
@@ -212,7 +219,11 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
       if (work.id !== idForPatch) return work;
       if (result.kind === 'work-editorial' && result.mediaVersion !== work.mediaVersion) return work;
       const liked = typeof result.liked === 'boolean' ? result.liked : work.personal.liked;
-      const next = { ...work, personal: { ...work.personal, liked, favorited: typeof result.favorited === 'boolean' ? result.favorited : work.personal.favorited, hidden: typeof result.hidden === 'boolean' ? result.hidden : work.personal.hidden, version: typeof result.stateVersion === 'number' ? result.stateVersion : work.personal.version }, likeCount: Math.max(0, work.likeCount + Number(liked) - Number(work.personal.liked)) };
+      const favorited = typeof result.favorited === 'boolean' ? result.favorited : work.personal.favorited;
+      const next = { ...work, personal: { ...work.personal, liked, favorited, hidden: typeof result.hidden === 'boolean' ? result.hidden : work.personal.hidden,
+        version: typeof result.stateVersion === 'number' ? result.stateVersion : work.personal.version },
+        likeCount: work.canManage ? work.likeCount : Math.max(0, work.likeCount + Number(liked) - Number(work.personal.liked)),
+        favoriteCount: work.canManage ? work.favoriteCount : Math.max(0, (work.favoriteCount || 0) + Number(favorited) - Number(work.personal.favorited)) };
       if (Array.isArray(result.collectionIds)) next.collectionIds = result.collectionIds as string[];
       if (typeof result.collectionId === 'string' && typeof result.active === 'boolean') next.collectionIds = result.active ? Array.from(new Set([...work.collectionIds, result.collectionId])) : work.collectionIds.filter(id => id !== result.collectionId);
       if (typeof result.discoverable === 'boolean') next.discoverable = result.discoverable;
@@ -244,7 +255,7 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
     if (operationLocks.current.has(key)) return null; operationLocks.current.add(key); setBusy(old => [...old, key]);
     const isLike = url.endsWith('/state') && body.action === 'like';
     if (!isLike) { setNotice(''); setMethodHref(''); }
-    try { const result = await worksMutate(viewerId, key, url, body, method); if (!alive.current) return null; await applyResult(result, key); if (!isLike && body.action !== 'favorite') setNotice(url.endsWith('/publish') ? '已加入我的作品，点击刷新查看新作品。' : url.endsWith('/reference') ? '已加入生成工作区' : result.kind === 'work-editorial' ? body.action === 'feature' ? result.featured ? '已设为精选，分享范围不变' : '已取消精选' : result.nominated ? '已提交新作候选，分享范围不变' : '已撤下新作候选' : '已保存'); return result; }
+    try { const result = await worksMutate(viewerId, key, url, body, method); if (!alive.current) return null; await applyResult(result, key); if (!isLike && !['favorite', 'set-audience'].includes(String(body.action))) setNotice(url.endsWith('/publish') ? '已加入我的作品，点击刷新查看新作品。' : url.endsWith('/reference') ? '已加入生成工作区' : result.kind === 'work-editorial' ? body.action === 'feature' ? result.featured ? '已设为精选，分享范围不变' : '已取消精选' : result.nominated ? '已提交新作候选，分享范围不变' : '已撤下新作候选' : '已保存'); return result; }
     catch (cause) { if (alive.current) { setNotice(cause instanceof Error ? cause.message : '操作未完成'); if (cause instanceof WorksClientError && cause.status === 409 && (key.startsWith('work:') || key.startsWith('method:'))) { setDetailRevision(value => value + 1); void worksRead<{ viewerId: string; work: WorkCard }>(`/api/works/${encodeURIComponent(key.slice(key.indexOf(':') + 1))}`, viewerId).then(data => { if (alive.current) updateWork(data.work); }).catch(() => {}); } } return null; }
     finally { operationLocks.current.delete(key); if (alive.current) { setBusy(old => old.filter(item => item !== key)); setPending(pendingWorkOperations(viewerId)); } }
   }, [viewerId, applyResult, updateWork]);
@@ -343,7 +354,6 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
         ...(query.collection ? [{ id: 'collection', label: directory.collections.find(item => item.id === query.collection)?.name || '已选集合',
           remove: () => updateQuery({ collection: undefined }) }] : []),
       ]} clear={clearFilters} />
-      {query.scope === 'recommended' && <WorkDiscoveries viewerId={viewerId} queryKey={queryKey} revision={detailRevision + refresh} playback={playback} onOpen={open} onLayout={discoveryResized} operate={operate} busyKeys={busyKeys} navigationEpoch={navigationEpoch} />}
       <section className={styles.feed} aria-label="作品内容">{first?.previousCursor && <div className={styles.pageControl}><button type="button" disabled={loading} onClick={() => void load('before')}>读取前面的作品</button></div>}
         {error && failedDirection !== 'after' && <OperationReceipt className={styles.readError} status={error}
           actions={<button type="button" disabled={loading} onClick={() => void load(failedDirection)}>重试读取</button>} />}

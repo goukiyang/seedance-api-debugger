@@ -3175,3 +3175,27 @@ model CharacterFusionOperation {
   @@index([workspace_id, created_at])
   @@index([owner_id, target_kind, created_at])
 }
+
+model WorkVisibility {
+  work_id                 String   @id
+  audience                String?
+  audience_changed_at     DateTime?
+  recommendation_excluded Boolean @default(false)
+}
+
+model WorkProjectAudienceFence {
+  id         String   @id @default(cuid())
+  project_id String
+  ceiling    Int
+  created_at DateTime
+  @@index([project_id, created_at])
+}
+
+model WorkFeedSnapshot {
+  id         String   @id @default(uuid())
+  owner_id   String
+  query_hash String
+  pages_json String
+  expires_at DateTime
+  @@index([expires_at])
+}

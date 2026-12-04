@@ -131,6 +131,6 @@ export function WorksMasonry({ items, playback, contextKey, detailOpen, layoutKe
       {work.editorial?.featured && <span className={styles.featureBadge}>精选</span>}
       {canReuse && <button type="button" className={styles.reuseButton} data-work-action="reuse" disabled={busy} onClick={() => void reuse(work)}><span>一键参考</span><ArrowUpRight size={15} aria-hidden="true" /></button>}
     </div>
-    <WorkCardInfo work={work} onAuthor={() => onFilter('author', work.author.id)} />
+    <WorkCardInfo work={work} operate={operate} busy={busy} onAuthor={() => onFilter('author', work.author.id)} />
   </article>; })}</div>;
 }

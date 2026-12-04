@@ -3,7 +3,6 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { appendRecommendationEvent, recommendationKey, type RecommendationEvent } from './recommendation-events';
 import { canUseWorksPreview } from './rollout.server';
-import { ensureAutomaticWorkDiscovery, WORK_DISCOVERY_DAYS } from './editorial';
 import { readSuccessfulWorkMethodUse } from './method-reference';
 
 const object = (text: string | null) => {
@@ -94,23 +93,6 @@ async function collectInputs(workId: string, db: typeof prisma) {
 
 /** Durable seek recovery also covers sources created before this consumer existed. */
 export async function collectRecommendationSourcePass(shouldStop: () => boolean, db = prisma) {
-  const discoveryKey = 'automatic-work-discovery:v1';
-  const since = new Date(Date.now() - WORK_DISCOVERY_DAYS * 86400000);
-  const discovery = await db.workDiscoveryCheckpoint.upsert({ where: { source_kind: discoveryKey },
-    create: { source_kind: discoveryKey, cursor_at: since, cursor_id: '' }, update: {} });
-  const repairDue = discovery.cursor_id !== '' || !discovery.cycles || Date.now() - discovery.updated_at.getTime() >= 60_000;
-  const candidates = repairDue ? await db.work.findMany({ where: { completed_at: { gte: since },
-    current_version_id: { not: null }, discoverable: true, withdrawn_at: null,
-    OR: [{ admitted_at: { gt: discovery.cursor_at || since } }, { admitted_at: discovery.cursor_at || since, id: { gt: discovery.cursor_id || '' } }],
-  }, orderBy: [{ admitted_at: 'asc' }, { id: 'asc' }], take: 12 }) : [];
-  for (const work of candidates) {
-    if (shouldStop()) return;
-    await ensureAutomaticWorkDiscovery(db, work);
-    await db.workDiscoveryCheckpoint.update({ where: { source_kind: discoveryKey }, data: { cursor_at: work.admitted_at, cursor_id: work.id } });
-  }
-  if (repairDue && candidates.length < 12) await db.workDiscoveryCheckpoint.update({ where: { source_kind: discoveryKey },
-    data: { cursor_at: since, cursor_id: '', cycles: { increment: 1 } } });
-  if (shouldStop()) return;
   // New completions have their own high-water mark, ahead of the bounded historical repair.
   const liveKey = 'recommendation-live-sources:v1';
   const live = await db.workDiscoveryCheckpoint.upsert({ where: { source_kind: liveKey },

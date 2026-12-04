@@ -1,6 +1,9 @@
 export const WORKS_PROTOCOL = 'works.v1' as const;
 export type WorkMedium = 'image' | 'video';
 export type WorkAudience = 'source' | 'team' | 'project' | 'private';
+export type WorkShareAudience = Exclude<WorkAudience, 'source'>;
+export type WorkSharing = { audience: WorkShareAudience; selection?: WorkShareAudience | null; maximum: WorkShareAudience; teamProject: boolean; excluded: boolean };
+export const workShareLabels: Record<WorkShareAudience, string> = { team: '全体同事可看', project: '仅项目组可看', private: '仅自己可看' };
 export type WorkSourceKind = 'image_task' | 'video_task' | 'multiview_work' | 'upload_asset';
 export type WorkPersonal = { liked: boolean; favorited: boolean; hidden: boolean; version: number };
 export type WorkActivity = { views: number; reuses: number };
@@ -15,6 +18,8 @@ export type WorkCard = {
   reuse: { assetId?: string; referenceImageId?: string } | null;
   sourceHref: string | null; audience: WorkAudience; canManage: boolean;
   discoverable: boolean; withdrawn: boolean; personal: WorkPersonal;
+  sharing?: WorkSharing;
+  favoriteCount?: number;
   likeCount: number; collectionIds: string[]; activity?: WorkActivity;
   provenance?: WorkProvenance;
   editorial?: { version: number; featured: boolean; nominated: boolean; nominationExpired: boolean; canFeature: boolean; canNominate: boolean };
@@ -37,7 +42,8 @@ export type WorkStateMutation = WorkMutationIdentity & {
   expectedVersion: number; expectedMediaVersion: string;
 };
 export type WorkLifecycleMutation = WorkMutationIdentity & {
-  action: 'exclude' | 'restore-discovery' | 'withdraw' | 'restore-sharing';
+  action: 'exclude' | 'restore-discovery' | 'withdraw' | 'restore-sharing' | 'set-audience' | 'exclude-recommendation' | 'restore-recommendation';
+  audience?: WorkShareAudience;
   expectedRevision: number; expectedMediaVersion: string;
 };
 export type WorkEditorialMutation = WorkMutationIdentity & {
