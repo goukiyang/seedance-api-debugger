@@ -60,5 +60,22 @@ export async function publicUsage(context: { customer: ApiCustomer; user: { id: 
         || r.task.delivery_status === 'failed' && (r.task.delivery_attempts ?? 0) >= 6,
       reserved_points: r.reserved_points, charged_points: s?.type === 'task_success_deduct' ? Math.abs(s.amount) : 0,
       fee_status: s ? s.type === 'task_success_deduct' ? 'charged' : 'refunded' : 'reserved', created_at: r.created_at.toISOString() }; }),
-    next_cursor: records.length > 50 ? records[49].id : null };
+    next_cursor: records.length > 50 ? records[49].id : null,
+    image_records: await imageUsageRecords(context.customer.id, context.user.id, agentId) };
+}
+
+/** Image requests share the customer's account; each record is one site image batch. */
+async function imageUsageRecords(customerId: string, userId: string, agentId?: string) {
+  const rows = await prisma.apiImageRequest.findMany({ where: { customer_id: customerId, ...(agentId ? { agent_id: agentId } : {}) },
+    orderBy: { id: 'desc' }, take: 50 });
+  const tasks = rows.length ? await prisma.imageStudioTask.findMany({ where: { batch_id: { in: rows.map(r => r.batch_id) }, owner_id: userId },
+    select: { id: true, batch_id: true } }) : [];
+  const ledgers = tasks.length ? await prisma.creditLedger.findMany({ where: { related_task_id: { in: tasks.map(t => t.id) }, user_id: userId,
+    type: 'task_success_deduct' }, select: { related_task_id: true, amount: true } }) : [];
+  return rows.map(r => {
+    const ids = new Set(tasks.filter(t => t.batch_id === r.batch_id).map(t => t.id));
+    return { id: r.id, request_id: r.request_id, agent_id: r.agent_id, key_id: r.key_id, count: r.count, reserved_points: r.reserved_points,
+      charged_points: ledgers.filter(l => l.related_task_id && ids.has(l.related_task_id)).reduce((sum, l) => sum + Math.abs(l.amount), 0),
+      created_at: r.created_at.toISOString() };
+  });
 }

@@ -54,8 +54,12 @@ function isApprovalTypeValue(value: string | null): value is typeof APPROVAL_TYP
   return Boolean(value && APPROVAL_TYPE_VALUES.includes(value as typeof APPROVAL_TYPE_VALUES[number]));
 }
 
-function typeLabel(type: string) {
-  if (type === 'member_api_access') return 'API 使用权限';
+function typeLabel(type: string, scopeJson?: string | null) {
+  if (type === 'member_api_access') {
+    let image = false;
+    try { image = JSON.parse(scopeJson || '{}')?.product === 'image'; } catch { /* Older records are video approvals. */ }
+    return image ? '图片 API 使用权限' : '视频 API 使用权限';
+  }
   if (type === 'video_creation_1080p') return '本次高清创作';
   if (type === 'video_delivery_reopen') return '交付重开';
   return APPROVAL_TYPE_OPTIONS.find(([value]) => value === type)?.[1] || type;
@@ -244,7 +248,7 @@ export default function ApprovalsPage() {
     setMessage('');
     const label = action === 'approve' ? '通过' : '拒绝';
     const owner = actorId;
-    await prompt(`${label}审批：${typeLabel(approval.type)}`, action === 'approve' ? '审批通过' : '审批拒绝', { title: '审批理由', confirmLabel: `确认${label}`, allowEmpty: true, multiline: true, maxLength: null, onSubmit: async decisionReason => {
+    await prompt(`${label}审批：${typeLabel(approval.type, approval.scope_json)}`, action === 'approve' ? '审批通过' : '审批拒绝', { title: '审批理由', confirmLabel: `确认${label}`, allowEmpty: true, multiline: true, maxLength: null, onSubmit: async decisionReason => {
       if (!owner || decisionActor.current !== owner || isClientSessionBlocked()) throw new Error('账号已变化，请返回原账号核对审批。');
       const res = await fetch(`/api/approvals/${approval.id}`, {
         method: 'PATCH',
@@ -389,7 +393,7 @@ export default function ApprovalsPage() {
             <tbody>
               {approvals.map((approval) => (
                 <tr key={approval.id}>
-                  <td>{typeLabel(approval.type)}</td>
+                  <td>{typeLabel(approval.type, approval.scope_json)}</td>
                   <td>
                     {approval.project ? (
                       <Link className="link" href={`/projects/${approval.project.id}`}>{approval.project.name}</Link>

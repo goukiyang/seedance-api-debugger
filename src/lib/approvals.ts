@@ -1,7 +1,7 @@
 import type { ApprovalRecord, Prisma } from '@prisma/client';
 import { createInAppNotification, notifyProjectOwner } from '@/lib/notifications';
 import { adjustProjectBudget, ensureProjectBudgetAccount } from '@/lib/projects/budget';
-import { MEMBER_API_APPROVAL } from '@/lib/customer-api/auth';
+import { API_PRODUCT_LABELS, MEMBER_API_APPROVAL, memberApiApprovalProduct } from '@/lib/customer-api/auth';
 import { assertMemberApiApprovalReady } from '@/lib/customer-api/members';
 
 type ApprovalClient = Prisma.TransactionClient;
@@ -508,10 +508,11 @@ export async function decideApproval(
   const approved = input.action === 'approve';
   if (approved && approval.type === MEMBER_API_APPROVAL) {
     await assertMemberApiApprovalReady(tx, input.approverUserId, approval.requester_user_id);
+    const product = API_PRODUCT_LABELS[memberApiApprovalProduct(approval.scope_json)];
     await createInAppNotification(tx, {
       targetUserId: approval.requester_user_id, actorUserId: input.approverUserId,
-      type: 'approval_member_api_access_approved', title: 'API 使用权限已通过',
-      body: '请到个人页领取你的 API Key。', approvalId: approval.id,
+      type: 'approval_member_api_access_approved', title: `${product} API 使用权限已通过`,
+      body: `请到个人页领取你的${product} API Key。`, approvalId: approval.id,
     });
   }
   let effectProjectId: string | null = null;

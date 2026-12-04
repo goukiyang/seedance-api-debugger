@@ -97,3 +97,38 @@ api "$SD2_API_BASE/api/v1/usage"
 W08 未开始。发布前必须增量应用新表，备份现有数据库和私有媒体目录，核查磁盘与 ffmpeg、HTTPS 签名地址、足够强的服务端 SESSION_SECRET，以及全部在途消费者。新任务持久保存独立的原上游配置/凭据引用；凭据存于服务端数据库，不对客户返回，数据库备份必须按秘密管理。私有媒体位于既有受保护上传存储下的 `api-clients` 子目录，须作为永久媒体一同备份，不纳入临时上传清理。
 
 回退先关闭新受理，保留新表、原请求、账本、凭据引用和私有原件，并保留本版可完成 API 在途任务的查询/结算/媒体消费者。旧消费者不识别客户私有媒体及冻结上游配置，不能直接回旧程序继续处理新 API 任务。未取得具体生产确认、许可/售价/容量条件或隔离安全证据前不得对外开放。
+
+## 图片 API（独立图片 Key）
+
+站内生图型号以同一套 `/api/v1` 协议开放，使用**独立的图片 Key**（明文前缀 `sd2_img_`）。图片 Key 与视频 Key（`sd2_live_`）分别申请、分别领取、分别吊销，互不通用：拿视频 Key 调 `/api/v1/images/*` 或拿图片 Key 调视频接口都返回 `403 KEY_PRODUCT_MISMATCH`。
+
+- 开通：本期只开放给有站内生图权限的成员。在「个人页 → API 使用权限 → 图片 API」申请，审批通过后本人领取，明文只显示一次。
+- 价格：与网页生图同一套价格、同一个积分账户。报价、冻结、成功扣点、失败退款、按实际计费补扣/退回全部沿用站内账本，不另设 API 价目。
+- 型号与规格：以 `GET /api/v1/images/models` 为准，每个型号返回可选质量、分辨率、比例、最多张数（8）和参考图上限。只列出当前通道和计费都已就绪的型号；通道一律走该型号的站内默认路由。
+- 参考图：先用上面的 `/api/v1/assets/uploads` 流程上传（图片 Key 同样带 `assets:write`），把得到的 `asset.id` 放进 `reference_assets`。
+- `input` 只接受 `model, prompt, count, quality, resolution, aspect_ratio, reference_assets`，多一个字段就拒绝；不接受站内模块、模板、项目或通道参数。API 生成不继承任何站内模板或全局上下文。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/images/models` | 可用型号与规格 |
+| POST | `/api/v1/images/quotes` | `{input, max_cost_points}` → `{id, input, points, unit_points, billing_mode, max_cost_points, expires_at}` |
+| POST | `/api/v1/images/tasks` | 头 `Idempotency-Key` + 扣费声明，体 `{quote_id, input}`，首次受理 202，重放 200 |
+| GET | `/api/v1/images/requests/{requestId}` | 按原请求号恢复 |
+| GET | `/api/v1/images/tasks/{id}` | 总状态、每张图状态、`fee_status`（reserved / charged / refunded） |
+| GET/HEAD | `/api/v1/images/tasks/{id}/images/{n}/content` | 下载第 n 张（从 0 开始），支持 Range |
+
+`billing_mode=actual` 的型号按实际用量结算：受理时按报价冻结，完成后以 `charged_points` 为准，多退少补都在站内账本里完成。报价是一次性的：一份报价只能受理一个原请求号，换号需要重新报价。提交真实生成同样须带 `X-Paid-Generation-Intent: user_authorized_real_provider` 与 `X-Paid-Generation-Reason: customer_authorized_image_generation`。
+
+任务状态：`queued / running / succeeded / partially_succeeded / failed / cancelled`。每张图有自己的 `status` 与 `content_url`，部分成功时只对成功的图扣点。提交超时只查 `GET /api/v1/images/requests/{原请求号}`，不换号重发。
+
+完整可恢复示例：[image_client.py](image_client.py)（仅 Python 标准库，运行即可能产生真实费用）。
+
+```bash
+export SD2_API_BASE='https://管理员提供的域名'
+# 在终端安全设置 SD2_API_KEY（图片 Key，sd2_img_ 开头）。
+python3 image_client.py --list-models
+python3 image_client.py --state ./image-request.json --model gpt-image-2 --prompt '一只橘猫坐在窗台' \
+  --count 2 --max-cost-points 20 --output-dir ./images
+```
+
+`/api/v1/usage` 的返回中，`image_records` 列出图片请求（按 Agent、Key 归因），视频记录保持原字段不变。

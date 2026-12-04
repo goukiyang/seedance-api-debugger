@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { runSeamlessDelivery, SEAMLESS_STEPS } from './seamless-release.mjs';
 import { classifySynchronousRows, renderRoute, renderShadowUnit, renderRetainedStaticLocation, readCurrentBuildEvidence, RUNTIME_ROWS_READER, findOldRootProcesses, processIdentity } from './seamless-web.mjs';
 import { privateDataBytes, verifyShadowStart } from './seamless-shadow-start.mjs';
-import { assertSeamlessCompatible, CUSTOMER_API_MIGRATION, digest } from './seamless-policy.mjs';
+import { assertSeamlessCompatible, CUSTOMER_API_MIGRATION, IMAGE_API_MIGRATION, digest } from './seamless-policy.mjs';
 import bridges from './seamless-bridges.mjs';
 const checks = [], check = (name, fn) => { fn(); checks.push(name); };
 check('private policy data retains app ownership and mode0600; group-readable copies and foreign owners are refused', () => {
@@ -178,6 +178,17 @@ check('malformed admission refuses drain', () => assert.throws(() => classifySyn
     const outdated = { ...compatible, sourceFiles: old.sourceFiles };
     assert.throws(() => assertSeamlessCompatible(previous, main, outdated, read, reviewed, outdated), /retain the main persisted schema/);
     assert.equal(assertSeamlessCompatible(previous, main, compatible, read, reviewed, compatible).sameSchema, false);
+  });
+  check('staged image API schema is admitted only as a new reviewed migration with a matching guard', () => {
+    const schemaFile = 'prisma/schema.prisma';
+    const main = { ...next, sourceFiles: { ...next.sourceFiles, [schemaFile]: 'expanded', [IMAGE_API_MIGRATION]: 'additive' } };
+    const compatible = { ...guard, source: 'fresh-guard', sourceFiles: main.sourceFiles };
+    const reviewed = { ...bridges, [schemaFile]: { previous: 'x', current: 'expanded' },
+      [IMAGE_API_MIGRATION]: { previous: null, current: 'additive' } };
+    assert.deepEqual(assertSeamlessCompatible(previous, main, compatible, read, reviewed, compatible).stagedMigrations, [IMAGE_API_MIGRATION]);
+    const other = { ...main, sourceFiles: { ...main.sourceFiles, 'prisma/migrations/29990101000000_unreviewed/migration.sql': 'x' } };
+    assert.throws(() => assertSeamlessCompatible(previous, other, { ...compatible, sourceFiles: other.sourceFiles }, read, reviewed,
+      { ...compatible, sourceFiles: other.sourceFiles }), /Only reviewed additive migrations/);
   });
   check('changed recovery artifact is refused', () => assert.throws(() => assertSeamlessCompatible(previous, next, { ...guard, source: 'other' }, read, bridges)));
 }

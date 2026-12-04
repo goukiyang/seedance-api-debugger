@@ -1,5 +1,7 @@
 # SD2 视频生成 API 外部接入说明
 
+> 生图型号的开放接口（独立图片 Key，`/api/v1/images/*`）见 [api-contracts/customer-api/README.md](../api-contracts/customer-api/README.md) 的「图片 API」一节。
+
 本文面向外部系统接入方，说明如何通过 SD2 后台配置的 API token 调用 Seedance 2.0 / 2.5 视频生成能力，并让生成任务、点数扣费、成本记录和后台审计进入同一套 SD2 管理系统。
 
 ## 1. 接入范围

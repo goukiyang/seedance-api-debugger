@@ -283,6 +283,7 @@ const publicUsageFixtures = [
       'src/lib/works/method-reference.ts', 'src/lib/image-studio/pricing-state.ts',
       'src/lib/image-studio/access.ts', 'src/lib/image-studio/external-access.server.ts',
       'src/lib/image-studio/external-admission.ts', 'src/lib/projects/permissions.ts',
+      'src/lib/image-studio/headless-source.ts',
     ] },
   { file: 'scripts/studio-definition-rebase-engineering.ts', schema: 'studio-definition-rebase-engineering.v1',
     databaseFlag: 'applicationDatabaseOpened', sources: [

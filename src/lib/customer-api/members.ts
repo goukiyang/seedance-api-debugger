@@ -3,7 +3,9 @@ import { readCreditSummary } from '@/lib/credits/policy';
 import { queueMemberApiApproval } from '@/lib/approvals/feishu-notifications';
 import { PUBLIC_IP_MODEL } from './contracts';
 import { isInternalApiAccount } from './account-eligibility';
-import { API_SCOPES, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, type ApiTx } from './auth';
+import { apiProductScopes, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
+import { MEMBER_IMAGE_MODELS } from './image-contracts';
+import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 
 const boundKeyFields = { id: true, prefix: true, expires_at: true } as const;
 
@@ -16,33 +18,47 @@ async function activeMember(tx: ApiTx, userId: string) {
   return user;
 }
 
+/** The image API never widens who can generate images: it follows the web's own image permission. */
+function assertProductAllowed(user: Awaited<ReturnType<typeof activeMember>>, product: ApiProduct) {
+  if (product === 'image' && !canUseCompanyTemplates(user)) {
+    throw new CustomerApiError('IMAGE_ACCESS_REQUIRED', '当前账号没有站内生图权限，不能申请图片 API。', 403);
+  }
+}
+
 async function requireMemberApiAccount(tx: ApiTx, userId: string) {
   const customer = await tx.apiCustomer.findUnique({ where: { user_id: userId } });
   if (!customer?.read_enabled) throw new CustomerApiError('MEMBER_API_UNAVAILABLE', '此账号的 API 接入暂不可用。', 409);
   return customer;
 }
 
-export async function memberApiStatus(userId: string) {
-  await activeMember(prisma, userId);
-  const [approval, credits, customer] = await Promise.all([
-    memberApiApproval(prisma, userId),
-    readCreditSummary(prisma, userId),
-    prisma.apiCustomer.findUnique({ where: { user_id: userId }, include: { keys: { where: { active: true }, take: 1, select: boundKeyFields } } }),
-  ]);
+async function productStatus(userId: string, product: ApiProduct, eligible: boolean, customer: { read_enabled: boolean; keys: Array<{ id: string; prefix: string; expires_at: Date; product: string }> } | null) {
+  const approval = await memberApiApproval(prisma, userId, product);
+  const key = customer?.keys.find(item => item.product === product) || null;
   return {
+    eligible,
     status: approval?.status || 'unrequested',
     decisionReason: approval?.decision_reason || null,
-    key: customer?.keys[0] || null,
-    canCreate: approval?.status === 'approved' && approval.effect_status === 'applied'
-      && !!customer?.read_enabled,
-    available: credits.available,
+    key: key ? { id: key.id, prefix: key.prefix, expires_at: key.expires_at } : null,
+    canCreate: approval?.status === 'approved' && approval.effect_status === 'applied' && !!customer?.read_enabled,
   };
 }
 
-export async function requestMemberApi(userId: string) {
+/** Top-level fields stay the video status for existing clients; `products` carries both. */
+export async function memberApiStatus(userId: string) {
+  const user = await activeMember(prisma, userId);
+  const [credits, customer] = await Promise.all([
+    readCreditSummary(prisma, userId),
+    prisma.apiCustomer.findUnique({ where: { user_id: userId }, include: { keys: { where: { active: true }, select: { ...boundKeyFields, product: true } } } }),
+  ]);
+  const [video, image] = await Promise.all([productStatus(userId, 'video', true, customer), productStatus(userId, 'image', canUseCompanyTemplates(user), customer)]);
+  return { ...video, available: credits.available, products: { video, image } };
+}
+
+export async function requestMemberApi(userId: string, product: ApiProduct = 'video') {
   return prisma.$transaction(async tx => {
     const user = await activeMember(tx, userId);
-    const prior = await memberApiApproval(tx, userId);
+    assertProductAllowed(user, product);
+    const prior = await memberApiApproval(tx, userId, product);
     if (prior?.status === 'pending' || prior?.status === 'approved') return;
     let customer = await tx.apiCustomer.findUnique({ where: { user_id: userId } });
     if (!customer) {
@@ -58,7 +74,7 @@ export async function requestMemberApi(userId: string) {
       } });
     }
     const approval = await tx.approvalRecord.create({ data: {
-      type: MEMBER_API_APPROVAL, requester_user_id: userId, scope_json: JSON.stringify({ customer_id: customer.id }),
+      type: MEMBER_API_APPROVAL, requester_user_id: userId, scope_json: JSON.stringify({ customer_id: customer.id, product }),
     } });
     await queueMemberApiApproval(tx, approval.id, user);
   });
@@ -77,25 +93,31 @@ export async function assertMemberApiApprovalReady(tx: ApiTx, approverId: string
   await requireMemberApiAccount(tx, memberId);
 }
 
-export function claimMemberApiKey(userId: string) {
+export function claimMemberApiKey(userId: string, product: ApiProduct = 'video') {
   return prisma.$transaction(async tx => {
     const user = await activeMember(tx, userId);
-    const approval = await memberApiApproval(tx, userId);
+    assertProductAllowed(user, product);
+    const approval = await memberApiApproval(tx, userId, product);
     if (approval?.status !== 'approved' || approval.effect_status !== 'applied') {
       throw new CustomerApiError('APPROVAL_REQUIRED', 'API 使用权限尚未批准。', 403);
     }
     const customer = await requireMemberApiAccount(tx, userId);
-    if (await tx.apiKey.findFirst({ where: { customer_id: customer.id, active: true }, select: { id: true } })) {
+    // An expired key can no longer call anything; claiming a new one retires it instead of asking for a revoke first.
+    await tx.apiKey.updateMany({ where: { customer_id: customer.id, product, active: true, expires_at: { lte: new Date() } }, data: { active: false } });
+    if (await tx.apiKey.findFirst({ where: { customer_id: customer.id, product, active: true }, select: { id: true } })) {
       throw new CustomerApiError('KEY_ALREADY_BOUND', '账号已绑定 Key，请在个人页核对。', 409);
     }
-    const secret = newApiKey();
+    const secret = newApiKey(product);
     const expiresAt = new Date(Math.min(user.expires_at?.getTime() ?? Infinity, Date.now() + 365 * 86_400_000));
     const key = await tx.apiKey.create({ data: {
-      customer_id: customer.id, name: '成员 API Key', agent_id: 'member-api', digest: secret.digest, prefix: secret.prefix,
-      expires_at: expiresAt, scopes_json: JSON.stringify(API_SCOPES), models_json: JSON.stringify([PUBLIC_IP_MODEL]), requests_per_minute: 30,
+      customer_id: customer.id, name: product === 'image' ? '成员图片 API Key' : '成员 API Key', product,
+      agent_id: product === 'image' ? 'member-image-api' : 'member-api', digest: secret.digest, prefix: secret.prefix,
+      expires_at: expiresAt, scopes_json: JSON.stringify(apiProductScopes(product)),
+      models_json: JSON.stringify(product === 'image' ? MEMBER_IMAGE_MODELS : [PUBLIC_IP_MODEL]), requests_per_minute: 30,
     }, select: boundKeyFields });
     await tx.operationLog.create({ data: {
       operator_id: userId, action: 'customer_api_member_issue_key', target_type: 'ApiKey', target_id: key.id,
+      detail: JSON.stringify({ product }),
     } });
     return { token: secret.token, key };
   });

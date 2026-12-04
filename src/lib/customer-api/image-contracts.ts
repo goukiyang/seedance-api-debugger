@@ -1,0 +1,85 @@
+import { prisma } from '@/lib/prisma';
+import { exceedsGenerationPromptLimit } from '@/lib/prompt/limits';
+import {
+  IMAGE_STUDIO_MODEL_LABELS, IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS, IMAGE_STUDIO_NEW_REQUEST_MODELS,
+  defaultImageStudioQuality, imageStudioNewQualityOptions, type ImageStudioModel,
+} from '@/lib/image-studio/model-catalog';
+import { STUDIO_RATIOS } from '@/lib/image-studio/ratios';
+import { MAX_REFERENCE_IMAGES } from '@/lib/image-studio/limits';
+import { defaultImageResolution, supportsStudioFourToOne } from '@/lib/image-generation/resolution';
+import { resolveImageGenerationRequestChannel } from '@/lib/integrations/image-generation-defaults';
+import { getImageGenerationSettingsForModel, isImageGenerationApiReady } from '@/lib/integrations/image-generation';
+import { CustomerApiError, digest, stringList, type ApiContext } from './auth';
+
+/** A member image key follows every model the site publishes for new requests, at web prices. */
+export const ALL_IMAGE_MODELS = '*';
+export const MEMBER_IMAGE_MODELS = [ALL_IMAGE_MODELS];
+export const IMAGE_API_MAX_COUNT = 8;
+
+export type ApiImageInput = {
+  model: ImageStudioModel; prompt: string; count: number; quality: string; resolution: string; aspect_ratio: string;
+  reference_assets: string[];
+};
+
+function keyAllows(context: ApiContext, model: string) {
+  const allowed = stringList(context.key.models_json);
+  return allowed.includes(ALL_IMAGE_MODELS) || allowed.includes(model);
+}
+
+export function assertImageModel(context: ApiContext, model: string) {
+  if (context.product !== 'image' || !keyAllows(context, model)) throw new CustomerApiError('MODEL_DENIED', '该型号未开放给此 Key。', 403);
+}
+
+export function imageModelCapabilities(model: ImageStudioModel) {
+  return {
+    id: model, label: IMAGE_STUDIO_MODEL_LABELS[model],
+    qualities: imageStudioNewQualityOptions(model), default_quality: defaultImageStudioQuality(model),
+    resolutions: IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS[model], default_resolution: defaultImageResolution(model),
+    aspect_ratios: STUDIO_RATIOS.filter(ratio => ratio !== '4:1' || supportsStudioFourToOne(model)), default_aspect_ratio: 'auto',
+    max_count: IMAGE_API_MAX_COUNT, max_reference_images: MAX_REFERENCE_IMAGES,
+  };
+}
+
+/** Listing is advisory: the quote is the authority on route, price and readiness at that moment. */
+export async function availableImageModels(context: ApiContext) {
+  const models = IMAGE_STUDIO_NEW_REQUEST_MODELS.filter(model => keyAllows(context, model));
+  const ready = await Promise.all(models.map(async model => {
+    try {
+      const channel = await resolveImageGenerationRequestChannel(model, undefined, prisma, defaultImageStudioQuality(model));
+      return isImageGenerationApiReady(await getImageGenerationSettingsForModel(model, prisma, channel || 'original'));
+    } catch { return false; }
+  }));
+  return models.filter((_, index) => ready[index]).map(imageModelCapabilities);
+}
+
+export function normalizeImageInput(value: unknown): ApiImageInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CustomerApiError('INVALID_INPUT', '需要 input 对象。');
+  const v = value as Record<string, unknown>;
+  const allowed = ['model', 'prompt', 'count', 'quality', 'resolution', 'aspect_ratio', 'reference_assets'];
+  if (Object.keys(v).some(k => !allowed.includes(k))) throw new CustomerApiError('UNKNOWN_FIELD', 'input 包含不支持的字段；请仅使用协议中的参数。');
+  const model = IMAGE_STUDIO_NEW_REQUEST_MODELS.find(item => item === v.model);
+  if (!model) throw new CustomerApiError('INVALID_MODEL', '型号无效；请以 GET /api/v1/images/models 为准。');
+  if (typeof v.prompt !== 'string' || !v.prompt.trim() || v.prompt.length > 20000 || Boolean(exceedsGenerationPromptLimit(v.prompt))) {
+    throw new CustomerApiError('INVALID_INPUT', '提示词不能为空且不能超过 20000 字。');
+  }
+  const capabilities = imageModelCapabilities(model);
+  const count = v.count ?? 1;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > IMAGE_API_MAX_COUNT) throw new CustomerApiError('INVALID_COUNT', `count 需为 1 到 ${IMAGE_API_MAX_COUNT} 的整数。`);
+  const quality = v.quality ?? capabilities.default_quality;
+  const resolution = v.resolution ?? capabilities.default_resolution;
+  const ratio = v.aspect_ratio ?? 'auto';
+  if (typeof quality !== 'string' || !(capabilities.qualities as string[]).includes(quality)
+    || typeof resolution !== 'string' || !(capabilities.resolutions as string[]).includes(resolution)
+    || typeof ratio !== 'string' || ratio !== 'auto' && !capabilities.aspect_ratios.includes(ratio)) {
+    throw new CustomerApiError('INVALID_SPECIFICATION', '质量、分辨率或比例不受此型号支持。');
+  }
+  const refs = v.reference_assets ?? [];
+  if (!Array.isArray(refs) || refs.length > MAX_REFERENCE_IMAGES
+    || refs.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(id)) || new Set(refs).size !== refs.length) {
+    throw new CustomerApiError('INVALID_ASSET', `参考图最多 ${MAX_REFERENCE_IMAGES} 张，且编号不能重复。`);
+  }
+  return { model, prompt: v.prompt.trim(), count, quality, resolution, aspect_ratio: ratio, reference_assets: refs as string[] };
+}
+
+export function imageInputHash(input: ApiImageInput) { return digest(JSON.stringify(input)); }
+export function imageRequestFingerprint(input: ApiImageInput) { return `customer-image-api:${imageInputHash(input)}`; }

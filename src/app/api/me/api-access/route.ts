@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getSession } from '@/lib/auth/session';
-import { apiError, apiJson, CustomerApiError, isMemberApiSessionWrite, readJson, requestId } from '@/lib/customer-api/auth';
+import { apiError, apiJson, CustomerApiError, isApiProduct, isMemberApiSessionWrite, readJson, requestId } from '@/lib/customer-api/auth';
 import { claimMemberApiKey, memberApiStatus, requestMemberApi, revokeMemberApiKey } from '@/lib/customer-api/members';
 import contract from '../../../../../api-contracts/customer-api/openapi.json';
 
@@ -26,9 +26,11 @@ export async function POST(request: NextRequest) {
       throw new CustomerApiError('ACCOUNT_CHANGED', '请在原账号下重新打开个人页。', 403);
     }
     const input = await readJson(request);
-    if (input.action === 'apply') await requestMemberApi(user.id);
+    if (input.product !== undefined && !isApiProduct(input.product)) throw new CustomerApiError('INVALID_PRODUCT', '无效的 API 类型。');
+    const product = isApiProduct(input.product) ? input.product : 'video';
+    if (input.action === 'apply') await requestMemberApi(user.id, product);
     else if (input.action === 'claim') {
-      const result = await claimMemberApiKey(user.id);
+      const result = await claimMemberApiKey(user.id, product);
       return apiJson({ ...result, actor_id: user.id });
     } else if (input.action === 'revoke') await revokeMemberApiKey(user.id, requestId(input.key_id));
     else throw new CustomerApiError('INVALID_ACTION', '无效的操作。');

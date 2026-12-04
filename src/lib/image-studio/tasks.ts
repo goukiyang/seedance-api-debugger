@@ -1,4 +1,5 @@
-import { resolveUiTaskSource, type UiTaskSource } from '@/lib/ui-design/task-source';
+import { resolveUiTaskSource } from '@/lib/ui-design/task-source';
+import { headlessFingerprint, resolveCustomerApiStudioSource, type StudioHeadlessSource } from './headless-source';
 import { releaseWorkerKey } from './process-provenance';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseStudioCurrentInputs } from './current-inputs';
@@ -524,7 +525,7 @@ function parseHistoricalFixedReferences(value: unknown): StudioFixedReference[] 
   catch { throw new StudioError('历史固定参考图快照无效', 409); }
 }
 
-export async function submitStudioBatch(ownerId: string, body: Record<string, unknown>, avatar?: { layout?: AvatarLayout; candidates: AvatarCandidate[]; onQueued?: (tx: Prisma.TransactionClient, batchId: string) => Promise<void> }, preparation?: { quoteOnly?: boolean; save: (tx: Prisma.TransactionClient, data: Prisma.ImageStudioTaskUncheckedCreateInput) => Promise<void>; batchItem?: boolean; frozenContract?: ImageBillingContract; sizePolicyVersion?: StudioSizePolicyVersion; imageFeishuFrozen?: FrozenImageFeishuChoice | null }, canvasUse?: { user: SessionUser; referenceImageIds: string[]; projectId?: string | null; referenceInput?: Record<string, unknown> }, canvasPrompt?: { mentions: unknown; referenceAssets: Record<string, string> }, roleMedia?: RoleMediaSubmission, currentPricing?: StudioCurrentPricingSubmission, characterLabPlanId?: string, uiDesignSource?: UiTaskSource) {
+export async function submitStudioBatch(ownerId: string, body: Record<string, unknown>, avatar?: { layout?: AvatarLayout; candidates: AvatarCandidate[]; onQueued?: (tx: Prisma.TransactionClient, batchId: string) => Promise<void> }, preparation?: { quoteOnly?: boolean; save: (tx: Prisma.TransactionClient, data: Prisma.ImageStudioTaskUncheckedCreateInput) => Promise<void>; batchItem?: boolean; frozenContract?: ImageBillingContract; sizePolicyVersion?: StudioSizePolicyVersion; imageFeishuFrozen?: FrozenImageFeishuChoice | null }, canvasUse?: { user: SessionUser; referenceImageIds: string[]; projectId?: string | null; referenceInput?: Record<string, unknown> }, canvasPrompt?: { mentions: unknown; referenceAssets: Record<string, string> }, roleMedia?: RoleMediaSubmission, currentPricing?: StudioCurrentPricingSubmission, characterLabPlanId?: string, headlessSource?: StudioHeadlessSource) {
   let submissionStage = 'accepted-lookup';
   try {
   if (typeof body?.requestId === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(body.requestId)) {
@@ -579,7 +580,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
   const billingQuoteId = typeof body.billingQuoteId === 'string' ? body.billingQuoteId : undefined;
   const rawCanvasPrompt = input.prompt;
   const moduleId = body.moduleId;
-  if (uiDesignSource && (moduleId !== undefined || characterLabPlanId || avatar || canvasUse || canvasPrompt || roleMedia || currentPricing || input.currentInputs || input.taskSettings || input.sharedLive || input.restoredSettings || input.reproduceFromTaskId)) throw new StudioError('UI 设计不能继承其他业务入口', 403);
+  if (headlessSource && (moduleId !== undefined || characterLabPlanId || avatar || canvasUse || canvasPrompt || roleMedia || currentPricing || input.currentInputs || input.taskSettings || input.sharedLive || input.restoredSettings || input.reproduceFromTaskId)) throw new StudioError(headlessSource.kind === 'ui_design' ? 'UI 设计不能继承其他业务入口' : 'API 生成不能继承其他业务入口', 403);
   if (characterLabPlanId !== undefined && (characterLabPlanId !== input.requestId || moduleId !== undefined
     || avatar || canvasUse || canvasPrompt || roleMedia || currentPricing || input.sharedLive || input.restoredSettings || input.reproduceFromTaskId)) {
     throw new StudioError('角色工具来源与本次原提交不匹配，输入与原号保留', 409);
@@ -604,7 +605,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     fingerprintInput.channelId = requestedChannelId;
   }
   const requestFingerprint = createHash('sha256').update(JSON.stringify({ ...fingerprintInput,
-    requestId: undefined, ...(uiDesignSource ? { uiDesign: { requestId: uiDesignSource.requestId } } : {}), ...(characterLabPlanId ? { characterLab: { version: 1, planId: characterLabPlanId } } : {}), ...(moduleId ? { moduleId } : {}), ...(canvasUse ? { canvasReferenceImageIds: canvasUse.referenceImageIds } : {}),
+    requestId: undefined, ...headlessFingerprint(headlessSource), ...(characterLabPlanId ? { characterLab: { version: 1, planId: characterLabPlanId } } : {}), ...(moduleId ? { moduleId } : {}), ...(canvasUse ? { canvasReferenceImageIds: canvasUse.referenceImageIds } : {}),
     ...(canvasUse?.referenceInput?.canvas_references === undefined ? {} : { canvas_references: canvasUse.referenceInput.canvas_references }),
     ...(canvasPrompt ? { canvasPromptMentions: parseCanvasPromptMentions(canvasPrompt.mentions), canvasPromptAssets: canvasPrompt.referenceAssets } : {}),
     ...(roleContextFingerprint ? { roleMediaContext: roleContextFingerprint } : {}),
@@ -674,7 +675,8 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       throw new StudioError('图片飞书选择仅用于模板图片生成', 400);
     }
     const imageFeishu = preparation ? preparation.imageFeishuFrozen ?? null : await freezeImageFeishuChoice(tx, ownerId, imageFeishuChoice);
-    const uiSource = uiDesignSource ? await resolveUiTaskSource(uiDesignSource, ownerId, body, tx) : null;
+    const uiSource = headlessSource?.kind === 'ui_design' ? await resolveUiTaskSource(headlessSource.source, ownerId, body, tx) : null;
+    const apiSource = headlessSource?.kind === 'customer_api' ? await resolveCustomerApiStudioSource(headlessSource, ownerId, body, tx) : null;
     const canvasInput = canvasUse?.referenceInput ? await resolveCanvasReferenceInputs(canvasUse.user, canvasUse.referenceInput, tx, { target: 'image' }) : null;
     const canvasReferenceOwners = canvasUse ? await resolveCanvasStudioReferenceUse(canvasUse.user, canvasUse.referenceImageIds, tx) : new Map<string, string>();
     for (const item of canvasInput?.references.items || []) {
@@ -864,8 +866,8 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     creditCents(price);
     const quotedUnitCredits = price;
     if (!currentPricing && !billingQuoteId && input.maxEstimatedCost !== undefined && sumCredits(Array.from({ length: input.count }, () => quotedUnitCredits)) > input.maxEstimatedCost) throw new StudioError('图片价格已变化，请重新确认点数', 409);
-    let snapshotGlobalContext = avatar || characterLabPlanId || uiDesignSource ? '' : user.role === 'admin' && input.draft?.globalContext !== undefined ? input.draft.globalContext : settings.context;
-    let snapshotModuleContext = characterLabPlanId || uiDesignSource ? '' : input.draft?.moduleContext !== undefined ? input.draft.moduleContext : workspace?.context || '';
+    let snapshotGlobalContext = avatar || characterLabPlanId || headlessSource ? '' : user.role === 'admin' && input.draft?.globalContext !== undefined ? input.draft.globalContext : settings.context;
+    let snapshotModuleContext = characterLabPlanId || headlessSource ? '' : input.draft?.moduleContext !== undefined ? input.draft.moduleContext : workspace?.context || '';
     if (sharedDefinition) {
       snapshotModuleContext = sharedDefinition.reproduction?.moduleContext ?? sharedDefinition.context;
       if (sharedDefinition.reproduction && contextMode === 'historical') {
@@ -1047,7 +1049,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       }
     }
     if (input.draft?.skillVersions && skills.some(skill => input.draft!.skillVersions![skill.id] !== publicSkillVersion(skill))) throw new StudioError('skills文字已更新，请重新选择后生成', 409);
-    if (uiSource) referencePolicy = { ...defaultStudioReferencePolicy(referenceIds), primaryIds: [...referenceIds], useFixedReferences: false };
+    if (headlessSource) referencePolicy = { ...defaultStudioReferencePolicy(referenceIds), primaryIds: [...referenceIds], useFixedReferences: false };
     else if (avatar) referencePolicy = { ...defaultStudioReferencePolicy(referenceIds), primaryIds: avatar.candidates[0]?.baselineAssetId ? [avatar.candidates[0].baselineAssetId] : [], useFixedReferences: false };
     else if (input.currentInputs && input.draft?.referencePolicy && (!sharedDefinition
       || sharedUse?.binding.mode === 'publisher' && sharedDefinition.sourceOwnerId === ownerId)) referencePolicy = input.draft.referencePolicy;
@@ -1267,6 +1269,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       version: 1,
       personalPrompt,
       ...(uiSource ? { uiDesign: { version: 1, requestId: uiSource.job.id, workspaceId: uiSource.job.workspaceId, frameId: uiSource.job.frameId, runId: uiSource.job.runId, inputHash: uiSource.job.inputHash, references: uiSource.job.references } } : {}),
+      ...(apiSource ? { customerApi: apiSource.snapshot } : {}),
       ...(characterLabPlanId ? { characterLab: { version: 1, planId: characterLabPlanId,
         ...(input.personalPrompt !== undefined ? { personalPromptSeparated: 1 } : {}) } } : {}),
       ...(imageFeishu ? { imageFeishu } : {}),
@@ -1402,6 +1405,8 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       } });
     }
     if (!preparation && avatar?.onQueued) await avatar.onQueued(tx, batchId);
+    // The API receipt commits in the same transaction as the tasks and their credit freezes.
+    if (!preparation && headlessSource?.kind === 'customer_api') await headlessSource.onAccepted(tx, batchId);
   };
   if (preparation?.quoteOnly) {
     const captured = await readSharedStudioSnapshot(tx => deferImageChannelVersionWrites(tx, () => prepare(tx)), 'quote');

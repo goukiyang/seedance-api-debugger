@@ -39,6 +39,7 @@ async function main() {
   files.push('src/lib/works/method-reference.ts', 'src/lib/image-studio/pricing-state.ts');
   files.push('src/lib/image-studio/access.ts', 'src/lib/image-studio/external-access.server.ts',
     'src/lib/image-studio/external-admission.ts', 'src/lib/projects/permissions.ts');
+  files.push('src/lib/image-studio/headless-source.ts');
   const sources = new Map(files.map(file => [file, readFileSync(path.join(root, file), 'utf8')]));
   const declarations = (file: string, names: string[]) => {
     const text = sources.get(file) ?? readFileSync(path.join(root, file), 'utf8');
@@ -230,6 +231,7 @@ async function main() {
     declarations('src/lib/image-studio/reference-policy.ts', ['StudioReferencePolicyError', 'boundedPrimaryMax', 'orderedUnique',
       'defaultStudioReferencePolicy', 'validateStudioReferenceCounts', 'parsePolicyShape', 'parseStudioReferencePolicy', 'mapStudioReferencePolicy']),
     declarations('src/lib/image-studio/skills.ts', ['parseSkillIds', 'resolveSkills', 'historicalSkills', 'publicSkillVersion', 'publicSkillSnapshot']),
+    declarations('src/lib/image-studio/headless-source.ts', ['headlessFingerprint', 'resolveCustomerApiStudioSource']),
     declarations('src/lib/image-studio/tasks.ts', ['StudioError', 'SharedStudioDefinitionError', 'studioBusinessErrorStatus',
       'parseSharedStudioIntent', 'sameSharedStudioIntent', 'resolveOwnedStudioTaskSharedUse', 'resolveStudioTaskRestoredSettings',
       'assertExternalStudioAdmission', 'studioSubmissionProjectId', 'assertExternalStudioProject',
