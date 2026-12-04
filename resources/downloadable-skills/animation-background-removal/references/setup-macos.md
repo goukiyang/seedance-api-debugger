@@ -25,7 +25,7 @@ git clone https://github.com/Zarxrax/Sammie-Roto-2.git "$RUNTIME/vendor/Sammie-R
 git -C "$RUNTIME/vendor/Sammie-Roto-2" checkout --detach 200f3c09f21a199c3270db647d532401ba9ed12f
 ```
 
-模型由各自的项目提供。[MatAnyone2 的许可](https://github.com/pq-yang/MatAnyone2/blob/main/LICENSE)适用于非商业用途。模型下载完成后核对文件校验值。
+模型由各自的项目提供。[MatAnyone2 的许可](https://github.com/pq-yang/MatAnyone2/blob/main/LICENSE.txt)适用于非商业用途。模型下载完成后核对文件校验值。
 
 ```sh
 cd "$RUNTIME/checkpoints"
