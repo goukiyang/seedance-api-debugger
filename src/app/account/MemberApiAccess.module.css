@@ -1,0 +1,102 @@
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.credits,
+.note {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.note {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.product + .product {
+  border-top: 1px solid var(--border-color);
+}
+
+.product {
+  padding: 12px 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+}
+
+.name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.action {
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tag {
+  border: 1px solid;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.muted { color: var(--text-secondary); border-color: var(--border-color); }
+.warning { color: var(--tone-warning-text); background: var(--tone-warning-bg); border-color: var(--tone-warning-border); }
+.success { color: var(--tone-success-text); background: var(--tone-success-bg); border-color: var(--tone-success-border); }
+.danger { color: var(--tone-danger-text); background: var(--tone-danger-bg); border-color: var(--tone-danger-border); }
+
+.secret {
+  margin-top: 8px;
+}
+
+.secretRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.secretInput {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.textButton {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.error {
+  margin: 4px 0 0;
+  color: var(--tone-danger-text);
+  font-size: 13px;
+}
+
+.skeleton,
+.skeletonTag {
+  display: block;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+}
+
+.skeleton { width: 72px; }
+.skeletonTag { width: 48px; }

@@ -102,6 +102,8 @@ export function claimMemberApiKey(userId: string, product: ApiProduct = 'video')
       throw new CustomerApiError('APPROVAL_REQUIRED', 'API 使用权限尚未批准。', 403);
     }
     const customer = await requireMemberApiAccount(tx, userId);
+    // An expired key can no longer call anything; claiming a new one retires it instead of asking for a revoke first.
+    await tx.apiKey.updateMany({ where: { customer_id: customer.id, product, active: true, expires_at: { lte: new Date() } }, data: { active: false } });
     if (await tx.apiKey.findFirst({ where: { customer_id: customer.id, product, active: true }, select: { id: true } })) {
       throw new CustomerApiError('KEY_ALREADY_BOUND', '账号已绑定 Key，请在个人页核对。', 409);
     }

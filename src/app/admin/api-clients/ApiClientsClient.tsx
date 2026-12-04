@@ -10,7 +10,7 @@ import styles from './api-clients.module.css';
 
 type Configuration = { enabled: boolean; license_confirmed: boolean; concurrency_limit: number | null; storage_limit_bytes: string | null; max_output_bytes: string | null; revision: number };
 type Row = { id: string; name: string; member_owned: boolean; create_enabled: boolean; read_enabled: boolean; balance_points: number; frozen_points: number; daily_points: number | null; monthly_points: number | null; last_used_at: string | null };
-type KeyRow = { id: string; name: string; agent_id: string; prefix: string; active: boolean; expires_at: string; scopes_json: string; requests_per_minute: number; last_used_at: string | null };
+type KeyRow = { id: string; product: string; name: string; agent_id: string; prefix: string; active: boolean; expires_at: string; scopes_json: string; requests_per_minute: number; last_used_at: string | null };
 type Rate = { resolution: string; cny_per_second: number | null; enabled: boolean };
 type Customer = { id: string; user_id: string; name: string; revision: number; create_enabled: boolean; read_enabled: boolean; license_confirmed: boolean;
   timezone: string; models_json: string; points_per_cny: number | null; max_task_points: number | null; daily_points: number | null; monthly_points: number | null;
@@ -238,7 +238,7 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
           <p className={styles.muted}>型号：Seedance 2.5 · IP。</p><button className="btn btn-primary" type="submit"><KeyRound size={16} />发放 Key</button>
         </form></details>}
           <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>名称 / 前缀</th><th>状态</th><th>有效期至</th><th>范围</th><th>最近使用</th><th /></tr></thead><tbody>{c.keys.map(key => <tr key={key.id}>
-            <td>{key.name}<br /><code>{key.agent_id}</code><br /><code title={key.id}>{key.prefix}… · {key.id.slice(-8)}</code></td><td>{!key.active ? '已吊销' : new Date(key.expires_at).getTime() <= Date.now() ? '已过期' : '有效'}</td><td>{new Date(key.expires_at).toLocaleString()}</td>
+            <td>{key.product === 'image' ? '图片 · ' : '视频 · '}{key.name}<br /><code>{key.agent_id}</code><br /><code title={key.id}>{key.prefix}… · {key.id.slice(-8)}</code></td><td>{!key.active ? '已吊销' : new Date(key.expires_at).getTime() <= Date.now() ? '已过期' : '有效'}</td><td>{new Date(key.expires_at).toLocaleString()}</td>
             <td>{(JSON.parse(key.scopes_json) as string[]).map(s => scopeLabels[s] || s).join('、')}<br />{key.requests_per_minute} 次/分钟</td><td>{key.last_used_at ? <RelativeTime value={key.last_used_at} /> : '未使用'}</td>
             <td>{key.active && <button type="button" className="btn btn-icon" title="吊销 Key" aria-label={`吊销 ${key.name}`} onClick={async () => {
               if (await confirm(`吊销「${key.name}」后，这把 Key 立即失效。已受理任务继续生成和计费，重新发放后可查询原任务。`, { title: '吊销 Key', confirmLabel: '吊销', danger: true })) void write({ action: 'revoke_key', customer_id: c.id, revision: c.revision, key_id: key.id, confirm_revoke: true });

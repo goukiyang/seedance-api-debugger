@@ -3,34 +3,62 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isClientSessionBlocked } from '@/lib/auth/client-session-boundary';
 import { useProductDialog } from '@/components/useProductDialog';
+import styles from './MemberApiAccess.module.css';
 
-type Status = {
+type Product = 'video' | 'image';
+type ProductStatus = {
+  eligible: boolean;
   status: string;
   decisionReason: string | null;
   canCreate: boolean;
-  available: number;
   key: { id: string; prefix: string; expires_at: string } | null;
 };
+type Snapshot = { available: number; products: Record<Product, ProductStatus> };
+type Action = 'apply' | 'claim' | 'revoke';
 
 const endpoint = '/api/me/api-access';
+const PRODUCTS: Array<{ id: Product; name: string; path: string; noun: string }> = [
+  { id: 'video', name: '视频 API', path: '/api/v1', noun: '视频' },
+  { id: 'image', name: '图片 API', path: '/api/v1/images', noun: '图片' },
+];
+const RUNNING: Record<Action, string> = { apply: '申请中…', claim: '领取中…', revoke: '吊销中…' };
+
+type Tone = 'muted' | 'warning' | 'success' | 'danger';
+/** One label and at most one next step per product (account UX decision 2026-12-04). */
+function rowState(item: ProductStatus): { label: string; tone: Tone; action: Action | null; actionLabel?: string } {
+  const expired = item.key && new Date(item.key.expires_at).getTime() <= Date.now();
+  if (item.status === 'pending') return { label: '审批中', tone: 'warning', action: null };
+  if (item.status === 'rejected') return { label: '未通过', tone: 'danger', action: 'apply', actionLabel: '重新申请' };
+  if (item.status !== 'approved') return { label: '未开通', tone: 'muted', action: 'apply', actionLabel: '申请开通' };
+  if (expired) return { label: '已过期', tone: 'muted', action: item.canCreate ? 'claim' : null, actionLabel: '领取新 Key' };
+  if (item.key) return { label: item.canCreate ? '使用中' : '暂停新建', tone: item.canCreate ? 'success' : 'warning', action: 'revoke', actionLabel: '吊销' };
+  if (!item.canCreate) return { label: '暂停新建', tone: 'warning', action: null };
+  return { label: '可领取', tone: 'success', action: 'claim', actionLabel: '领取 Key' };
+}
 
 export default function MemberApiAccess({ actorId }: { actorId: string }) {
-  const [snapshot, setSnapshot] = useState<Status | null>(null);
-  const [secret, setSecret] = useState('');
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [secret, setSecret] = useState<{ product: Product; token: string } | null>(null);
+  const [copied, setCopied] = useState('');
+  const [errors, setErrors] = useState<Partial<Record<Product, string>>>({});
+  const [busy, setBusy] = useState<{ product: Product; action: Action } | null>(null);
   const active = useRef(true);
-  const running = useRef(false);
+  const running = useRef(new Set<Product>());
+  const secretInput = useRef<HTMLInputElement>(null);
   const { confirm, productDialog } = useProductDialog();
+
   const load = useCallback(async () => {
     try {
       const response = await fetch(endpoint, { cache: 'no-store' });
       const data = await response.json();
       if (!active.current || isClientSessionBlocked()) return;
-      if (!response.ok || data.actor_id !== actorId) throw new Error(data.error?.message || '请重新打开个人页。');
+      if (!response.ok || data.actor_id !== actorId || !data.products) throw new Error();
       setSnapshot(data);
-    } catch (error) {
-      if (active.current) setMessage(error instanceof Error ? error.message : '暂时无法读取 API 权限。');
+      setLoadFailed(false);
+    } catch {
+      // Keep what is already shown; only an empty card turns into the retry line.
+      if (active.current) setLoadFailed(true);
     }
   }, [actorId]);
 
@@ -40,64 +68,101 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
     return () => { active.current = false; };
   }, [load]);
 
-  async function update(action: 'apply' | 'claim' | 'revoke', keyId?: string) {
-    if (running.current || isClientSessionBlocked()) return;
-    running.current = true;
-    setBusy(true);
-    setMessage('');
-    if (action === 'revoke') setSecret('');
+  async function update(product: Product, action: Action, keyId?: string) {
+    if (running.current.has(product) || isClientSessionBlocked()) return;
+    running.current.add(product);
+    setBusy({ product, action });
+    setErrors(current => ({ ...current, [product]: '' }));
+    if (action === 'revoke' && secret?.product === product) setSecret(null);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-app-session-user': actorId },
-        body: JSON.stringify({ action, key_id: keyId }),
+        body: JSON.stringify({ action, product, key_id: keyId }),
       });
       const data = await response.json();
       if (!active.current || isClientSessionBlocked()) return;
       if (!response.ok || data.actor_id !== actorId) throw new Error(data.error?.message || '请重新打开个人页核对。');
       if (action === 'claim') {
-        setSecret(data.token);
+        setSecret({ product, token: data.token });
+        setCopied('');
         await load();
-      } else setSnapshot(data);
+      } else if (data.products) setSnapshot(data);
     } catch (error) {
       if (active.current) {
-        setMessage(error instanceof Error ? error.message : '请核对当前绑定状态。');
+        setErrors(current => ({ ...current, [product]: error instanceof Error ? error.message : '请核对当前状态。' }));
         await load();
       }
     } finally {
-      running.current = false;
-      if (active.current) setBusy(false);
+      running.current.delete(product);
+      if (active.current) setBusy(null);
     }
   }
 
+  async function revoke(product: (typeof PRODUCTS)[number], key: ProductStatus['key']) {
+    if (!key) return;
+    const ok = await confirm(`${key.prefix}… 会立即失效，正在用它的程序会调用失败。已受理的${product.noun}任务会继续完成。吊销后可以重新领取。`,
+      { title: `吊销${product.name} Key？`, confirmLabel: '吊销', danger: true });
+    if (ok) void update(product.id, 'revoke', key.id);
+  }
+
+  function copySecret(token: string) {
+    void navigator.clipboard.writeText(token).then(() => {
+      setCopied('已复制');
+      window.setTimeout(() => { if (active.current) setCopied(''); }, 2000);
+    }, () => {
+      secretInput.current?.select();
+      setCopied('请手动复制（已选中）');
+    });
+  }
+
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+  const rows = snapshot ? PRODUCTS.filter(product => snapshot.products[product.id].eligible) : [];
+
   return <section className="card">
-    <h2 className="section-title">API 使用权限</h2>
-    {snapshot ? <>
-      <p>站内可用积分 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</p>
-      {snapshot.status === 'pending' && <p>申请已提交，等待审批。</p>}
-      {snapshot.status === 'rejected' && <p>申请未通过{snapshot.decisionReason ? ` · ${snapshot.decisionReason}` : '。'}</p>}
-      {['unrequested', 'rejected', 'cancelled'].includes(snapshot.status) && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void update('apply')}>申请开通</button>}
-      {snapshot.status === 'approved' && <>
-        <p>接口地址 <code>{typeof window === 'undefined' ? '/api/v1' : `${window.location.origin}/api/v1`}</code> · <a className="link" href={`${endpoint}?contract=1`}>接入协议</a></p>
-        {!snapshot.canCreate && <p>新建暂未开放，可在资产管理查看已有视频。</p>}
-        {snapshot.key ? <>
-          <p>已绑定 Key <code>{snapshot.key.prefix}…</code> · 有效期至 {new Date(snapshot.key.expires_at).toLocaleString('zh-CN')}</p>
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={async () => {
-            if (await confirm('吊销后，这把 Key 会立即失效。已受理视频仍会继续处理。', { title: '吊销 API Key', confirmLabel: '吊销', danger: true })) {
-              void update('revoke', snapshot.key?.id);
-            }
-          }}>吊销 Key</button>
-        </> : snapshot.canCreate && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void update('claim')}>领取 API Key</button>}
-      </>}
-    </> : <button type="button" className="btn btn-secondary" onClick={() => void load()}>查看申请状态</button>}
-    {secret && !isClientSessionBlocked() && <div>
-      <p>请现在复制 Key，离开后只显示前缀。</p>
-      <input className="input" aria-label="新 API Key" readOnly value={secret} />
-      <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard.writeText(secret).then(
-        () => setMessage('已复制 API Key。'), () => setMessage('请选中并复制 API Key。'),
-      )}>复制 Key</button>
+    <div className={styles.header}>
+      <h2 className="section-title">API 使用权限</h2>
+      {snapshot && <span className={styles.credits}>可用积分 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</span>}
+    </div>
+    {!snapshot && !loadFailed && <div aria-busy="true" aria-label="正在读取 API 状态">
+      {PRODUCTS.map(product => <div key={product.id} className={styles.row}><span className={styles.skeleton} /><span className={styles.skeletonTag} /></div>)}
     </div>}
-    {message && <p role="status">{message}</p>}
+    {!snapshot && loadFailed && <p className={styles.note}>暂时读不到 API 状态 <button type="button" className={styles.textButton} onClick={() => void load()}>重试</button></p>}
+    {rows.map(product => {
+      const item = snapshot!.products[product.id];
+      const state = rowState(item);
+      const pending = busy?.product === product.id;
+      const shownSecret = secret?.product === product.id && !isClientSessionBlocked() ? secret.token : '';
+      const expired = item.key && new Date(item.key.expires_at).getTime() <= Date.now();
+      return <div key={product.id} className={styles.product}>
+        <div className={styles.row}>
+          <span className={styles.name}>{product.name}</span>
+          <span className={`${styles.tag} ${styles[state.tone]}`}>{state.label}</span>
+          {state.action && <button type="button" className={`btn ${state.action === 'revoke' ? 'btn-secondary' : 'btn-primary'} ${styles.action}`}
+            disabled={pending} onClick={() => state.action === 'revoke' ? void revoke(product, item.key) : void update(product.id, state.action!)}>
+            {pending && busy ? RUNNING[busy.action] : state.actionLabel}
+          </button>}
+        </div>
+        {item.status === 'rejected' && item.decisionReason && <p className={styles.note}>原因：{item.decisionReason}</p>}
+        {item.status === 'approved' && item.key && <p className={styles.note}>
+          Key <code>{item.key.prefix}…</code> · {expired ? '已于' : '有效期至'} {new Date(item.key.expires_at).toLocaleDateString('zh-CN')}{expired ? ' 过期' : ''}
+        </p>}
+        {item.status === 'approved' && !item.canCreate && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
+        {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>
+          接口地址 <code>{origin}{product.path}</code> · <a className="link" href={`${endpoint}?contract=1`}>接入协议</a>
+        </p>}
+        {shownSecret && <div className={styles.secret}>
+          <p className={styles.note}>只显示这一次，离开页面后只剩前缀。</p>
+          <div className={styles.secretRow}>
+            <input ref={secretInput} className={`input ${styles.secretInput}`} aria-label={`新${product.name} Key`} readOnly value={shownSecret} />
+            <button type="button" className="btn btn-primary" onClick={() => copySecret(shownSecret)}>{copied === '已复制' ? '已复制' : '复制'}</button>
+          </div>
+          {copied && copied !== '已复制' && <p className={styles.note} role="status">{copied}</p>}
+          <button type="button" className={styles.textButton} onClick={() => setSecret(null)}>收起</button>
+        </div>}
+        {errors[product.id] && <p className={styles.error} role="status">{errors[product.id]}</p>}
+      </div>;
+    })}
     {productDialog}
   </section>;
 }
