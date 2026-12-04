@@ -49,6 +49,11 @@ assert.equal(translated.code, VIDEO_EXTENSION_RATIO_REQUIRED);
 assert.equal(visibleProviderErrorMessage(VIDEO_EXTENSION_RATIO_REQUIRED), translated.message);
 assert.equal(providerFailureUserMessage(translated.message, { includeRefundText: true }).code, translated.code);
 assert.match(translated.message, /复用原输入/);
+const explicitExtensionFailure = {
+  code: 'InvalidParameter.TaskTypeConstraint',
+  message: 'The parameter ratio specified in the request is not valid. You specified the task type video extension. For this task type, the output ratio follows the input video selected by the model for extension.',
+};
+assert.equal(providerFailureUserMessage(normalizeProviderErrorMessage(explicitExtensionFailure)).code, VIDEO_EXTENSION_RATIO_REQUIRED);
 assert.equal(providerFailureUserMessage('[InvalidParameter.TaskTypeConstraint] video extension duration out of bounds').code, 'PROVIDER_CREATE_FAILED');
 assert.equal(providerFailureUserMessage('[InvalidParameter.TaskTypeConstraint] The output ratio follows the first-frame image.').code, 'FIRST_FRAME_RATIO_REQUIRED');
 

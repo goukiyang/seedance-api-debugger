@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '插件下载支持即时更新目录',
+  title: 'Seedance 2.5 支持续写原视频',
   outline: [
-    '维护人员可新增、更新或下架下载项，刷新页面即可看到变更',
-    '动画抠底仍可在插件下载页获取'
+    '在全能参考里加入一段视频，即可在卡片上选择续写',
+    '续写时画幅跟随原视频，关闭可恢复原画幅'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

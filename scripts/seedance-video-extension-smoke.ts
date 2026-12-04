@@ -3,7 +3,7 @@ import type { CreateVideoInput } from '@/types';
 import { creationSpecHash, normalizeVideoCreationSpec } from '@/lib/creation/intents';
 import { buildSeedanceVideoPayload } from '@/lib/provider/jimeng';
 import { SEEDANCE_2_5_MODEL_ID } from '@/lib/provider/seedance-models';
-import { seedanceExtensionRequestIssue, SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
+import { DEFAULT_SEEDANCE_GATEWAY, isSeedanceVideoExtensionEnabled, seedanceExtensionRequestIssue, SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 
 const video = 'https://media.example.invalid/video.mp4';
 const ordinary = {
@@ -47,4 +47,22 @@ const ordinaryPayload = buildSeedanceVideoPayload(providerInput);
 assert.equal(ordinaryPayload.omni_reference_task_type, undefined);
 assert.equal(ordinaryPayload.ratio, '16:9');
 assert.equal(ordinaryPayload.duration, 15);
+
+const savedBase = process.env.SEEDANCE_BASE_URL;
+const savedSetting = process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED;
+try {
+  delete process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED;
+  process.env.SEEDANCE_BASE_URL = DEFAULT_SEEDANCE_GATEWAY;
+  assert.equal(isSeedanceVideoExtensionEnabled(), true);
+  process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED = 'false';
+  assert.equal(isSeedanceVideoExtensionEnabled(), false);
+  delete process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED;
+  process.env.SEEDANCE_BASE_URL = 'https://unverified.example.invalid/server/api';
+  assert.equal(isSeedanceVideoExtensionEnabled(), false);
+} finally {
+  if (savedBase === undefined) delete process.env.SEEDANCE_BASE_URL;
+  else process.env.SEEDANCE_BASE_URL = savedBase;
+  if (savedSetting === undefined) delete process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED;
+  else process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED = savedSetting;
+}
 console.log('seedance video extension smoke passed');

@@ -77,7 +77,7 @@ function isProviderVideoExtensionRatioError(message: string | null | undefined) 
   return lower.includes(VIDEO_EXTENSION_RATIO_REQUIRED.toLowerCase())
     || lower.includes('视频续写的画幅必须跟随原视频')
     || (lower.includes('invalidparameter.tasktypeconstraint') && lower.includes('video extension')
-      && lower.includes('ratio') && lower.includes('adaptive'));
+      && lower.includes('ratio') && (lower.includes('adaptive') || lower.includes('output ratio follows the input video')));
 }
 
 export function isFailedSeedanceVideoExtensionRatioTask(task: {

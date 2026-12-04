@@ -1,9 +1,14 @@
 import { SEEDANCE_2_5_MODEL_ID } from './seedance-models';
+import { PROVIDER_REFERENCE_MEDIA_ISSUANCE_ENABLED } from './reference-video-delivery-build-mode';
 
+export const DEFAULT_SEEDANCE_GATEWAY = 'https://etc.seedance-api.net/server/api';
 export const SEEDANCE_EXTENSION_RATIO = 'adaptive';
 
 export function isSeedanceVideoExtensionEnabled() {
-  return process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED === 'true';
+  const setting = process.env.SEEDANCE_VIDEO_EXTENSION_ENABLED;
+  const gateway = process.env.SEEDANCE_BASE_URL || DEFAULT_SEEDANCE_GATEWAY;
+  return PROVIDER_REFERENCE_MEDIA_ISSUANCE_ENABLED && setting !== 'false'
+    && (gateway === DEFAULT_SEEDANCE_GATEWAY || process.env.NODE_ENV !== 'production' && setting === 'true');
 }
 
 export function seedanceExtensionRequestIssue(body: Record<string, unknown>, referenceVideoCount: number) {

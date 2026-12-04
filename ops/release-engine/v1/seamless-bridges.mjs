@@ -1,5 +1,39 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // SD2 Seedance continuation uses the existing intent, quote, task and retry records.
+  // The paired recovery build retains execution readers and keeps new continuation admission closed.
+  "src/app/api/config/route.ts": {
+    "previous": "71fa7f559b46989a7120eaeb51b760af0c0cd867b37c68a4442c472f9ee2e005",
+    "current": "2de7d6be2df055ddcb3ab27a65ecc3f9b4b4899d9d6534b5e706ef2c94da4889"
+  },
+  "src/app/api/video/retry/[id]/route.ts": {
+    "previous": "b65e8d871bbf10c3e74cadbe0fa81d1df66a32dc6cf22a4bd8317e79c1725ab6",
+    "current": "9e788e1b82fad7dd52391520d5e90a320ca877123a4fdcff544fb9abfc4d7d2e"
+  },
+  "src/app/api/video/status/[id]/route.ts": {
+    "previous": "fd9ed966be94ae835c83506f7926fddf005d329ee97826f773be1df013e6e0b6",
+    "current": "439b8a0ee6c0a7fa0da681b1a0839710179d8d74580f78bfee7bc9c38930028a"
+  },
+  "src/lib/creation/intents.ts": {
+    "previous": "485c244dd8281abded8dac45f30f49d06a436975308f7d56b5b8ad973a0934b9",
+    "current": "8a07bd7368786324b0e582fb41b0e800860e8ee23661660667f3d31b5f670cbe"
+  },
+  "src/lib/navigation/task-reuse-client.ts": {
+    "previous": "34e750bd4cd466e20373874edcc26b7028e75c7ce859912a36e3b060ccfd6006",
+    "current": "c6b913e7538547939bba8164fdd8fb2a6c10b121c21e4f6e6cb613312b2c1157"
+  },
+  "src/lib/pricing/video-context.ts": {
+    "previous": "83d81c4a8ac2aec0aae3c039433cb7370396ec0d3117b93573b35e5079639fef",
+    "current": "1680b81aafcd3b4b360308fad8fdcd9ee9abef34b6a1e14f678df42991d5dff3"
+  },
+  "src/lib/provider/error-message.ts": {
+    "previous": "69cbcb58d4b906ec45c2aa211908680a29f66d37ea0c7d23d3c5dde5436db97a",
+    "current": "bfbfda846ba15917af1d955b2e124d8ef32dce165c9813caad280c62faa71af5"
+  },
+  "src/lib/provider/seedance-video-extension.ts": {
+    "previous": null,
+    "current": "49c9bfb7bd867e0454fab2e5a9b756ec303a7dd2dd145adbc17c42bbfe1b6aa0"
+  },
   // Canvas duplicates keep the existing reference payload and point its linked inputs at the copied nodes.
   "src/lib/canvas-documents.ts": {
     "previous": "c7ceabbcb38a6b4504ca0c9b2b3adaafe9e6382ef9e8b58094e8c953f087f6fa",
@@ -198,8 +232,8 @@ export default {
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
   "src/app/api/tasks/create/route.ts": {
-    "previous": "6187bb01d8c9f8ce6b00997b954bec455553aaeecad63a8837203f61122087aa",
-    "current": "bfd01d494d947bce4664f061bf9719798fc31cc683a0258fd31096435ce1f85e"
+    "previous": "bfd01d494d947bce4664f061bf9719798fc31cc683a0258fd31096435ce1f85e",
+    "current": "541f096c3a13387d9fcbb0f1cbd875b43a21347627770704051b99f0e2ed0463"
   },
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
@@ -238,8 +272,8 @@ export default {
     "current": "d9b8b016eff5dd5ace932db2548fa062366ae54e9cd97656f39e39bfd0e4fa51"
   },
   "src/lib/provider/jimeng.ts": {
-    "previous": "24ed422657a0fb0bc381dff8937e78923da83f32f7d6a80f271a5fdb246bc376",
-    "current": "e89e6a445714ca7d104a816a44602c4d93e4ee3beb0001128ded55d15c817920"
+    "previous": "e89e6a445714ca7d104a816a44602c4d93e4ee3beb0001128ded55d15c817920",
+    "current": "8838121b1ca8e7e1de306451841b1bb00dd8d9fc084682c92875502aa0aac320"
   },
   "src/lib/provider/reference-media-redaction.ts": {
     "previous": null,
@@ -443,8 +477,8 @@ export default {
     "current": "e62805c6baec6c83074f0ae1a3041e7f24021bc6adeb59f80ffe87f7bb3633d0"
   },
   "src/lib/video/task-finalizer.ts": {
-    "previous": "335b6406dc7dd6a298be25ca0ecb1d8f1ef99fa52837ef8fdb0db38895345d32",
-    "current": "d8753d184b81540ce390bb46717ad4108c73306a4231ac8d8e4c9573a32ea0df"
+    "previous": "d8753d184b81540ce390bb46717ad4108c73306a4231ac8d8e4c9573a32ea0df",
+    "current": "3ec5abfc2a32fd16ff0d3b46ff0997d8cec4a61290afdfaaf06035ff7a0de08f"
   },
   "src/lib/video/task-localization-runner.ts": {
     "previous": "f66323dae2b4d61c5b333050c054775beaa4bf303222245c2141a755d85584e4",
@@ -479,10 +513,10 @@ export default {
     "previous": null,
     "current": "32981fb03e143e466f12f32d61317ab83b76acc2152ffe851210622b2a085227"
   },
-  // Canvas quote and upload receipt reads keep the existing persistence contract.
+  // Existing quote scopes retain their fingerprints when continuation is absent.
   "src/app/api/tasks/estimate/route.ts": {
-    "previous": "7c9cab2719323f29ca144c675069276fcb751354079b6f3de905e6e68a238fcc",
-    "current": "1b550912ff6ad7aa388c3b56073e45eab5ed55ac4b077ba6d47357dfb108571f"
+    "previous": "1b550912ff6ad7aa388c3b56073e45eab5ed55ac4b077ba6d47357dfb108571f",
+    "current": "4902b41c1d5d6ec8c96d5de9ba16690c11deb629721eb2c11aa317440293e39f"
   },
   "src/app/api/tools/ultimate-canvas/upload/route.ts": {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",

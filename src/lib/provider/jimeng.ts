@@ -28,7 +28,7 @@ import {
 } from './seedance-models';
 import { buildSeedanceDraftContent, SeedanceDraftSubmissionError } from './seedance-draft';
 import { seedanceVideoEditParameters, type SeedanceProviderInput } from './seedance-video-edit';
-import { SEEDANCE_EXTENSION_RATIO } from './seedance-video-extension';
+import { DEFAULT_SEEDANCE_GATEWAY, SEEDANCE_EXTENSION_RATIO } from './seedance-video-extension';
 import { providerCreateDiagnostic, providerCreateKnownFailure, type ProviderCreateDiagnostic, type ProviderCreateKnownFailure, type ProviderCreatePhase } from './create-diagnostic';
 import { createProviderReferenceMediaRedactor, sanitizeProviderReferenceMedia } from './reference-media-redaction';
 import { privateMultiviewFailure } from '../video/multiview-task-privacy';
@@ -38,7 +38,7 @@ import { privateMultiviewFailure } from '../video/multiview-task-privacy';
 // ============================================================================
 
 const SEEDANCE_API_KEY = process.env.SEEDANCE_API_KEY || '';
-const SEEDANCE_BASE_URL = process.env.SEEDANCE_BASE_URL || 'https://etc.seedance-api.net/server/api';
+const SEEDANCE_BASE_URL = process.env.SEEDANCE_BASE_URL || DEFAULT_SEEDANCE_GATEWAY;
 
 // ============================================================================
 // Utilities
