@@ -7,14 +7,17 @@ function servingProduction() {
   return process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build';
 }
 
+// A configured value is used byte for byte, exactly as earlier releases signed with it,
+// so tokens signed before and after a release (and by old and new processes during a
+// seamless handoff) stay interchangeable.
 export function sessionSecret(): string {
-  const value = process.env.SESSION_SECRET?.trim();
-  if (value && value !== PUBLIC_PLACEHOLDER) return value;
+  const value = process.env.SESSION_SECRET;
+  if (value?.trim() && value.trim() !== PUBLIC_PLACEHOLDER) return value;
   if (servingProduction()) throw new Error('SESSION_SECRET 未配置：生产环境拒绝使用公开默认值签名');
   return PUBLIC_PLACEHOLDER;
 }
 
 // A dedicated secret when configured, otherwise the session secret.
 export function scopedSecret(dedicated: string | undefined): string {
-  return dedicated?.trim() || sessionSecret();
+  return dedicated?.trim() ? dedicated : sessionSecret();
 }

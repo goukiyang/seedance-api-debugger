@@ -40,4 +40,4 @@ jobs:
       - name: Lint
         run: npx next lint
       - name: Offline regression suite
-        run: npm test
+        run: node scripts/run-tests.mjs
