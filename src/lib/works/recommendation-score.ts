@@ -44,6 +44,7 @@ export function makeWorkRecommendationPages(rows: readonly ScoredWork[], now: nu
     const page: string[] = [];
     const counts = new Map<string, number>();
     let nextRanked = 0, nextFresh = 0;
+    let lastAuthor: string | undefined;
     const eligible = (row: ScoredWork) => !placed.has(row.id) && (counts.get(row.authorId) || 0) < authorLimit;
     while (page.length < WORK_RECOMMENDATION_PAGE_SIZE) {
       let picked: ScoredWork | undefined;
@@ -59,9 +60,18 @@ export function makeWorkRecommendationPages(rows: readonly ScoredWork[], now: nu
       placed.add(picked.id);
       counts.set(picked.authorId, (counts.get(picked.authorId) || 0) + 1);
       page.push(picked.id);
+      lastAuthor = picked.authorId;
+    }
+    remaining = remaining.filter(row => !placed.has(row.id));
+    // Keep ranked order among the eligible alternatives, even after the cap is exhausted.
+    while (page.length < WORK_RECOMMENDATION_PAGE_SIZE && remaining.length) {
+      const differentAuthor = remaining.findIndex(row => row.authorId !== lastAuthor);
+      const [picked] = remaining.splice(Math.max(0, differentAuthor), 1);
+      placed.add(picked.id);
+      page.push(picked.id);
+      lastAuthor = picked.authorId;
     }
     pages.push(page);
-    remaining = remaining.filter(row => !placed.has(row.id));
   }
   return pages;
 }

@@ -57,7 +57,7 @@ async function main() {
       const authorHistogram: Record<number, number> = {};
       groups.forEach(count => { authorHistogram[count] = (authorHistogram[count] || 0) + 1; });
       return { sample, eligible: pages.flat().length, first48: rows.length, authors: groups.size, authorHistogram, medium, age,
-        pageSizes: pages.slice(0, 2).map(page => page.length) };
+        pageSizes: pages.slice(0, 3).map(page => page.length) };
     }, { timeout: 30_000 });
     console.log(JSON.stringify(report, null, 2));
   } finally { await db.$disconnect(); }
