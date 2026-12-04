@@ -169,6 +169,10 @@ v0.137.0／应用9207ebe0ce48a7605011b55d16282394941e24c3／BUILD _Sz4vFnV4E2oNS
 
 有原 ZIP 发布权限的维护人员沿现有入口维护，操作见[更新插件下载目录](../docs/ubuntu24-deployment.md#更新插件下载目录)。工程核对同一构建下新增、换包及下架；真实下载和安装按项目约定手验。
 
+**发布结果** v0.152.29 已无感部署，应用源 `d97d33810e629b0d523d891c1069b28902f5215f`，BUILD `rukM7Gzl9Ds60_6QXjuNi`，发布运行号 `2995c077-c33e-4b44-a6e1-0147f8cc6d15`。全量 TypeScript、Next 构建与 lint、原 17 项恢复及 17 项公网准入检查通过。独立临时 SQLite 及同一 Next 进程实测迁移、新增、换包、下架和空目录。匿名及外部账号均重定向，损坏清单仅提示其他下载失败，生产桥验签链接持续可见。证据见 `/data/video-api-debugger/release-staging/plugin-download-catalog-0.152.29-d97d338/plugin-download-runtime-proof.log`。
+
+切换八阶段完成，双域版本及健康、七服务和四定时器核同，数据库文件身份保持，未恢复数据库。正式登录页显示原动画抠底 ZIP 及生产桥 0.22.7 的 Windows/Chrome 链接，公网完整 ZIP SHA256 `d7353d408107600f5eb5f1c7a1c3555110b0dadc8bafb9243164cfc61475b772` 与原包一致，生产桥签名清单摘要与切换前一致。原站 v0.152.28 及固定相容版 `6390f96cd` 保留。安装和实际运行待用户手验。
+
 <!-- /PLUGIN-COVER01-20261105 -->
 
 # V1.2 剩余模块落地 Todo
