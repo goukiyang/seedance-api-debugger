@@ -1,0 +1,4 @@
+interface:
+  display_name: "动画抠底"
+  short_description: "将已有动画中的角色抠出并导出带透明通道的原生 PNG 序列帧"
+  default_prompt: "用 $animation-background-removal 把这条已有动画里的角色抠出来，导出透明 PNG 序列帧。"
