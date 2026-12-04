@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## 开工先对齐线上代码（2026-12-04用户确认）
+
+线上一天可能更新多次，本地主目录、GitHub `main` 和旧任务分支都可能落后。凡是要改代码或准备发布，开工第一步先查线上实际版本：服务器 `/data/video-api-debugger/managed-releases/` 下 `sd2-gray` 实际运行目录里的 `.deployed-commit`，以及 `curl -s http://127.0.0.1:3302/api/release` 的版本号；再从这个提交新开任务分支，不从旧分支或旧 worktree 接着改。线上提交本地没有时先 `git fetch origin <sha>`；GitHub 也没有就停下说明，不猜。`claude/live-snapshot-20261203` 只是 2026-12-04 的参考快照，不会自动跟随线上。
+
 <!-- SEAMLESS01-DEFAULT-20261112 -->
 ## 默认无感发布（2026-11-12用户确认）
 
