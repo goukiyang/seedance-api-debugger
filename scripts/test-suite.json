@@ -91,6 +91,8 @@
     "scripts/safe-generation-retry-engineering.ts",
     "scripts/seamless-cli-engineering.mjs",
     "scripts/seedance-draft-upgrade-smoke.ts",
+    "scripts/seedance-status-http-error-smoke.ts",
+    "scripts/seedance-video-extension-smoke.ts",
     "scripts/server-runtime-dirs-smoke.ts",
     "scripts/site-upload-url-normalization-smoke.ts",
     "scripts/sqlite-prisma-read-snapshot-engineering.ts",

@@ -145,7 +145,9 @@ async function main() {
   assertIncludes(codexUploadRoute, 'referenceImageId: reference?.referenceImageId || null', 'Codex 上传视频/音频不应伪造 referenceImageId');
 
   const generationComposer = read('src/components/GenerationComposer.tsx');
-  assertIncludes(generationComposer, 'referenceVideoUrls: workspace.assets', '生成提交必须从工作区收集参考视频 URL');
+  // 0.153.0: reference videos are derived once (the extension controls read them too) and submitted as referenceVideoUrls.
+  assertIncludes(generationComposer, "const referenceVideos = useMemo(() => workspace.assets.filter(asset => asset.type === 'video'", '生成提交必须从工作区收集参考视频');
+  assertIncludes(generationComposer, 'referenceVideos.map(asset => asset.originalUrl)', '生成提交必须提交参考视频 URL');
   assertIncludes(generationComposer, "asset.type === 'video'", '生成提交必须按素材类型识别视频');
   assertIncludes(generationComposer, 'referenceAudioUrls: workspace.assets', '生成提交必须从工作区收集参考音频 URL');
   assertIncludes(generationComposer, "asset.type === 'audio'", '生成提交必须按素材类型识别音频');
