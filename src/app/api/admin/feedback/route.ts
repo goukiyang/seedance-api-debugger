@@ -6,6 +6,7 @@ import { errorJson, getAdminUser } from '@/lib/auth/api-helpers';
 
 import { feedbackSources } from '@/lib/feedback/submission';
 import { feedbackCxView, readCxBatch, type CxBatch } from '@/lib/feedback/cx-work';
+import { feedbackRoundKey, parseFeedbackRound } from '@/lib/feedback/flow-state';
 
 const VALID_STATUS = new Set(['new', 'reviewed', 'archived']);
 
@@ -34,7 +35,15 @@ async function getFeedbackRequest(request: NextRequest) {
     const batch = JSON.parse(row.value_json) as CxBatch;
     const page = numberParam(searchParams.get('page'), 1, 10_000);
     const ids = batch.accepted.slice((page - 1) * 20, page * 20);
-    const work = await Promise.all(ids.map(async id => ({ id, value: await feedbackCxView(prisma, id, true) })));
+    const work = await Promise.all(ids.map(async id => {
+      const value = await feedbackCxView(prisma, id, true);
+      if (value?.state !== 'retest' || !value.round) return { id, value };
+      const round = await prisma.platformSetting.findUnique({
+        where: { key: feedbackRoundKey(id, value.round) }, select: { value_json: true },
+      });
+      const review = round && parseFeedbackRound(round.value_json, id, value.round).review;
+      return { id, value: { ...value, state: review?.result ?? value.state } };
+    }));
     return NextResponse.json({ batch: { id: batch.id, cutoff: batch.cutoff, done: batch.done, blocked: Boolean(batch.blocked),
       accepted: batch.accepted.length, skipped: batch.skipped, page, hasMore: batch.accepted.length > page * 20, work } },
     { headers: { 'Cache-Control': 'private, no-store' } });

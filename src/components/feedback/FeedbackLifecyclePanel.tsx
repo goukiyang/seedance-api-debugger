@@ -23,7 +23,8 @@ type Draft = { summary: string; note: string; result: 'passed' | 'needs_work'; a
 const empty: Draft = { summary: '', note: '', result: 'passed', assets: [] };
 export function feedbackWorkLabel(state: string) {
   const labels: Record<string, string> = { pending: '已建单，等待处理', sending: '正在投递', queued: '已排队，等待处理',
-    delivered: '已送达，等待处理', unknown: '送达待核对', working: '正在修改', blocked: '等待补充或核对', retest: '已修复，等待验收' };
+    delivered: '已送达，等待处理', unknown: '送达待核对', working: '正在修改', blocked: '等待补充或核对',
+    retest: '已修复，等待验收', passed: '本人已验收', needs_work: '验收仍有问题' };
   return labels[state] || '待核对';
 }
 function deliveryLabel(status: string, error: string | null) {
@@ -164,8 +165,8 @@ export function FeedbackLifecyclePanel({ owner, feedbackId, admin = false, initi
     {!admin && view && <><p className={styles.body}>{view.feedback.content}</p><RelativeTime value={view.feedback.created_at} /><div className={styles.images}>{images(view.feedback.image_urls_json).map(picture)}</div></>}
     {view && <p className={styles.meta}>{view.receivedAt ? <>已收到 · <RelativeTime value={new Date(view.receivedAt).toISOString()} /></> : '尚未收到接收确认'}</p>}
     {view?.work && <div className={styles.meta}>
-      <p>工单 {view.work.ticket} · {view.work.state === 'retest' && selected?.number === view.work.round && selected.review
-        ? selected.review.result === 'passed' ? '本人已验收' : '验收仍有问题' : feedbackWorkLabel(view.work.state)}</p>
+      <p>工单 {view.work.ticket} · {feedbackWorkLabel(view.work.state === 'retest' && selected?.number === view.work.round
+        ? selected.review?.result ?? view.work.state : view.work.state)}</p>
       {view.work.explanation && <p>{view.work.explanation}</p>}
       {admin && (view.work.state === 'blocked' || view.work.state === 'retest' && selected?.number === view.currentRound && selected.review?.result === 'needs_work') &&
         <button type="button" disabled={busy || Boolean(pending)} onClick={() => void continueWork()}>继续处理原工单</button>}

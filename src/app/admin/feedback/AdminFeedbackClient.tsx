@@ -219,7 +219,11 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
     for (const [key, value] of Object.entries({ status, hasImage, keyword, pagePath, owner_user_id: ownerUserId, task_id: taskId, date_from: dateFrom, date_to: dateTo })) if (value) params.set(key, value);
     params.set('page', String(page));
     params.set('page_size', String(pageSize));
-    const id = new URLSearchParams(window.location.search).get('feedbackId'); if (id) params.set('feedbackId', id);
+    const current = new URLSearchParams(window.location.search);
+    for (const key of ['feedbackId', 'workBatch', 'batchPage']) {
+      const value = current.get(key);
+      if (value) params.set(key, value);
+    }
     ownLocation.current = params.toString();
     if (window.location.search.slice(1) !== ownLocation.current) window.history.replaceState(window.history.state, '', `/admin/feedback?${params}`);
   }, [restored, status, hasImage, keyword, pagePath, ownerUserId, taskId, dateFrom, dateTo, page, pageSize, searchParams]);
