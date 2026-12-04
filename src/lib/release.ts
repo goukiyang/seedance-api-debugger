@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '视频提交更早显示原任务',
+  title: '资产页可核对待确认视频',
   outline: [
-    '查到原任务后，生成按钮停止转圈并显示已记录',
-    '等待提交回执时可直接查看原任务'
+    '待确认的视频可从资产卡直接打开原任务',
+    '待确认卡片提示费用待核对，原任务可查看积分状态'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

@@ -1514,12 +1514,12 @@ function AssetsPageContent() {
     resetForFilterChange();
   };
 
-  const currentAssetReturnTo = () => {
+  const currentAssetReturnTo = (item = activeItem) => {
     if (typeof window === 'undefined') return '/assets?type=video';
     const source = taskReuseReturnTo(`${window.location.pathname}${window.location.search || ''}`) || '/assets';
-    const position = items.findIndex(item => item.id === activeItem?.id);
+    const position = items.findIndex(candidate => candidate.id === item?.id);
     const sourcePage = pagination?.page || page;
-    return listReturnHref(source, activeItem?.id, sourcePage, position >= 0 ? (sourcePage - 1) * pageCapacity + position : undefined);
+    return listReturnHref(source, item?.id, sourcePage, position >= 0 ? (sourcePage - 1) * pageCapacity + position : undefined);
   };
 
   const activeReuseHref = activeItem?.taskId && !isExternalUser(user) ? taskReuseHref({
@@ -1943,7 +1943,7 @@ function AssetsPageContent() {
 
   const activeItemPrompt = activeItem?.prompt ? <div className="asset-detail-prompt"><span>Prompt</span><p>{activeItem.prompt}</p></div> : null;
   const activeItemDetails = (withReaction = true) => activeItem ? <>
-    {activeItem.referenceQuote && <div className="asset-detail-cost-panel" aria-label="当前参考标价">
+    {activeItem.status !== 'submission_unknown' && activeItem.referenceQuote && <div className="asset-detail-cost-panel" aria-label="当前参考标价">
       <div><span>当前参考费用</span><strong>¥{usageCnyDisplay(activeItem.referenceQuote.amountCnyMicros)}</strong></div>
       <small>{activeItem.referenceQuote.points ?? '—'} 点 · {activeItem.referenceQuote.detail}</small>
     </div>}
@@ -1956,6 +1956,7 @@ function AssetsPageContent() {
     </div>}
     <dl className="asset-detail-list">
       <div><dt>状态</dt><dd>{statusLabel(activeItem.status)}</dd></div>
+      {activeItem.status === 'submission_unknown' && <div><dt>费用状态</dt><dd>待核对，可查看原任务</dd></div>}
       {activeItem.errorMessage && <div><dt>原请求说明</dt><dd>{activeItem.errorMessage}</dd></div>}
       {formatChargedCredits(activeItem) && <div><dt>实际扣点</dt><dd>{formatChargedCredits(activeItem)}</dd></div>}
       {shouldShowDeliveryStage(activeItem) && <div><dt>稳定下载</dt><dd>{activeItem.deliveryStage?.label || '-'}</dd></div>}
@@ -1968,7 +1969,9 @@ function AssetsPageContent() {
     <div className="asset-detail-actions">
       {withReaction && activeContentKey && (activeItem.status === 'succeeded' || activeItem.source !== 'video_task') && <ContentReactions contentKey={activeContentKey} />}
       {activeItem.taskId && <ExperienceActions label="继续使用资产">
-        <Link href={taskDetailHref(activeItem.taskId, currentAssetReturnTo())}>打开任务详情</Link>
+        <Link href={taskDetailHref(activeItem.taskId, currentAssetReturnTo())}>
+          {activeItem.status === 'submission_unknown' ? '核对原任务' : '打开任务详情'}
+        </Link>
         {activeIndependentTaskHref && <Link href={activeIndependentTaskHref}
           prefetch={false} target="_blank" rel="noopener noreferrer">另开视频任务</Link>}
       </ExperienceActions>}
@@ -2346,7 +2349,10 @@ function AssetsPageContent() {
                 const previewed = previewSet.has(item.id);
                 const duration = formatDuration(item.duration);
                 const specText = formatAssetSpec(item);
-                const costBadge = item.referenceQuote ? `¥${usageCnyDisplay(item.referenceQuote.amountCnyMicros)}` : '';
+                const submissionPending = item.source === 'video_task' && item.status === 'submission_unknown';
+                const pendingTaskHref = submissionPending && !selectionMode && item.taskId
+                  ? taskDetailHref(item.taskId, currentAssetReturnTo(item)) : null;
+                const costBadge = !submissionPending && item.referenceQuote ? `¥${usageCnyDisplay(item.referenceQuote.amountCnyMicros)}` : '';
                 const enhanceMenuOpen = enhanceMenuItemId === item.id;
                 const enhanceStateLabel = item.isEnhanceTask ? '超分结果' : '';
                 const newTaskHref = selectionMode ? null : independentTaskHref(item);
@@ -2484,9 +2490,15 @@ function AssetsPageContent() {
                         </span>
                       )}
                       <div className="asset-card-config-row">{specText && <span className="asset-card-spec">{specText}</span>}
-                        <button type="button" className="asset-card-view" title="查看资产详情" onClick={event => { event.stopPropagation(); selectAssetItem(item); }}><Eye size={15} />查看</button>
+                        {pendingTaskHref
+                          ? <Link className="asset-card-view" href={pendingTaskHref} prefetch={false} onClick={event => event.stopPropagation()}>
+                            <RefreshCcw size={15} aria-hidden="true" />核对原任务
+                          </Link>
+                          : <button type="button" className="asset-card-view" title="查看资产详情" onClick={event => { event.stopPropagation(); selectAssetItem(item); }}><Eye size={15} />查看</button>}
                       </div>
-                      {item.errorMessage && <small title={item.errorMessage}>{item.errorMessage}</small>}
+                      {submissionPending
+                        ? <small title={item.errorMessage || undefined}>提交结果待确认 · 费用待核对</small>
+                        : item.errorMessage && <small title={item.errorMessage}>{item.errorMessage}</small>}
                       {newTaskHref && <div className="asset-card-config-row">
                         <Link className="asset-card-view" href={newTaskHref} prefetch={false}
                           target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()}>另开视频任务</Link>
