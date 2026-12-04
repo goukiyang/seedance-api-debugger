@@ -229,8 +229,7 @@
 .detailControls .actions { margin-right: 8px; }
 .detailControls > a, .detailControls > button { font-size: 12px; }
 .method { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border-color); }
-.methodHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.methodHeading h2, .relatedHeading h2 { font-size: 15px; font-weight: 550; color: var(--text-primary); }
+.relatedHeading h2 { font-size: 15px; font-weight: 550; color: var(--text-primary); }
 .method > p { font-size: 14px; line-height: 1.7; color: var(--text-secondary); }
 .methodSettings { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 12px; line-height: 1.8; }
 .methodSettings > div { display: flex; gap: 6px; min-width: 0; }
@@ -242,8 +241,6 @@
 .relatedGrid { columns: 2; column-gap: 16px; }
 .relatedCard { display: inline-block; width: 100%; margin: 0 0 18px; break-inside: avoid; vertical-align: top; }
 .page .relatedMedia { display: block; width: 100%; padding: 0; overflow: hidden; border-radius: 9px; background: var(--bg-panel); }
-.page .relatedTitle { display: block; min-height: 34px; padding: 6px 2px 0; max-width: 100%; color: var(--text-primary); text-align: left; font-size: 13px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.relatedAuthor { display: block; padding: 0 2px; color: var(--text-secondary); font-size: 11px; line-height: 1.7; }
 .groupControls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .groupControls button { font-size: 12px; }
 .relatedBelow { display: grid; gap: 28px; margin-top: 38px; padding-top: 20px; border-top: 1px solid var(--border-color); }

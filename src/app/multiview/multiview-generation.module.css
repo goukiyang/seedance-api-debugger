@@ -37,8 +37,6 @@
 .settingsPicker .quiet { border: 0; background: transparent; color: var(--primary, #2463eb); padding: 4px 6px; }
 .settingsPickerNotice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-secondary, #536373); line-height: 1.6; }
 .settingsPickerNotice button { flex-shrink: 0; }
-.settingsPickerMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--text-secondary, #536373); }
-.settingsPickerMeta label { flex-direction: row !important; align-items: center; gap: 6px !important; }
 .preset details { max-width: 100%; font-size: 12px; color: var(--text-secondary, #536373); }
 .panel summary { cursor: pointer; padding: 4px 0; }
 .preset details[open] { flex-basis: 100%; }
@@ -55,7 +53,6 @@
 .advanced > button { margin-top: 10px; }
 .checks { display: flex; flex-wrap: wrap; gap: 14px; }
 .panel .checks label { flex-direction: row; align-items: center; }
-.fullPrompt { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--text-secondary, #536373); }
 .destination > span { display: block; margin-bottom: 6px; line-height: 1.55; }
 .destination summary, .advanced summary { color: var(--text-secondary, #536373); }
 .createRow { display: flex; gap: 8px; align-items: center; }

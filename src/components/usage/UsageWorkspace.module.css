@@ -51,8 +51,6 @@
 .coverage { font-size: 13px; color: var(--text-secondary); }
 .coverage ul { padding-left: 20px; display: grid; gap: 8px; }
 .trend { border-bottom: 1px solid var(--border-color); padding-bottom: 14px; }
-.trendGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 18px; margin-top: 12px; }
-.trendMonth { display: grid; gap: 8px; min-width: 0; font-size: 12px; }
 .track { height: 5px; background: var(--bg-input); overflow: hidden; border-radius: 3px; }
 .track span { display: block; height: 100%; background: var(--accent-primary, #348cc9); }
 .track[data-type='image'] span { background: #519781; }

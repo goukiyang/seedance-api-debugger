@@ -87,7 +87,12 @@ function event(extra: Props = {}) {
     currentTarget: { querySelector: () => ({ complete: true, naturalWidth: 10 }) }, ...extra };
 }
 function flushTimers() { const pending = Array.from(timers.values()); timers.clear(); pending.forEach(callback => callback()); }
-const Cover = load(coverSource, {}).ResultImageCover;
+// Preview preparation and session checks are covered by their own tests; here they are inert.
+const preparation = (options: Props) => ({ account: options.account, source: options.source, sourceVersion: '', previewOnly: true, original: false,
+  getSnapshot: () => ({}), subscribe: () => () => {}, isCurrent: () => true, markDisplayed() {}, confirmOpen() {}, release() {} });
+const previewSession = { prepareImagePreview: preparation };
+const sessionBoundary = { isClientSessionBlocked: () => sessionBlocked };
+const Cover = load(coverSource, { '@/lib/auth/client-session-boundary': sessionBoundary, '@/lib/media/image-preview-session': previewSession }).ResultImageCover;
 const results = load(resultSource, {
   'react-dom': { createPortal: (content: unknown) => content }, './ResultImageCover': { ResultImageCover: Cover },
   './ZoomableImagePreview': { ZoomableImagePreview: Preview }, './content-reactions/ContentReactions': { __esModule: true, default: Reactions },
@@ -97,10 +102,14 @@ const results = load(resultSource, {
     goToId() {}, retry() {}, reset() {}, previous() {}, next() {}, last() {} }) },
   './ImageBillingBadge': { ImageBillingBadge: Symbol('billing') }, './ImageGenerationWaiting': { ImageGenerationWaiting: Symbol('waiting') },
   './useImageGenerationWaitDisplay': { useImageGenerationWaitDisplay: () => undefined },
-  './ImageResultNextActions': { ImageResultNextActions: LegacyNext, ImageResultNextActionFeedback: Feedback },
+  './ImageResultNextActions': { ImageResultNextActionButtons: LegacyNext, ImageResultNextActionFeedback: Feedback },
+  '@/components/experience/ExperienceParts': { ExperienceActions: Symbol('experience-actions') },
+  '@/lib/media/image-preview-session': previewSession, '@/lib/media/image-comparison': { readImagePreviewPreferences: () => ({ axis: 'horizontal', original: false }) },
+  './TaskNotice': { TaskNotice: Symbol('task-notice') }, './ImageResultOperationFeedback': { ImageResultOperationFeedback: Symbol('operation-feedback') },
+  './ImageResultStatusDetails': { ImageResultStatusDetails: Symbol('status-details') },
   './useImageResultNextActions': { useImageResultNextActions: controllerHook }, './ResultImageContextMenu': { ResultImageContextMenu: Menu },
   '@/lib/context/AppSessionContext': { useAppSession: () => session },
-  '@/lib/auth/client-session-boundary': { isClientSessionBlocked: () => sessionBlocked },
+  '@/lib/auth/client-session-boundary': sessionBoundary,
 });
 const image = { id: 'fixture-result', label: 'fixture', status: '已完成', media: { src: '/fixture-original', contentKey: 'asset:fixture-original' },
   download: () => { commands.push('download'); } };
@@ -123,7 +132,11 @@ async function run() {
   assert.equal(nodes(ordinary.tree).some(node => node.type === Menu), false, 'default callers have no custom menu');
   find(ordinary.tree, LegacyNext); assert.ok(nodes(ordinary.tree).some(node => node.props['data-old-delete']));
   assert.equal(find(ordinary.tree, Cover).props.contextMenuEnabled, false);
-  assert.equal(hookCalls.at(-1)?.enabled, false, 'the inactive menu controller cannot send a handoff');
+  // Without the menu, next actions are icon buttons on the cover, driven by the same controller (2026-11-07).
+  assert.equal(hookCalls.at(-1)?.enabled, true, 'the next-action buttons own an active controller');
+  const elsewhere = card({ scope: 'template-results:fixture' });
+  assert.equal(hookCalls.at(-1)?.enabled, false, 'a surface without next actions cannot send a handoff');
+  assert.equal(nodes(elsewhere.tree).some(node => node.type === LegacyNext || node.type === Feedback), false);
   for (const scope of ['sd2-image-studio-result-page:fixture', 'sd2-image-studio-liked-result-page:fixture']) {
     const target = card({ contextActionsEnabled: true, scope });
     const menu = find(target.tree, Menu), items = menu.props.items as Command[];
@@ -134,7 +147,9 @@ async function run() {
     assert.ok(nodes(target.tree).some(node => node.props['data-recovery']));
     assert.ok(nodes(target.tree).some(node => node.props['data-metadata']));
     const reaction = find(target.tree, Reactions);
-    assert.equal(reaction.props.contentKey, image.media.contentKey); assert.equal(reaction.props.secondaryAction, 'pin-control');
+    // The pin control sits beside the reactions on the cover, not inside them.
+    assert.equal(reaction.props.contentKey, image.media.contentKey); assert.equal(reaction.props.secondaryAction, null);
+    assert.ok(nodes(target.tree).some(node => node.props.className === 'coverPin' && node.props.children === 'pin-control'));
     assert.equal(reaction.props.overlay, false); assert.equal(reaction.props.parentControlled, false);
     const media = find(target.tree, 'article').props.children as Element[];
     assert.ok(nodes(media[0]).some(node => node.type === Menu));
@@ -167,10 +182,13 @@ async function run() {
   let nonTargetPreviews = 0;
   const defaultCover = render(Cover, { src: '/fixture-default', alt: 'fixture', selected: false, applied: false,
     onSelect() {}, onQuickUse() {}, onPreview: () => nonTargetPreviews++ }, 'default-cover');
+  // Since 2026-10-15 any menu gesture (right click, Ctrl, the menu keys) cancels a pending preview on every
+  // cover, so a prepared preview never opens over the browser's own menu. Only a plain touch keeps it.
   for (const [handler, extras] of triggerEvents) {
     invoke(defaultCover, 'onClick', event()); const previous = nonTargetPreviews;
     invoke(defaultCover, handler, event(extras)); flushTimers();
-    assert.equal(nonTargetPreviews, previous + 1, `default non-target ${handler} preserves its existing delayed preview`);
+    const keeps = handler === 'onPointerDown' && extras.pointerType === 'touch';
+    assert.equal(nonTargetPreviews, previous + (keeps ? 1 : 0), `default non-target ${handler} ${keeps ? 'keeps' : 'cancels'} its delayed preview`);
   }
   let previews = 0, quickUses = 0, selections = 0, viewed = 0;
   const cancel = { current: null as (() => void) | null }, buttonRef = { current: null };
@@ -210,26 +228,41 @@ async function run() {
     ts.forEachChild(node, visit);
   }
   visit(sourceFile); assert.ok(pageActions);
-  let deleteDialog = '', confirms = 0, restored = 0;
+  let deleteDialog = '', confirms = 0, restored = 0, inputsUnchanged = true, editDuringRead = false, restoredMain: unknown = 'unset';
   const environment: Props = { isAdmin: true, userId: 'fixture-account', deleting: false, downloadBusy: false, copyFeedback: null,
     unpersistedDraft: true, moduleContext: 'draft', savedModuleContext: 'saved', fixedDirty: false, dirty: false, automaticDirty: false,
     setDeleteError: () => {}, setDeleteTarget: (task: { id: string }) => { deleteDialog = task.id; },
-    confirm: async () => { confirms++; return false; }, restoreTask: () => { restored++; return null; }, setError: () => {},
-    restoreDisabledReason: () => '', copyTaskContext: () => commands.push('context'), RotateCcw: Icon, ClipboardList: Icon, Trash2: Icon };
-  const callbacks = load(`${functions.get('studioTaskHasDeliveredAsset')}\n${functions.get('requestResultDelete')}\n${functions.get('restoreResultSettings')}\nexport const actions = ${pageActions};\nexport { restoreResultSettings };`, {}, environment);
+    confirm: async () => { confirms++; return false; }, restoreTask: (_task: unknown, _mode: unknown, originalMain?: unknown) => { restored++; restoredMain = originalMain; return null; }, setError: () => {},
+    restoreDisabledReason: () => '', copyTaskContext: () => commands.push('context'), RotateCcw: Icon, ClipboardList: Icon, Trash2: Icon,
+    externalActor: false, studioOutputMismatchDisposition: () => false,
+    // The studio enables this menu only in the template workbench.
+    templateWorkbench: true, section: { current: null }, deleteAnchor: { current: null },
+    // Restoring reads the record first and applies it only if nothing the person was editing changed meanwhile.
+    taskReadScope: 'fixture-scope', taskReadScopeRef: { current: 'fixture-scope' }, currentView: { current: { token: 1, active: true } },
+    detailReadSequence: { current: 0 }, captureRestoreInputs: () => 'inputs-at-click', restoreInputsUnchanged: () => inputsUnchanged,
+    readTaskDetail: async (task: unknown) => { if (editDuringRead) inputsUnchanged = false; return task; } };
+  const helpers = ['studioTaskHasViewableImage', 'taskSummary', 'taskDisplay', 'canDeleteResult'].map(name => {
+    const source = functions.get(name); assert.ok(source, `studio helper ${name}`); return source; }).join('\n');
+  const callbacks = load(`${helpers}\n${functions.get('requestResultDelete')}\n${functions.get('restoreResultSettings')}\nexport const actions = ${pageActions};\nexport { restoreResultSettings };`, {}, environment);
   const own = { id: 'fixture-owned-task', status: 'succeeded', owner: { id: 'fixture-account' }, asset: { original_url: '/fixture' }, snapshot: { sourceAvailable: true } };
   const actions = (callbacks.actions as (item: Props) => Command[])({ task: own });
   const deletion = actions.find(item => item.id === 'delete')!; assert.equal(deletion.transferFocus, true);
   deletion.onSelect(); assert.equal(deleteDialog, own.id, 'menu selection only opens the original confirmation');
   assert.doesNotMatch(functions.get('requestResultDelete')!, /fetch\s*\(|deleteResult\s*\(/);
   await (callbacks.restoreResultSettings as (task: unknown) => Promise<void>)(own);
-  assert.equal(confirms, 1); assert.equal(restored, 0, 'canceling the original unsaved confirmation does not restore');
-  assert.doesNotMatch(functions.get('restoreTask')!, /\bsetImages\s*\(/, 'restoring settings preserves the current main image');
+  assert.equal(restored, 1, 'restoring applies the record once'); assert.equal(confirms, 0, 'restoring keeps the main image, so nothing needs confirming');
+  editDuringRead = true; await (callbacks.restoreResultSettings as (task: unknown) => Promise<void>)(own);
+  assert.equal(restored, 1, 'an edit made while the record was read is never overwritten');
+  // The menu restore never hands over an original main image; only the explicit Works restore does.
+  assert.equal(restoredMain, undefined, 'restoring settings from the menu preserves the current main image');
+  assert.deepEqual(functions.get('restoreTask')!.match(/\bsetImages\s*\([^)]*\)/g), ['setImages(originalMain)']);
+  assert.match(functions.get('restoreTask')!, /if \(originalMain\) setImages\(originalMain\)/);
   assert.equal((callbacks.actions as (item: Props) => Command[])({ task: { ...own, owner: { id: 'other' } } }).length, 0);
   assert.match(studioSource, /contextActionsEnabled=\{templateWorkbench\}/);
   assert.equal((studioSource.match(/<ResultImageContextMenuHint\s*\/>/g) || []).length, 1);
   assert.match(studioSource, /autoFocus disabled=\{deleting\} onClick=\{\(\) => setDeleteTarget\(null\)\}>取消/);
-  assert.match(studioSource, /renderReactionAction=\{templateWorkbench \? item => item\.task\?\.asset\?\.id\s*\? <StudioResultPinButton userId=\{userId\} moduleId=\{module\.id\} taskId=\{item\.task\.id\} assetId=\{item\.task\.asset\.id\} state=\{visibleFeed\?\.pinState \|\| null\} onSaved=\{refreshResults\} \/>\s*: item\.sharedPin \? <StudioResultPinnedIndicator \/> : null : undefined\}/);
+  // Pinning exists only in the template workbench and is bound to the result's own task and asset.
+  assert.match(studioSource, /renderReactionAction=\{templateWorkbench \? item => item\.task\?\.asset\?\.id\s*\? <StudioResultPinButton [^>]*\buserId=\{userId\} moduleId=\{module\.id\} taskId=\{item\.task\.id\} assetId=\{item\.task\.asset\.id\} state=\{visibleFeed\?\.pinState \|\| null\} onSaved=\{refreshResults\}[^]*?\/>\s*: item\.sharedPin \? <StudioResultPinnedIndicator[^>]*\/> : null : undefined\}/);
   assert.match(cssSource, /\.coverReactions button\[data-reaction-action="like"\]:not\(\[aria-pressed="true"\]\):not\(\[data-bloom\]\)/);
   assert.match(resultSource, /contextActionsEnabled = false/);
   assert.doesNotMatch(resultSource, /pageItems\.map\([^]*?useImageResultNextActions/, 'map callbacks contain no hooks');

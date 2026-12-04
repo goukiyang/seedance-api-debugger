@@ -6,7 +6,6 @@
 .inputSource { display:grid;gap:5px;margin-bottom:12px;font-size:13px; }
 .inputSource small { color:var(--text-secondary); }
 .originalReference { display:block;max-width:100%;max-height:65vh;object-fit:contain; }
-.videoDetails { grid-column: 1 / -1; }
 .topbar,.compact { display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px; }
 .topbar { justify-content:space-between; }
 .continuous { display:grid;grid-template-columns:minmax(0,2.2fr) minmax(300px,1fr);align-items:start;gap:28px; }

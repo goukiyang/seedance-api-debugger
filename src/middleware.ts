@@ -67,12 +67,6 @@ async function routeRequest(request: NextRequest, trace?: RequestTrace) {
 
   const { pathname } = request.nextUrl;
   let mediaPath = pathname;
-  if (pathname === '/_next/image') {
-    try {
-      const source = new URL(request.nextUrl.searchParams.get('url') || '', request.nextUrl.origin);
-      if (source.origin === request.nextUrl.origin) mediaPath = source.pathname;
-    } catch { /* An invalid image URL is rejected by Next's image handler. */ }
-  }
   try { mediaPath = decodeURIComponent(mediaPath); } catch { return NextResponse.json({ error: '图片地址无效' }, { status: 400 }); }
   if (mediaPath.startsWith('/uploads/')) {
     const internalOrigin = `http://127.0.0.1:${process.env.PORT || '3302'}`;

@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { scopedSecret } from '@/lib/security/session-secret';
 
 interface RegisterChallengePayload {
   email: string;
@@ -9,7 +10,7 @@ interface RegisterChallengePayload {
   expiresAt: number;
 }
 
-const SIGNING_SECRET = process.env.REGISTRATION_SECRET || process.env.SESSION_SECRET || 'dev-secret-change-in-production';
+const signingSecret = () => scopedSecret(process.env.REGISTRATION_SECRET);
 
 function base64UrlEncode(value: string): string {
   return Buffer.from(value, 'utf8').toString('base64url');
@@ -20,7 +21,7 @@ function base64UrlDecode(value: string): string {
 }
 
 function signPayload(payload: string): string {
-  return crypto.createHmac('sha256', SIGNING_SECRET).update(payload).digest('base64url');
+  return crypto.createHmac('sha256', signingSecret()).update(payload).digest('base64url');
 }
 
 export function createRegisterCode(): string {
@@ -33,7 +34,7 @@ export function createRegisterNonce(): string {
 
 export function hashRegisterCode(email: string, nonce: string, code: string): string {
   return crypto
-    .createHmac('sha256', SIGNING_SECRET)
+    .createHmac('sha256', signingSecret())
     .update(`${email}:${nonce}:${code}`)
     .digest('base64url');
 }

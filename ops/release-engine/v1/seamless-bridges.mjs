@@ -1,18 +1,97 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // 0.153.1 sessions (audit A6/A7). Tokens minted by either version verify on the other: same HMAC over the same
+  // configured SESSION_SECRET, and the v2 nonce keeps the 32-character shape the old reader checks. Only password
+  // sessions without a v2 nonce are refused by the new reader, which is the planned one-time re-login.
+  "src/lib/security/session-secret.ts": {
+    "previous": null,
+    "current": "518047d48b2ed57e50d5a28416529a0f6ca0ac3955b03322d4c40b377e84895e"
+  },
+  "src/lib/auth/session.ts": {
+    "previous": "1bc5400595e5a96100c361b1e8f3bd432613caac025500def48cc814caca0602",
+    "current": "930cae4895811ef5c1e3f3a55f423a84a94dc9a3b297e019740f54e8b9443e0c"
+  },
+  "src/lib/auth/session-cookie.ts": {
+    "previous": "e271516e438db68bc2c1dcfd74434bbb805a69384e36b5dcbcd30c432fd78335",
+    "current": "24fd76621737f3fb62c1dd58ebca638f7a4aa403988eb61cdbbeeb829af9d8d9"
+  },
+  "src/app/api/auth/logout/route.ts": {
+    "previous": "9e2c2463c292759b9aaac69a4261367ab9b626a0c9c67a5f3461993bb0028458",
+    "current": "bf96a6c13ae5810a8fd1fd18d14ed0435cbf5ba16ea407fee1718fa265b576cb"
+  },
+  "src/app/api/auth/register/request-code/route.ts": {
+    "previous": "c24b30ce3d46af8f71671feffde2d08bb0b8eec8803ad9ec0ca4ee95f02c0581",
+    "current": "aafbe7ab044cda03a36843056468dd7bbea74434279c94cc18e4553f47d82b6f"
+  },
+  "src/app/api/auth/register/verify/route.ts": {
+    "previous": "2a51adc8b3a3d7bc9dbf5db8a49a4aeabc1b50eb4aea421b2a80a0caf8d47725",
+    "current": "44cc75d68b85c6e0077655be3706a10f6c404c7e59b5e141cc2e8487bed24020"
+  },
+  // 0.153.1 signed helper tokens move to the shared secret accessor. With SESSION_SECRET (and any dedicated secret)
+  // set, the key bytes are identical to the previous release, so tokens issued by either version verify on both.
+  "src/lib/assets/direct-upload.ts": {
+    "previous": "ed1a53b945514ecf10c91e63f2f043471833aad66572de62abf0c679ce0a36fe",
+    "current": "3cdf5a1a4485922f3b5facf7f3cbb685f69b56ebdb2de7f521c9c1eb76b3373f"
+  },
+  "src/lib/auth/feishu.ts": {
+    "previous": "f9db5f221f87922208f3f5519c73d28ad7ef54afe0786e69730708649eeb37f5",
+    "current": "b89d32c81a9c9f4a3fcc432f3cd554b25f8cfab106e76d41cf79b9c2296e06c1"
+  },
+  "src/lib/auth/registration/challenge.ts": {
+    "previous": "8dcd12b9c7a0fdfa1494249c2d2e270550b9ccba78bbce718eab7c1ed3a8ee17",
+    "current": "690b987601027c81a4bdc057da0bcc5c717cdb4bbbb58eb8cc9871ab9070ca4a"
+  },
+  "src/lib/bridge/panel-token.ts": {
+    "previous": "2f1ecefed6c1bea5b30b269e32cbfb36319eb5b8000e167b87451154c8a29842",
+    "current": "3b9d35445258aa6ceb8a40de9845d89f99978db35412f957b299bbd407e363ca"
+  },
+  "src/lib/works/context.ts": {
+    "previous": "3dcac20a07454e003e275c5eaf2163ed1869b1a95eed1da7ef7212a31676e935",
+    "current": "8dbaf693718a689c77f452ed363ed578e55310a72451cac81f4f37ce177aa71e"
+  },
+  "src/lib/works/filters.ts": {
+    "previous": "9c9a53931179a98575eff41b13b308c61c37bafaf88817f3f2100b79c2c5e064",
+    "current": "ee1b9b50c092b5cb0a78fa9a76933920883d3090acc223b30226c1560e359cda"
+  },
+  "src/lib/works/query.ts": {
+    "previous": "f491fd0823df9f48ced73f8d66be260f288f1ffe95cc636acb7d002892696d27",
+    "current": "8871634f5fa6e1d9bc1d05ebf435b49b9e7153171531414648dac8fdf80e55dd"
+  },
+  // 0.153.1 video delivery callbacks (audit A3). New tasks carry a per-task token; the new route still accepts the
+  // registered shared token of tasks already in flight. A new task's callback that reaches an old process is refused
+  // and the pending-video finalizer completes it, so no task is lost during the handoff.
+  "src/lib/video/delivery-policy.ts": {
+    "previous": "9a1445de8c469711e1f81ff231c6b9c9568291ae9a9c73163b016616cbbccb3c",
+    "current": "d3e58cc1c4ff3c46877f0f1f6499d0df93ae72b5fa47cb40b8a8d77afedee32f"
+  },
+  "src/app/api/provider/seedance/callback/route.ts": {
+    "previous": "658e11b8d7b329f1e5347667a68a1247a15ea3bf3cfef9830bccd79920809941",
+    "current": "ed8dd73c4e00ab1b0199304b103f9f1705281db7fc4c0ab6f80f896b0e3a512b"
+  },
+  // 0.153.1 status and settlement in one guarded transaction (audit A4) and 403 for refused access (A12). Settlement
+  // still reads the frozen amount inside its own transaction, so an old and a new finalizer racing on one task cannot
+  // charge twice; status responses only drop callback data.
+  "src/lib/video/task-finalizer.ts": {
+    "previous": "3ec5abfc2a32fd16ff0d3b46ff0997d8cec4a61290afdfaaf06035ff7a0de08f",
+    "current": "3d0b18f0ec421580ff03466f451f0e2940276bab2ad057ad8b6d66642a80f554"
+  },
+  "scripts/finalize-pending-videos.ts": {
+    "previous": "abe5bff11db9f141e14985705927e2fdefcc6afe65fcb89088c0cef8180ccd4b",
+    "current": "b0455f6913ab3eccfcb55efc7ea2045fc76476e111b3a37eb5eff2e06ce9f11a"
+  },
+  "src/app/api/video/status/[id]/route.ts": {
+    "previous": "439b8a0ee6c0a7fa0da681b1a0839710179d8d74580f78bfee7bc9c38930028a",
+    "current": "6954bdb62aaffd0ba9a9aa0748e47182721d45496011b2202ffa63b4d3d1bb94"
+  },
+  "src/app/api/video/retry/[id]/route.ts": {
+    "previous": "9e788e1b82fad7dd52391520d5e90a320ca877123a4fdcff544fb9abfc4d7d2e",
+    "current": "cfc86e27db93ca8512037c1595d5ab6bfd2e77968dba6d3fcd9b7a65c850b9ef"
+  },
   // SD2 Seedance continuation uses the existing intent, quote, task and retry records.
   // The paired recovery build retains execution readers and keeps new continuation admission closed.
   "src/app/api/config/route.ts": {
     "previous": "71fa7f559b46989a7120eaeb51b760af0c0cd867b37c68a4442c472f9ee2e005",
     "current": "2de7d6be2df055ddcb3ab27a65ecc3f9b4b4899d9d6534b5e706ef2c94da4889"
-  },
-  "src/app/api/video/retry/[id]/route.ts": {
-    "previous": "b65e8d871bbf10c3e74cadbe0fa81d1df66a32dc6cf22a4bd8317e79c1725ab6",
-    "current": "9e788e1b82fad7dd52391520d5e90a320ca877123a4fdcff544fb9abfc4d7d2e"
-  },
-  "src/app/api/video/status/[id]/route.ts": {
-    "previous": "fd9ed966be94ae835c83506f7926fddf005d329ee97826f773be1df013e6e0b6",
-    "current": "439b8a0ee6c0a7fa0da681b1a0839710179d8d74580f78bfee7bc9c38930028a"
   },
   "src/lib/creation/intents.ts": {
     "previous": "485c244dd8281abded8dac45f30f49d06a436975308f7d56b5b8ad973a0934b9",
@@ -163,10 +242,6 @@ export default {
     "previous": "cf3b8b81967a97347783c31b77ebf993e9140463ed1532ea47c1812151e71c7d",
     "current": "36fd5e1391738fb1f9c1301a8d43fafd2f7d3fed95f95e9d0b30fe03a3b0eb69"
   },
-  "src/lib/works/query.ts": {
-    "previous": "5162413b765d91ff2178efa837afc5cdaae898b3fce63a9b29281e23bbc4a329",
-    "current": "0eb0af0c62ddcac9cd93c082f5f244eeaee1cde75359b100010332cc045db7c0"
-  },
   "src/lib/works/types.ts": {
     "previous": "e3eb62906806a39e4d6277bbeb4664fea61fc6dccf52abb20c3eaad4f2aebd1d",
     "current": "316800206ed912b19889bb85fe0402acb5e5210465007ac2ca62652fa14f84ef"
@@ -311,10 +386,6 @@ export default {
   "prisma/schema.prisma": {
     "previous": "379b407353322149ca872671b64ca98916482af653a78d4f0fa8d917bef6c7f0",
     "current": "95c40c9e5665ad8dceabb68103b14fcc93574149c1cd4c22d7e64bad3f5081a3"
-  },
-  "scripts/finalize-pending-videos.ts": {
-    "previous": "5a4ddfbbee72212fbb6b73d48d45c9f4a9871cdbd0355ab5f0a91690617a5aea",
-    "current": "abe5bff11db9f141e14985705927e2fdefcc6afe65fcb89088c0cef8180ccd4b"
   },
   "src/app/api/admin/api-clients/route.ts": {
     "previous": null,
@@ -475,10 +546,6 @@ export default {
   "src/lib/video/save-lock.ts": {
     "previous": "0a84283f3ef47d7efe96978937b242e972b2c376b3b376dd5d5c37173c16516c",
     "current": "e62805c6baec6c83074f0ae1a3041e7f24021bc6adeb59f80ffe87f7bb3633d0"
-  },
-  "src/lib/video/task-finalizer.ts": {
-    "previous": "d8753d184b81540ce390bb46717ad4108c73306a4231ac8d8e4c9573a32ea0df",
-    "current": "3ec5abfc2a32fd16ff0d3b46ff0997d8cec4a61290afdfaaf06035ff7a0de08f"
   },
   "src/lib/video/task-localization-runner.ts": {
     "previous": "f66323dae2b4d61c5b333050c054775beaa4bf303222245c2141a755d85584e4",

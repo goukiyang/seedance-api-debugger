@@ -3,7 +3,7 @@
 .page button, .page select { min-height: 36px; border: 1px solid var(--border-color, #d8dee5); border-radius: 7px; background: var(--bg-secondary, #fff); color: inherit; padding: 7px 11px; }
 .page button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .page button:disabled { opacity: .48; cursor: not-allowed; }
-.page button:focus-visible, .page input:focus-visible, .page select:focus-visible, .page summary:focus-visible, .collageCell:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: 3px; }
+.page button:focus-visible, .page input:focus-visible, .page select:focus-visible, .page summary:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: 3px; }
 .page .primary { background: var(--primary, #2463eb); border-color: var(--primary, #2463eb); color: #fff; font-weight: 650; text-decoration: none; }
 /* Primary page sections: a segmented control, so the areas read as places to go. */
 .pageTabs { display: flex; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%; overflow-x: auto; margin: 18px 0; padding: 4px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-input); }
@@ -27,10 +27,10 @@
 .resultHeader { justify-content: space-between; margin-bottom: 16px; }
 .result h2 { font-size: 21px; margin: 0 0 5px; }
 .result h3 { font-size: 15px; margin: 0; }
-.resultHeader p, .caption, .toolBody p, .footnote p { margin: 0; color: var(--text-secondary, #627080); font-size: 12px; line-height: 1.7; }
+.resultHeader p, .caption, .toolBody p { margin: 0; color: var(--text-secondary, #627080); font-size: 12px; line-height: 1.7; }
 .count { gap: 4px; }
 .count button { min-width: 48px; }
-.count button[aria-pressed=true], .neighbors button[aria-pressed=true], .slotStrip button[aria-pressed=true] { color: var(--primary, #2463eb); border-color: currentColor; background: var(--primary-light, #edf4ff); }
+.count button[aria-pressed=true], .neighbors button[aria-pressed=true] { color: var(--primary, #2463eb); border-color: currentColor; background: var(--primary-light, #edf4ff); }
 .commandBar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0 12px; margin-bottom: 4px; }
 .commandBar > button[aria-pressed=true] { color: var(--primary); border-color: currentColor; background: var(--primary-light); }
 .commandSpacer { flex: 1 1 auto; min-width: 12px; }
@@ -84,14 +84,8 @@
 .page .frameActions button { min-height: 28px; min-width: 28px; padding: 3px 5px; font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .frameCell { transition: none !important; } }
 @media (pointer: coarse) { .page .frameActions button { min-width: 36px; min-height: 36px; } .frameFooter input { min-height: 36px; } }
-.collage svg, .partialPreview svg { display: block; width: 100%; height: auto; box-shadow: 0 3px 16px #00000010; }
-.collageCell { cursor: pointer; }
+.collage svg { display: block; width: 100%; height: auto; box-shadow: 0 3px 16px #00000010; }
 .caption { margin: 9px 0; }
-.slotStrip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 5px; }
-.slotStrip button { padding: 5px; flex: 0 0 78px; min-width: 0; display: flex; flex-direction: column; font-size: 11px; }
-.slotStrip img { width: 62px; height: 62px; object-fit: contain; }
-.slotStrip .atlasFrame { width: 62px; height: 62px; flex: 0 0 62px; }
-.slotStrip span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolsBackdrop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 40%); }
 .tools { position: relative; display: flex; flex-direction: column; width: min(840px, 100%); max-height: calc(100dvh - 32px); min-height: 0; overflow: auto; border: 1px solid var(--border-color, #d8dee5); border-radius: 8px; background: var(--bg-secondary, #fff); min-width: 0; }
 .tools.layoutTools { width: min(360px, 100%); }
@@ -124,9 +118,6 @@
 .videoArea video[hidden] { display: none; }
 .originalStage { width: 100%; }
 .originalStage video { width: min(100%, calc(520px * var(--mv-video-ratio, 1))); height: auto; max-height: none; object-fit: contain; }
-.previewModes { display: flex; width: 100%; gap: 4px; }
-.page .previewModes button { min-height: 30px; padding: 4px 8px; font-size: 12px; }
-.previewModes button[aria-pressed=true] { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
 .editorActions { display: flex; flex-shrink: 0; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border-color); background: var(--bg-panel); }
 .editorActions button { flex: 1; font-size: 12px; }
 .videoArea small { font-size: 10px; color: var(--text-secondary, #627080); }
@@ -152,9 +143,6 @@
 .frameError { color: var(--text-secondary, #627080); font-size: 12px; }
 .frameError button { margin-top: 7px; }
 .partial p { margin: 0 0 10px; }
-.partialPreview { margin-top: 15px; max-width: 600px; }
-.partialPreview p { margin-top: 10px; }
-.partialPreview button { margin-right: 8px; }
 .retain { border: 1px solid var(--border-color, #d8dee5); border-radius: 7px; padding: 16px; margin-bottom: 18px; }
 .retain p { color: var(--text-secondary, #627080); font-size: 13px; }
 .retainOptions { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 15px; font-size: 13px; }
@@ -163,19 +151,12 @@
 .empty { padding: 28px 20px; text-align: center; border: 1px dashed var(--border-color, #d8dee5); border-radius: 8px; margin-top: 20px; font-size: 14px; }
 .empty button { margin: 4px; }
 .page .quiet { border: 0; background: transparent; color: var(--text-secondary, #627080); padding-left: 0; font-size: 12px; }
-.footnote { padding: 15px 0; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: flex-start; }
-.footnote details { flex: 1 1 65%; font-size: 12px; }
-.footnote summary { cursor: pointer; min-height: 32px; }
-.footnote .videoArea { max-width: 600px; }
-.footnote p { flex-basis: 100%; }
 @media (max-width: 1000px) { .stages { gap: 14px; } }
 @media (max-width: 760px) {
   .stages { gap: 7px; justify-content: space-between; font-size: 11px; } .stages li { gap: 4px; } .stages li > span { width: 20px; height: 20px; }
   .workbench { gap: 18px; } .resultMain, .tools { width: 100%; }
   .collageViewport { padding: 0; } .exportBar { gap: 8px; } .exportActions { width: 100%; } .exportActions button { flex: 1 1 auto; min-height: 40px; padding-inline: 8px; }
   .toolBody { padding: 12px; } .editorStage { height: clamp(120px, 27dvh, 230px); }
-  .slotStrip button { flex-basis: 65px; } .slotStrip img { width: 52px; height: 52px; }
-  .slotStrip .atlasFrame { width: 52px; height: 52px; flex-basis: 52px; }
   .commandSpacer { min-width: 0; } .frameStepper { grid-template-columns: repeat(4, minmax(0, 1fr)); } .frameStepper label { grid-column: 1 / -1; grid-row: 1; }
 }
 @media (max-height: 500px) { .exportBar { padding-block: 6px; gap: 4px; } .exportBar > div:first-child { display: none; } .exportActions { width: 100%; } .exportActions button { flex: 1; min-height: 36px; } .editorStage { height: 120px; } }
