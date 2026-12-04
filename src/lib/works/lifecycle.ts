@@ -8,7 +8,7 @@ import { assertCanUseReferenceImage } from '@/lib/reference-albums/permissions';
 import { getWorkAccess } from './access';
 import { runWorkOperation } from './operations';
 import { WorkError, type WorkLifecycleMutation } from './types';
-import { invalidateWorkRecommendations } from './recommendation-events';
+import { audienceRank, projectAudienceMaximum } from './visibility';
 
 const id = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_:-]{1,180}$/.test(value);
 async function assertSourceOwner(db: Prisma.TransactionClient, user: SessionUser, work: Work) {
@@ -20,21 +20,39 @@ async function assertSourceOwner(db: Prisma.TransactionClient, user: SessionUser
   if (owner !== user.id) throw new WorkError('原作品归属已变化，未修改广场记录', 409);
 }
 export async function mutateWorkLifecycle(user: SessionUser, workId: string, input: WorkLifecycleMutation) {
-  if (!input || !['exclude', 'restore-discovery', 'withdraw', 'restore-sharing'].includes(input.action)
+  if (!input || !['exclude', 'restore-discovery', 'withdraw', 'restore-sharing', 'set-audience', 'exclude-recommendation', 'restore-recommendation'].includes(input.action)
     || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1 || !id(input.expectedMediaVersion)) throw new WorkError('作品操作参数无效');
-  return runWorkOperation(user, { ...input, intent: ['work-lifecycle-v1', workId, input.action, input.expectedRevision, input.expectedMediaVersion] }, async (tx, actor) => {
+  const audience = input.action === 'set-audience' ? input.audience : undefined;
+  if (input.action === 'set-audience' && (!audience || !['team', 'project', 'private'].includes(audience))) throw new WorkError('可见范围无效');
+  const intent = ['work-lifecycle-v1', workId, input.action, input.expectedRevision, input.expectedMediaVersion, ...(audience ? [audience] : [])];
+  return runWorkOperation(user, { ...input, intent }, async (tx, actor) => {
     const work = await tx.work.findUnique({ where: { id: workId } });
     if (!work) throw new WorkError('作品暂不可用', 404);
     await assertSourceOwner(tx, actor, work);
     if (work.current_version_id !== input.expectedMediaVersion || work.revision !== input.expectedRevision) throw new WorkError('作品版本已变化，请重新打开后操作', 409, 'WORKS_VERSION_CHANGED');
-    const data = input.action === 'exclude' ? { discoverable: false } : input.action === 'restore-discovery' ? { discoverable: true }
-      : input.action === 'withdraw' ? { withdrawn_at: new Date() } : { withdrawn_at: null };
-    // Restoring a share retains its original frozen audience; it never publishes private history to a new audience.
+    if (audience) {
+      const project = work.project_id ? await tx.project.findUnique({ where: { id: work.project_id } }) : null;
+      const maximum = actor.account_type === 'internal' ? projectAudienceMaximum(project, work.medium) : 'private';
+      if (work.project_id && (!project || project.status === 'deleted')) throw new WorkError('原项目不可用', 409);
+      if (audienceRank(audience) > audienceRank(maximum) || audience === 'project' && project?.type !== 'team')
+        throw new WorkError('当前项目范围不允许此分享设置', 403, 'WORKS_AUDIENCE_CEILING');
+      const data = { audience, audience_changed_at: new Date(),
+        ...(!work.discoverable ? { recommendation_excluded: true } : {}) };
+      await tx.workVisibility.upsert({ where: { work_id: workId }, create: { work_id: workId, ...data }, update: data });
+    }
+    if (input.action === 'exclude-recommendation' || input.action === 'restore-recommendation') {
+      const data = { recommendation_excluded: input.action === 'exclude-recommendation' };
+      await tx.workVisibility.upsert({ where: { work_id: workId }, create: { work_id: workId, ...data }, update: data });
+    }
+    const data = input.action === 'exclude' ? { discoverable: false }
+      : input.action === 'restore-discovery' || input.action === 'restore-recommendation' ? { discoverable: true }
+      : input.action === 'withdraw' ? { withdrawn_at: new Date() }
+      : audience ? { withdrawn_at: null, discoverable: true }
+      : input.action === 'restore-sharing' ? { withdrawn_at: null } : {};
     const changed = await tx.work.updateMany({ where: { id: workId, author_id: actor.id, revision: input.expectedRevision, current_version_id: input.expectedMediaVersion }, data: { ...data, revision: { increment: 1 } } });
     if (!changed.count) throw new WorkError('作品状态已变化，请重新打开后操作', 409);
     const fresh = await tx.work.findUniqueOrThrow({ where: { id: workId } });
-    await invalidateWorkRecommendations(tx, workId);
-    return { kind: 'lifecycle', workId, revision: fresh.revision, discoverable: fresh.discoverable, withdrawn: Boolean(fresh.withdrawn_at) };
+    return { kind: 'lifecycle', workId, ...(audience ? { audience } : {}), revision: fresh.revision, discoverable: fresh.discoverable, withdrawn: Boolean(fresh.withdrawn_at) };
   });
 }
 

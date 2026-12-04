@@ -6,6 +6,7 @@ import { directoryPermissionsSql, jsonField, validJson } from '@/lib/assets/dire
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { studioViewableOutputSql } from '@/lib/image-studio/output-task-sql';
 import { WorkError } from './types';
+import { workVisibilitySql } from './visibility';
 
 export type WorkAccess = {
   work: Work; media: WorkMediaVersion; canPreview: boolean; canDownload: boolean;
@@ -83,16 +84,12 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
   const frozen = Prisma.sql`policy.id = v.policy_id AND policy.source_kind = w.source_kind AND policy.source_id = w.source_id
     AND policy.owner_id = w.author_id AND policy.project_id IS w.project_id AND policy.audience = w.audience
     AND policy.operation_id = CASE WHEN w.source_kind = 'multiview_work' THEN v.source_revision ELSE 'initial' END`;
-  // A frozen grant can narrow with the current project, but a current wider label cannot enlarge the frozen audience.
+  const visibility = workVisibilitySql(frozen);
   const internal = canUseCompanyTemplates(user) ? 1 : 0;
-  const frozenGrant = Prisma.sql`CASE w.audience WHEN 'team' THEN ${internal} = 1
-    WHEN 'project' THEN ${permission.projectView(Prisma.sql`w.project_id`)} WHEN 'private' THEN ${owner} ELSE ${nativePreview} END`;
-  const currentCeiling = Prisma.sql`CASE WHEN project_source.type = 'personal' THEN ${owner}
-    WHEN project_source.type = 'team' AND project_source.work_audience = 'team' THEN (${internal} = 1 OR ${nativePreview})
-    WHEN project_source.type = 'team' AND project_source.work_audience = 'project' THEN ${permission.projectView(Prisma.sql`w.project_id`)}
-    WHEN project_source.work_audience = 'private' THEN ${owner} ELSE ${nativePreview} END`;
-  const audience = Prisma.sql`CASE WHEN w.audience <> 'source' AND (${frozen})
-    THEN (${owner} OR (${frozenGrant} AND ${currentCeiling})) ELSE (${nativePreview} AND ${currentCeiling}) END`;
+  const projectMember = permission.projectView(Prisma.sql`w.project_id`);
+  const audience = Prisma.sql`(${owner} OR (work_author.account_type='internal' AND CASE ${visibility.effective}
+    WHEN 'team' THEN ${internal}=1 WHEN 'project' THEN ${projectMember}
+    WHEN 'source' THEN (${nativePreview}) AND (${visibility.ceiling}=2 OR ${projectMember}) ELSE 0 END))`;
   const projectActive = Prisma.sql`w.project_id IS NULL OR (project_source.id = w.project_id AND project_source.status <> 'deleted')`;
   const canPreview = Prisma.sql`(${sourceFresh}) AND (${projectActive}) AND w.withdrawn_at IS NULL AND (${audience})`;
   const canDownload = Prisma.sql`(${canPreview}) AND (${nativeDownload})`;
@@ -103,9 +100,11 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
     LEFT JOIN VideoTask video_source ON w.source_kind = 'video_task' AND video_source.id = w.source_id
     LEFT JOIN MultiviewWork multiview_source ON w.source_kind = 'multiview_work' AND multiview_source.id = w.source_id
     LEFT JOIN Project project_source ON project_source.id = w.project_id
-    LEFT JOIN WorkSourcePolicy policy ON policy.id = v.policy_id`;
+    LEFT JOIN WorkSourcePolicy policy ON policy.id = v.policy_id
+    LEFT JOIN WorkVisibility visibility ON visibility.work_id = w.id
+    LEFT JOIN User work_author ON work_author.id = w.author_id`;
   return { user, ctes: permission.ctes, joins, sourceFresh, canPreview, canDownload, canReuse, nativePreview,
-    referenceId, owner, projectView: permission.projectView };
+    referenceId, owner, visibility, projectView: permission.projectView };
 }
 
 export async function getWorkAccess(user: SessionUser, id: string, db: Prisma.TransactionClient = prisma, includeManaged = false): Promise<WorkAccess | null> {

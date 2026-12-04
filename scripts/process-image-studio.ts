@@ -71,8 +71,15 @@ async function main() {
     worksWork = import('../src/lib/works/ingestion').then(module => module.processWorksRegistrationPass({ shouldStop }))
       .then(async () => {
         if (!shouldStop()) {
-          const { processWorkRecommendations } = await import('../src/lib/works/recommendation-worker');
-          await processWorkRecommendations(shouldStop).catch(() => console.warn('[works] recommendation pass deferred'));
+          const { collectRecommendationSourcePass } = await import('../src/lib/works/recommendation-sources');
+          const { bindPendingRecommendationTakes, recommendationSchemaReady } = await import('../src/lib/works/recommendation-events');
+          if (await recommendationSchemaReady()) {
+            await bindPendingRecommendationTakes().catch(() => console.warn('[works] download evidence deferred'));
+            await collectRecommendationSourcePass(shouldStop).catch(() => console.warn('[works] reuse evidence deferred'));
+          }
+          await prisma.$executeRaw`DELETE FROM WorkFeedSnapshot WHERE id IN (
+            SELECT id FROM WorkFeedSnapshot WHERE expires_at<${new Date()} LIMIT 100)`
+            .catch(() => console.warn('[works] expired feed cleanup deferred'));
         }
       })
       .catch(() => console.warn('[works] directory pass deferred; original tasks and billing retained')).finally(() => { worksWork = null; });

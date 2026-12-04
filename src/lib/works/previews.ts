@@ -8,9 +8,8 @@ import { prisma } from '@/lib/prisma';
 import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { assertMultiviewWorkConsumerLock, multiviewWorkAdmission } from '@/lib/video/multiview-work-render';
-import { claimWorkRegistrationJob, failWorkRegistrationJob, workRegistrationLeaseWhere } from './ingestion';
+import { claimWorkRegistrationJob, enqueueWorkPreviewBackfill, failWorkRegistrationJob, WORK_PREVIEW_BACKFILL_KIND, workRegistrationLeaseWhere } from './ingestion';
 import { worksRegistrationPaused, worksSchemaReady } from './source-policy';
-import { ensureAutomaticWorkDiscovery } from './editorial';
 import { openWorkStoredVideo, type WorkStoredVideoOrigin, type WorkStoredVideoTask } from './video-storage';
 import { resolveExistingWorkVideoPoster, WORK_PREVIEW_MAX_BYTES as MAX_BYTES, workPreviewRootPath as rootPath } from './preview-files';
 export { resolveWorkPreviewFile } from './preview-files';
@@ -140,24 +139,31 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
   if (options.signal?.aborted) return { state: 'yielded' };
   if (!await worksSchemaReady() || await worksRegistrationPaused()) return { state: 'paused' };
   await assertMultiviewWorkConsumerLock();
-  const job = await claimWorkRegistrationJob(['media_preview'], 90_000);
-  if (!job) return processWorkPosterPass(options.signal ?? new AbortController().signal);
+  let job = await claimWorkRegistrationJob(['media_preview'], 90_000);
+  if (!job) {
+    const poster = await processWorkPosterPass(options.signal ?? new AbortController().signal);
+    if (poster.state !== 'empty' || options.signal?.aborted) return poster;
+    await enqueueWorkPreviewBackfill();
+    job = await claimWorkRegistrationJob([WORK_PREVIEW_BACKFILL_KIND], 90_000);
+    if (!job) return { state: 'empty' };
+  }
+  const lease = job;
   const controller = new AbortController();
   const yieldPreview = () => controller.abort();
   options.signal?.addEventListener('abort', yieldPreview, { once: true });
   if (options.signal?.aborted) yieldPreview();
   let renewal: Promise<unknown> | null = null;
   const timer = setInterval(() => {
-    if (!renewal) renewal = prisma.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(job), data: { lease_until: new Date(Date.now() + 90_000) } })
+    if (!renewal) renewal = prisma.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(lease), data: { lease_until: new Date(Date.now() + 90_000) } })
       .then(result => { if (result.count !== 1) controller.abort(); }).catch(() => controller.abort()).finally(() => { renewal = null; });
   }, 20_000);
   let source: Awaited<ReturnType<typeof localSource>> | null = null;
   let temporary: string | null = null, stagedOriginal: string | null = null;
   let remote: WorkStoredVideoOrigin | null = null, remoteTask: WorkStoredVideoTask | null = null;
   try {
-    const version = await prisma.workMediaVersion.findUnique({ where: { id: job.source_id }, include: { work: true } });
-    if (!version || !version.source_url || version.work.current_version_id !== version.id || !version.video_task_id && !version.asset_id) {
-      await prisma.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(job), data: { status: 'superseded', lease_token: null, lease_until: null } });
+    const version = await prisma.workMediaVersion.findUnique({ where: { id: lease.source_id }, include: { work: true } });
+    if (!version || version.preview_status === 'ready' || !version.source_url || version.work.current_version_id !== version.id || !version.video_task_id && !version.asset_id) {
+      await prisma.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(lease), data: { status: 'superseded', lease_token: null, lease_until: null } });
       return { state: 'superseded' };
     }
     await multiviewWorkAdmission(); // Reuse the single consumer's load/memory/data-mount/free-space policy.
@@ -217,15 +223,14 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
       await assertMultiviewWorkConsumerLock();
       if (controller.signal.aborted) throw new Error('WORKS_PREVIEW_LEASE_LOST');
       await prisma.$transaction(async db => {
-        if (!await db.workRegistrationJob.findFirst({ where: workRegistrationLeaseWhere(job) })) throw new Error('WORKS_PREVIEW_LEASE_LOST');
+        if (!await db.workRegistrationJob.findFirst({ where: workRegistrationLeaseWhere(lease) })) throw new Error('WORKS_PREVIEW_LEASE_LOST');
         const current = await db.work.findUnique({ where: { id: version.work_id }, select: { current_version_id: true } });
         if (current?.current_version_id !== version.id) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
         const asset = await db.asset.findUnique({ where: { id: version.asset_id! } });
         if (!asset || asset.status !== 'active' || asset.type !== 'image' || asset.original_url !== version.source_url
           || asset.hash !== version.content_hash) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
         await db.workMediaVersion.update({ where: { id: version.id }, data: { thumbnail_url: poster, preview_status: 'ready', preview_hash: hash(posterBytes) } });
-        await ensureAutomaticWorkDiscovery(db, { ...version.work, current_version_id: version.id });
-        await db.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(job), data: { status: 'done', error_code: null, lease_token: null, lease_until: null } });
+        await db.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(lease), data: { status: 'done', error_code: null, lease_token: null, lease_until: null } });
       });
       return { state: 'ready' };
     }
@@ -269,7 +274,7 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
     if (controller.signal.aborted) throw new Error('WORKS_PREVIEW_LEASE_LOST');
     if (remote && !await remote.current()) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
     await prisma.$transaction(async db => {
-      if (!await db.workRegistrationJob.findFirst({ where: workRegistrationLeaseWhere(job) })) throw new Error('WORKS_PREVIEW_LEASE_LOST');
+      if (!await db.workRegistrationJob.findFirst({ where: workRegistrationLeaseWhere(lease) })) throw new Error('WORKS_PREVIEW_LEASE_LOST');
       const current = await db.work.findUnique({ where: { id: version.work_id }, select: { current_version_id: true } });
       if (current?.current_version_id !== version.id) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
       if (version.video_task_id) {
@@ -287,21 +292,23 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
       }
       await db.workMediaVersion.update({ where: { id: version.id }, data: { preview_url: preview, preview_status: 'ready', preview_hash: hash(previewBytes),
         thumbnail_url: poster, width: info.width, height: info.height, duration: info.duration } });
-      await ensureAutomaticWorkDiscovery(db, { ...version.work, current_version_id: version.id });
-      await db.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(job), data: { status: 'done', error_code: null, lease_token: null, lease_until: null } });
+      await db.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(lease), data: { status: 'done', error_code: null, lease_token: null, lease_until: null } });
     });
     return { state: 'ready' };
-  } catch {
+  } catch (error) {
     if (options.signal?.aborted) {
       // A ready collage gets the one heavy-media slot. This is a local pause,
       // never an upstream failure or a new generation request. Avoid retry churn.
-      await prisma.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(job), data: {
+      await prisma.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(lease), data: {
         status: 'pending', attempts: { decrement: 1 }, run_after: new Date(Date.now() + 60_000),
         error_code: 'WORKS_PREVIEW_YIELDED', lease_token: null, lease_until: null,
       } });
       return { state: 'yielded' };
     }
-    await failWorkRegistrationJob(job, 'WORKS_PREVIEW_DEFERRED');
+    const message = error instanceof Error ? error.message : '';
+    const code = /^WORKS_(?:PREVIEW|STORED_VIDEO)_[A-Z_]+$/.test(message) ? message
+      : (error as NodeJS.ErrnoException)?.code === 'ENOENT' ? 'WORKS_PREVIEW_FILE_MISSING' : 'WORKS_PREVIEW_DEFERRED';
+    await failWorkRegistrationJob(lease, code);
     return { state: 'deferred' };
   } finally {
     options.signal?.removeEventListener('abort', yieldPreview);

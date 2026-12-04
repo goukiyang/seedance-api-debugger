@@ -8,7 +8,6 @@ import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
 import { worksRegistrationPaused, worksSchemaReady } from './source-policy';
 import { backfillWorkContexts, indexWorkContext, worksContextSchemaReady } from './context-index';
 import { workVideoSourceRevision } from './source-revision';
-import { ensureAutomaticWorkDiscovery } from './editorial';
 
 type SourceKind = 'image_task' | 'video_task' | 'multiview_work';
 const sourceKinds: SourceKind[] = ['image_task', 'video_task', 'multiview_work'];
@@ -118,6 +117,32 @@ async function discoverPage(kind: SourceKind, pageSize: number, recent = false) 
   }, { timeout: 15000 });
 }
 
+export const WORK_PREVIEW_BACKFILL_KIND = 'media_preview_backfill';
+const previewJobKind = (kind: string) => kind === 'media_preview' || kind === WORK_PREVIEW_BACKFILL_KIND;
+
+export async function enqueueWorkPreviewBackfill(db: typeof prisma = prisma, now = new Date()) {
+  return db.$executeRaw`INSERT INTO WorkRegistrationJob
+    (id,source_kind,source_id,source_revision,source_updated_at,status,attempts,run_after,created_at,updated_at)
+    SELECT ${randomUUID()},${WORK_PREVIEW_BACKFILL_KIND},v.id,v.id,v.source_updated_at,'pending',0,${now},${now},${now}
+    FROM WorkMediaVersion v JOIN Work w ON w.id=v.work_id AND w.current_version_id=v.id
+    JOIN VideoTask t ON t.id=v.video_task_id AND t.id=w.source_id
+    WHERE w.medium='video' AND w.source_kind='video_task' AND w.withdrawn_at IS NULL
+      AND t.local_status='succeeded' AND t.retention_status IN ('active','retained')
+      AND COALESCE(t.owner_user_id,t.user_id)=w.author_id AND t.project_id IS w.project_id
+      AND COALESCE(NULLIF(t.local_video_path,''),t.public_video_url)=v.source_url
+      AND COALESCE(t.public_video_cached_at,t.delivery_completed_at)=v.source_updated_at
+      AND (t.local_video_path LIKE '/videos/%' OR (t.public_video_storage_provider IN ('r2','tos','local-public')
+        AND t.public_video_cached_at IS NOT NULL AND t.public_video_file_size > 0))
+      AND v.preview_url IS NULL AND v.preview_status IN ('pending','unavailable')
+      AND NOT EXISTS (SELECT 1 FROM WorkRegistrationJob current_job WHERE current_job.source_id=v.id AND current_job.source_kind='media_preview'
+        AND (v.preview_status='pending' OR current_job.status<>'unavailable'
+          OR current_job.error_code NOT IN ('WORKS_PREVIEW_DEFERRED','WORKS_LEASE_EXHAUSTED')))
+      AND NOT EXISTS (SELECT 1 FROM WorkRegistrationJob prior WHERE prior.source_kind=${WORK_PREVIEW_BACKFILL_KIND}
+        AND (prior.source_id=v.id OR prior.status IN ('pending','running') OR prior.updated_at > ${new Date(now.getTime() - 60_000)}))
+    ORDER BY CASE v.preview_status WHEN 'unavailable' THEN 0 ELSE 1 END, v.created_at,v.id LIMIT 1
+    ON CONFLICT(source_kind,source_id,source_revision) DO NOTHING`;
+}
+
 export async function claimWorkRegistrationJob(kinds: string[], leaseMs = 90_000, newest = false): Promise<WorkRegistrationLease | null> {
   return prisma.$transaction(async db => {
     if (await worksRegistrationPaused(db)) return null;
@@ -127,7 +152,7 @@ export async function claimWorkRegistrationJob(kinds: string[], leaseMs = 90_000
     for (const expired of exhausted) {
       const changed = await db.workRegistrationJob.updateMany({ where: { id: expired.id, status: 'running', lease_token: expired.lease_token, lease_until: { lt: now } },
         data: { status: 'unavailable', error_code: 'WORKS_LEASE_EXHAUSTED', lease_token: null, lease_until: null } });
-      if (changed.count && expired.source_kind === 'media_preview') await db.workMediaVersion.updateMany({ where: { id: expired.source_id, preview_status: { not: 'ready' } }, data: { preview_status: 'unavailable' } });
+      if (changed.count && previewJobKind(expired.source_kind)) await db.workMediaVersion.updateMany({ where: { id: expired.source_id, preview_status: { not: 'ready' } }, data: { preview_status: 'unavailable' } });
     }
     const job = await db.workRegistrationJob.findFirst({ where: { source_kind: { in: kinds }, attempts: { lt: MAX_ATTEMPTS },
       OR: [{ status: 'pending', run_after: { lte: now } }, { status: 'running', lease_until: { lt: now } }] }, orderBy: newest ? [{ source_updated_at: 'desc' }, { id: 'desc' }] : [{ run_after: 'asc' }, { id: 'asc' }] });
@@ -147,7 +172,7 @@ export async function failWorkRegistrationJob(job: WorkRegistrationLease, code: 
     const changed = await db.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(job), data: {
       status: exhausted ? 'unavailable' : 'pending', run_after: new Date(Date.now() + Math.min(30 * 60_000, 15_000 * 2 ** (job.attempts - 1))),
       error_code: code, lease_token: null, lease_until: null } });
-    if (changed.count && exhausted && job.source_kind === 'media_preview') await db.workMediaVersion.updateMany({
+    if (changed.count && exhausted && previewJobKind(job.source_kind)) await db.workMediaVersion.updateMany({
       where: { id: job.source_id, preview_status: { not: 'ready' } }, data: { preview_status: 'unavailable' } });
   });
 }
@@ -174,7 +199,6 @@ async function registerClaimed(job: WorkRegistrationLease) {
     if (work.current_version_id !== version.id) await db.work.update({ where: { id: work.id }, data: {
       current_version_id: version.id, title: source.title, project_id: source.projectId, audience, completed_at: source.completedAt, revision: { increment: 1 } } });
     if (await worksContextSchemaReady(db)) await indexWorkContext(db, work, version.id);
-    await ensureAutomaticWorkDiscovery(db, { ...work, current_version_id: version.id, completed_at: source.completedAt });
     if (source.medium === 'video' && policy || source.medium === 'image' && !source.thumbnailUrl) await db.workRegistrationJob.upsert({
       where: { source_kind_source_id_source_revision: { source_kind: 'media_preview', source_id: version.id, source_revision: version.id } },
       create: { source_kind: 'media_preview', source_id: version.id, source_revision: version.id, source_updated_at: source.updatedAt }, update: {} });

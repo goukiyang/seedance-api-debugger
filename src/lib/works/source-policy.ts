@@ -69,15 +69,14 @@ export async function freezeWorkSourcePolicy(db: PolicyDb, input: FreezeWorkSour
       }
     }
     if (input.sourceKind === 'video_task') {
-      const rows = await db.$queryRaw<Array<{ creation_intent_id: string | null; derived_from_task_id: string | null; source_draft_task_id: string | null }>>`
-        SELECT creation_intent_id, derived_from_task_id, source_draft_task_id FROM VideoTask WHERE id = ${input.sourceId}`;
+      const rows = await db.$queryRaw<Array<{ creation_intent_id: string | null }>>`
+        SELECT creation_intent_id FROM VideoTask WHERE id = ${input.sourceId}`;
       const source = rows[0];
       if (!source) return;
       if (source.creation_intent_id) {
         await inheritFrozenPolicy(db, input, 'video_intent', source.creation_intent_id);
         return;
       }
-      if (source.derived_from_task_id || source.source_draft_task_id) eligible = false;
     }
     const owners = await db.$queryRaw<Array<{ account_type: string; status: string; expires_at: Date | null }>>`SELECT account_type, status, expires_at FROM User WHERE id = ${input.ownerId}`;
     const owner = owners[0];
@@ -87,7 +86,10 @@ export async function freezeWorkSourcePolicy(db: PolicyDb, input: FreezeWorkSour
     let audience: WorkAudience = 'source';
     if (eligible && project?.status === 'active') {
       if (project.type === 'personal') audience = 'private';
-      else if (project.type === 'team' && ['team', 'project', 'private'].includes(project.work_audience || '')) audience = project.work_audience as WorkAudience;
+      else if (project.type === 'team') {
+        const setting = project.work_audience ?? 'team';
+        if (setting === 'team' || setting === 'project' || setting === 'private') audience = setting;
+      }
     }
     await db.$executeRaw`INSERT INTO WorkSourcePolicy (id, source_kind, source_id, operation_id, owner_id, project_id, audience, captured_at)
       VALUES (${randomUUID()}, ${input.sourceKind}, ${input.sourceId}, ${input.operationId || 'initial'}, ${input.ownerId}, ${input.projectId}, ${audience}, ${input.occurredAt})
