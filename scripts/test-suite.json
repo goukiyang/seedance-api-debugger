@@ -29,6 +29,7 @@
     "scripts/create-home-art.mjs",
     "scripts/credit-gateway-smoke.ts",
     "scripts/currency-format-smoke.ts",
+    "scripts/customer-image-api-engineering.cjs",
     "scripts/cutout-contract-smoke.ts",
     "scripts/cutout-job-query-smoke.ts",
     "scripts/cutout-progress-client-smoke.ts",

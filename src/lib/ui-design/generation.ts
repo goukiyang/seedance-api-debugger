@@ -17,7 +17,7 @@ import { readUiDocument, saveUiDocument, uiId, uiKey } from './store';
 import { uiUseAsset, registerUiImage } from './media';
 import { uiHash } from './analysis';
 import type { JsonObject, UiJob, UiBatch, UiDocument } from './types';
-const source = (user: SessionUser, job: UiJob) => ({ user, requestId: job.id });
+const source = (user: SessionUser, job: UiJob) => ({ kind: 'ui_design' as const, source: { user, requestId: job.id } });
 export async function quoteUiBatch(user: SessionUser, data: JsonObject) {
   const workspace = await readUiDocument(user.id, 'workspace', uiId(data.workspaceId));
   if (workspace.archived) throw new AuthError('此设计已归档', 409);

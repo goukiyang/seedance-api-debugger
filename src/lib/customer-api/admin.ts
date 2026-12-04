@@ -11,7 +11,7 @@ import { publicUsage } from './usage';
 export function serializeApiAdmin<T>(value: T): unknown {
   return JSON.parse(JSON.stringify(value, (_key, v) => typeof v === 'bigint' ? String(v) : v));
 }
-const keySelect = { id: true, name: true, agent_id: true, prefix: true, active: true, expires_at: true, scopes_json: true, models_json: true,
+const keySelect = { id: true, name: true, product: true, agent_id: true, prefix: true, active: true, expires_at: true, scopes_json: true, models_json: true,
   requests_per_minute: true, last_used_at: true, created_at: true } as const;
 
 export async function apiAdminSnapshot(id?: string, cursor?: string, keyCursor?: string) {
@@ -19,7 +19,7 @@ export async function apiAdminSnapshot(id?: string, cursor?: string, keyCursor?:
     id: 'global', enabled: false, license_confirmed: false, concurrency_limit: null, storage_limit_bytes: null, max_output_bytes: null, revision: 0 };
   if (id) {
     const customer = await prisma.apiCustomer.findUnique({ where: { id }, include: {
-      rates: true, user: { select: { account_type: true } }, _count: { select: { keys: { where: { active: true } } } }, keys: {
+      rates: true, user: { select: { account_type: true } }, _count: { select: { keys: { where: { active: true, product: 'video' } } } }, keys: {
         where: keyCursor ? { id: { lt: keyCursor } } : {}, select: keySelect, orderBy: { id: 'desc' }, take: 51 },
     } });
     if (!customer) throw new CustomerApiError('CUSTOMER_NOT_FOUND', '客户不存在。', 404);
@@ -152,7 +152,8 @@ export async function mutateApiAdmin(actorId: string, body: Record<string, unkno
           throw new CustomerApiError('MEMBER_KEY_SELF_SERVICE', '站内成员在个人页领取本人 Key。', 403);
         }
         // The SQLite transaction holds the writer lock across the lookup and insert.
-        const bound = await tx.apiKey.findFirst({ where: { customer_id: id, active: true }, select: { id: true } });
+        // Administrators issue video keys to external customers; image keys are member self-service for now.
+        const bound = await tx.apiKey.findFirst({ where: { customer_id: id, product: 'video', active: true }, select: { id: true } });
         if (bound) throw new CustomerApiError('KEY_ALREADY_BOUND', '此客户已绑定 Key，请先吊销原 Key。', 409);
         const scopes = list(body.scopes, API_SCOPES, 'Key 权限');
         const writable = scopes.includes('video:write') || scopes.includes('assets:write');

@@ -5,25 +5,43 @@ import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
 import { isInternalApiAccount } from './account-eligibility';
 
+/** Each product has its own key (token prefix), scopes and member approval; keys never cross products. */
+export const API_PRODUCTS = ['video', 'image'] as const;
+export type ApiProduct = typeof API_PRODUCTS[number];
 export const API_SCOPES = ['models:read', 'assets:write', 'video:write', 'video:read', 'content:read', 'usage:read'] as const;
-export type ApiScope = typeof API_SCOPES[number];
+export const IMAGE_API_SCOPES = ['models:read', 'assets:write', 'image:write', 'image:read', 'content:read', 'usage:read'] as const;
+export type ApiScope = typeof API_SCOPES[number] | typeof IMAGE_API_SCOPES[number];
+export const API_PRODUCT_LABELS: Record<ApiProduct, string> = { video: '视频', image: '图片' };
+const TOKEN_PREFIX: Record<ApiProduct, string> = { video: 'sd2_live_', image: 'sd2_img_' };
+export function apiProductScopes(product: ApiProduct): readonly ApiScope[] { return product === 'image' ? IMAGE_API_SCOPES : API_SCOPES; }
+export function isApiProduct(value: unknown): value is ApiProduct { return typeof value === 'string' && (API_PRODUCTS as readonly string[]).includes(value); }
 export type ApiTx = Prisma.TransactionClient;
 export const MEMBER_API_APPROVAL = 'member_api_access';
 export const CUSTOMER_API_REQUEST_PREFIX = 'customer-api:';
 
-export function memberApiApproval(tx: ApiTx, userId: string) {
-  return tx.approvalRecord.findFirst({
-    where: { requester_user_id: userId, type: MEMBER_API_APPROVAL },
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-    select: { id: true, status: true, effect_status: true, decision_reason: true },
-  });
+/** Approval scope records the product; records written before products existed are video approvals. */
+export function memberApiApprovalProduct(scopeJson: string | null | undefined): ApiProduct {
+  try { const value = JSON.parse(scopeJson || '{}'); return value?.product === 'image' ? 'image' : 'video'; }
+  catch { return 'video'; }
 }
 
-export async function apiOwnerCanRead(tx: ApiTx, owner: Pick<User, 'id' | 'status' | 'role' | 'account_type' | 'expires_at'>) {
+export async function memberApiApproval(tx: ApiTx, userId: string, product: ApiProduct = 'video') {
+  const rows = await tx.approvalRecord.findMany({
+    where: { requester_user_id: userId, type: MEMBER_API_APPROVAL },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    select: { id: true, status: true, effect_status: true, decision_reason: true, scope_json: true },
+  });
+  const latest = rows.find(row => memberApiApprovalProduct(row.scope_json) === product);
+  if (!latest) return null;
+  const { scope_json: _scope, ...approval } = latest;
+  return approval;
+}
+
+export async function apiOwnerCanRead(tx: ApiTx, owner: Pick<User, 'id' | 'status' | 'role' | 'account_type' | 'expires_at'>, product: ApiProduct = 'video') {
   if (owner.status !== 'active' || (owner.expires_at && owner.expires_at <= new Date())) return false;
   if (owner.account_type === 'external') return owner.role === 'user';
   if (!isInternalApiAccount(owner)) return false;
-  const approval = await memberApiApproval(tx, owner.id);
+  const approval = await memberApiApproval(tx, owner.id, product);
   return approval?.status === 'approved' && approval.effect_status === 'applied';
 }
 
@@ -65,18 +83,19 @@ export function stringList(value: string): string[] {
 
 export function digest(value: string) { return createHash('sha256').update(value).digest('hex'); }
 
-export function newApiKey() {
-  const token = `sd2_live_${randomBytes(32).toString('base64url')}`;
+export function newApiKey(product: ApiProduct = 'video') {
+  const token = `${TOKEN_PREFIX[product]}${randomBytes(32).toString('base64url')}`;
   return { token, digest: digest(token), prefix: token.slice(0, 17) };
 }
 
-async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope) {
+async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope, products: readonly ApiProduct[]) {
   const key = await tx.apiKey.findUnique({ where: { id: keyId }, include: { customer: { include: { user: true } } } });
-  if (!key || !key.active || key.expires_at.getTime() <= Date.now()) throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
+  if (!key || !key.active || key.expires_at.getTime() <= Date.now() || !isApiProduct(key.product)) throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
+  if (!products.includes(key.product)) throw productMismatch(products);
   if (!stringList(key.scopes_json).includes(scope)) throw new CustomerApiError('SCOPE_DENIED', 'Key 没有此操作权限。', 403);
   const customer = key.customer;
   const owner = customer.user;
-  if (!customer.read_enabled || !await apiOwnerCanRead(tx, owner)) {
+  if (!customer.read_enabled || !await apiOwnerCanRead(tx, owner, key.product)) {
     throw new CustomerApiError('CUSTOMER_BLOCKED', '客户访问已停用。', 403);
   }
   const project = await tx.project.findUnique({ where: { id: customer.project_id } });
@@ -91,28 +110,35 @@ async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope) {
     account_type: owner.account_type === 'external' ? 'external' : 'internal',
     user_profile: owner.user_profile, feature_profile_id: owner.feature_profile_id, status: 'active', expires_at: owner.expires_at,
   };
-  return { key, customer, user };
+  return { key, customer, user, product: key.product as ApiProduct };
+}
+
+function productMismatch(products: readonly ApiProduct[]) {
+  return new CustomerApiError('KEY_PRODUCT_MISMATCH', `此接口需要${products.map(p => API_PRODUCT_LABELS[p]).join('或')} API Key；视频与图片 Key 不能互用。`, 403);
 }
 
 export type ApiContext = Awaited<ReturnType<typeof loadContext>>;
 
 export async function recheckApiContext(tx: ApiTx, context: ApiContext, scope: ApiScope) {
-  const fresh = await loadContext(tx, context.key.id, scope);
+  const fresh = await loadContext(tx, context.key.id, scope, [context.product]);
   if (fresh.customer.id !== context.customer.id || fresh.user.id !== context.user.id) throw new CustomerApiError('INVALID_KEY', 'Key 归属已变化。', 401);
   return fresh;
 }
 
-export async function authenticateCustomerApi(request: Request, scope: ApiScope) {
+/** `products` lists the key kinds this endpoint serves; shared endpoints (uploads, usage) accept both. */
+export async function authenticateCustomerApi(request: Request, scope: ApiScope, products: readonly ApiProduct[] = ['video']) {
   const url = new URL(request.url);
   if (['key', 'api_key', 'token', 'access_token'].some(k => url.searchParams.has(k))) throw new CustomerApiError('HEADER_REQUIRED', 'Key 仅允许放在 Authorization 请求头。', 400);
   const bearer = request.headers.get('authorization') || '';
-  if (!/^Bearer sd2_live_[A-Za-z0-9_-]{43}$/.test(bearer)) throw new CustomerApiError('INVALID_KEY', '需要有效的 Bearer Key。', 401);
+  const presented = API_PRODUCTS.find(product => new RegExp(`^Bearer ${TOKEN_PREFIX[product]}[A-Za-z0-9_-]{43}$`).test(bearer));
+  if (!presented) throw new CustomerApiError('INVALID_KEY', '需要有效的 Bearer Key。', 401);
+  if (!products.includes(presented)) throw productMismatch(products);
   const key = await prisma.apiKey.findUnique({ where: { digest: digest(bearer.slice(7)) }, select: { id: true } });
   if (!key) throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
   return prisma.$transaction(async tx => {
     // Acquire the SQLite writer before reading the window; all processes share this limit.
     await tx.apiKey.update({ where: { id: key.id }, data: { window_count: { increment: 0 } } });
-    const context = await loadContext(tx, key.id, scope);
+    const context = await loadContext(tx, key.id, scope, products);
     const now = new Date();
     const sameWindow = context.key.window_start && now.getTime() - context.key.window_start.getTime() < 60_000;
     const count = sameWindow ? context.key.window_count : 0;

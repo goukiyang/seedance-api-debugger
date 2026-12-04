@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Notification, Prisma } from '@prisma/client';
-import { CustomerApiError, MEMBER_API_APPROVAL } from '@/lib/customer-api/auth';
+import { API_PRODUCT_LABELS, CustomerApiError, MEMBER_API_APPROVAL, memberApiApprovalProduct } from '@/lib/customer-api/auth';
 import { DeliveryError } from '@/lib/feedback/delivery';
 import { FEEDBACK_SITE, feedbackConfig, feedbackPrisma, recipientIdentity, validFeedbackRecipient } from '@/lib/feedback/notification';
 import { FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
@@ -46,11 +46,13 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
 
   const id = deliveryId(approvalId);
   const nonce = randomBytes(24).toString('hex');
+  const approval = await tx.approvalRecord.findUnique({ where: { id: approvalId }, select: { scope_json: true } });
+  const product = API_PRODUCT_LABELS[memberApiApprovalProduct(approval?.scope_json)];
   const content = JSON.stringify({
     config: { wide_screen_mode: true },
-    header: { title: { tag: 'plain_text', content: 'SD2 · API 使用权限申请' }, template: 'blue' },
+    header: { title: { tag: 'plain_text', content: `SD2 · ${product} API 使用权限申请` }, template: 'blue' },
     elements: [
-      { tag: 'div', text: { tag: 'plain_text', content: `${requester.name.trim().slice(0, 80) || '站内成员'}申请开通 API。费率和额度沿用网页生成规则。` } },
+      { tag: 'div', text: { tag: 'plain_text', content: `${requester.name.trim().slice(0, 80) || '站内成员'}申请开通${product} API。费率和额度沿用网页生成规则。` } },
       { tag: 'action', actions: [
         { tag: 'button', text: { tag: 'plain_text', content: '查看原申请' }, url: `${FEEDBACK_SITE}/approvals?api=pending&id=${encodeURIComponent(approvalId)}` },
         ...(['approve', 'reject'] as const).map(action => ({
@@ -65,7 +67,7 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
     state: 'pending', attempts: 0, nextAttemptAt: 0, firstSendAt: null, leaseToken: null, leaseUntil: null,
     receiptId: null, ambiguousSend: false, lastErrorCode: null, message: { msgType: 'interactive', content } };
   await tx.notification.create({ data: { id, channel: 'feishu', type: APPROVAL_CARD_TYPE, target_user_id: target.user.id,
-    actor_user_id: requesterId, approval_id: approvalId, title: 'API 使用权限申请', metadata_json: JSON.stringify(state) } });
+    actor_user_id: requesterId, approval_id: approvalId, title: `${product} API 使用权限申请`, metadata_json: JSON.stringify(state) } });
   return true;
 }
 

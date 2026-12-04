@@ -11,6 +11,12 @@ import { publicUsage } from '@/lib/customer-api/usage';
 import { apiOutputFile } from '@/lib/customer-api/output';
 import { privateFileResponse } from '@/lib/customer-api/file-response';
 import { VerifiedUploadError } from '@/lib/assets/verified-upload';
+import { availableImageModels } from '@/lib/customer-api/image-contracts';
+import { PAID_GENERATION_INTENT_HEADER, PAID_GENERATION_INTENT_USER_AUTHORIZED, PAID_GENERATION_REASON_HEADER } from '@/lib/tasks/paid-generation-guard';
+import { createImageQuote, imageContentFile, originalImageRequest, ownImageRequest, projectImageRequest, submitImageTask } from '@/lib/customer-api/images';
+
+const BOTH = ['video', 'image'] as const;
+const IMAGE = ['image'] as const;
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -20,20 +26,54 @@ async function handle(request: NextRequest, { params }: { params: { path: string
     const p = params.path, route = p.join('/'), method = request.method;
     if (route === 'models' && method === 'GET') return apiJson({ models: await availableApiModels(await authenticateCustomerApi(request, 'models:read')) });
     if (route === 'usage' && method === 'GET') {
-      const context = await authenticateCustomerApi(request, 'usage:read');
+      const context = await authenticateCustomerApi(request, 'usage:read', BOTH);
       const cursor = request.nextUrl.searchParams.get('cursor') || undefined;
       if (cursor && !/^[a-zA-Z0-9_-]{8,128}$/.test(cursor)) throw new CustomerApiError('INVALID_CURSOR', '分页游标无效。');
       const agentId = request.nextUrl.searchParams.get('agent_id') || undefined;
       if (agentId && !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(agentId)) throw new CustomerApiError('INVALID_AGENT_ID', 'Agent 标识无效。');
       return apiJson(await publicUsage(context, cursor, agentId));
     }
-    if (route === 'assets/uploads' && method === 'POST') return apiJson(await beginApiUpload(await authenticateCustomerApi(request, 'assets:write'), await readJson(request)), 201);
+    if (route === 'assets/uploads' && method === 'POST') return apiJson(await beginApiUpload(await authenticateCustomerApi(request, 'assets:write', BOTH), await readJson(request)), 201);
     if (p[0] === 'assets' && p[1] === 'uploads' && p.length >= 3 && p.length <= 4) {
-      const context = await authenticateCustomerApi(request, 'assets:write');
+      const context = await authenticateCustomerApi(request, 'assets:write', BOTH);
       if (p.length === 3 && method === 'GET') return apiJson(await recoverApiUpload(context, p[2]));
       if (p[3] === 'transfer' && method === 'PUT') return apiJson(await transferApiUpload(context, p[2], request));
       if (p[3] === 'release' && method === 'POST') return apiJson(await releaseApiUpload(context, p[2]));
       if (['complete', 'recover'].includes(p[3]) && method === 'POST') return apiJson(await recoverApiUpload(context, p[2], p[3] === 'recover'));
+    }
+    if (p[0] === 'images') {
+      if (route === 'images/models' && method === 'GET') return apiJson({ models: await availableImageModels(await authenticateCustomerApi(request, 'models:read', IMAGE)) });
+      if (route === 'images/quotes' && method === 'POST') return apiJson(await createImageQuote(await authenticateCustomerApi(request, 'image:write', IMAGE), await readJson(request)));
+      if (route === 'images/tasks' && method === 'POST') {
+        const context = await authenticateCustomerApi(request, 'image:write', IMAGE);
+        const id = requestId(request.headers.get('idempotency-key'));
+        // Same contract as video: an API caller is a script or agent, so every paid generation is declared explicitly.
+        if (request.headers.get(PAID_GENERATION_INTENT_HEADER)?.trim() !== PAID_GENERATION_INTENT_USER_AUTHORIZED
+          || (request.headers.get(PAID_GENERATION_REASON_HEADER)?.trim().length ?? 0) < 8) {
+          throw new CustomerApiError('PAID_GENERATION_AUTH_REQUIRED', '请按接入协议显式声明本次为已获授权的真实扣费生成。', 403);
+        }
+        const result = await submitImageTask(context, id, await readJson(request));
+        return apiJson(await projectImageRequest(context, result.receipt), result.accepted ? 202 : 200);
+      }
+      if (p[1] === 'requests' && p.length === 3 && method === 'GET') {
+        const context = await authenticateCustomerApi(request, 'image:read', IMAGE);
+        const id = requestId(p[2]);
+        const original = await originalImageRequest(context, id);
+        if (original) return apiJson(await projectImageRequest(context, original));
+        return apiJson({ request_id: id, status: 'not_found', message: '尚未受理此原请求号；可用同一请求号和同一内容重新提交。' }, 404);
+      }
+      if (p[1] === 'tasks' && p.length === 3 && method === 'GET') {
+        const context = await authenticateCustomerApi(request, 'image:read', IMAGE);
+        return apiJson(await projectImageRequest(context, await ownImageRequest(context, p[2])));
+      }
+      if (p[1] === 'tasks' && p.length === 6 && p[3] === 'images' && p[5] === 'content' && ['GET', 'HEAD'].includes(method)) {
+        const context = await authenticateCustomerApi(request, 'content:read', IMAGE);
+        const index = Number(p[4]);
+        if (!/^\d{1,2}$/.test(p[4]) || !Number.isInteger(index)) throw new CustomerApiError('TASK_NOT_FOUND', '图片不存在。', 404);
+        const file = await imageContentFile(context, await ownImageRequest(context, p[2]), index);
+        return privateFileResponse(request, file.file, file.bytes, file.mime, file.filename);
+      }
+      throw new CustomerApiError('NOT_FOUND', '接口或请求方法不存在。', 404);
     }
     if (route === 'video/quotes' && method === 'POST') return await createApiQuote(await authenticateCustomerApi(request, 'video:write'), await readJson(request));
     if (route === 'video/tasks' && method === 'POST') {

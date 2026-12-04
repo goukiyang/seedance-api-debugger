@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '登录和上传文件安全加固',
+  title: '生图开放 API',
   outline: [
-    '上传的素材只有有权限的人才能打开',
-    '用账号密码登录的需要重新登录一次，飞书登录不受影响'
+    '站内生图型号可以用独立的图片 API Key 调用，价格与网页相同',
+    '在个人页「API 使用权限」申请图片 API'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

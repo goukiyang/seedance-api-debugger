@@ -1,0 +1,172 @@
+// Offline: isolated SQLite, production handlers for the member image API. No supplier, Feishu or network calls.
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { tmpdir } = require('node:os');
+const Module = require('node:module');
+
+const root = process.cwd();
+const fixture = fs.mkdtempSync(path.join(fs.realpathSync(tmpdir()), 'sd2-image-api-'));
+const policyFile = path.join(fixture, 'policy.json');
+const write = (file, value) => fs.writeFileSync(file, Buffer.isBuffer(value) ? value : JSON.stringify(value), { mode: 0o600 });
+Object.assign(process.env, {
+  NODE_ENV: 'test', DATABASE_URL: 'file:' + path.join(fixture, 'fixture.db'),
+  SITE_PUBLIC_BASE_URL: 'https://site.fixture.invalid', SESSION_SECRET: randomBytes(48).toString('hex'),
+  PRIVATE_PROMPTS_POLICY_FILE: policyFile, PRIVATE_PROMPTS_FIXTURE_ROOT: fixture, PRIVATE_PROMPTS_READ_ONLY: '0',
+  PRIVATE_PROMPTS_MIN_STATE: 'compatible-read', PRIVATE_PROMPTS_CONSUMER_ID: 'fixture', PRIVATE_PROMPTS_RUNTIME_REVISION: 'a'.repeat(40),
+});
+write(policyFile, { schema: 'private-prompt-policy.v1', revision: 'fixture-policy', state: 'compatible-read', minimumReader: 1,
+  identities: [], origins: [], authorKinds: [], destinations: [], consumers: ['fixture'],
+  keys: Object.fromEntries(['body', 'index', 'backup'].map(domain => {
+    const file = path.join(fixture, domain + '.key');
+    write(file, randomBytes(32));
+    return [domain, { active: domain, files: { [domain]: file } }];
+  })) });
+const load = Module._load;
+Module._load = function (id, ...args) { return id === 'server-only' ? {} : load.call(this, id, ...args); };
+
+let phase = 'isolated database';
+async function main() {
+  const schemaSql = execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'migrate', 'diff',
+    '--from-empty', '--to-schema-datamodel', path.join(root, 'prisma/schema.prisma'), '--script'], { cwd: fixture });
+  execFileSync('python3', ['-c', 'import sqlite3, sys\nsqlite3.connect(sys.argv[1]).executescript("BEGIN;\\n" + sys.stdin.read() + "\\nCOMMIT;")',
+    path.join(fixture, 'fixture.db')], { input: schemaSql });
+  global.fetch = async url => { throw new Error('External transport is forbidden: ' + url); };
+
+  const prisma = require('../src/lib/prisma').prisma;
+  const { authenticateCustomerApi } = require('../src/lib/customer-api/auth');
+  const { requestMemberApi, claimMemberApiKey, revokeMemberApiKey, memberApiStatus } = require('../src/lib/customer-api/members');
+  const { decideApproval } = require('../src/lib/approvals');
+  const settings = require('../src/lib/image-studio/settings');
+  const integration = require('../src/lib/integrations/image-generation');
+  const { NextRequest } = require('next/server');
+  const api = require('../src/app/api/v1/[...path]/route');
+
+  await prisma.platformSetting.create({ data: { key: settings.IMAGE_STUDIO_SETTING_KEY, value_json: JSON.stringify({
+    model: 'gpt-image-2', revision: 0, context: 'SITE_GLOBAL_CONTEXT_MUST_NOT_REACH_API', prices: { ...settings.DEFAULT_STUDIO_PRICES, 'gpt-image-2': 3 } }) } });
+  await prisma.platformSetting.create({ data: { key: integration.IMAGE_GENERATION_API_SETTING_KEY, value_json: JSON.stringify({
+    ...integration.DEFAULT_IMAGE_GENERATION_API_SETTINGS, enabled: true, provider: 'ai_media_vip', default_model: 'gpt-image-2',
+    base_url: 'https://fixture.invalid/v1/', api_key: 'synthetic-not-a-credential' }) } });
+
+  const admin = await prisma.user.create({ data: { name: 'Fixture administrator', username: 'fixture-admin', email: 'admin@fixture.invalid',
+    password_hash: 'synthetic', role: 'admin', account_type: 'internal', status: 'active' } });
+  const outsider = await prisma.user.create({ data: { name: 'No image access', username: 'no-image', email: 'no-image@fixture.invalid',
+    password_hash: 'synthetic', role: 'user', account_type: 'internal', status: 'active' } });
+  const member = await prisma.user.create({ data: { name: 'Image member', username: 'image-member', email: 'member@fixture.invalid',
+    password_hash: 'synthetic', role: 'user', account_type: 'internal', status: 'active',
+    feishu_open_id: 'ou_fixture_member', feishu_user_id: 'fixture-member', feishu_tenant_key: 'fixture-tenant' } });
+  await prisma.creditAccount.create({ data: { user_id: member.id, balance: 100 } });
+
+  async function call(method, route, key, body, id, paid = true) {
+    const headers = { authorization: 'Bearer ' + key };
+    if (body) headers['content-type'] = 'application/json';
+    if (id) headers['idempotency-key'] = id;
+    if (id && paid) Object.assign(headers, { 'x-paid-generation-intent': 'user_authorized_real_provider',
+      'x-paid-generation-reason': 'customer_authorized_image_generation' });
+    const request = new NextRequest('https://site.fixture.invalid/api/v1/' + route, { method, headers, body: body && JSON.stringify(body) });
+    return api[method](request, { params: { path: route.split('?')[0].split('/') } });
+  }
+  const read = async response => ({ code: response.status, body: await response.json() });
+
+  phase = 'separate image approval and key';
+  await assert.rejects(() => requestMemberApi(outsider.id, 'image'), { code: 'IMAGE_ACCESS_REQUIRED' },
+    'The image API follows the web image permission');
+  await requestMemberApi(member.id, 'image');
+  const [approval] = await prisma.approvalRecord.findMany({ where: { requester_user_id: member.id } });
+  assert.equal(JSON.parse(approval.scope_json).product, 'image');
+  let status = await memberApiStatus(member.id);
+  assert.equal(status.products.image.status, 'pending');
+  assert.equal(status.products.video.status, 'unrequested', 'An image application never grants video access');
+  await assert.rejects(() => claimMemberApiKey(member.id, 'image'), { code: 'APPROVAL_REQUIRED' });
+  await prisma.$transaction(tx => decideApproval(tx, { approvalId: approval.id, approverUserId: admin.id, action: 'approve' }));
+  const notice = await prisma.notification.findFirst({ where: { approval_id: approval.id, channel: 'in_app' } });
+  if (notice) assert.match(notice.title, /图片 API/);
+  await assert.rejects(() => claimMemberApiKey(member.id, 'video'), { code: 'APPROVAL_REQUIRED' });
+  const claimed = await claimMemberApiKey(member.id, 'image');
+  assert.match(claimed.token, /^sd2_img_[A-Za-z0-9_-]{43}$/);
+  await assert.rejects(() => claimMemberApiKey(member.id, 'image'), { code: 'KEY_ALREADY_BOUND' });
+  const key = claimed.token;
+  status = await memberApiStatus(member.id);
+  assert.equal(status.products.image.key.id, claimed.key.id);
+  assert.equal(status.key, null, 'Top-level status stays the video status for existing clients');
+
+  phase = 'product isolation';
+  const mismatch = await read(await call('GET', 'models', key));
+  assert.equal(mismatch.code, 403);
+  assert.equal(mismatch.body.error.code, 'KEY_PRODUCT_MISMATCH');
+  const forged = await read(await call('GET', 'images/models', 'sd2_live_' + 'A'.repeat(43)));
+  assert.equal(forged.code, 403, 'A video-shaped token is refused before any lookup on image routes');
+  const context = await authenticateCustomerApi(new Request('https://site.fixture.invalid/api/v1/images/models',
+    { headers: { authorization: 'Bearer ' + key } }), 'models:read', ['image']);
+  assert.equal(context.product, 'image');
+
+  phase = 'models';
+  const models = await read(await call('GET', 'images/models', key));
+  assert.equal(models.code, 200, JSON.stringify(models));
+  const gpt = models.body.models.find(model => model.id === 'gpt-image-2');
+  assert.ok(gpt, JSON.stringify(models.body));
+  assert.ok(gpt.qualities.includes('medium') && gpt.resolutions.includes('1K'));
+
+  phase = 'quote';
+  const input = { model: 'gpt-image-2', prompt: 'Synthetic red cube on white', count: 2, quality: 'medium', resolution: '1K', aspect_ratio: '1:1' };
+  assert.equal((await read(await call('POST', 'images/quotes', key, { input: { ...input, moduleId: 'x' }, max_cost_points: 100 }))).body.error.code, 'UNKNOWN_FIELD');
+  assert.equal((await read(await call('POST', 'images/quotes', key, { input: { ...input, quality: 'ultra' }, max_cost_points: 100 }))).body.error.code, 'INVALID_SPECIFICATION');
+  const ceiling = await read(await call('POST', 'images/quotes', key, { input, max_cost_points: 1 }));
+  assert.equal(ceiling.body.error.code, 'COST_CEILING', JSON.stringify(ceiling));
+  const quote = await read(await call('POST', 'images/quotes', key, { input, max_cost_points: 100 }));
+  assert.equal(quote.code, 200, JSON.stringify(quote));
+  assert.equal(quote.body.points, 6, 'Site image price × count');
+  assert.equal(await prisma.imageStudioTask.count(), 0, 'A quote never accepts tasks');
+  assert.equal(await prisma.creditLedger.count({ where: { type: 'task_freeze' } }), 0);
+
+  phase = 'submission';
+  const requestId = 'ext-image-0001';
+  const undeclared = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, requestId, false));
+  assert.equal(undeclared.body.error.code, 'PAID_GENERATION_AUTH_REQUIRED', 'Paid generation must be declared');
+  const changed = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: { ...input, prompt: 'Other' } }, requestId));
+  assert.equal(changed.body.error.code, 'QUOTE_CHANGED');
+  const submitted = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, requestId));
+  assert.equal(submitted.code, 202, JSON.stringify(submitted));
+  assert.equal(submitted.body.images.length, 2);
+  assert.equal(submitted.body.status, 'queued');
+  assert.equal(submitted.body.fee_status, 'reserved');
+  const receipt = await prisma.apiImageRequest.findUniqueOrThrow({ where: { id: submitted.body.id } });
+  assert.equal(receipt.key_id, claimed.key.id);
+  const tasks = await prisma.imageStudioTask.findMany({ where: { batch_id: receipt.batch_id } });
+  assert.equal(tasks.length, 2);
+  assert.ok(tasks.every(task => task.owner_id === member.id && task.module_id === null && task.unit_credits === 3));
+  assert.ok(tasks.every(task => !String(task.context).includes('SITE_GLOBAL_CONTEXT_MUST_NOT_REACH_API')), 'API generations do not inherit the site global context');
+  assert.equal(await prisma.creditLedger.count({ where: { type: 'task_freeze', user_id: member.id } }), 2);
+
+  phase = 'idempotency';
+  const replay = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, requestId));
+  assert.equal(replay.code, 200);
+  assert.equal(replay.body.id, submitted.body.id);
+  const conflict = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: { ...quote.body.input, count: 1 } }, requestId));
+  assert.equal(conflict.body.error?.code, 'IDEMPOTENCY_CONFLICT', JSON.stringify(conflict));
+  const reused = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, 'ext-image-0002'));
+  assert.equal(reused.body.error?.code, 'QUOTE_CHANGED', JSON.stringify(reused) + 'A quote is consumed by exactly one accepted request');
+  assert.equal(await prisma.imageStudioTask.count(), 2);
+
+  phase = 'recovery and content';
+  const byRequest = await read(await call('GET', 'images/requests/' + requestId, key));
+  assert.equal(byRequest.body.id, submitted.body.id);
+  assert.equal((await call('GET', 'images/requests/never-sent-0001', key)).status, 404);
+  const byId = await read(await call('GET', 'images/tasks/' + submitted.body.id, key));
+  assert.equal(byId.body.request_id, requestId);
+  const notReady = await read(await call('GET', `images/tasks/${submitted.body.id}/images/0/content`, key));
+  assert.equal(notReady.body.error.code, 'CONTENT_NOT_READY');
+  const usage = await read(await call('GET', 'usage', key));
+  assert.equal(usage.body.image_records[0].request_id, requestId);
+
+  phase = 'revocation';
+  await revokeMemberApiKey(member.id, claimed.key.id);
+  assert.equal((await call('GET', 'images/tasks/' + submitted.body.id, key)).status, 401);
+  assert.equal(await prisma.imageStudioTask.count({ where: { batch_id: receipt.batch_id, status: { not: 'cancelled' } } }), 2,
+    'Revoking a key does not cancel accepted work');
+  console.log('PASS member image API: separate approval and key, product isolation, site pricing, quote ceiling, atomic receipt, idempotency, recovery, revocation.');
+}
+
+main().then(() => process.exit(0)).catch(error => { console.error('Image API fixture failed in ' + phase, error); process.exit(1); });

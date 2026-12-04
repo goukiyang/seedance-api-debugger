@@ -443,6 +443,7 @@ model ApiCustomer {
   rejections          ApiRequestRejection[]
   uploads             ApiUpload[]
   assets              ApiAsset[]
+  image_requests      ApiImageRequest[]
 }
 
 model ApiKey {
@@ -450,6 +451,8 @@ model ApiKey {
   customer_id         String
   customer            ApiCustomer @relation(fields: [customer_id], references: [id], onDelete: Restrict)
   name                String
+  // video | image. Each product has its own key, token prefix, scopes and approval.
+  product             String   @default("video")
   agent_id            String
   digest              String   @unique
   prefix              String
@@ -463,6 +466,7 @@ model ApiKey {
   last_used_at        DateTime?
   created_at          DateTime @default(now())
   @@index([customer_id])
+  @@index([customer_id, product, active])
 }
 
 model ApiRate {
@@ -481,6 +485,7 @@ model ApiQuote {
   id                  String   @id @default(cuid())
   customer_id         String
   customer            ApiCustomer @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  product             String   @default("video")
   input_json          String
   input_hash          String
   asset_versions_json String
@@ -525,6 +530,30 @@ model ApiRequest {
   output_sha256       String?
   output_version      String?
   delivery_recovery_used Boolean @default(false)
+  created_at          DateTime @default(now())
+  @@unique([customer_id, request_id])
+  @@index([customer_id, day_key])
+  @@index([customer_id, month_key])
+  @@index([customer_id, agent_id, id])
+}
+
+// One accepted image API request = one site image batch (ImageStudioTask.batch_id).
+model ApiImageRequest {
+  id                  String   @id @default(cuid())
+  customer_id         String
+  customer            ApiCustomer @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  request_id          String
+  fingerprint         String
+  agent_id            String
+  key_id              String
+  batch_id            String   @unique
+  // A quote is consumed by exactly one accepted request.
+  quote_id            String   @unique
+  count               Int
+  reserved_points     Float
+  day_key             String
+  month_key           String
+  timezone            String
   created_at          DateTime @default(now())
   @@unique([customer_id, request_id])
   @@index([customer_id, day_key])
