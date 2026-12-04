@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '资产页可核对待确认视频',
+  title: '插件下载新增动画抠底',
   outline: [
-    '待确认的视频可从资产卡直接打开原任务',
-    '待确认卡片提示费用待核对，原任务可查看积分状态'
+    'Apple 芯片 Mac 可下载动画抠底技能和安装说明',
+    '把视频里的角色导出成带透明通道的 PNG 序列帧'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
