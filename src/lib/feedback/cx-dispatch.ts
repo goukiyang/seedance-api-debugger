@@ -1,12 +1,12 @@
 import { readFeishuNotification, processFeishuNotifications, type FeishuNotificationDelivery } from '../feishu/notification-delivery';
 import { DeliveryError } from './delivery';
 import { feedbackPrisma as prisma, FEEDBACK_SITE, hasSensitiveFeedbackContent, safeFeedbackPath, validFeedbackRecipient } from './notification';
-import { feedbackCxConfig } from './cx-config';
+import { feedbackCxTransport } from './cx-config';
 import { readFeedbackFlow } from './flow-state';
 import { advanceCxBatch, cxAuthorIdentity, cxHash, CX_BATCH_PREFIX, CX_STARTED_NOTICE, CX_WORK_PREFIX,
   feedbackAdminPage, feedbackTicket, loadCxActor, readCxWork, saveCxWork, type CxWork } from './cx-work';
 
-type Config = NonNullable<ReturnType<typeof feedbackCxConfig>>;
+type Config = NonNullable<ReturnType<typeof feedbackCxTransport>>;
 type StartNotice = FeishuNotificationDelivery & { feedbackId: string; runId: string };
 const TX = { maxWait: 1000, timeout: 2500 };
 
@@ -123,7 +123,7 @@ async function dispatchWork(config: Config, id: string) {
 }
 
 export async function processFeedbackCxWork() {
-  const config = feedbackCxConfig();
+  const config = feedbackCxTransport();
   if (!config?.enabled) return { enabled: false };
   const batches = await prisma.platformSetting.findMany({
     where: { key: { startsWith: CX_BATCH_PREFIX }, value_json: { contains: '"done":false' } },

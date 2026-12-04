@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyFeedbackRelay, FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
 import { FEEDBACK_SITE, feedbackPrisma, type FeedbackMessage } from '@/lib/feedback/notification';
 import { acknowledgeFeedback, resolveFeedbackCard } from '@/lib/feedback/lifecycle';
-import { feedbackCxConfig } from '@/lib/feedback/cx-config';
+import { feedbackCxResultConfig } from '@/lib/feedback/cx-config';
 import { cxBatchIdForCard, feedbackAdminPage, feedbackBatchPage, feedbackTicket,
   readCxBatch, readCxWork, registerFeedbackBatch, reserveFeedbackWork } from '@/lib/feedback/cx-work';
 import { FeedbackFlowError } from '@/lib/feedback/flow-state';
@@ -59,7 +59,7 @@ async function postFeedbackRequest(request: NextRequest) {
         await acknowledgeFeedback(tx, input, resolved);
         received = true;
       } else {
-        const config = feedbackCxConfig();
+        const config = feedbackCxResultConfig();
         if (!config?.enabled) throw new FeedbackFlowError('暂未开放一键处理，请在后台查看反馈', 403);
         if (!cardHasAction(message, value.action)) throw new FeedbackFlowError('此卡片不含该操作，请在后台查看反馈', 403);
         if (value.action === 'repair_batch') {

@@ -354,6 +354,7 @@ test('dispatcher requires the fixed project, preserves the original text and doe
   const store = f.load('src/lib/feedback/cx-work.ts');
   const worker = f.load('src/lib/feedback/cx-dispatch.ts');
   await click('repair');
+  delete f.env.FEEDBACK_CX_RESULT_SECRET;
   f.setCxResponse('wrong-project');
   await worker.processFeedbackCxWork();
   assert.equal(f.cxSends.length, 0);
@@ -378,6 +379,7 @@ test('fixed result verifies target and live build, reuses one repair round and n
   const store = f.load('src/lib/feedback/cx-work.ts');
   const work = (await store.readCxWork(f.db, 'feedback-one')).value;
   assert.equal(work.state, 'queued');
+  delete f.env.FEEDBACK_CX_SEND_TOKEN;
   const config = f.load('src/lib/feedback/cx-config.ts');
   const route = f.load('src/app/api/feedback/cx-result/route.ts');
   const base = { feedbackId: work.id, runId: work.runId, thread: f.cxThread };

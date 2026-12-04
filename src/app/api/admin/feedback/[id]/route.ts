@@ -5,7 +5,7 @@ import { errorJson, getAdminUser } from '@/lib/auth/api-helpers';
 import { feedbackPrisma } from '@/lib/feedback/notification';
 import { feedbackLifecycleView, markFeedbackFixed } from '@/lib/feedback/lifecycle';
 import { FeedbackFlowError } from '@/lib/feedback/flow-state';
-import { feedbackCxConfig } from '@/lib/feedback/cx-config';
+import { feedbackCxResultConfig } from '@/lib/feedback/cx-config';
 import { reserveFeedbackWork } from '@/lib/feedback/cx-work';
 
 import { feedbackSources } from '@/lib/feedback/submission';
@@ -62,7 +62,7 @@ async function patchFeedbackRequest(request: NextRequest, { params }: { params: 
   try {
     const body = await request.json();
     if (body?.action === 'continue_cx_work') {
-      const config = feedbackCxConfig();
+      const config = feedbackCxResultConfig();
       if (!config?.enabled) return errorJson('反馈转 CX 暂未开放', 503);
       try {
         const result = await feedbackPrisma.$transaction(tx => reserveFeedbackWork(tx,

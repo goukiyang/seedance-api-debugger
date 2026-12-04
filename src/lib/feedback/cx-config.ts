@@ -1,19 +1,29 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export function feedbackCxConfig() {
+export function feedbackCxTarget() {
   const thread = process.env.FEEDBACK_CX_THREAD_ID || '';
+  return /^(?:[a-zA-Z0-9_-]+:)?[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(thread)
+    ? { thread, enabled: process.env.FEEDBACK_CX_ENABLED === 'true' } : null;
+}
+
+export function feedbackCxTransport() {
+  const target = feedbackCxTarget();
   const project = process.env.FEEDBACK_CX_PROJECT_PATH || '';
   const token = process.env.FEEDBACK_CX_SEND_TOKEN || '';
-  const resultSecret = process.env.FEEDBACK_CX_RESULT_SECRET || '';
-  if (!/^(?:[a-zA-Z0-9_-]+:)?[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(thread)
-    || !project.startsWith('/') || token.length < 32 || resultSecret.length < 32 || token === resultSecret) return null;
+  if (!target || !project.startsWith('/') || token.length < 32) return null;
   try {
     const url = new URL(process.env.FEEDBACK_CX_ORIGIN || '');
     if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null;
-    return { origin: url.origin, thread, project, token, resultSecret, enabled: process.env.FEEDBACK_CX_ENABLED === 'true' };
+    return { ...target, origin: url.origin, project, token };
   } catch {
     return null;
   }
+}
+
+export function feedbackCxResultConfig() {
+  const target = feedbackCxTarget();
+  const resultSecret = process.env.FEEDBACK_CX_RESULT_SECRET || '';
+  return target && resultSecret.length >= 32 ? { ...target, resultSecret } : null;
 }
 
 export function signFeedbackCxResult(secret: string, time: string, body: string) {

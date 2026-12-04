@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { NextResponse } from 'next/server';
 import { feedbackRequestText } from '@/lib/feedback/action-request';
-import { feedbackCxConfig, verifyFeedbackCxResult } from '@/lib/feedback/cx-config';
+import { feedbackCxResultConfig, verifyFeedbackCxResult } from '@/lib/feedback/cx-config';
 import { CX_RETEST_NOTICE, cxHash, feedbackTicket, readCxWork, saveCxWork, loadCxActor } from '@/lib/feedback/cx-work';
 import { FeedbackFlowError, readFeedbackFlow, validFeedbackId } from '@/lib/feedback/flow-state';
 import { markFeedbackFixed } from '@/lib/feedback/lifecycle';
@@ -44,7 +44,7 @@ async function currentReleaseMatches(source: string, build: string) {
 }
 
 export async function POST(request: Request) {
-  const config = feedbackCxConfig();
+  const config = feedbackCxResultConfig();
   if (!config) return NextResponse.json({ error: 'feedback_cx_unavailable' }, { status: 503, headers });
   try {
     const raw = await feedbackRequestText(request, 8_192);

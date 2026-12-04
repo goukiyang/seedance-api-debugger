@@ -4,7 +4,7 @@ import { sqliteClient } from '@/lib/sqlite-client';
 import { adminNavItems, isNavItemActive, userNavItems } from '@/lib/navigation';
 import { feedbackAttachmentNotice, validFeedbackAttachments, type FeedbackAttachments } from './attachments';
 import { initializeFeedbackAcknowledgment } from './flow-state';
-import { feedbackCxConfig } from './cx-config';
+import { feedbackCxTarget } from './cx-config';
 import { feedbackPluginPageName } from './source';
 import { FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
 
@@ -84,7 +84,7 @@ export function feedbackEventId(feedbackId: string, acknowledgment = false) {
 function acknowledgmentButton(feedbackId: string, nonce: string | undefined) {
   if (!nonce) return [];
   const actions = [{ action: 'ack', label: '已收到', type: 'default' }];
-  if (feedbackCxConfig()?.enabled) actions.push(
+  if (feedbackCxTarget()?.enabled) actions.push(
     { action: 'repair', label: '直接修改', type: 'primary' },
     { action: 'repair_batch', label: '一键全部解决', type: 'default' },
   );
