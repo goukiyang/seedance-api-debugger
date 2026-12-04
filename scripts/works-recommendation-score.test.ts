@@ -57,14 +57,38 @@ test('a single author fills every non-final page without omissions or repeats', 
   assert.deepEqual(pages.flat(), rows.map(row => row.id));
 });
 
-test('overflow chooses the highest-ranked different author when available, then fills from the remaining author', () => {
+test('overflow takes one highest-scoring remaining work from each author per round', () => {
   const rows = [...rankedAuthor('a', 23, 3), ...rankedAuthor('b', 8, 2), ...rankedAuthor('c', 5, 1)];
+  const [first] = makeWorkRecommendationPages(rows, now);
+  assert.deepEqual(first.slice(0, 8), ['a-0', 'a-1', 'b-0', 'a-2', 'b-1', 'b-2', 'c-0', 'c-1']);
+  assert.deepEqual(first.slice(8, 17), ['a-3', 'b-3', 'c-2', 'a-4', 'b-4', 'c-3', 'a-5', 'b-5', 'c-4']);
+});
+
+test('there is no third consecutive work across stages or pages while another author remains', () => {
+  const rows = [...rankedAuthor('a', 35, 3), ...rankedAuthor('b', 18, 2), ...rankedAuthor('c', 6, 1)];
+  const authorsById = new Map(rows.map(row => [row.id, row.authorId]));
+  const authors = makeWorkRecommendationPages(rows, now).flat().map(id => authorsById.get(id));
+  for (let i = 2; i < authors.length; i++) {
+    if (authors[i] === authors[i - 1] && authors[i] === authors[i - 2]) {
+      assert.ok(authors.slice(i).every(author => author === authors[i]), `Third consecutive work at position ${i + 1}`);
+    }
+  }
+});
+
+test('full pages and the final partial page contain every work exactly once', () => {
+  const rows = [...rankedAuthor('a', 37, 3), ...rankedAuthor('b', 13, 2), ...rankedAuthor('c', 4, 1)];
   const pages = makeWorkRecommendationPages(rows, now);
-  assert.deepEqual(pages.map(page => page.length), [24, 12]);
-  assert.deepEqual(pages[0].slice(0, 9), ['a-0', 'a-1', 'a-2', 'b-0', 'b-1', 'b-2', 'c-0', 'c-1', 'c-2']);
-  assert.deepEqual(pages[0].slice(9, 24), [
-    'a-3', 'b-3', 'a-4', 'b-4', 'a-5', 'b-5', 'a-6', 'b-6', 'a-7', 'b-7', 'a-8', 'c-3', 'a-9', 'c-4', 'a-10',
-  ]);
+  assert.deepEqual(pages.map(page => page.length), [24, 24, 6]);
   assert.deepEqual(new Set(pages.flat()), new Set(rows.map(row => row.id)));
   assert.equal(pages.flat().length, rows.length);
+});
+
+test('fresh rotation also gets a slot when a fresh work heads its author’s overflow queue', () => {
+  const fresh = rankedAuthor('b', 12, 2).map(row => ({ ...row, completedAt: now - WORK_DAY_MS }));
+  const rows = [...rankedAuthor('a', 12, 3), ...fresh, ...rankedAuthor('c', 12, 1)];
+  const [first] = makeWorkRecommendationPages(rows, now);
+  assert.ok(first[5].startsWith('b-'), 'First pass retains the sixth-position rotation');
+  assert.ok(first[11].startsWith('b-'), 'Overflow prioritizes the fresh head at position 12');
+  assert.equal(first.slice(8, 11).filter(id => id.startsWith('b-')).length, 1);
+  assert.equal(first.slice(11, 14).filter(id => id.startsWith('b-')).length, 1);
 });
