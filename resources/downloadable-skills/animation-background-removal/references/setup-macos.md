@@ -6,7 +6,7 @@
 
 ## 首次运行
 
-需要 Apple 芯片 Mac、Python 3.12、FFmpeg（含 ffprobe）、Git 和可用的 PyTorch MPS。使用 Homebrew 时，可以运行 `brew install python@3.12 ffmpeg`。三个处理阶段各自使用一个 Python 环境，首次安装要下载依赖和模型。
+需要 Apple 芯片 Mac（macOS 14 或更新版本）、原生 arm64 Python 3.12、FFmpeg（含 ffprobe）、Git 和可用的 PyTorch MPS。使用 Homebrew 时，可以运行 `brew install python@3.12 ffmpeg`。三个处理阶段各自使用一个 Python 环境，首次安装要下载依赖和模型。
 
 ```sh
 RUNTIME="$HOME/.cache/animation-background-removal"
