@@ -30,7 +30,7 @@ function processStartNotices() {
 async function cxRequest(config: Config, path: '/api/turn_status' | '/api/turn', body: object) {
   const response = await fetch(config.origin + path, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(9_000),
-    headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
+    headers: { 'X-Token': config.token, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   return { httpOk: response.ok, body: await response.json() as Record<string, unknown> };

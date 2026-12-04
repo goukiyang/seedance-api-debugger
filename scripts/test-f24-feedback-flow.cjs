@@ -79,6 +79,11 @@ function fixture() {
     vm.runInNewContext(`(function(require,module,exports){${output}\n})`, {
       Buffer, URL, Headers, Request, Response, console, process: { env }, setTimeout, clearTimeout, AbortSignal,
       fetch: async (url, init) => {
+        if (url.startsWith('https://cx.synthetic.invalid/')) {
+          const headers = new Headers(init.headers);
+          assert.equal(headers.get('x-token'), env.FEEDBACK_CX_SEND_TOKEN);
+          assert.equal(headers.has('authorization'), false);
+        }
         if (url === 'https://cx.synthetic.invalid/api/turn_status') {
           return Response.json({ ok: true, threadId: cxThread, archived: false, cwd: cxResponse === 'wrong-project' ? '/wrong' : '/sd2' });
         }
