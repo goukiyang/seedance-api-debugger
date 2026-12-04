@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
-import { Download, Monitor, Puzzle, Scissors } from 'lucide-react';
+import { Download, Monitor, Puzzle } from 'lucide-react';
 import { getSession } from '@/lib/auth/session';
 import { isExternalUser, externalFallbackPath } from '@/lib/access/external-role';
 import { readBridgeRelease, type BridgeRelease } from '@/lib/bridge/releases';
@@ -9,6 +9,7 @@ import { canUseWorksPreview } from '@/lib/works/rollout.server';
 import WorkspaceSidebar from '@/components/home/WorkspaceSidebar';
 import homeStyles from '@/app/home.module.css';
 import styles from './page.module.css';
+import { pluginDownloadZipPath, readPluginDownloads } from './plugin-downloads';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,18 +22,31 @@ export default async function BridgeDownloadPage() {
     <div className={styles.page}>
       <header><p className={styles.eyebrow}>SD2 生产桥</p><h1>插件下载</h1><p>把浏览器里的创作工具与 SD2 任务连接起来。</p></header>
       <Suspense fallback={<p role="status">正在读取最新安装包…</p>}><ReleaseDownloads /></Suspense>
-      <section id="animation-background-removal" className={styles.product} aria-labelledby="animation-background-removal-title">
-        <div className={styles.icon}><Scissors size={27} aria-hidden="true" /></div>
-        <div>
-          <h2 id="animation-background-removal-title">动画抠底 <small>Codex Skill · v1.0.0</small></h2>
-          <p>从已有动画中抠出角色，导出带透明通道的 PNG 序列帧。适用于 Apple 芯片 Mac，首次运行按包内说明配置模型。</p>
-          <div className={styles.downloads}><a href="/ext/mj/skills/animation-background-removal-v1.0.0.zip" download>
-            <Download size={17} aria-hidden="true" />下载动画抠底 ZIP
-          </a></div>
-        </div>
-      </section>
+      <Suspense fallback={null}><PluginDownloads /></Suspense>
     </div>
   </div>;
+}
+
+async function PluginDownloads() {
+  const entries = await readPluginDownloads().catch(() => null);
+  if (!entries) {
+    return <p className={styles.error} role="alert">其他下载暂时无法读取。<a href="/tools/chrome-extension">重新读取</a></p>;
+  }
+
+  return entries.map(entry => (
+    <section key={entry.id} id={entry.id} className={styles.product} aria-label={entry.name}>
+      <div className={styles.icon}><Puzzle size={27} aria-hidden="true" /></div>
+      <div>
+        <h2>{entry.name}{entry.subtitle && <> <small>{entry.subtitle}</small></>}</h2>
+        <p>{entry.description}</p>
+        <div className={styles.downloads}>
+          <a href={pluginDownloadZipPath + entry.zip} download>
+            <Download size={17} aria-hidden="true" />下载{entry.name} ZIP
+          </a>
+        </div>
+      </div>
+    </section>
+  ));
 }
 
 async function ReleaseDownloads() {

@@ -642,3 +642,13 @@ stage `/data/video-api-debugger/release-staging/fusion-workbench-ux20-20261111/a
 
 本轮无浏览器/真实模型或媒体生成，部署元证 `functionalAcceptance=false` 保原义。实际语言理解、界面/触控及A01–A13待用户手验；源工程不冒真实模型验收。[原单UX20实施与交付](../tasks/todo/2026-11-08-character-fusion.md#fusion-ux20-implementation)，[15份批准JSON](materials/2026-11-08-character-fusion-prototype/implementation/ux20/evidence/)。未导出DB/env/配置备份，原正式根脏改保留。
 <!-- /FUSION-UX20-DEPLOY-20261111 -->
+
+## 更新插件下载目录
+
+维护入口与动画抠底 ZIP 沿用同一个发布机和账号。网页每次加载时读取 `/data/sd2-ext/plugin-downloads.json`。内部账号登录后可见条目。
+
+1. 新增或换包时，按原 ZIP 发布流程把已校验的文件放到 `/data/sd2-ext/mj/skills/`。换包使用新的版本文件名，便于恢复上一版。
+2. 复制当前 `/data/sd2-ext/plugin-downloads.json`，保留一份原文件用于回退。在副本里新增或编辑条目，`zip` 填文件名，更新时保留 `id`。下架时从副本移除条目，允许清单为 `[]`。字段示例见[动画抠底首条清单](../ops/plugin-downloads.initial.json)。
+3. 在当前 SD2 正式工作目录，以原 ZIP 发布账号执行 `node --import tsx ops/publish-plugin-downloads.ts <清单副本路径>`。命令验证条目与 ZIP 后原子替换清单。刷新[插件下载页](https://sd2.youdooart.com/tools/chrome-extension)即可看到变更。需要回退时用同一命令重新发布原先保存的清单。
+
+下架移除页面入口，已发出的 ZIP 直链仍可访问。需要撤销直链时，沿原 ZIP 发布流程处理文件。生产桥的正式版和安装包继续由生产桥签名发布流程维护。

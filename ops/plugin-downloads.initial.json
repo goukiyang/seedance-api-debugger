@@ -1,0 +1,9 @@
+[
+  {
+    "id": "animation-background-removal",
+    "name": "动画抠底",
+    "subtitle": "Codex Skill · v1.0.0",
+    "description": "从已有动画中抠出角色，导出带透明通道的 PNG 序列帧。适用于 Apple 芯片 Mac，首次运行按包内说明配置模型。",
+    "zip": "animation-background-removal-v1.0.0.zip"
+  }
+]
