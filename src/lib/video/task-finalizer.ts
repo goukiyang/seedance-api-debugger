@@ -4,7 +4,8 @@ import { retryFailure } from '@/lib/generation-retry/contracts';
 import { readRetry, finishRetry } from '@/lib/generation-retry/store';
 import type { Prisma, VideoTask } from '@prisma/client';
 import { prisma } from '../prisma';
-import { normalizeProviderErrorMessage, providerFailureUserMessage } from '../provider/error-message';
+import { isFailedSeedanceVideoExtensionRatioTask, normalizeProviderErrorMessage, providerFailureUserMessage,
+  VIDEO_EXTENSION_RATIO_REQUIRED } from '../provider/error-message';
 import { H3RequestError, H3_VIDEO_PROVIDER, isH3InternalOutputUrl } from '../provider/h3';
 import { buildH3DiagnosticSnapshot } from '../provider/h3-diagnostics';
 import { getProviderTaskStatus } from '../provider/video-task-status';
@@ -640,8 +641,11 @@ export async function finalizeVideoTaskStatus(
 
   try {
     const statusResult = await getProviderTaskStatus(task, options.providerSignal ? { signal: options.providerSignal } : {});
+    const extensionRatioFailure = isFailedSeedanceVideoExtensionRatioTask({
+      provider: task.provider, local_status: statusResult.local_status,
+    }, statusResult.raw);
     const retry = await readRetry('video', task.id);
-    if (retry && statusResult.local_status === 'failed') {
+    if (retry && statusResult.local_status === 'failed' && !extensionRatioFailure) {
       const failure = { ...retryFailure(statusResult.raw, 200, 'status'), providerTaskId: task.provider_task_id! };
       if (await handleVideoRetryFailure(task, failure)) {
         return { task: await prisma.videoTask.findUnique({ where: { id: task.id } }), statusRefreshed: true, terminal: false };
@@ -682,7 +686,7 @@ export async function finalizeVideoTaskStatus(
     if (statusResult.duration !== undefined && !retry) {
       updateData.duration = statusResult.duration;
     }
-    const errorMessage = normalizeProviderErrorMessage(statusResult.error_message);
+    const errorMessage = extensionRatioFailure ? VIDEO_EXTENSION_RATIO_REQUIRED : normalizeProviderErrorMessage(statusResult.error_message);
     if (errorMessage) {
       const userFacingError = providerFailureUserMessage(errorMessage, {
         includeRefundText: shouldSettleTerminalCosts(task) && statusResult.local_status === 'failed',

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildProviderHttpErrorStatus } from '../src/lib/provider/jimeng';
+import { isFailedSeedanceVideoExtensionRatioTask, normalizeProviderErrorMessage, providerFailureUserMessage,
+  VIDEO_EXTENSION_RATIO_REQUIRED, visibleProviderErrorMessage } from '../src/lib/provider/error-message';
 
 const terminalFailure = buildProviderHttpErrorStatus(
   'provider-task-1',
@@ -27,5 +29,27 @@ assert.equal(
   buildProviderHttpErrorStatus('provider-task-4', 500, { message: 'provider unavailable' }),
   null,
 );
+
+const extensionFailure = {
+  status: 'failed',
+  error: {
+    code: 'InvalidParameter.TaskTypeConstraint',
+    message: 'Seedance identified your task as video extension based on your prompt. Issues: [0] `ratio` must be `adaptive`.',
+  },
+};
+const historicalTask = { provider: 'seedance', local_status: 'failed', error_code: 'PROVIDER_TASK_FAILED',
+  raw_status_response: JSON.stringify(extensionFailure) };
+assert.equal(isFailedSeedanceVideoExtensionRatioTask(historicalTask), true);
+assert.equal(isFailedSeedanceVideoExtensionRatioTask(historicalTask, extensionFailure), true);
+assert.equal(isFailedSeedanceVideoExtensionRatioTask({ ...historicalTask, local_status: 'submission_unknown' }), false);
+assert.equal(isFailedSeedanceVideoExtensionRatioTask({ ...historicalTask, provider: 'volcengine_ark' }), false);
+assert.equal(isFailedSeedanceVideoExtensionRatioTask({ ...historicalTask, raw_status_response: '{' }), false);
+const translated = providerFailureUserMessage(normalizeProviderErrorMessage(extensionFailure.error));
+assert.equal(translated.code, VIDEO_EXTENSION_RATIO_REQUIRED);
+assert.equal(visibleProviderErrorMessage(VIDEO_EXTENSION_RATIO_REQUIRED), translated.message);
+assert.equal(providerFailureUserMessage(translated.message, { includeRefundText: true }).code, translated.code);
+assert.match(translated.message, /复用原输入/);
+assert.equal(providerFailureUserMessage('[InvalidParameter.TaskTypeConstraint] video extension duration out of bounds').code, 'PROVIDER_CREATE_FAILED');
+assert.equal(providerFailureUserMessage('[InvalidParameter.TaskTypeConstraint] The output ratio follows the first-frame image.').code, 'FIRST_FRAME_RATIO_REQUIRED');
 
 console.log('seedance status http error smoke passed');

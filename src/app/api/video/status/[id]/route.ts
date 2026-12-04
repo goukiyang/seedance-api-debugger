@@ -8,7 +8,7 @@ import { finalizeVideoTaskStatus, isTerminalLocalStatus } from '@/lib/video/task
 import { enqueueVideoDeliveryJob, videoDeliveryProjection } from '@/lib/video/delivery-queue';
 import { isCodexInternalServiceUser } from '@/lib/integrations/codex';
 import { isVideoDeliveryFastPathTask } from '@/lib/video/delivery-policy';
-import { visibleProviderErrorMessage } from '@/lib/provider/error-message';
+import { isFailedSeedanceVideoExtensionRatioTask, VIDEO_EXTENSION_RATIO_REQUIRED, visibleProviderErrorMessage } from '@/lib/provider/error-message';
 import { publicVideoTaskPricing } from '@/lib/pricing/video';
 import { getVideoTaskStatusByClientRequestId } from '@/lib/provider/jimeng';
 import { isPrivateMultiviewTask, privateMultiviewFailure, projectPrivateMultiviewTask, type TaskProtectionSource } from '@/lib/video/multiview-task-privacy';
@@ -28,16 +28,21 @@ function serializeTaskIdentity<T extends {
   local_video_path?: string | null;
   result_video_url?: string | null;
   result_last_frame_url?: string | null;
+  provider?: string | null;
+  error_code?: string | null;
   error_message?: string | null;
+  raw_status_response?: string | null;
   local_status?: string | null;
 } & TaskProtectionSource>(task: T) {
+  const extensionRatioFailure = isFailedSeedanceVideoExtensionRatioTask(task);
   return projectPrivateMultiviewTask({
     ...publicVideoTaskPricing(task),
     owner: task.owner || task.user || null,
     submitted_user: task.user || null,
     error_message: task.local_status === 'failed'
-      ? visibleProviderErrorMessage(task.error_message)
+      ? visibleProviderErrorMessage(extensionRatioFailure ? VIDEO_EXTENSION_RATIO_REQUIRED : task.error_message)
       : task.error_message,
+    ...(extensionRatioFailure ? { error_code: VIDEO_EXTENSION_RATIO_REQUIRED } : {}),
     ...taskThumbnailProjection(task as T & TaskThumbnailProjectionSource),
     ...videoDeliveryProjection(task),
   });

@@ -1,5 +1,6 @@
 const MAX_PROVIDER_ERROR_MESSAGE_LENGTH = 4000;
 const MIN_PROVIDER_REFERENCE_PIXELS = 409_600;
+export const VIDEO_EXTENSION_RATIO_REQUIRED = 'VIDEO_EXTENSION_RATIO_REQUIRED';
 
 function stringFromScalar(value: unknown) {
   if (typeof value === 'string') return value.trim();
@@ -69,6 +70,30 @@ export function isProviderFirstFrameRatioError(message: string | null | undefine
     || (lower.includes('invalidparameter.tasktypeconstraint')
       && lower.includes('ratio')
       && lower.includes('output ratio follows the first-frame image'));
+}
+
+function isProviderVideoExtensionRatioError(message: string | null | undefined) {
+  const lower = normalizedLower(message);
+  return lower.includes(VIDEO_EXTENSION_RATIO_REQUIRED.toLowerCase())
+    || lower.includes('视频续写的画幅必须跟随原视频')
+    || (lower.includes('invalidparameter.tasktypeconstraint') && lower.includes('video extension')
+      && lower.includes('ratio') && lower.includes('adaptive'));
+}
+
+export function isFailedSeedanceVideoExtensionRatioTask(task: {
+  provider?: string | null;
+  local_status?: string | null;
+  error_code?: string | null;
+  raw_status_response?: string | null;
+}, rawStatus?: unknown) {
+  if (task.provider !== 'seedance' || task.local_status !== 'failed') return false;
+  if (task.error_code === VIDEO_EXTENSION_RATIO_REQUIRED) return true;
+  if (rawStatus === undefined && task.raw_status_response) {
+    try { rawStatus = JSON.parse(task.raw_status_response); }
+    catch { return false; }
+  }
+  return Boolean(rawStatus && typeof rawStatus === 'object'
+    && isProviderVideoExtensionRatioError(normalizeProviderErrorMessage((rawStatus as { error?: unknown }).error)));
 }
 
 export function providerReferenceNumberFromError(message: string | null | undefined) {
@@ -299,6 +324,7 @@ export function isH3UnsupportedLoraNodeTypeError(message: string | null | undefi
 export type ProviderCreateFailureUserMessage = {
   code:
     | 'FIRST_FRAME_RATIO_REQUIRED'
+    | typeof VIDEO_EXTENSION_RATIO_REQUIRED
     | 'REFERENCE_MEDIA_TOO_SMALL'
     | 'REFERENCE_IMAGE_PRIVACY_SENSITIVE'
     | 'REFERENCE_IMAGE_TOO_LARGE'
@@ -344,6 +370,14 @@ export function providerFailureUserMessage(
       code: 'FIRST_FRAME_RATIO_REQUIRED',
       status: 400,
       message: appendRefundText('首帧或首尾帧模式的画面比例必须跟随首帧，不能指定固定比例。请使用“跟随首帧”后重新提交；如需固定比例，请先将首帧图片调整为目标比例。', includeRefundText),
+    };
+  }
+
+  if (isProviderVideoExtensionRatioError(rawMessage)) {
+    return {
+      code: VIDEO_EXTENSION_RATIO_REQUIRED,
+      status: 400,
+      message: appendRefundText('生成服务将本次识别为视频续写。视频续写的画幅必须跟随原视频。请复用原输入，调整生成设置后再提交。', includeRefundText),
     };
   }
 

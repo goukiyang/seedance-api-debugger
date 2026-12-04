@@ -15,6 +15,7 @@ import { resolveVideoPricingContext, savedVideoPricingContextInput } from '@/lib
 import { uniquePreserveOrder } from '@/lib/reference-albums/permissions';
 import { isPrivateMultiviewTask, isPrivateMultiviewActionTask, projectSelectedMultiviewTask, readMultiviewPrivateTaskMarker } from '@/lib/video/multiview-task-privacy';
 import { hasVideoPromptGroups } from '@/lib/video/prompt-groups';
+import { isFailedSeedanceVideoExtensionRatioTask, providerFailureUserMessage, VIDEO_EXTENSION_RATIO_REQUIRED } from '@/lib/provider/error-message';
 import { createPrivateMultiviewRetry } from '@/lib/video/multiview-private-create.server';
 import {
   PAID_GENERATION_INTENT_HEADER,
@@ -77,6 +78,7 @@ export async function POST(
         model: true,
         local_status: true,
         error_code: true,
+        raw_status_response: true,
         frozen_cost: true,
         prompt: true,
         generation_mode: true,
@@ -134,6 +136,13 @@ export async function POST(
       return NextResponse.json(projectSelectedMultiviewTask({ id: acceptedRetry.id, local_status: acceptedRetry.local_status,
         provider_task_id: acceptedRetry.provider_task_id, source_metadata_json: acceptedRetry.source_metadata_json }),
       { headers: { 'Cache-Control': 'private, no-store' } });
+    }
+    if (isFailedSeedanceVideoExtensionRatioTask(originalTask)) {
+      return NextResponse.json({
+        code: VIDEO_EXTENSION_RATIO_REQUIRED,
+        error: providerFailureUserMessage(VIDEO_EXTENSION_RATIO_REQUIRED).message,
+        reuse_path: `/generate?reuse_source_task_id=${encodeURIComponent(originalTask.id)}`,
+      }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
     }
     if (hasVideoPromptGroups(originalTask)) return NextResponse.json({ error: '请复用输入到生成页，核对提示词组和费用后主动生成。',
       code: 'VIDEO_PROMPT_GROUP_REUSE_REQUIRED', reuse_path: `/generate?reuse_source_task_id=${encodeURIComponent(originalTask.id)}` },
