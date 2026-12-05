@@ -1185,6 +1185,14 @@ button.context-status:disabled { opacity: 0.55; cursor: wait; }
 .canvas-inspector-row span { flex: 1; overflow-wrap: anywhere; min-width: 0; }
 .canvas-inspector-row small { display: block; color: #c4bcd3; }
 .canvas-inspector-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.canvas-collaboration-form { display: grid; gap: 8px; margin-bottom: 16px; }
+.canvas-collaboration-form label { display: grid; gap: 4px; }
+.canvas-collaboration-form :is(select, textarea) {
+    min-width: 0; padding: 7px 8px; border: 1px solid #3b3648; border-radius: 6px;
+    color: inherit; background: #282532; font: inherit;
+}
+.canvas-collaboration-form textarea { min-height: 128px; resize: vertical; }
+[data-collaboration-status]:empty { display: none; }
 .valid-connection-target { outline: 2px solid #81e0bb; outline-offset: 3px; }
 .invalid-connection-target { outline: 2px solid #ff968b; outline-offset: 3px; }
 body.canvas-document-readonly:not(.canvas-document-busy) #canvas-inspector { pointer-events: auto; }

@@ -4,6 +4,7 @@ import { assertInternalOnly } from '@/lib/access/feature-guard';
 import { prisma } from '@/lib/prisma';
 import { CanvasVideoBatchError, requireCanvasVideoBatchDocumentCapability } from '@/lib/canvas-video-batches-guards';
 import { CanvasReferenceError } from '@/lib/canvas-references';
+import { sharedCanvasDocument } from '@/lib/canvas-collaboration';
 import {
   CanvasDocumentError, MAX_CANVAS_BYTES, canvasDetail, canvasHistory,
   latestCanvasDocument, listCanvasDocuments, mutateCanvasDocument, previewCanvasRevision, readCanvasDocument, readCanvasSaveReceipt,
@@ -44,10 +45,16 @@ export async function GET(request: NextRequest) {
       if (!documentId) throw new AuthError('缺少 document_id', 400);
       return json(await canvasHistory(user, documentId));
     }
-    const document = documentId
-      ? await readCanvasDocument(user, documentId)
-      : await latestCanvasDocument(user, params.get('project_id')?.trim() || null);
     const requestedProject = params.get('project_id')?.trim();
+    let document;
+    try {
+      document = documentId ? await readCanvasDocument(user, documentId) : await latestCanvasDocument(user, requestedProject || null);
+    } catch (error) {
+      if (!documentId || params.has('save_receipt') || params.has('preview_revision') || !(error instanceof AuthError) || error.status !== 403) throw error;
+      const result = await sharedCanvasDocument(user, documentId);
+      if (!result.document || requestedProject && result.document.project_id !== requestedProject) throw new AuthError('画布不属于当前项目', 400);
+      return json({ document: result.document });
+    }
     if (document && requestedProject && document.project_id !== requestedProject) throw new AuthError('画布不属于当前项目', 400);
     const capabilities = (request.headers.get('x-canvas-capabilities') || '').split(',').map(item => item.trim());
     if (document) await requireCanvasVideoBatchDocumentCapability(prisma, document.id, capabilities);

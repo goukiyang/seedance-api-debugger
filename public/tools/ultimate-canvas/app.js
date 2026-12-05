@@ -64,6 +64,8 @@
         bootstrapLoaded: false,
         bootstrapError: null,
         documentId: null,
+        documentOwnerId: null,
+        documentCollaboration: null,
         documentRevision: 0,
         documentSchemaVersion: 2,
         workspaceContext: null,
@@ -2188,12 +2190,17 @@
         const requestId = ++canvasRuntime.bootstrapRequestId;
         try {
             const url = new URL('/api/tools/ultimate-canvas/bootstrap', window.location.origin);
-            if (projectId) url.searchParams.set('project_id', projectId);
-            if (videoCardId) url.searchParams.set('video_card_id', videoCardId);
+            if (projectId && !options.sharedDocument) url.searchParams.set('project_id', projectId);
+            if (videoCardId && !options.sharedDocument) url.searchParams.set('video_card_id', videoCardId);
             const data = await requestJson(url.toString(), {
                 cache: 'no-store'
             });
             if (requestId !== canvasRuntime.bootstrapRequestId) return null;
+            if (options.sharedDocument) {
+                if (!data.context?.projects?.some(project => project.id === projectId)) throw new Error('当前账号已无权查看这个项目。');
+                Object.assign(data.context, { selected_project_id: projectId, selected_video_card_id: null, video_cards: [],
+                    workspace_context: null, canvas_document: null, needs_project_selection: false });
+            }
             canvasRuntime.bootstrap = data;
             canvasRuntime.workspaceContext = data.context?.workspace_context || null;
             canvasRuntime.bootstrapLoaded = true;
@@ -2507,6 +2514,8 @@
         canvasRuntime.selectedVideoCardId = null;
         canvasRuntime.selectedVideoBranchId = null;
         canvasRuntime.documentId = null;
+        canvasRuntime.documentOwnerId = null;
+        canvasRuntime.documentCollaboration = null;
         canvasRuntime.explicitDocumentId = null;
         canvasRuntime.documentRevision = 0;
         canvasRuntime.documentSchemaVersion = 2;
@@ -3241,7 +3250,7 @@
             const busy = canvasRuntime.documentOperation || canvasRuntime.contextSwitching || canvasRuntime.documentRestoring;
             if (target?.closest('[data-canvas-confirm], .canvas-product-dialog[open]')) return;
             if (!busy && !canvasRuntime.documentWritable && safeVideoReadInteraction(target, event)) return;
-            if (!busy && target?.closest('[data-plan-open], [data-plan-view-source], [data-video-history-preview], [data-video-history-more], [data-inspector-tab], [data-inspector-close], #canvas-inspector a')) return;
+            if (!busy && target?.closest('[data-plan-open], [data-plan-view-source], [data-video-history-preview], [data-video-history-more], [data-inspector-tab], [data-inspector-close], #canvas-inspector a, .canvas-collaboration-form, [data-collaboration-action]')) return;
             if (target?.closest('#ultimate-canvas-documents') && !busy) return;
             const editorEvent = target?.closest('#canvas-workspace, .generation-popover, [data-prompt-editor], [data-context-rules-editor]');
             const shortcut = ['keydown', 'paste', 'drop'].includes(type) && !target?.closest('#header-bar, #canvas-save-recovery');
@@ -3474,6 +3483,7 @@
             bootstrap: canvasRuntime.bootstrap, selectedProjectId: canvasRuntime.selectedProjectId,
             selectedVideoCardId: canvasRuntime.selectedVideoCardId, selectedVideoBranchId: canvasRuntime.selectedVideoBranchId,
             documentId: canvasRuntime.documentId, explicitDocumentId: canvasRuntime.explicitDocumentId,
+            documentOwnerId: canvasRuntime.documentOwnerId, documentCollaboration: canvasRuntime.documentCollaboration,
             documentProjectId: canvasRuntime.documentProjectId, documentVideoCardId: canvasRuntime.documentVideoCardId,
             documentWritable: canvasRuntime.documentWritable, documentLoaded: canvasRuntime.documentLoaded
         };
@@ -3481,7 +3491,8 @@
         canvasRuntime.explicitDocumentId = data.document.id;
         setContextSwitching(true);
         try {
-            const bootstrap = await loadCanvasBootstrap(nextProjectId, parsed?.context?.video_card_id || null, { restoreDocument: false });
+            const bootstrap = await loadCanvasBootstrap(nextProjectId, parsed?.context?.video_card_id || null,
+                { restoreDocument: false, sharedDocument: Boolean(data.document.collaboration) });
             if (!bootstrap) throw new Error('项目读取失败，未覆盖原画布。');
             canvasRuntime.documentLoaded = false;
             const loaded = await loadCanvasDocument({ document: data.document, skipDraft: options.skipDraft, recoverDraft: options.recoverDraft });
@@ -3533,7 +3544,8 @@
                 if (!initial) throw new Error('画布不存在或无权访问。');
             }
             const initialContext = initial ? JSON.parse(initial.document_json)?.context : null;
-            const bootstrap = await loadCanvasBootstrap(initial?.project_id || null, initialContext?.video_card_id || null, { restoreDocument: false });
+            const bootstrap = await loadCanvasBootstrap(initial?.project_id || null, initialContext?.video_card_id || null,
+                { restoreDocument: false, sharedDocument: Boolean(initial?.collaboration) });
             if (!bootstrap) throw new Error('项目读取失败，请刷新重试。');
             window.UltimateCanvasDocuments?.mount({
                 requestJson,
@@ -4073,7 +4085,7 @@
             }
             canvasRuntime.lastReadCanvasContent = documentToRestore.document_json;
             canvasRuntime.lastReadCanvasTitle = documentToRestore.title;
-            const draft = options.skipDraft || options.recoverDraft ? null : await resolveCanvasRecoveryDraft(documentToRestore);
+            const draft = documentToRestore.collaboration || options.skipDraft || options.recoverDraft ? null : await resolveCanvasRecoveryDraft(documentToRestore);
             if (!isCurrent()) return false;
             if (options.recoverDraft && documentToRestore.status === 'active') {
                 if (options.recoverDraft.baseRevision !== documentToRestore.revision) throw new Error('服务器版本已变化，本机草稿仍保留，请重新选择。');
@@ -4114,6 +4126,8 @@
             window.clearTimeout(canvasRuntime.saveTimer);
             canvasRuntime.saveTimer = null;
             canvasRuntime.documentId = documentToRestore.id;
+            canvasRuntime.documentOwnerId = documentToRestore.owner_user_id;
+            canvasRuntime.documentCollaboration = documentToRestore.collaboration || null;
             canvasRuntime.explicitDocumentId = documentToRestore.id;
             canvasRuntime.documentRevision = documentToRestore.revision || 0;
             canvasRuntime.documentSchemaVersion = documentToRestore.schema_version || parsed.schemaVersion || 2;
@@ -4126,7 +4140,7 @@
             canvasRuntime.documentProjectId = projectId;
             canvasRuntime.documentVideoCardId = parsed?.context?.video_card_id || canvasRuntime.selectedVideoCardId;
             canvasRuntime.selectedVideoBranchId = branchId;
-            canvasRuntime.documentWritable = documentToRestore.status === 'active' && canvasRuntime.startupDraftDocumentId !== documentToRestore.id;
+            canvasRuntime.documentWritable = !documentToRestore.collaboration && documentToRestore.status === 'active' && canvasRuntime.startupDraftDocumentId !== documentToRestore.id;
             engine.restore(parsed.canvas || parsed);
             clearSavedCanvasUploadMarkers((recoveredDraft ? JSON.parse(data.document.document_json) : parsed).canvas?.nodes || []);
             restoreCanvasUploadRows();
@@ -4175,7 +4189,8 @@
                         if (node.data?.videoSubmission?.state === 'unconfirmed') void recoverVideoSubmission(node.id);
                     });
                 }
-                if (canvasRuntime.documentLoaded) { void recheckBoundVideoNodes(); void readCanvasVideoBatches(); void loadLibraryPanels(); }
+                if (canvasRuntime.documentLoaded && !canvasRuntime.documentCollaboration) { void recheckBoundVideoNodes(); void readCanvasVideoBatches(); void loadLibraryPanels(); }
+                queueCanvasInspector();
             }
         }
     }
@@ -7140,6 +7155,7 @@
         const node = engine.nodes.get(nodeId);
         const el = document.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`);
         if (node?.type !== 'video' || !el) return;
+        if (engine.selectedNodeId === nodeId) queueCanvasInspector();
         const history = node.data.videoHistory || [];
         const limit = node.data.videoHistoryVisible || 20;
         const visible = history.slice(-limit).map(item => ({ ...item,
@@ -7173,6 +7189,19 @@
     const inspector = document.getElementById('canvas-inspector');
     const inspectorTrigger = document.getElementById('btn-canvas-inspector');
     const inspectorBody = inspector?.querySelector('.canvas-inspector-body');
+    function inspectorDocument() {
+        const userId = canvasRuntime.bootstrap?.user?.id;
+        return { id: canvasRuntime.documentId, userId, owner: Boolean(userId && userId === canvasRuntime.documentOwnerId),
+            collaboration: canvasRuntime.documentCollaboration, selectedNode: engine.selectedNodeId, nodes: Array.from(engine.nodes.values()),
+            projects: (canvasRuntime.bootstrap?.context?.projects || []).filter(project => project.status === 'active' && project.can_generate) };
+    }
+    const inspectorCollaboration = inspectorBody && window.UltimateCanvasCollaboration?.mount(inspectorBody, {
+        escape: escapeHtml, request: requestJson, post: postJson, notice: showCanvasNotice, current: inspectorDocument,
+        isCurrent: context => context.id === canvasRuntime.documentId && context.userId === canvasRuntime.bootstrap?.user?.id,
+        isVisible: () => inspectorTab === 'collaboration' && !inspector.hidden,
+        open: doc => openManagedDocument(doc, { skipSave: true }),
+        reload: context => openManagedDocument({ id: context.id }, { skipSave: true, skipDraft: true, returning: true })
+    });
     if (inspectorBody && inspectorTrigger) inspectorTrigger.onclick = () => {
         inspector.hidden = !inspector.hidden;
         inspectorTrigger.setAttribute('aria-expanded', String(!inspector.hidden));
@@ -7216,6 +7245,11 @@
     function renderCanvasInspector() {
         if (!inspectorBody || inspector.hidden) return;
         const node = engine.nodes.get(engine.selectedNodeId);
+        if (inspectorTab === 'collaboration' && inspectorCollaboration) {
+            inspector.querySelector('h2').textContent = '画布协作';
+            inspectorCollaboration.render(inspectorDocument());
+            return;
+        }
         inspector.querySelector('h2').textContent = node?.data?.title || '节点详情';
         let markup = '<p>选择一个画布节点，查看它的属性、参考或生成版本。</p>';
         if (node) {

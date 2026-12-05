@@ -1,11 +1,11 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '画布列表与参考素材提示',
+  title: '画布按项目成员邀请协作',
   outline: [
-    '返回列表时恢复此前的搜索和浏览位置',
-    '参考列表显示素材来源，报价受限时可查看原因',
-    '工具流报价指出需要调整的步骤'
+    '所有者可以邀请或撤回指定项目成员',
+    '受邀成员可按权限编辑文字或把画布复制到自己的项目',
+    '同一节点发生冲突时保留本机草稿'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

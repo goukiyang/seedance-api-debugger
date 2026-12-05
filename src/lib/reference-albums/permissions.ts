@@ -195,16 +195,16 @@ export async function canUseAlbumImage(user: SessionUser, image: NonNullable<Ima
   return (await canReadImageContents(user, image, db)) && (await getAlbumAccess(user, image.album, db)).permissions.use;
 }
 
-export async function canCopyAlbumImage(user: SessionUser, image: NonNullable<ImageRecord>) {
-  return (await canReadImageContents(user, image)) && (await getAlbumAccess(user, image.album)).permissions.copy;
+export async function canCopyAlbumImage(user: SessionUser, image: NonNullable<ImageRecord>, db: Prisma.TransactionClient = prisma) {
+  return (await canReadImageContents(user, image, db)) && (await getAlbumAccess(user, image.album, db)).permissions.copy;
 }
 
 export async function canDownloadOriginal(user: SessionUser, image: NonNullable<ImageRecord>) {
   return (await canReadImageContents(user, image)) && (await getAlbumAccess(user, image.album)).permissions.download;
 }
 
-export async function canViewReferenceImage(user: SessionUser, image: NonNullable<ImageRecord>) {
-  return (await canReadImageContents(user, image)) && (await getAlbumAccess(user, image.album)).permissions.view;
+export async function canViewReferenceImage(user: SessionUser, image: NonNullable<ImageRecord>, db: Prisma.TransactionClient = prisma) {
+  return (await canReadImageContents(user, image, db)) && (await getAlbumAccess(user, image.album, db)).permissions.view;
 }
 
 async function canReadImageContents(user: SessionUser, image: NonNullable<ImageRecord>, db: Prisma.TransactionClient = prisma) {

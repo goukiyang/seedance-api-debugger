@@ -17,7 +17,7 @@ import { assertCanGenerateInVideoCard } from './video-cards/permissions';
 export const MAX_CANVAS_BYTES = 2 * 1024 * 1024;
 const HISTORY_LIMIT = 20;
 const PAGE_SIZE = 30;
-const MUTATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const CANVAS_MUTATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type ObjectValue = Record<string, unknown>;
 type Db = Prisma.TransactionClient;
 type NodeSnapshot = { id: string; type: string; x: number; y: number; data: ObjectValue };
@@ -216,7 +216,7 @@ export function canvasMetadata(document: Metadata) {
     id: document.id, owner_user_id: document.owner_user_id, project_id: document.project_id,
     title: document.title, active_generation_node_id: document.active_generation_node_id,
     status: document.status, revision: document.revision, schema_version: document.schema_version,
-    protocol_version: document.protocol_version, access_scope: document.access_scope,
+    protocol_version: document.protocol_version, access_scope: document.access_scope.startsWith('invite-v1:') ? 'invited' : document.access_scope,
     workspace_context: document.project_id ? { version: 2, owner_id: document.owner_user_id, document_id: document.id, project_id: document.project_id,
       video_card_id: raw?.context?.video_card_id || raw?.context?.videoCardId || null,
       workspace_key: canvasWorkspaceKey(document.owner_user_id, document.project_id, document.id) } : null,
@@ -259,7 +259,7 @@ export async function readCanvasSaveReceipt(user: SessionUser, document: CanvasD
   const receipt = await prisma.canvasDocumentMutation.findUnique({
     where: { actor_user_id_mutation_id: { actor_user_id: user.id, mutation_id: mutationId } },
   });
-  if (!receipt || receipt.document_id !== document.id || receipt.created_at.getTime() < Date.now() - MUTATION_TTL_MS) return null;
+  if (!receipt || receipt.document_id !== document.id || receipt.created_at.getTime() < Date.now() - CANVAS_MUTATION_TTL_MS) return null;
   const revision = JSON.parse(receipt.response_json).document?.revision;
   return Number.isSafeInteger(revision) ? { mutation_id: mutationId, revision } : null;
 }
@@ -743,8 +743,8 @@ export async function mutateCanvasDocument(user: SessionUser, body: ObjectValue,
   delete hashBody.document;
   const requestHash = createHash('sha256').update(canonical({ method, body: hashBody })).digest('hex');
   const now = new Date();
-  const receiptCutoff = new Date(now.getTime() - MUTATION_TTL_MS);
-  const mutationExpiresAt = new Date(now.getTime() + MUTATION_TTL_MS).toISOString();
+  const receiptCutoff = new Date(now.getTime() - CANVAS_MUTATION_TTL_MS);
+  const mutationExpiresAt = new Date(now.getTime() + CANVAS_MUTATION_TTL_MS).toISOString();
 
   async function replay(db: Db) {
     if (!v2) return null;
