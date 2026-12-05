@@ -3125,9 +3125,11 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
             const source = saved.restoredSettings;
             if (source?.protocol !== 'task-settings-v1' || typeof source.sourceTaskId !== 'string'
               || !source.sourceTaskId || source.sourceTaskId.length > 120) throw new Error('已恢复设置的来源记录无法读取，草稿保留；请重新恢复原结果设置。');
-            const history = await readResponse(await fetch(`/api/image-studio/tasks?moduleId=${encodeURIComponent(module.id)}&taskId=${encodeURIComponent(source.sourceTaskId)}`, { cache: 'no-store' }));
+            const history = await readResponse(await fetch(`/api/image-studio/tasks?moduleId=${encodeURIComponent(module.id)}&taskId=${encodeURIComponent(source.sourceTaskId)}&restore=1`, { cache: 'no-store' }));
             const task: StudioTask | undefined = history.tasks?.find((item: StudioTask) => item.id === source.sourceTaskId);
-            if (!task?.snapshot?.sourceAvailable || task.snapshot.contextAvailable === false) throw new Error('上次恢复的设置来源暂不可用，草稿保留；请重新恢复可用结果或恢复默认。');
+            if (history.restoreVerified !== true || !task?.snapshot?.sourceAvailable || task.snapshot.contextAvailable === false) {
+              throw new Error('上次恢复的设置来源暂不可用，草稿保留；请重新恢复可用结果或恢复默认。');
+            }
             recoveredRestoredSettings = { sourceTaskId: task.id, snapshot: task.snapshot };
             const originalStyles = task.snapshot.styleGroups || [], originalSkills = task.snapshot.skills || [];
             const styleSelection = Array.isArray(source.styleGroups) ? source.styleGroups : originalStyles;
@@ -4097,7 +4099,7 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     const current = () => taskReadScopeRef.current === scope && currentView.current.active
       && currentView.current.token === view && restoreInputsUnchanged(inputSnapshot) && sequence === detailReadSequence.current;
     try {
-      const detail = await readTaskDetail(task);
+      const detail = await readTaskDetail(task, !externalActor);
       if (!current()) return;
       let originalMain: UploadedAssetPayload[] | undefined;
       if (fromWorks) {
@@ -4120,7 +4122,7 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
       }
       const reason = restoreTask(detail, mode, originalMain);
       if (reason) setError(reason);
-    } catch (cause) { if (taskReadScopeRef.current === scope && sequence === detailReadSequence.current && restoreInputsUnchanged(inputSnapshot)) setError(cause instanceof Error ? cause.message : '设置未能读取，当前输入保留'); }
+    } catch (cause) { if (current()) setError(cause instanceof Error ? cause.message : '设置未能读取，当前输入保留'); }
   }
   const applyWorksReference = useRef(restoreResultSettings);
   applyWorksReference.current = restoreResultSettings;
@@ -4145,14 +4147,18 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     void applyWorksReference.current({ id: taskId }, 'historical', true);
   }, [externalActor, hidden, active, draftLoaded, draftRestoring, sessionChanged, sessionUser?.id, userId,
     submissionRecoveryScope, pendingKey, batch.recoveryKnown, batch.pending, module.id]);
-  async function readTaskDetail(task: StudioTask | { id: string }): Promise<StudioTask> {
-    if ('snapshot' in task && task.snapshot) return task;
-    const cached = taskDetailCache.current.get(task.id);
-    if (cached) return cached;
+  async function readTaskDetail(task: StudioTask | { id: string }, verifyRestore = false): Promise<StudioTask> {
+    if (!verifyRestore) {
+      if ('snapshot' in task && task.snapshot) return task;
+      const cached = taskDetailCache.current.get(task.id);
+      if (cached) return cached;
+    }
     const scope = taskReadScope;
     const query = new URLSearchParams({ moduleId: module.id, taskId: task.id });
+    if (verifyRestore) query.set('restore', '1');
     const result = await readResponse(await fetch(`/api/image-studio/tasks?${query}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) }));
     if (isClientSessionBlocked() || taskReadScopeRef.current !== scope) throw new Error('账号或模板已变化，当前输入保留');
+    if (verifyRestore && result.restoreVerified !== true) throw new Error('当前版本无法核对恢复来源，当前输入保留，请刷新后重试');
     const detail = result.tasks?.find((row: StudioTask) => row.id === task.id) as StudioTask | undefined;
     if (!detail?.snapshot) throw new Error('这条记录的设置暂不可读，当前输入保留，请重试读取');
     taskDetailCache.current.set(detail.id, detail);

@@ -75,11 +75,11 @@ import { resolveCanvasStudioReferenceUse } from '@/lib/canvas-studio-reference-u
 import { resolveCanvasReferenceInputs } from '@/lib/canvas-reference-inputs';
 import { bindRoleMediaTask, roleMediaFingerprint, type RoleMediaSubmission } from '@/lib/canvas-roles/media-bindings';
 import { resolveSharedStudioModule, parseSharedStudioPersonalOverrides, readPrivateStudioGenerationDraft } from './shared-contract';
-import { studioPresetArchived } from './preset-lifecycle';
 import type { SharedStudioIntent } from './shared-types';
-import { assertRestoredStudioDraft, assertRestoredStudioSourceRelation, assertRestoredStudioStyleVersions,
-  hasSharedStudioPrompt, historicalStudioTemplateReferences, parseRestoredStudioSettings, restoredStudioTemplatePrompt,
+import { assertRestoredStudioDraft, assertRestoredStudioStyleVersions,
+  historicalStudioTemplateReferences, parseRestoredStudioSettings, restoredStudioTemplatePrompt,
   RestoredStudioSettingsError } from './restored-settings';
+import { assertStudioHistoricalTaskRelation } from './restored-settings.server';
 import { studioOutputMismatch as studioDimensionMismatch, studioDimensionMismatchNotice, studioOutputIssue, studioTaskHasViewableOutput, studioOutputTaskWhere } from './dimension-mismatch';
 import { studioInputMainPreview } from './input-main';
 import { normalizeImageFeishuChoice, type FrozenImageFeishuChoice } from './feishu-contract';
@@ -214,9 +214,14 @@ export async function resolveStudioTaskRestoredSettings(actor: ImageStudioIdenti
   if (!input.restoredSettings) return null;
   assertRestoredStudioDraft(input);
   if (!moduleId) throw new StudioError('请在原模板中恢复生成设置', 409);
+  return readStudioTaskRestoredSettings(actor, moduleId, input.restoredSettings.sourceTaskId, shared, tx);
+}
+
+export async function readStudioTaskRestoredSettings(actor: ImageStudioIdentity, moduleId: string, sourceTaskId: string,
+  shared: Awaited<ReturnType<typeof resolveStudioTaskSharedUse>>, tx: Prisma.TransactionClient) {
   const workspace = await tx.imageStudioModule.findFirst({ where: { id: moduleId, owner_id: actor.id }, select: { source_preset_id: true } });
   if (!workspace && moduleId !== defaultStudioModuleId(actor.id)) throw new StudioError('当前模板不存在或无权使用', 403);
-  const storedSource = await tx.imageStudioTask.findFirst({ where: { id: input.restoredSettings.sourceTaskId, owner_id: actor.id, deleted_at: null } });
+  const storedSource = await tx.imageStudioTask.findFirst({ where: { id: sourceTaskId, owner_id: actor.id, deleted_at: null } });
   if (!storedSource?.snapshot_json) throw new StudioError('原记录不存在、已删除或无权使用，请重新选择记录', 403);
   const source = transformPrivateImageTask(storedSource, false);
   let snapshot: Record<string, unknown>;
@@ -225,17 +230,12 @@ export async function resolveStudioTaskRestoredSettings(actor: ImageStudioIdenti
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
     snapshot = parsed as Record<string, unknown>;
   } catch { throw new StudioError('原记录没有完整恢复设置，请使用当前模板', 409); }
-  const sourcePresetId = source.source_preset_id || (typeof snapshot.sourcePresetId === 'string' ? snapshot.sourcePresetId : null);
-  let historicalPresetOwnerId: string | undefined;
-  if (sourcePresetId) {
-    const preset = await tx.imageStudioPreset.findUnique({ where: { id: sourcePresetId }, select: { id: true, owner_id: true, scope: true, is_shared: true } });
-    if (!preset || !canViewStudioPreset(actor, preset) || await studioPresetArchived(sourcePresetId, tx)) throw new StudioError('原模板已不可用或无权使用，请重新选择模板', 403);
-    historicalPresetOwnerId = preset.owner_id;
-  }
-  assertRestoredStudioSourceRelation(source, snapshot, { moduleId, presetId: shared?.definition.intent.presetId ?? workspace?.source_preset_id ?? null,
-    allowOrdinaryModulePromotion: !hasSharedStudioPrompt(snapshot) && source.module_id === moduleId && historicalPresetOwnerId === actor.id
-      && shared?.binding.mode === 'publisher' && shared.binding.ownerId === actor.id && shared.definition.sourceOwnerId === actor.id
-      && shared.definition.intent.presetId === `module-source:${moduleId}` });
+  const ownedPublisher = shared?.binding.mode === 'publisher' && shared.binding.ownerId === actor.id
+    && shared.definition.sourceOwnerId === actor.id;
+  await assertStudioHistoricalTaskRelation(tx, actor, source, snapshot, {
+    moduleId, presetId: shared?.definition.intent.presetId ?? workspace?.source_preset_id ?? null,
+    ownedWorkspace: Boolean(workspace) && (!shared || ownedPublisher), allowPromotion: ownedPublisher,
+  });
   if (typeof snapshot.globalContext !== 'string' || typeof snapshot.moduleContext !== 'string') {
     throw new StudioError('这条旧记录没有保存完整上下文，请使用当前模板并重新选择设置', 409);
   }

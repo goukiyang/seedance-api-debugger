@@ -61,7 +61,7 @@ export function restoredStudioTemplatePrompt(snapshot: Record<string, unknown>) 
 
 export function assertRestoredStudioSourceRelation(source: {
   module_id: string | null; source_preset_id: string | null;
-}, snapshot: Record<string, unknown>, current: { moduleId: string; presetId: string | null; allowOrdinaryModulePromotion?: boolean }) {
+}, snapshot: Record<string, unknown>, current: { moduleId: string; presetId: string | null; allowOwnedOrdinaryPresetChange?: boolean }) {
   const shared = snapshot.sharedLive && typeof snapshot.sharedLive === 'object' && !Array.isArray(snapshot.sharedLive)
     ? snapshot.sharedLive as Record<string, unknown> : null;
   if (snapshot.sharedLive !== undefined && (!shared || shared.protocol !== 'shared-live-v1' || typeof shared.presetId !== 'string')) {
@@ -70,10 +70,10 @@ export function assertRestoredStudioSourceRelation(source: {
   const presets = [source.source_preset_id, snapshot.sourcePresetId, shared?.presetId]
     .filter((value): value is string => typeof value === 'string' && Boolean(value));
   const modules = [source.module_id, snapshot.moduleId].filter((value): value is string => typeof value === 'string' && Boolean(value));
-  const ownedOrdinaryPromotion = current.allowOrdinaryModulePromotion === true && !hasSharedStudioPrompt(snapshot)
+  const ownedOrdinaryPresetChange = current.allowOwnedOrdinaryPresetChange === true && !hasSharedStudioPrompt(snapshot)
     && source.module_id === current.moduleId;
   if (new Set(presets).size > 1 || new Set(modules).size > 1
-    || presets.length > 0 && presets.some(id => id !== current.presetId) && !ownedOrdinaryPromotion
+    || presets.length > 0 && presets.some(id => id !== current.presetId) && !ownedOrdinaryPresetChange
     || !presets.length && !modules.includes(current.moduleId)) {
     throw new RestoredStudioSettingsError('这条记录不属于当前模板，请回到原模板恢复设置', 403);
   }

@@ -7,6 +7,7 @@ import { assertStudioTaskSettingsWrite, assertStudioTaskSettingsWriter, readStud
 import type { Prisma } from '@prisma/client';
 import { resolveModuleContextVersion } from './context-version';
 import { archivedPresetKey, studioPresetArchived } from './preset-lifecycle';
+import { decodeQuickPresetIds as readQuickPresetIds, quickPresetKey } from './quick-preset-links';
 import { prisma } from '@/lib/prisma';
 import { evolutionCapability, type EvolutionCapability } from './evolution';
 import { DEFAULT_STUDIO_PRIMARY_MAX, MAX_REFERENCE_IMAGES } from './limits';
@@ -62,7 +63,6 @@ function parsePreset(row: { reference_ids: string }) {
   try { return parseIds(JSON.parse(row.reference_ids)); } catch { return []; }
 }
 
-const quickPresetKey = (moduleId: string) => `studio_quick_presets_v1:${moduleId}`;
 const personalQuickPresetKey = (presetId: string) => `studio_personal_quick_preset_v1:${presetId}`;
 const personalQuickRequestKey = (ownerId: string, requestId: string) => `studio_personal_quick_request_v1:${createHash('sha256').update(JSON.stringify([ownerId, requestId])).digest('hex')}`;
 type PersonalQuickPresetMetadata = {
@@ -100,12 +100,9 @@ async function recoverPersonalQuickPreset(tx: Prisma.TransactionClient, ownerId:
   return { ...preset, saveIntent: 'personal-quick' as const, personalOverrides: personal.overrides };
 }
 function decodeQuickPresetIds(value: string | undefined, ownerId: string): string[] {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    if (parsed.ownerId !== ownerId || !Array.isArray(parsed.ids) || parsed.ids.some((id: unknown) => typeof id !== 'string')) throw new Error();
-    return parsed.ids;
-  } catch { throw new StudioModuleError('快捷模板无法读取，请重试', 503); }
+  const ids = readQuickPresetIds(value, ownerId);
+  if (!ids) throw new StudioModuleError('快捷模板无法读取，请重试', 503);
+  return ids;
 }
 
 export async function listStudioPresets(user: ImageStudioIdentity, moduleId?: string, presetId?: string) {

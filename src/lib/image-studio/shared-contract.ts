@@ -29,7 +29,8 @@ import type { SharedStudioCatalog, SharedStudioCatalogItem, SharedStudioDefaults
 import type { StudioOpenCommandStatus, StudioOpenNotApplied, StudioRetiredOpenProof } from './shared-types';
 import { parseStudioTaskSettings, studioTaskSettings, type StudioTaskSettings } from './task-settings';
 import { assertStudioTaskSettingsWrite, assertStudioTaskSettingsWriter, readStudioWorkspaceSource, writeStudioWorkspaceSource } from './task-settings-storage';
-import { assertRestoredStudioSourceRelation, hasSharedStudioPrompt, restoredStudioTemplatePrompt } from './restored-settings';
+import { restoredStudioTemplatePrompt } from './restored-settings';
+import { assertStudioHistoricalTaskRelation } from './restored-settings.server';
 import { readPrivateStudioDefinition, writePrivateStudioDefinition, protectStudioDefinitionPatch, transformPrivateImageTask, readPrivateImageTaskSnapshot } from './private-storage.server';
 import { isParameterCopyId, parameterCopyKey, readStudioParameterCopy, type StudioParameterCopy } from './parameter-copy';
 import { privateFieldOrigins, readPrivateFields, writePrivateFields, transferPrivateOrigins, transferPrivateFieldOrigin } from '@/lib/security/private-prompt-fields.server';
@@ -879,7 +880,7 @@ async function privateEditorTarget(actor: ImageStudioIdentity, moduleId: string,
     ...(reproduction ? privateFieldOrigins(reproduction, 'moduleContext') : [])];
   if (!origins.length) throw new StudioSharingError('此模板尚未启用原文保护，请使用原设置入口', 409);
   await requirePrivatePromptRequest(actor.id, origins);
-  return { workspace, source, row, reproduction, origins,
+  return { workspace, binding, source, row, reproduction, origins,
     kind: source ? 'image-preset' : 'image-module',
     sourceRevision: source ? await sharedDefinitionToken(source, tx) : String(workspace.revision) };
 }
@@ -901,9 +902,11 @@ export async function readPrivateStudioEditor(user: ImageStudioIdentity, moduleI
     if (!task) throw new StudioSharingError('历史设置不存在或无权查看', 403);
     const snapshot = readPrivateImageTaskSnapshot(task);
     try {
-      assertRestoredStudioSourceRelation(task, snapshot, { moduleId, presetId: target.source?.id || null,
-        allowOrdinaryModulePromotion: !hasSharedStudioPrompt(snapshot) && task.module_id === moduleId
-          && target.source?.owner_id === actor.id && target.source.id === `module-source:${moduleId}` });
+      const ownsSource = target.source?.owner_id === actor.id;
+      await assertStudioHistoricalTaskRelation(prisma, actor, task, snapshot, {
+        moduleId, presetId: target.source?.id || null,
+        ownedWorkspace: ownsSource && target.binding?.mode !== 'live', allowPromotion: ownsSource,
+      });
       prompt = restoredStudioTemplatePrompt(snapshot);
     } catch (error) { throw new StudioSharingError((error as Error).message, 409); }
     const historicalOrigins = [...privateFieldOrigins(snapshot, 'moduleContext'), ...privateFieldOrigins(snapshot, 'templatePrompt')];
@@ -1449,7 +1452,9 @@ export async function saveSharedStudioPersonal(user: ImageStudioIdentity, module
           select: { module_id: true, source_preset_id: true, snapshot_json: true } });
         if (!original?.snapshot_json) throw new StudioSharingError('原设置不存在或无权使用', 403);
         const snapshot = parseRecord(original.snapshot_json, '原设置无法读取');
-        assertRestoredStudioSourceRelation(original, snapshot, { moduleId, presetId: binding.presetId });
+        await assertStudioHistoricalTaskRelation(tx, actor, original, snapshot, {
+          moduleId, presetId: binding.presetId, ownedWorkspace: true, allowPromotion: true,
+        });
         if (typeof snapshot.globalContext !== 'string' || typeof snapshot.moduleContext !== 'string') throw new StudioSharingError('原设置不完整，当前输入保留', 409);
         await resolveSharedStudioDefinition(actor, binding.presetId, tx);
       } else if (taskSettings.mode === 'historical') {

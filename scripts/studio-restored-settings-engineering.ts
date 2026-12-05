@@ -8,6 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as restoredContract from '../src/lib/image-studio/restored-settings';
+import { decodeQuickPresetIds, quickPresetKey } from '../src/lib/image-studio/quick-preset-links';
 import * as currentInputsContract from '../src/lib/image-studio/current-inputs';
 import { isEncryptedStudioPersonalPrompt } from '../src/lib/image-studio/personal-prompt';
 import { serverStudioPersonalPromptProjection } from '../src/lib/image-studio/personal-prompt.server';
@@ -40,6 +41,7 @@ async function main() {
   files.push('src/lib/image-studio/access.ts', 'src/lib/image-studio/external-access.server.ts',
     'src/lib/image-studio/external-admission.ts', 'src/lib/projects/permissions.ts');
   files.push('src/lib/image-studio/headless-source.ts');
+  files.push('src/lib/image-studio/restored-settings.server.ts', 'src/lib/image-studio/quick-preset-links.ts');
   const sources = new Map(files.map(file => [file, readFileSync(path.join(root, file), 'utf8')]));
   const declarations = (file: string, names: string[]) => {
     const text = sources.get(file) ?? readFileSync(path.join(root, file), 'utf8');
@@ -80,6 +82,8 @@ async function main() {
   let historical: Record<string, unknown> = plain(sourceSnapshot);
   let deleted = false, sourceOwner = owner, sourceReads = 0;
   let priorPresetOwner = owner, priorArchived = false;
+  const priorPresetId = 'synthetic-prior-preset', quickPresetId = 'synthetic-current-quick-preset';
+  let quickLinks: string | undefined;
   let accepted: Record<string, unknown> | null = null;
   const created: Record<string, unknown>[] = [];
   const specificationInputs: Record<string, unknown>[] = [];
@@ -112,13 +116,15 @@ async function main() {
     },
     user: { findUnique: async () => user },
     imageStudioModule: { findFirst: async ({ where }: { where: Record<string, unknown> }) => where.id === moduleId && where.owner_id === owner ? workspace : null },
-    imageStudioPreset: { findUnique: async ({ where }: { where: { id: string } }) => where.id === presetId ? { owner_id: owner, scope: 'creator', is_shared: true }
-      : where.id === 'synthetic-prior-preset' ? { owner_id: priorPresetOwner, scope: 'creator', is_shared: true } : null },
+    imageStudioPreset: { findUnique: async ({ where }: { where: { id: string } }) => [presetId, quickPresetId].includes(where.id)
+      ? { id: where.id, owner_id: owner, scope: 'creator', is_shared: true }
+      : where.id === priorPresetId ? { id: where.id, owner_id: priorPresetOwner, scope: 'creator', is_shared: true } : null },
     asset: { count: async ({ where }: { where: Parameters<typeof assetRows>[0] }) => assetRows(where).length,
       findMany: async ({ where }: { where: Parameters<typeof assetRows>[0] }) => assetRows(where) },
     project: { findFirst: async ({ where }: { where: { id: string; owner_user_id: string } }) =>
       where.id === 'synthetic-external-project' && where.owner_user_id === owner ? { id: where.id } : null },
-    platformSetting: { findUnique: async () => null },
+    platformSetting: { findUnique: async ({ where }: { where: { key: string } }) =>
+      where.key === quickPresetKey(moduleId) && quickLinks ? { value_json: quickLinks } : null },
   };
   const prisma = { ...tx, $transaction: async (run: (client: typeof tx) => unknown) => run(tx) };
   let quoteSnapshotReads = 0, deferredVersionReads = 0, previewCleanups = 0, frozenMethodUses = 0;
@@ -153,6 +159,7 @@ async function main() {
     assert.ok(Object.hasOwn(storageImports, name), `Unexpected private storage dependency: ${name}`); return storageImports[name];
   } });
   const sandbox: Record<string, any> = { exports: {}, createHash, randomUUID, ...restoredContract, ...taskSettingsContract, ...currentInputsContract, CURRENT_STUDIO_SIZE_POLICY_VERSION,
+    decodeQuickPresetIds, quickPresetKey,
     readPrivateStudioGenerationDraft: async (_actor: unknown, requestedModule: string, reference: { revision: number; sourceRevision: string }) => {
       assert.equal(requestedModule, moduleId); assert.deepEqual(plain(reference), { revision: 9, sourceRevision: 'synthetic-private-source' });
       return { values: { prompt: '', context: '' }, origins: [] };
@@ -232,8 +239,9 @@ async function main() {
       'defaultStudioReferencePolicy', 'validateStudioReferenceCounts', 'parsePolicyShape', 'parseStudioReferencePolicy', 'mapStudioReferencePolicy']),
     declarations('src/lib/image-studio/skills.ts', ['parseSkillIds', 'resolveSkills', 'historicalSkills', 'publicSkillVersion', 'publicSkillSnapshot']),
     declarations('src/lib/image-studio/headless-source.ts', ['headlessFingerprint', 'resolveCustomerApiStudioSource']),
+    declarations('src/lib/image-studio/restored-settings.server.ts', ['readRestorePreset', 'assertStudioHistoricalTaskRelation']),
     declarations('src/lib/image-studio/tasks.ts', ['StudioError', 'SharedStudioDefinitionError', 'studioBusinessErrorStatus',
-      'parseSharedStudioIntent', 'sameSharedStudioIntent', 'resolveOwnedStudioTaskSharedUse', 'resolveStudioTaskRestoredSettings',
+      'parseSharedStudioIntent', 'sameSharedStudioIntent', 'resolveOwnedStudioTaskSharedUse', 'resolveStudioTaskRestoredSettings', 'readStudioTaskRestoredSettings',
       'assertExternalStudioAdmission', 'studioSubmissionProjectId', 'assertExternalStudioProject',
       'studioSharedGenerationSource', 'normalizeSharedAuthorDraftForUse', 'safeImageChannelSnapshot', 'parseHistoricalStyleGroups',
       'parseStudioTaskDraft', 'parseStudioRequest', 'parseHistoricalFixedReferences', 'submitStudioBatch', 'publicStudioSnapshot']),
@@ -299,6 +307,27 @@ async function main() {
   priorArchived = true; await assert.rejects(() => prepare(body)); priorArchived = false;
   historical = plain(sourceSnapshot);
   checks.push('owned_ordinary_prior_template_promotion_requires_fresh_ownership_and_access');
+
+  workspace.source_preset_id = quickPresetId;
+  historical = { ...sourceSnapshot, sourcePresetId: priorPresetId };
+  const readQuickHistory = () => engine.readStudioTaskRestoredSettings(user, moduleId, marker.sourceTaskId, null, readonlyTx);
+  await assert.rejects(readQuickHistory, /不属于当前模板/);
+  quickLinks = JSON.stringify({ ownerId: 'different-owner', ids: [priorPresetId] });
+  await assert.rejects(readQuickHistory, /不属于当前模板/);
+  quickLinks = JSON.stringify({ ownerId: owner, ids: [priorPresetId, quickPresetId] });
+  assert.equal((await readQuickHistory()).snapshot.moduleContext, sourceSnapshot.moduleContext);
+  assert.equal((await engine.resolveStudioTaskRestoredSettings(user, moduleId, parse(body), null, readonlyTx)).source.id, marker.sourceTaskId);
+  priorArchived = true;
+  await assert.rejects(readQuickHistory, /原模板已不可用/);
+  priorArchived = false;
+  historical = { ...historical, moduleId: 'different-workspace' };
+  await assert.rejects(readQuickHistory, /不属于当前模板/);
+  historical = { ...sourceSnapshot, sourcePresetId: priorPresetId, sharedLive: { ...intent, presetId: priorPresetId } };
+  await assert.rejects(readQuickHistory, /不属于当前模板/);
+  workspace.source_preset_id = presetId;
+  quickLinks = undefined;
+  historical = plain(sourceSnapshot);
+  checks.push('owned_quick_history_requires_recorded_link_matching_workspace_and_current_access');
 
   const editedBody = { ...body, personalPrompt: 'synthetic-edited-after-restore' };
   const edited = await prepare(editedBody);
@@ -483,12 +512,14 @@ async function main() {
 
   let historyPreset = presetId, originalTextAllowed = true;
   const editorScope: Record<string, any> = { exports: {}, ...restoredContract, StudioSharingError: engine.StudioError,
+    assertStudioHistoricalTaskRelation: engine.assertStudioHistoricalTaskRelation,
     assertStudioActor: async () => user,
     privateEditorTarget: async () => ({ source: { id: presetId, owner_id: owner }, workspace: { revision: 7 },
       row: { id: presetId, prompt: 'saved', context: 'saved' }, sourceRevision: 'source-revision', kind: 'image-preset', origins: [] }),
     readPrivatePromptDraft: async () => ({ revision: 10, sourceRevision: 'source-revision', values: { prompt: 'other-page', context: 'other-page' } }),
     readPrivatePromptDraftReceipt: referenceScope.readPrivatePromptDraftReceipt,
-    prisma: { imageStudioTask: { findFirst: async ({ where }: { where: { owner_id: string; deleted_at: unknown } }) => {
+    prisma: { imageStudioPreset: tx.imageStudioPreset, platformSetting: tx.platformSetting,
+      imageStudioTask: { findFirst: async ({ where }: { where: { owner_id: string; deleted_at: unknown } }) => {
       assert.equal(where.owner_id, owner); assert.equal(where.deleted_at, null);
       return { module_id: 'previous-workspace', source_preset_id: historyPreset };
     } } },
