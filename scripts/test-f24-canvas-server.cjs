@@ -13,6 +13,7 @@ class AuthError extends Error { constructor(message, status = 403) { super(messa
 let activeMutationDb = null;
 const forbidden = new Proxy({}, { get: (_, key) => {
   if (key === '$transaction' && activeMutationDb) return async work => work(activeMutationDb);
+  if (activeMutationDb && ['canvasDocumentMutation', 'canvasDocumentRevision'].includes(key)) return activeMutationDb[key];
   throw Error('unexpected global database access: ' + String(key));
 } });
 const cache = new Map();
@@ -55,6 +56,31 @@ const document = graph => ({ id: 'document-a', owner_user_id: user.id, project_i
   status: 'active', revision: 1, schema_version: 2, protocol_version: 2, created_at: new Date(0), updated_at: new Date(0), document_json: JSON.stringify(graph) });
 const tests = [], test = (name, run) => tests.push({ name, run });
 const docs = load(path.join(root, 'src/lib/canvas-documents.ts'));
+if (!baseline && !sourceRef) test('canvas save receipts and revision previews stay read-only and scoped', async () => {
+  const graph = snapshot();
+  graph.canvas.nodes[0].data = { title: 'Shot 8', prompt: 'new', assetId: 'secret-asset' };
+  const archived = snapshot();
+  archived.canvas.nodes[0].data = { title: 'Shot 8', prompt: 'old', assetId: 'other-secret-asset' };
+  const row = document(graph);
+  activeMutationDb = {
+    canvasDocumentMutation: { findUnique: async ({ where }) => {
+      const key = where.actor_user_id_mutation_id;
+      return key.actor_user_id === user.id && key.mutation_id === 'original-save'
+        ? { document_id: row.id, response_json: JSON.stringify({ document: { revision: 1 } }), created_at: new Date() } : null;
+    } },
+    canvasDocumentRevision: { findUnique: async ({ where }) => where.document_id_revision.document_id === row.id
+      ? { title: 'Earlier', document_json: JSON.stringify(archived) } : null },
+  };
+  try {
+    assert.deepEqual(await docs.readCanvasSaveReceipt(user, row, 'original-save'), { mutation_id: 'original-save', revision: 1 });
+    assert.equal(await docs.readCanvasSaveReceipt({ ...user, id: 'other' }, row, 'original-save'), null);
+    assert.equal(await docs.readCanvasSaveReceipt(user, { ...row, id: 'other-document' }, 'original-save'), null);
+    const preview = await docs.previewCanvasRevision(row, 0);
+    assert.deepEqual(preview.changes, [{ title: 'Shot 8', kind: 'video', change: '内容或引用有变化' }]);
+    assert.doesNotMatch(JSON.stringify(preview), /secret-asset/);
+    assert.equal(row.revision, 1);
+  } finally { activeMutationDb = null; }
+});
 test('actual lossless document read preserves typed fields without client capability and writes nothing', () => {
   const graph = snapshot(); graph.canvas.nodes[0].data.canvas_references = { version: 1, items: [] };
   const saved = document(graph), before = JSON.stringify(saved);

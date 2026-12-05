@@ -7142,8 +7142,8 @@
     let inspectorTab = 'spec';
     const inspector = document.getElementById('canvas-inspector');
     const inspectorTrigger = document.getElementById('btn-canvas-inspector');
-    const inspectorBody = inspector.querySelector('.canvas-inspector-body');
-    inspectorTrigger.onclick = () => {
+    const inspectorBody = inspector?.querySelector('.canvas-inspector-body');
+    if (inspectorBody && inspectorTrigger) inspectorTrigger.onclick = () => {
         inspector.hidden = !inspector.hidden;
         inspectorTrigger.setAttribute('aria-expanded', String(!inspector.hidden));
         if (!inspector.hidden) {
@@ -7151,14 +7151,14 @@
             inspector.querySelector('[data-inspector-tab][aria-pressed="true"]').focus();
         }
     };
-    inspector.querySelector('[data-inspector-close]').onclick = () => { inspectorTrigger.click(); inspectorTrigger.focus(); };
-    inspector.addEventListener('keydown', event => {
+    inspector?.querySelector('[data-inspector-close]')?.addEventListener('click', () => { inspectorTrigger?.click(); inspectorTrigger?.focus(); });
+    inspector?.addEventListener('keydown', event => {
         if (event.key === 'Escape' && !event.defaultPrevented) {
             event.preventDefault(); event.stopPropagation();
-            inspectorTrigger.click(); inspectorTrigger.focus();
+            inspectorTrigger?.click(); inspectorTrigger?.focus();
         }
     });
-    inspector.addEventListener('click', event => {
+    inspector?.addEventListener('click', event => {
         const tab = event.target.closest('[data-inspector-tab]');
         const action = event.target.closest('[data-inspector-action]');
         const node = engine.nodes.get(engine.selectedNodeId);
@@ -7179,12 +7179,12 @@
     });
 
     function queueCanvasInspector() {
-        if (inspector.hidden || inspectorFrame) return;
+        if (!inspectorBody || inspector.hidden || inspectorFrame) return;
         inspectorFrame = window.requestAnimationFrame(() => { inspectorFrame = 0; renderCanvasInspector(); });
     }
 
     function renderCanvasInspector() {
-        if (inspector.hidden) return;
+        if (!inspectorBody || inspector.hidden) return;
         const node = engine.nodes.get(engine.selectedNodeId);
         inspector.querySelector('h2').textContent = node?.data?.title || '节点详情';
         let markup = '<p>选择一个画布节点，查看它的属性、参考或生成版本。</p>';

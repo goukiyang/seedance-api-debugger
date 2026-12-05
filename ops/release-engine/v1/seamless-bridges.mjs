@@ -133,10 +133,10 @@ export default {
     "previous": null,
     "current": "49c9bfb7bd867e0454fab2e5a9b756ec303a7dd2dd145adbc17c42bbfe1b6aa0"
   },
-  // Canvas duplicates keep the existing reference payload and point its linked inputs at the copied nodes.
+  // Add owner-scoped receipt and revision reads while retaining the existing save and duplicate contract.
   "src/lib/canvas-documents.ts": {
-    "previous": "c7ceabbcb38a6b4504ca0c9b2b3adaafe9e6382ef9e8b58094e8c953f087f6fa",
-    "current": "366b97bc6ec6eef74a64e894241837902fb04aedd1792319862742a78387f2b1"
+    "previous": "366b97bc6ec6eef74a64e894241837902fb04aedd1792319862742a78387f2b1",
+    "current": "7d6f3a63850cdc30b2dbae2fb6fb9540b023f48ee3ddac50da3b045fdd4fceb3"
   },
   // A successful retry appends assets at the existing terminal output. Both versions read the same run and asset fields.
   "src/lib/tools/toolflow-runtime.ts": {
@@ -299,8 +299,8 @@ export default {
     "current": "187a814ce5fd31995029018f54f6afe0e12b8e248c12c56c7cc361c7246aa957"
   },
   "src/app/api/assets/library/route.ts": {
-    "previous": "565200c1406940675240e61da925484827d7c51aa159d78d2cace09411335f93",
-    "current": "d84d56aac497c2a493fa85145b1bc6afe00eb393302f396483baa9edeaddcf3a"
+    "previous": "d84d56aac497c2a493fa85145b1bc6afe00eb393302f396483baa9edeaddcf3a",
+    "current": "3fc4f0856abac655b4ae16508cab8fa5bd0af2dfe146ec62a6c6485fab1a4463"
   },
   "src/app/api/content-reactions/media/route.ts": {
     "previous": "5a957d5240a043edac99b2cf192a428d5f29d281173cf897af50b4c96400807b",
@@ -751,5 +751,14 @@ export default {
   "src/lib/works/visibility.ts": {
     "previous": null,
     "current": "ec73a48298cc2a54736885b13710465cdfac8eda2315f7707590d01fd93ff592"
-  }
+  },
+  // Canvas queries retain the existing owner checks and add no document, asset, or billing writes.
+  "src/app/api/tools/ultimate-canvas/document/route.ts": {
+    "previous": "95b611b40dba30b18e2b7ae8d6bf3b94a4b27322f9dccaa169478ab4979d9aed",
+    "current": "deecc6e0f8b0cbab6a8a1bb8238b6b28dc1c1ea2e9a5230a3da59b84e9396aac"
+  },
+  "src/app/api/workspace/route.ts": {
+    "previous": "1334abd450e2dbb74b47dee002bbbc6272db3596c54415eab44694bde24ecfbe",
+    "current": "2af8540fa3ce6d710c89e46be52ea7d77eb590986ba6007e2ba59b2cf4e4035d"
+  },
 };
