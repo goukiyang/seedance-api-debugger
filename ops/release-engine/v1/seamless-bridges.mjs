@@ -488,8 +488,8 @@ export default {
     "current": "4e155d2955e891d60fcc6413c36c10694a6abe8009544e8fe92b9bac9b6aed61"
   },
   "src/lib/customer-api/members.ts": {
-    "previous": "08dc12ddfd8c14e67f5b6b173b6e3605f6804f16408565a878558d6b877aa242",
-    "current": "154fdda258e27dbcaab70d776f37e512abe99b23263a36157e3ab340e92b4e55"
+    "previous": "154fdda258e27dbcaab70d776f37e512abe99b23263a36157e3ab340e92b4e55",
+    "current": "14091ed62fccfa6ad66781df3098b7a93a56ec3d0af4c29c864c9f2078e3103d"
   },
   "src/lib/customer-api/output.ts": {
     "previous": null,
@@ -576,9 +576,10 @@ export default {
     "previous": "7a740ed57d937a5de54f4a74b440e555d88947889ab3356eee0ddb16ee42ca1c",
     "current": "1140b872718de6e45d92b61acf4d434aae29e1235e6211c00924b1b014f7ab84"
   },
+  // Submission receipts use their own notification type and stable ID. Older workers only consume actionable approval cards.
   "src/lib/approvals/feishu-notifications.ts": {
-    "previous": "c5d96aa9458f3c694d8cdc2fe6f4aadd02e771bb8f333af8077526ba1ecabc4f",
-    "current": "ef3e9b68f692a7ff6156282f2456478050b3adbdca92da2e1c1bd2a0884d20af"
+    "previous": "ef3e9b68f692a7ff6156282f2456478050b3adbdca92da2e1c1bd2a0884d20af",
+    "current": "353bd5c914967faf826516111daa37e380a94450e9edcb30ff4132a1667d23b7"
   },
   "src/lib/customer-api/account-eligibility.ts": {
     "previous": null,
