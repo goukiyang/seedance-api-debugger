@@ -147,6 +147,14 @@ check('auxiliary-startup-guard-cannot-drop-required-reader-input', () => {
   const f = fixture(), prior = { sourceSha256: { missingReader: hash('required') } };
   assert.throws(() => remapStartupRelease(prior, f.guard), /reader missing/);
 });
+check('retired-explicit-source-is-removed-without-unpinning-other-startup-inputs', () => {
+  const f = fixture();
+  const removed = 'src/lib/works/recommendation-worker.ts';
+  const previous = { ...f.previous, sourceSha256: { [removed]: hash('retired'), [readers[0]]: hash('old-reader') } };
+  assert.throws(() => remapStartupRelease(previous, f.main), /Startup reader missing/);
+  const mapped = remapStartupRelease(previous, f.main, [removed]);
+  assert.deepEqual(mapped.sourceSha256, { [readers[0]]: f.main.sourceFiles[readers[0]] });
+});
 function routingFixture() {
   const inputs = Object.fromEntries(REFERENCE_MEDIA_CHECKS.flatMap(check => check.inputs.map(name => [name, hash(name)])));
   const previous = { source: 'old', sourceFiles: inputs }, main = { source: 'new', sourceFiles: { ...inputs } };

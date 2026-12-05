@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
 import { workAccessSql } from './access';
 import { audienceRank, projectAudienceMaximum } from './visibility';
+import { requireCanonicalWorksAudienceWriter } from './rollout.server';
 import { WorkError, type WorkShareAudience } from './types';
 
 export function projectAudienceReceipt(requestId: string, resultJson: string) {
@@ -33,6 +34,7 @@ export async function mutateProjectWorkAudience(user: SessionUser, body: {
       if (receipt.fingerprint !== fingerprint) throw new WorkError('原操作编号已用于不同内容，请核对原回执', 409, 'WORKS_OPERATION_CONFLICT');
       return { ...JSON.parse(receipt.result_json), operation: projectAudienceReceipt(requestId, receipt.result_json) };
     }
+    requireCanonicalWorksAudienceWriter();
     const project = await db.project.findUnique({ where: { id: body.projectId } });
     if (!project || project.owner_user_id !== user.id || project.status !== 'active' || !['team', 'personal'].includes(project.type)) throw new WorkError('仅项目所有者可修改本项目的作品范围', 403, 'WORKS_PROJECT_FORBIDDEN');
     if (project.type === 'personal' && body.audience !== 'private') throw new WorkError('个人项目仅本人可见');

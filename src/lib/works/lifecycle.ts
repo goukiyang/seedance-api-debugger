@@ -9,6 +9,7 @@ import { getWorkAccess } from './access';
 import { runWorkOperation } from './operations';
 import { WorkError, type WorkLifecycleMutation } from './types';
 import { audienceRank, projectAudienceMaximum } from './visibility';
+import { requireCanonicalWorksAudienceWriter } from './rollout.server';
 
 const id = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9_:-]{1,180}$/.test(value);
 async function assertSourceOwner(db: Prisma.TransactionClient, user: SessionUser, work: Work) {
@@ -22,6 +23,7 @@ async function assertSourceOwner(db: Prisma.TransactionClient, user: SessionUser
 export async function mutateWorkLifecycle(user: SessionUser, workId: string, input: WorkLifecycleMutation) {
   if (!input || !['exclude', 'restore-discovery', 'withdraw', 'restore-sharing', 'set-audience', 'exclude-recommendation', 'restore-recommendation'].includes(input.action)
     || !Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1 || !id(input.expectedMediaVersion)) throw new WorkError('作品操作参数无效');
+  if (input.action === 'set-audience') requireCanonicalWorksAudienceWriter();
   const audience = input.action === 'set-audience' ? input.audience : undefined;
   if (input.action === 'set-audience' && (!audience || !['team', 'project', 'private'].includes(audience))) throw new WorkError('可见范围无效');
   const intent = ['work-lifecycle-v1', workId, input.action, input.expectedRevision, input.expectedMediaVersion, ...(audience ? [audience] : [])];

@@ -15,6 +15,7 @@ import { capturePricingWorkerCapability, renewPricingWorkerCapability, revokePri
 import { isImageStudioDraining } from '../src/lib/pricing/isolation';
 import { STUDIO_TASK_SETTINGS_PROTOCOL } from '../src/lib/image-studio/task-settings';
 import { initializeCatalogRevisions } from '../src/lib/image-studio/catalog-revision';
+import { WORKS_PLAZA_RANKING_ENABLED } from '../src/lib/works/build-mode';
 
 loadEnvConfig(process.cwd());
 let stopping = false;
@@ -73,7 +74,7 @@ async function main() {
         if (!shouldStop()) {
           const { collectRecommendationSourcePass } = await import('../src/lib/works/recommendation-sources');
           const { bindPendingRecommendationTakes, recommendationSchemaReady } = await import('../src/lib/works/recommendation-events');
-          if (await recommendationSchemaReady()) {
+          if (WORKS_PLAZA_RANKING_ENABLED && await recommendationSchemaReady()) {
             await bindPendingRecommendationTakes().catch(() => console.warn('[works] download evidence deferred'));
             await collectRecommendationSourcePass(shouldStop).catch(() => console.warn('[works] reuse evidence deferred'));
           }

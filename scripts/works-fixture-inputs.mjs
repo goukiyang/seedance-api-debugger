@@ -14,6 +14,7 @@ export const WORKS_CHECKS = [
   'shared_recommendation_scores_permissions_and_snapshot_pages',
 ];
 export const WORKS_SOURCES = [
+  'src/lib/works/build-mode.ts', 'src/lib/works/rollout.server.ts', 'src/lib/security/session-secret.ts',
   'src/lib/works/method-reference.ts', 'scripts/test-works-auto-reference.ts', 'src/lib/image-studio/pricing-state.ts',
   'src/lib/works/previews.ts',
   'src/lib/image-studio/tasks.ts', 'src/lib/image-studio/batches.ts', 'src/app/api/tasks/create/route.ts',

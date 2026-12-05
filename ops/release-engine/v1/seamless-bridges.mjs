@@ -53,10 +53,6 @@ export default {
     "previous": "9c9a53931179a98575eff41b13b308c61c37bafaf88817f3f2100b79c2c5e064",
     "current": "ee1b9b50c092b5cb0a78fa9a76933920883d3090acc223b30226c1560e359cda"
   },
-  "src/lib/works/query.ts": {
-    "previous": "f491fd0823df9f48ced73f8d66be260f288f1ffe95cc636acb7d002892696d27",
-    "current": "8871634f5fa6e1d9bc1d05ebf435b49b9e7153171531414648dac8fdf80e55dd"
-  },
   // 0.153.1 video delivery callbacks (audit A3). New tasks carry a per-task token; the new route still accepts the
   // registered shared token of tasks already in flight. A new task's callback that reaches an old process is refused
   // and the pending-video finalizer completes it, so no task is lost during the handoff.
@@ -218,10 +214,6 @@ export default {
     "previous": "42759435ffdf9b175f5bbe1638f1563faa9246422b6bcd0923da64a7b30a92d6",
     "current": "837c5418a27ff7760b450a0b387208377460608c73cf001f12885f3fcba48c91"
   },
-  "scripts/process-image-studio.ts": {
-    "previous": "8dcd164f4d243ca952f8f7ee615f9c99a7e125ff7b03f07edf7e72287b148acd",
-    "current": "156f8013abf0fda69839fe0671e658dd5e0af50ca122eba509517112f8599540"
-  },
   "src/lib/security/private-prompts.server.ts": {
     "previous": "ae549459c929465abbe7afdebc302a19f81a0ab2af2e8569f76c382db755d246",
     "current": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2"
@@ -241,10 +233,6 @@ export default {
   "src/lib/works/provenance.ts": {
     "previous": "cf3b8b81967a97347783c31b77ebf993e9140463ed1532ea47c1812151e71c7d",
     "current": "36fd5e1391738fb1f9c1301a8d43fafd2f7d3fed95f95e9d0b30fe03a3b0eb69"
-  },
-  "src/lib/works/types.ts": {
-    "previous": "e3eb62906806a39e4d6277bbeb4664fea61fc6dccf52abb20c3eaad4f2aebd1d",
-    "current": "316800206ed912b19889bb85fe0402acb5e5210465007ac2ca62652fa14f84ef"
   },
   "src/lib/template-studio/worker.ts": {
     "previous": "979db85e3fd75e6833ca0be1962ebff81063ef1fc0a1948b2bb194c646839681",
@@ -634,4 +622,101 @@ export default {
     "previous": "f6c0a3ee0276ca6daab385dc74128292699371f9105993f1a8b253cc50458ddc",
     "current": "6f7d0922a77b78cd785dce1fd633f8efc52e2a7ce3e595b7f8d046f5ab3650d0"
   },
+  // 0.155.0 works permissions, retained receipts, ranked snapshots and drained writer handoff.
+  "scripts/process-image-studio.ts": {
+    "previous": "156f8013abf0fda69839fe0671e658dd5e0af50ca122eba509517112f8599540",
+    "current": "65fc204f2d1b00d43aae408644c3b4c01ca0cfdb3a24ee11e6bd7d0a24bea0f3"
+  },
+  "scripts/works-recommendation-shadow.ts": {
+    "previous": "a6d55bf248cd0d5737811a4e1ca1816ac90c45d18fd76dd6379d385a722217e5",
+    "current": null
+  },
+  "src/app/api/works/project-audience/route.ts": {
+    "previous": "c26e91aa3ae4d790e464f3c53eaabd591df5a2309559578263fdb30ab63a677b",
+    "current": "ae26aae252460543aa5a540f7323138573bb0a72fa195ee2c8a13d106ec7dd8b"
+  },
+  "src/components/works/WorkDiscoveries.tsx": {
+    "previous": "3392ab28798ed392a78d58381a2b29ee5bc9644c20e406fdeb0757b7c727a762",
+    "current": null
+  },
+  "src/lib/works/access.ts": {
+    "previous": "ea628cda22d9c37162b49ee797dd6f17d6d9e5aaf7eb7d5c298dce0f56eeec1a",
+    "current": "9fc77c9ad0beb0bb649697ce4bf70440154e65b4c9c795d18d7b5d4d8b4cc238"
+  },
+  "src/lib/works/build-mode.ts": {
+    "previous": null,
+    "current": "e152424c6583dae83043a9d0e260c95c8cf0e3167a97d12f568484a96e57f9dd"
+  },
+  "src/lib/works/editorial.ts": {
+    "previous": "157c3735ebfe2d48771de520bd2a1a41f0320be0d05ada0a8ae066921eda18d5",
+    "current": "1d94bba440a2f4352a44b8ea377f2ac78fc97350d2dfcae97e4ad0ff209e89b0"
+  },
+  "src/lib/works/ingestion.ts": {
+    "previous": "2044d3b99f2cf88f8c88afd9919f805eebefa8c683cfea670d5388128516317c",
+    "current": "83fbc3e57b5627c3cfbb9cc3e99444223b7e6c495e7935b309af3b15eaeca213"
+  },
+  "src/lib/works/lifecycle.ts": {
+    "previous": "8b7b12e38b6370c338529aad9d89968ce871f5854951096016a7403a1b617ba6",
+    "current": "6be3c14cf8eeb887b01f294e0b290723f9e18d89c23a5acb736738a27b942fb9"
+  },
+  "src/lib/works/preview-request.ts": {
+    "previous": "70868e84fd2b3e4d0b392c901eee74de46f3705a0f3242c3829744f1a65b7b0b",
+    "current": "e6ea200ec1e5097960259c318e50b51db7bebfba24449c6e4650fa703aaa46d1"
+  },
+  "src/lib/works/previews.ts": {
+    "previous": "e261868dc30789ece3a7bc21edf2afe4357b9b79f81e8be998458a2b820d6774",
+    "current": "c83b297f62c0de34f8e230de4c98d1c548d5be541a2e5fd922cb33bd5a192dee"
+  },
+  "src/lib/works/project-audience.ts": {
+    "previous": null,
+    "current": "17184591a2746ead7dd1cc2f08ff92e8797f8eb9a9482eaa9943632a41f9de76"
+  },
+  "src/lib/works/query.ts": {
+    "previous": "8871634f5fa6e1d9bc1d05ebf435b49b9e7153171531414648dac8fdf80e55dd",
+    "current": "eb18449aef6b6185eddf1b3eb6fa38a874c5fc4716aa6a8c2f62b4466d35f4ef"
+  },
+  "src/lib/works/recommendation-events.ts": {
+    "previous": "d36b7291ff3d396af13fb2279452cad2ef3c11f2bc7ba4a8b4d64cddf07dd3a0",
+    "current": "6f80e7f7a2d48441eaedf4c4131b5f929c040d1110817817ec74e033f386af81"
+  },
+  "src/lib/works/recommendation-read.ts": {
+    "previous": "057357bf3305536f720a6bbddc917502d7540d9b7f82aa083eb80e54cf4d0353",
+    "current": "2bb91efd53f491b302e53efd892ce2fa834a7fbb20b884eb3435a86e83831188"
+  },
+  "src/lib/works/recommendation-score.ts": {
+    "previous": "131d37b71e1755e620fc28b6a0f47e7264e655bf09e14659a161c79379f4ff76",
+    "current": "639e49411070ace23e18900d00f49349a046ce82f0f0317f24a6adc9a4205ee0"
+  },
+  "src/lib/works/recommendation-shadow.ts": {
+    "previous": "20483db50e66bb49ee1d52ae0029da2cc11b2746c8046524c3d52b4ba906b871",
+    "current": null
+  },
+  "src/lib/works/recommendation-sources.ts": {
+    "previous": "33c7b7c06dc5e9b0594e1b4e4f5669994f26050ae6892e8e5523cc40fa685358",
+    "current": "ae50d566d9e2d3f60ea93617fe3f4b2cd0812c17c7d22d3cf657ed5a704e398e"
+  },
+  "src/lib/works/recommendation-trial.ts": {
+    "previous": "8b44565203c65083904c673d0f02b4780e2f02ca9c001be7fbdb8b79282803ea",
+    "current": null
+  },
+  "src/lib/works/recommendation-worker.ts": {
+    "previous": "04b536ce471f2ed23a96a13972ae74cda161199c72b61f64236464cdd8ea6386",
+    "current": null
+  },
+  "src/lib/works/rollout.server.ts": {
+    "previous": "d704e727cbb53baa6a063c4bf8e8bfe45382c263ebcad31cd84c283a634a47d8",
+    "current": "826896e727be2adcf498076cf64a894e2f881a74b048774b999afcb65bce2554"
+  },
+  "src/lib/works/source-policy.ts": {
+    "previous": "cd075b9254df1d9342cbe7c788da8ad7d6f696a600069872b0456a4b37b4c45a",
+    "current": "a83aeef725a0e458af812803dca5b386c8d7377a1feff9d78e09b9900ae4d35a"
+  },
+  "src/lib/works/types.ts": {
+    "previous": "a4a5747be84e2538619380955c37eb6b3e3880b92d9744ba13c167b650d77d10",
+    "current": "49986ebed800acb53bae28617fff461e3cefa291df35c4282a5ba6bc1458ff82"
+  },
+  "src/lib/works/visibility.ts": {
+    "previous": null,
+    "current": "ec73a48298cc2a54736885b13710465cdfac8eda2315f7707590d01fd93ff592"
+  }
 };

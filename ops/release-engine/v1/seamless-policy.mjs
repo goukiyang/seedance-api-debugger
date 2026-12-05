@@ -60,11 +60,20 @@ export const SEAMLESS_STATIC = '/data/video-api-debugger/seamless-static';
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export const CUSTOMER_API_MIGRATION = 'prisma/migrations/20261127200000_customer_api/migration.sql';
 export const IMAGE_API_MIGRATION = 'prisma/migrations/20261204120000_customer_image_api/migration.sql';
+export const WORKS_PLAZA_MIGRATION = 'prisma/migrations/20261204090000_works_plaza_rebuild/migration.sql';
+const retiredWorksFiles = new Set([
+  'scripts/works-recommendation-shadow.ts',
+  'src/components/works/WorkDiscoveries.tsx',
+  'src/lib/works/recommendation-shadow.ts',
+  'src/lib/works/recommendation-trial.ts',
+  'src/lib/works/recommendation-worker.ts',
+]);
 // Reviewed additive migrations that are applied ahead of seamless delivery, each with the script that
 // prepares it (migrate-schema) and proves it (check-schema). Old code ignores the additions.
 export const STAGED_MIGRATIONS = Object.freeze({
   [CUSTOMER_API_MIGRATION]: 'ops/sd2-customer-api-original.py',
   [IMAGE_API_MIGRATION]: 'ops/sd2-image-api-migrate.py',
+  [WORKS_PLAZA_MIGRATION]: 'ops/sd2-works-plaza-migrate.py',
 });
 
 function persistedSchema(entry) {
@@ -93,11 +102,19 @@ export function assertSeamlessCompatible(previous, main, guard, read, bridges, v
     || file.startsWith('src/app/api/') || file.startsWith('src/lib/')
     || /^scripts\/(?:process-|finalize-|server-runtime|canvas-role)/.test(file);
   const provenance = 'src/lib/image-studio/process-provenance.ts', sync = 'src/lib/image-studio/synchronous-admission.ts';
+  const retiredSourceFiles = [];
   const files = new Set([...Object.keys(old.sourceFiles), ...Object.keys(main.sourceFiles)]);
   for (const file of files) {
-    if (!contract(file) || file === provenance || file === 'src/lib/release.ts' || old.sourceFiles[file] === main.sourceFiles[file]) continue;
+    if ((!contract(file) && !retiredWorksFiles.has(file)) || file === provenance || file === 'src/lib/release.ts' || old.sourceFiles[file] === main.sourceFiles[file]) continue;
     const bridge = bridges[file];
-    if (bridge && (old.sourceFiles[file] ?? null) === bridge.previous && main.sourceFiles[file] === bridge.current) continue;
+    if (bridge && (old.sourceFiles[file] ?? null) === bridge.previous) {
+      if (main.sourceFiles[file] === bridge.current) continue;
+      if (bridge.current === null && !main.sourceFiles[file] && retiredWorksFiles.has(file)
+        && stagedMigrations.includes(WORKS_PLAZA_MIGRATION)) {
+        retiredSourceFiles.push(file);
+        continue;
+      }
+    }
     if (file === sync) {
       const normalize = bytes => bytes.toString()
         .replace("import { synchronousProcessProvenance } from './process-provenance';\n", '')
@@ -113,5 +130,6 @@ export function assertSeamlessCompatible(previous, main, guard, read, bridges, v
   }
   return { schema: 'sd2-seamless-admission.v1', previousSource: old.source, mainSource: main.source,
     guardSource: guard.source, sameSchema: schemaChanges.length === 0, unchangedPersistedContracts: true,
-    sqlExecuted: false, coldFallbackAllowed: false, ...(stagedMigrations.length ? { stagedMigrations } : {}) };
+    sqlExecuted: false, coldFallbackAllowed: false, ...(stagedMigrations.length ? { stagedMigrations } : {}),
+    ...(retiredSourceFiles.length ? { retiredSourceFiles } : {}) };
 }

@@ -8,10 +8,11 @@ import { WORKS_PROTOCOL, WorkError, type WorkAudience, type WorkCard, type WorkP
 import { projectWorkProvenance } from './provenance';
 import { readWorkActivity } from './activity';
 import { sharedWorkRankingRows, workReactionTotalsSql } from './recommendation-read';
-import { isWorkFeatured, makeWorkRecommendationPages, scoreWorkBase, WORK_DAY_MS, WORK_FRESHNESS_DAYS } from './recommendation-score';
+import { isWorkFeatured, makeWorkRecommendationPages, scoreWorkBase, WORK_DAY_MS, WORK_FRESHNESS_DAYS, WORK_RECOMMENDATION_PAGE_SIZE } from './recommendation-score';
 import { WORK_EDITORIAL_PREFIX, readWorkEditorial } from './editorial';
 import type { WorkShareAudience } from './types';
 import { sessionSecret } from '@/lib/security/session-secret';
+import { WORKS_PLAZA_RANKING_ENABLED } from './build-mode';
 
 type PageKey = WorkPermissionRow & { completed_at: Date; project_visible: number | bigint;
   effective_audience?: WorkAudience; selected_audience?: WorkShareAudience | null; max_audience?: WorkShareAudience; team_project?: number | bigint; excluded_recommendation?: number | bigint };
@@ -162,12 +163,20 @@ export async function buildWorkRecommendationSnapshot(user: SessionUser, query: 
   const permissions = access || await workAccessSql(db, user);
   const where = workQueryWhere(query, permissions, upper);
   const [ranked, allowed] = await Promise.all([
-    sharedWorkRankingRows(db, upper.getTime()),
+    WORKS_PLAZA_RANKING_ENABLED ? sharedWorkRankingRows(db, upper.getTime()) : Promise.resolve([]),
     db.$queryRaw<Array<{ id: string; author_id: string; completed_at: Date }>>(Prisma.sql`WITH ${permissions.ctes}
       SELECT w.id,w.author_id,w.completed_at FROM Work w ${permissions.joins}
       LEFT JOIN WorkPersonalState personal ON personal.work_id=w.id AND personal.owner_id=${user.id}
-      WHERE ${where}`),
+      WHERE ${where} ORDER BY w.completed_at DESC,w.id DESC`),
   ]);
+  if (!WORKS_PLAZA_RANKING_ENABLED) {
+    const ids = allowed.map(work => work.id);
+    const pages = [];
+    for (let offset = 0; offset < ids.length; offset += WORK_RECOMMENDATION_PAGE_SIZE) {
+      pages.push(ids.slice(offset, offset + WORK_RECOMMENDATION_PAGE_SIZE));
+    }
+    return pages;
+  }
   const byId = new Map(ranked.map(work => [work.id, work]));
   return makeWorkRecommendationPages(allowed.map(work => {
     const cached = byId.get(work.id);

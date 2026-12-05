@@ -40,6 +40,20 @@ export async function runRecommendationEngineering(db: PrismaClient, owner: Sess
   };
   assert.equal(await canView(colleague, source), true);
   assert.equal((await getWorkAccess(colleague, source.work.id, db))?.canDownload, false);
+  const shadow = process.env.SD2_SEAMLESS_RUN_ID;
+  process.env.SD2_SEAMLESS_RUN_ID = 'synthetic-overlap';
+  try {
+    await assert.rejects(setAudience(source, 'private'), { code: 'WORKS_AUDIENCE_SWITCHING' });
+    const project = await db.project.findUniqueOrThrow({ where: { id: projectId } });
+    await assert.rejects(mutateProjectWorkAudience(owner, { projectId, requestId: randomUUID(),
+      audience: 'team', expectedUpdatedAt: project.updated_at.toISOString(), backfill: true }),
+    { code: 'WORKS_AUDIENCE_SWITCHING' });
+    assert.equal(await canView(colleague, source), true);
+    assert.equal(await db.workVisibility.findUnique({ where: { work_id: source.work.id } }), null);
+  } finally {
+    if (shadow === undefined) delete process.env.SD2_SEAMLESS_RUN_ID;
+    else process.env.SD2_SEAMLESS_RUN_ID = shadow;
+  }
 
   const member = await db.projectMember.upsert({ where: { project_id_user_id: { user_id: colleague.id, project_id: projectId } },
     create: { user_id: colleague.id, project_id: projectId, role: 'member', status: 'active' }, update: { status: 'active' } });

@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { assertMultiviewWorkConsumerLock, multiviewWorkAdmission } from '@/lib/video/multiview-work-render';
+import { WORKS_PLAZA_RANKING_ENABLED } from './build-mode';
 import { claimWorkRegistrationJob, enqueueWorkPreviewBackfill, failWorkRegistrationJob, WORK_PREVIEW_BACKFILL_KIND, workRegistrationLeaseWhere } from './ingestion';
 import { worksRegistrationPaused, worksSchemaReady } from './source-policy';
 import { openWorkStoredVideo, type WorkStoredVideoOrigin, type WorkStoredVideoTask } from './video-storage';
@@ -143,7 +144,7 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
   if (!job) {
     const poster = await processWorkPosterPass(options.signal ?? new AbortController().signal);
     if (poster.state !== 'empty' || options.signal?.aborted) return poster;
-    await enqueueWorkPreviewBackfill();
+    if (WORKS_PLAZA_RANKING_ENABLED) await enqueueWorkPreviewBackfill();
     job = await claimWorkRegistrationJob([WORK_PREVIEW_BACKFILL_KIND], 90_000);
     if (!job) return { state: 'empty' };
   }

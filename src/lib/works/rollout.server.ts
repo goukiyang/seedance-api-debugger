@@ -1,4 +1,12 @@
 import 'server-only';
+import { WorkError } from './types';
+
+export function requireCanonicalWorksAudienceWriter() {
+  // The old web may still serve existing connections without the new visibility rules.
+  if (process.env.SD2_SEAMLESS_RUN_ID) {
+    throw new WorkError('作品分享设置正在切换，请稍后重试', 409, 'WORKS_AUDIENCE_SWITCHING');
+  }
+}
 
 type WorksIdentity = {
   id: string;

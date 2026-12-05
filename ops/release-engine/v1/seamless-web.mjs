@@ -215,18 +215,32 @@ export function readCurrentBuildEvidence(file, options = {}) {
 
 export function readCompatibleGuardEvidence(file, main, previous, { read = rootBytes, verify = verifyFixedProgramEntry, now = Date.now } = {}) {
   if (path.basename(file) !== 'main-build-success.json') {
-    assertGuardReferenceReaders(main, previous, read); return previous;
+    assertGuardReaders(main, previous, read); return previous;
   }
   const stage = path.dirname(file), proposed = JSON.parse(read(stage + '/prepared-pricing-writer-v1.json')).releases[1];
   if (proposed.source === previous.source) {
-    assert.deepEqual(proposed, previous); assertGuardReferenceReaders(main, previous, read); return previous;
+    assert.deepEqual(proposed, previous); assertGuardReaders(main, previous, read); return previous;
   }
   const guard = readFullBuildEvidence(stage + '/guard-build-success.json', { read, verify, now, kind: 'guard' });
   assert.deepEqual(guard, proposed); assert.notEqual(guard.source, main.source);
-  assertGuardReferenceReaders(main, guard, read);
+  assertGuardReaders(main, guard, read);
   const schema = entries => Object.fromEntries(Object.entries(entries).filter(([name]) => name.startsWith('prisma/')));
   assert.deepEqual(schema(guard.sourceFiles), schema(main.sourceFiles));
   return guard;
+}
+
+function assertGuardReaders(main, guard, read) {
+  assertGuardReferenceReaders(main, guard, read);
+  const mode = 'src/lib/works/build-mode.ts';
+  if (!main.sourceFiles[mode]) return;
+  for (const name of ['access', 'visibility', 'query', 'source-policy', 'lifecycle', 'project-audience', 'media']) {
+    const file = 'src/lib/works/' + name + '.ts';
+    assert.ok(main.sourceFiles[file], 'Works guard reader must exist: ' + file);
+    assert.equal(guard.sourceFiles[file], main.sourceFiles[file], 'Works guard reader differs: ' + file);
+  }
+  const enabled = 'export const WORKS_PLAZA_RANKING_ENABLED = true;';
+  assert.equal(read(main.root + '/' + mode).toString().trim(), enabled);
+  assert.equal(read(guard.root + '/' + mode).toString().trim(), enabled.replace('true', 'false'));
 }
 
 function assertGuardReferenceReaders(main, guard, read) {
@@ -245,8 +259,9 @@ function assertGuardReferenceReaders(main, guard, read) {
   assert.equal(read(guard.root + '/' + flag).toString().trim(), mainMode.replace(enabled, enabled.replace('true', 'false')));
 }
 
-export function remapStartupRelease(previous, target) {
-  const sourceSha256 = Object.fromEntries(Object.keys(previous.sourceSha256).map(name => {
+export function remapStartupRelease(previous, target, retiredSourceFiles = []) {
+  const files = Object.keys(previous.sourceSha256).filter(name => !retiredSourceFiles.includes(name));
+  const sourceSha256 = Object.fromEntries(files.map(name => {
     assert.ok(target.sourceFiles[name], 'Startup reader missing: ' + name); return [name, target.sourceFiles[name]];
   }));
   return { ...previous, root: target.root, source: target.source, version: target.version, build: target.build, sourceSha256 };
@@ -563,7 +578,8 @@ export function createNativeSeamlessDriver(planFile) {
           const e = old.releases[0];
           assert.equal(e.source, p.previous.releases[0].source);
           next = { ...old, runId: p.runId, ...(Object.hasOwn(old, 'manifestSha256') ? { manifestSha256: digest(rootBytes(planFile)) } : {}),
-            releases: [remapStartupRelease(e, p.main), remapStartupRelease(old.releases[1], p.guard)] };
+            releases: [remapStartupRelease(e, p.main, p.admission.retiredSourceFiles),
+              remapStartupRelease(old.releases[1], p.guard, p.admission.retiredSourceFiles)] };
         }
         const wanted = Buffer.from(JSON.stringify(next) + '\n');
         assert.ok(current.equals(bytes(p.controls[name])) || current.equals(wanted), 'Independent startup-control change');
