@@ -272,7 +272,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
           script: String(node.data.generatedText || ''), sourceRevision: doc.revision,
         };
         const value: Work = { draft, request: node.data.storyRequest as TextRequest | undefined,
-          textModel: isStudioTextModel(node.data.textModel) ? node.data.textModel : isStudioTextModel(defaultTextModel) ? defaultTextModel : undefined,
+          textModel: isStudioTextModel(node.data.textModel) ? node.data.textModel : undefined,
           images: (node.data.storyImages || {}) as Work['images'], references: (node.data.storyReferences || {}) as Work['references'],
           mediaNodes: (node.data.storyMediaNodes || {}) as Work['mediaNodes'],
           ...preparation(node.data.storyPreparation),
