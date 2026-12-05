@@ -1,3 +1,4 @@
+import { SEEDREAM_55_MODEL } from '@/lib/image-studio/seedream-pricing';
 import type { Prisma } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CapturedPricingImageInputs } from '@/lib/pricing/image-menu-inputs';
@@ -643,6 +644,7 @@ const GPT_IMAGE_CHANNEL_MODELS = new Set<ImageStudioModel>([
   'gpt-image-2.6-sunburst',
 ]);
 const FLUXPORT_PROTOCOL_BY_MODEL: Record<ImageStudioModel, ImageGenerationChannelProtocol> = {
+  'doubao-seedream-5-5-261028': 'openai_images',
   'gemini-nano-banana-2.1': 'gemini_native',
   'gemini-3.1-flash-image-preview': 'gemini_native',
   'gemini-3-pro-image-preview': 'gemini_native',
@@ -798,7 +800,7 @@ export async function updateLegacyImageGenerationModelApi(input: ManagedImageGen
 }
 
 function readPersistedCapability(raw: unknown, model: ImageStudioModel, legacyOpenAiGemini = false): ImageGenerationModelCapability | null {
-  if (!isRecord(raw) || (raw.protocol !== 'gemini_native' && raw.protocol !== 'openai_images')) return null;
+  if (!isRecord(raw) || (raw.protocol !== 'gemini_native' && raw.protocol !== 'openai_images' && raw.protocol !== 'ark_seedream')) return null;
   // Protocol is an explicit per-model setting, independent of the local name.
   if (raw.upstreamModel !== undefined && (typeof raw.upstreamModel !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/.test(raw.upstreamModel))) return null;
   if (raw.baseUrl !== undefined && (typeof raw.baseUrl !== 'string' || raw.baseUrl.length > 2048)) return null;
@@ -860,13 +862,17 @@ function parseManagedCapabilities(
       || source.baseUrl !== undefined && source.baseUrl !== null && typeof source.baseUrl !== 'string') {
       throw new ImageGenerationChannelError(`型号 ${model} 的地址或名称格式无效`, 400, 'image_channel_invalid_model_api');
     }
-    if (source.protocol !== undefined && source.protocol !== 'gemini_native' && source.protocol !== 'openai_images') {
+    if (source.protocol !== undefined && source.protocol !== 'gemini_native' && source.protocol !== 'openai_images' && source.protocol !== 'ark_seedream') {
       throw new ImageGenerationChannelError(`型号 ${model} 的请求协议不受支持`, 400, 'image_channel_invalid_protocol');
     }
-    const requestedProtocol = source.protocol === 'gemini_native' || source.protocol === 'openai_images' ? source.protocol : channelId === 'fluxport'
+    const requestedProtocol = source.protocol === 'gemini_native' || source.protocol === 'openai_images' || source.protocol === 'ark_seedream' ? source.protocol : channelId === 'fluxport'
       ? FLUXPORT_PROTOCOL_BY_MODEL[model]
       : protocol === 'gemini_native' || protocol === 'openai_images' ? protocol : null;
     if (!requestedProtocol) continue;
+    if ((model === 'doubao-seedream-5-5-261028') !== (requestedProtocol === 'ark_seedream')) {
+      if (source.protocol === undefined || source.enabled !== true) continue;
+      throw new ImageGenerationChannelError('Seedream 5.5 仅支持火山方舟原生生图协议', 400, 'image_channel_invalid_protocol');
+    }
     const protocolCompatible = requestedProtocol === 'gemini_native'
       ? GEMINI_CHANNEL_MODELS.has(model)
       : GPT_IMAGE_CHANNEL_MODELS.has(model);
@@ -1239,8 +1245,12 @@ function modelCapabilityMissingRequirements(capability: ImageGenerationModelCapa
   if (capability.qualities === null ? !allowsUnconfirmed : capability.qualities.length === 0) missing.push('尚未确认支持的图片质量');
   if (capability.resolutions === null ? !allowsUnconfirmed : capability.resolutions.length === 0) missing.push('尚未确认支持的分辨率');
   if (capability.maxReferences === null && !allowsUnconfirmed) missing.push('尚未确认参考图上限');
-  if (!capability.billingMode) missing.push('尚未设置计费方式');
-  if (capability.billingMode === 'fixed' && capability.fixedPoints === null) missing.push('固定点数未填写，明确免费时请填写 0');
+  if (model === SEEDREAM_55_MODEL && capability.protocol === 'ark_seedream') {
+    if (capability.billingMode === 'actual') missing.push('Seedream 5.5 使用站内单图价表');
+  } else {
+    if (!capability.billingMode) missing.push('尚未设置计费方式');
+    if (capability.billingMode === 'fixed' && capability.fixedPoints === null) missing.push('固定点数未填写，明确免费时请填写 0');
+  }
   return missing;
 }
 
@@ -1370,6 +1380,11 @@ async function modelDisabledReason(
   if (!settings.enabled) return '通道已停用';
   if (!settings.api_key) return '尚未配置 API Key';
   const capability = settings.modelCapabilities[model];
+  if (model === SEEDREAM_55_MODEL && (!settings.managedChannel || capability?.protocol !== 'ark_seedream'
+    || capability.upstreamModel && capability.upstreamModel !== SEEDREAM_55_MODEL
+    || !/^https:\/\/ark\.cn-beijing\.volces\.com(?:\/api\/v3)?\/?$/.test(settings.base_url))) {
+    return 'Seedream 5.5 需要已配置的火山方舟专用通道';
+  }
   const incomplete = modelCapabilityCompleteness(capability, model);
   if (incomplete) return incomplete;
   if (capability?.billingMode === 'actual') {
@@ -1653,6 +1668,11 @@ export function validateImageGenerationChannel(
   }
   settings = resolveImageGenerationModelSettings(settings, model);
   const capability = settings.modelCapabilities[model];
+  if (model === SEEDREAM_55_MODEL && (!settings.managedChannel || capability?.protocol !== 'ark_seedream'
+    || capability.upstreamModel && capability.upstreamModel !== SEEDREAM_55_MODEL
+    || !/^https:\/\/ark\.cn-beijing\.volces\.com(?:\/api\/v3)?\/?$/.test(settings.base_url))) {
+    return { ok: false, code: 'image_channel_model_not_enabled', error: 'Seedream 5.5 需要已配置的火山方舟专用通道' };
+  }
   if (settings.channelId === 'original') {
     if (model === 'gemini-nano-banana-2.1' && !capability?.enabled) return { ok: false, code: 'image_channel_model_not_enabled', error: '原接口未明确开放 Banana 2.1，请使用已配置的型号供应商' };
     if (!isImageGenerationApiReady(settings)) return { ok: false, code: 'image_generation_api_not_configured', error: '原接口未启用或配置不完整' };
@@ -1673,7 +1693,7 @@ export function validateImageGenerationChannel(
       return { ok: false, code: 'image_channel_actual_billing_not_ready', error: '同一 API Key 与型号尚无有效账单证明' };
     }
   }
-  if (capability.billingMode === 'fixed' && capability.fixedPoints === null) {
+  if (model !== SEEDREAM_55_MODEL && capability.billingMode === 'fixed' && capability.fixedPoints === null) {
     return { ok: false, code: 'image_channel_fixed_price_missing', error: '固定点数未填写，明确免费时请填写 0' };
   }
   const tests: Array<['quality' | 'resolution', string | undefined, string[] | null, string]> = [
@@ -2337,7 +2357,7 @@ export async function getImageModelApiForms(client: Prisma.TransactionClient | t
       const sourceRevision = modelApiSourceRevision([legacy[id], legacy.legacyModelApis[id]]);
       providers.push({ id, label: `${providerSupplierName(settings.provider) || '原供应商'}（${id === 'shared' ? '通道1' : '通道2'}）`,
         supplierName: providerSupplierName(settings.provider) || '原供应商', revision: legacy.legacyModelApis[id].revision,
-        sourceRevision, apiKeyConfigured: Boolean(settings.api_key), canSave: true, reason });
+        sourceRevision, apiKeyConfigured: Boolean(settings.api_key), canSave: model !== 'doubao-seedream-5-5-261028', reason });
     }
     for (const channel of registry.channels) {
       if (channel.deleted) continue;
@@ -2345,7 +2365,8 @@ export async function getImageModelApiForms(client: Prisma.TransactionClient | t
       const reason = await modelDisabledReason(settings, model, client);
       providers.push({ id: channel.id, label: channel.label === channel.supplierName ? channel.supplierName : `${channel.supplierName}（${channel.label}）`,
         supplierName: channel.supplierName, revision: channel.configRevision, sourceRevision: modelApiSourceRevision(channel),
-        apiKeyConfigured: Boolean(resolveImageGenerationModelSettings(settings, model).api_key), canSave: true, reason });
+        apiKeyConfigured: Boolean(resolveImageGenerationModelSettings(settings, model).api_key),
+        canSave: model !== 'doubao-seedream-5-5-261028' || settings.modelCapabilities[model]?.protocol === 'ark_seedream', reason });
     }
     forms.push({ model, defaultChannelId: defaults.models[model] || (model.startsWith('gemini-') ? 'banana' : 'shared'), providers });
   }
@@ -3032,6 +3053,9 @@ export async function createImageGeneration(params: {
   referenceImages?: string[];
   quality?: string;
 }): Promise<ImageGenerationResult> {
+  if (params.settings.default_model === SEEDREAM_55_MODEL) {
+    throw new ImageGenerationApiError('Seedream 5.5 目前仅支持生图工作台单张生成', 409, 'seedream_single_studio_only');
+  }
   if ((params.settings as ImageGenerationResolvedSettings).modelCapabilities) {
     params = { ...params, settings: resolveImageGenerationModelSettings(params.settings as ImageGenerationResolvedSettings, params.settings.default_model) };
   }

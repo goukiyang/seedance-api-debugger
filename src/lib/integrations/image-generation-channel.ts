@@ -5,7 +5,7 @@ import type { ImageQualityRouteSnapshot, ImageQualityRoutes } from '@/lib/image-
 export const IMAGE_API_GROUPS = ['image', 'banana'] as const;
 export type ImageApiGroup = typeof IMAGE_API_GROUPS[number];
 export function imageApiGroupModels(group: ImageApiGroup): ImageStudioModel[] {
-  return IMAGE_STUDIO_MODELS.filter(model => group === 'banana' ? model.startsWith('gemini-') : !model.startsWith('gemini-'));
+  return IMAGE_STUDIO_MODELS.filter(model => group === 'banana' ? model.startsWith('gemini-') : model.startsWith('gpt-image-'));
 }
 export type ImageApiGroupSettings = {
   label: string; supplierName: string;
@@ -36,7 +36,7 @@ export function imageApiGroupModelMissingRequirements(value: ImageApiGroupModelC
   if (!value.providerSupported) missing.push('现有接口类型尚未支持本组型号');
   if (!value.baseUrlConfigured) missing.push('尚未配置 API 地址');
   if (!value.apiKeyConfigured) missing.push('尚未配置 API Key');
-  if (value.protocol !== 'gemini_native' && value.protocol !== 'openai_images') missing.push('尚未确认请求协议');
+  if (value.protocol !== 'gemini_native' && value.protocol !== 'openai_images' && value.protocol !== 'ark_seedream') missing.push('尚未确认请求协议');
   if (!value.qualities?.length && !(allowsUnconfirmed && value.qualities == null)) missing.push('尚未确认支持的图片质量');
   if (!value.resolutions?.length && !(allowsUnconfirmed && value.resolutions == null)) missing.push('尚未确认支持的分辨率');
   if (!value.ratios?.length) missing.push('尚未确认支持的图片比例');
@@ -79,7 +79,7 @@ export const IMAGE_GENERATION_RESERVED_CHANNEL_IDS = [
   'fluxport',
 ] as const;
 
-export type ImageGenerationChannelProtocol = 'gemini_native' | 'openai_images';
+export type ImageGenerationChannelProtocol = 'gemini_native' | 'openai_images' | 'ark_seedream';
 export type ImageGenerationResolvedProtocol = ImageGenerationChannelProtocol | 'legacy' | 'mixed';
 export type ImageGenerationBillingMode = 'fixed' | 'actual';
 

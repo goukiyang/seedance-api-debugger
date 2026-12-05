@@ -1,9 +1,10 @@
+import { SEEDREAM_55_MODEL } from '@/lib/image-studio/seedream-pricing';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { tracePhase } from '@/lib/performance/request-trace';
 import type { ImageGenerationResolvedSettings } from '@/lib/integrations/image-generation';
 import { getImageGenerationChannelOptions, getImageGenerationChannels, selectPricingImageGenerationSettings,
-  readPricingImageActualReadiness, pricingImageProofDependencies, hydratePricingImageGenerationChannels, type ImageGenerationChannels } from '@/lib/integrations/image-generation';
+  validateImageGenerationChannel, readPricingImageActualReadiness, pricingImageProofDependencies, hydratePricingImageGenerationChannels, type ImageGenerationChannels } from '@/lib/integrations/image-generation';
 import { resolveImageGenerationRequestChannel, getImageGenerationDefaultRoutes, parseImageGenerationDefaultRoutes, ImageGenerationDefaultRoutesError } from '@/lib/integrations/image-generation-defaults';
 import { IMAGE_25_QUALITY_MODEL, isImage25Quality } from '@/lib/image-studio/quality-routing';
 import type { ImageStudioModel } from '@/lib/image-studio/model-catalog';
@@ -43,6 +44,7 @@ export async function withImagePricing(settings: ImageGenerationResolvedSettings
   const capability = settings.modelCapabilities[model as ImageStudioModel];
   const channelId = settings.channelId === 'original' ? model.startsWith('gemini-') ? 'banana' : 'shared' : settings.channelId;
   let quote: Awaited<ReturnType<typeof quotePricingCharge>> = null;
+  if (model === SEEDREAM_55_MODEL) return { settings, quote };
   if (!accepted) {
     const identity = await pricingImageIdentity(settings, model, client, specifications, menu);
     try { quote = await quotePricingCharge(identity, '1', client, menu); }
@@ -142,6 +144,13 @@ export async function projectPricingImageChannelOptions(client: Client, menu?: P
   for (const item of options.items.filter(channel => channel.id !== 'original')) for (const model of Object.keys(item.models) as ImageStudioModel[]) {
     const original = item.models[model];
     if (!original) continue;
+    if (model === SEEDREAM_55_MODEL) {
+      const settings = await selectPricingImageGenerationSettings(channels, model, item.id, client, menu?.inputs.image);
+      const validation = validateImageGenerationChannel(settings, { model });
+      item.models[model] = { ...original, ready: validation.ok, disabledReason: validation.ok ? null : validation.error,
+        billingMode: validation.ok ? 'fixed' : null, fixedPoints: null, actualQuoteRequired: false, pricingBySpecification: validation.ok };
+      continue;
+    }
     const candidate = await resolvePricingImageCandidate(channels, model, item.id, client, {}, menu);
     try {
       if (candidate.unavailable) throw candidate.unavailable;

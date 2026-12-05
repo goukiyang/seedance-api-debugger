@@ -118,6 +118,7 @@ import type { StudioStyleSummary } from './style-groups-view';
 import { StudioStyleSkillSelector, type StudioStyleSkillSelectorHandle } from './style-skill-selector';
 import type { SettingsValue } from './settings-controller';
 import { parseStudioTemplateDefaults } from '@/lib/image-studio/template-defaults';
+import { SEEDREAM_55_MODEL, seedream55Credits } from '@/lib/image-studio/seedream-pricing';
 import { normalizeStudioRatio, resolveStudioAspectRatio } from '@/lib/image-studio/ratios';
 import { useStudioBatch, imageUiQuotePriceText, validImageUiQuote, imageUiQuoteFields, imageUiQuoteAction, imageUiPriceConfirmation, type ImageUiQuote } from './use-studio-batch';
 import { ImageUsageProjectSelect, useImageUsageProject } from '@/components/ImageUsageProjectSelect';
@@ -137,7 +138,7 @@ import type { StudioReferencePolicy } from '@/lib/image-studio/reference-policy'
 import { imageStudioChannelIssue, imageStudioChannelModel, imageStudioChannelModels, imageStudioChannelReadyForModel, imageStudioChannelUnitCredits, imageStudioUsesLegacyRoute, imageStudioEffectiveChannelId, useImageStudioChannel } from '@/lib/image-studio/channels';
 import { ImageGenerationChannelSelect } from '@/components/ImageGenerationChannelSelect';
 import { fetchReadWithRetry } from '@/lib/http/read-retry';
-import { IMAGE_STUDIO_MODELS, IMAGE_STUDIO_NEW_REQUEST_MODELS, imageStudioModelForNewSelection, imageStudioNewQualityOptions, imageStudioQualityLabel, isGptImageStudioModel, IMAGE_STUDIO_MODEL_LABELS, IMAGE_STUDIO_MODEL_SHORT_LABELS, IMAGE_STUDIO_MODEL_QUALITY_OPTIONS, IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS, IMAGE_STUDIO_QUALITY_LABELS, defaultImageResolution, defaultImageStudioQuality, normalizeImageResolution, normalizeImageStudioQuality, type ImageResolution } from '@/lib/image-studio/model-catalog';
+import { IMAGE_STUDIO_MODELS, IMAGE_STUDIO_NEW_REQUEST_MODELS, imageStudioModelForNewSelection, imageStudioNewQualityOptions, imageStudioQualityLabel, isGptImageStudioModel, IMAGE_STUDIO_MODEL_LABELS, IMAGE_STUDIO_MODEL_SHORT_LABELS, IMAGE_STUDIO_MODEL_QUALITY_OPTIONS, IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS, IMAGE_STUDIO_QUALITY_LABELS, defaultImageResolution, defaultImageStudioQuality, imageOutputSize, normalizeImageResolution, normalizeImageStudioQuality, type ImageResolution } from '@/lib/image-studio/model-catalog';
 
 import { readJsonResponse } from '@/lib/http/json-response';
 import { isEncryptedStudioPersonalPrompt } from '@/lib/image-studio/personal-prompt';
@@ -2080,13 +2081,14 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
   const qualitySupportUnconfirmed = allowsUnconfirmedParameters && selectedChannelModel?.qualities == null;
   const resolutionSupportUnconfirmed = allowsUnconfirmedParameters && selectedChannelModel?.resolutions == null;
   const legacyImageRoute = imageStudioUsesLegacyRoute(imageChannels, moduleModel, imageChannelId);
-  const channelModels = imageStudioChannelModels(imageChannels, IMAGE_STUDIO_NEW_REQUEST_MODELS);
-  const modelChoices = channelModels.filter(model => modelAvailable('image', model));
+  const channelModels = imageStudioChannelModels(imageChannels, IMAGE_STUDIO_NEW_REQUEST_MODELS, true);
+  const modelChoices = channelModels.filter(model => model === SEEDREAM_55_MODEL || modelAvailable('image', model));
   function selectModuleModel(value: string, resetParameters = false) {
     if (!draftLoaded || draftRestoring || submissionRecoveryScope !== pendingKey || !batch.recoveryKnown || submitting || pendingSubmission || batch.pending) return;
     const next = imageStudioModelForNewSelection(value);
     const replacesLegacyBanana = moduleModel === 'gemini-3.1-flash-image-preview' && next === 'gemini-nano-banana-2.1';
     setModuleModel(next);
+    if (next === SEEDREAM_55_MODEL) { setCount(1); batch.setMode('single'); }
     if (resetParameters && !replacesLegacyBanana) {
       setQuality(defaultImageStudioQuality(next)); setResolution(defaultImageResolution(next));
     } else if (next === 'gpt-image-2' && (quality === 'max' || quality === 'xhigh')) {
@@ -2094,9 +2096,9 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     }
   }
   const qualityChoices = (qualityRouted || isGptImageStudioModel(moduleModel) ? imageStudioNewQualityOptions(moduleModel) : selectedChannelModel?.qualities ?? (legacyImageRoute || qualitySupportUnconfirmed
-    ? IMAGE_STUDIO_MODEL_QUALITY_OPTIONS[moduleModel as keyof typeof IMAGE_STUDIO_MODEL_QUALITY_OPTIONS] || [] : [])).filter(value => modelAvailable('image', moduleModel, { quality: value }, imageStudioPricingChannelId(imageChannels, moduleModel, imageChannelId, value)));
+    ? IMAGE_STUDIO_MODEL_QUALITY_OPTIONS[moduleModel as keyof typeof IMAGE_STUDIO_MODEL_QUALITY_OPTIONS] || [] : [])).filter(value => moduleModel === SEEDREAM_55_MODEL || modelAvailable('image', moduleModel, { quality: value }, imageStudioPricingChannelId(imageChannels, moduleModel, imageChannelId, value)));
   const resolutionChoices = (isGptImageStudioModel(moduleModel) ? IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS[moduleModel as keyof typeof IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS] : selectedChannelModel?.resolutions ?? (legacyImageRoute || resolutionSupportUnconfirmed
-    ? IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS[moduleModel as keyof typeof IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS] || [] : [])).filter(value => modelAvailable('image', moduleModel, { quality, resolution: value }, imageStudioPricingChannelId(imageChannels, moduleModel, imageChannelId, quality)));
+    ? IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS[moduleModel as keyof typeof IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS] || [] : [])).filter(value => moduleModel === SEEDREAM_55_MODEL || modelAvailable('image', moduleModel, { quality, resolution: value }, imageStudioPricingChannelId(imageChannels, moduleModel, imageChannelId, quality)));
   const generationIntent = sharedLive?.generationIntent || sharedLive?.intent;
   const currentInputs: StudioCurrentInputs = { protocol: STUDIO_CURRENT_INPUT_PROTOCOL,
     ...(privateGenerationDraft ? { privateDraft: privateGenerationDraft } : {}),
@@ -2154,6 +2156,19 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
   const actualQuoteRequired = legacyImageRoute ? settings?.billingReadiness?.models?.[moduleModel]?.ready === true
     : selectedChannelModel?.actualQuoteRequired === true || selectedChannelModel?.billingMode === 'actual';
   const pricingBySpecification = selectedChannelModel?.pricingBySpecification === true;
+  const seedreamSelected = moduleModel === SEEDREAM_55_MODEL;
+  const seedreamSinglePrice = seedreamSelected && pricingBySpecification ? estimateSeedreamCredits() : null;
+  function estimateSeedreamCredits() {
+    try {
+      const primary = images.find(image => image.width && image.height);
+      if (aspectRatio === 'auto' && images.length && !primary) return null;
+      const { resolved } = resolveStudioAspectRatio(aspectRatio, primary, true, true);
+      const size = imageOutputSize(SEEDREAM_55_MODEL, generationInputs.resolution, resolved);
+      return seedream55Credits(size, generationReferenceCount);
+    } catch {
+      return null;
+    }
+  }
   const moduleUnitCredits = imageStudioChannelUnitCredits(selectedChannelModel, legacyImageRoute, effectiveImageChannelId,
     settings ? settings.prices?.[moduleModel] : module.prices[moduleModel]);
   const definitionChanges = sharedLive?.mode === 'publisher' ? [
@@ -3729,15 +3744,22 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     if (sourceSharingBlocked) { setError('模板已不可用，不能新建任务；本人输入和历史保留。'); return; }
     if (isClientSessionBlocked() || !settings || submitLock.current || moduleDeleteLock.current || moduleSaveLock.current || globalSettingsSaving || uploadLock.current || uploading || bannerUploading || quickPresetLock.current || presetSaveLock.current || ratioEditing || draftRestoring) return;
     if (evolutionConflict) { setError(evolutionConflict); return; }
-    const beforeRefresh = liveGenerationSignature.current;
-    submitLock.current = true; setSubmitting(true);
-    try {
-      const fresh = await onReloadSettings();
-      if (!fresh) { setError('未能读取当前通用设置，输入保留，尚未提交生成。'); return; }
-      if (isClientSessionBlocked() || liveGenerationSignature.current !== beforeRefresh || fresh.revision !== settings.revision) {
-        setBillingQuote(null); setError('设置已更新，请核对新报价后生成。'); return;
-      }
-    } finally { submitLock.current = false; setSubmitting(false); }
+    const seedreamRequest = (retryTask?.model || moduleModel) === SEEDREAM_55_MODEL;
+    if (seedreamRequest && !retryTask && (batch.mode !== 'single' || count !== 1
+      || seedreamSinglePrice === null && !confirmingOriginalPrice)) {
+      setError('Seedream 5.5 仅支持单张生成，请检查生成张数、尺寸和参考图。'); return;
+    }
+    if (!seedreamRequest) {
+      const beforeRefresh = liveGenerationSignature.current;
+      submitLock.current = true; setSubmitting(true);
+      try {
+        const fresh = await onReloadSettings();
+        if (!fresh) { setError('未能读取当前通用设置，输入保留，尚未提交生成。'); return; }
+        if (isClientSessionBlocked() || liveGenerationSignature.current !== beforeRefresh || fresh.revision !== settings.revision) {
+          setBillingQuote(null); setError('设置已更新，请核对新报价后生成。'); return;
+        }
+      } finally { submitLock.current = false; setSubmitting(false); }
+    }
     if (batch.mode === 'batch' && !retryTask) {
       submitLock.current = true; setSubmitting(true);
       const batchPayload = generationPayload();
@@ -3756,13 +3778,14 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     const requestChannelId = imageStudioEffectiveChannelId(imageChannels, currentPayload.model, imageChannelId, currentPayload.quality);
     const expectedFormSignature = liveGenerationSignature.current;
     const signature = effectiveSignature(currentPayload, requestChannelId);
+    const useCurrentPrice = templateWorkbench || seedreamRequest;
     const reusableQuote = imageUiQuoteAction(null, signature, billingQuote?.signature, billingQuote?.quote) === 'submit' ? billingQuote : null;
     const displayedQuote = reusableQuote || (lastDisplayedQuote.current?.signature === signature ? lastDisplayedQuote.current : null);
     const payload = displayedQuote ? generationPayload(retryTask, displayedQuote.requestId) : currentPayload;
     submitLock.current = true; setSubmitting(true); setError('');
     const confirmedQuote = reusableQuote?.quote || null;
     try {
-      if (!confirmedQuote && !templateWorkbench) {
+      if (!confirmedQuote && !useCurrentPrice) {
         const quote = await readResponse(await fetch('/api/image-studio/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) })) as StudioImageQuote;
         if (liveGenerationSignature.current !== expectedFormSignature) throw new Error('本次参数已变化，报价未用于生成，请重新确认。');
         if (!validImageUiQuote(quote)) {
@@ -3784,7 +3807,7 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
       return;
     }
     if (isClientSessionBlocked()) { submitLock.current = false; setSubmitting(false); return; }
-    if (!confirmedQuote && !templateWorkbench) { setError('本次报价未确认，尚未提交图片。'); submitLock.current = false; setSubmitting(false); return; }
+    if (!confirmedQuote && !useCurrentPrice) { setError('本次报价未确认，尚未提交图片。'); submitLock.current = false; setSubmitting(false); return; }
     if (confirmedQuote && !requestLegacyRoute && (confirmedQuote.imageChannel?.channelId !== requestChannelId
       || typeof confirmedQuote.imageChannel.configRevision !== 'string' || !confirmedQuote.imageChannel.configRevision)) {
       setBillingQuote(null); setError('生图通道配置已变化，当前报价未用于生成；请重新获取报价。');
@@ -3802,9 +3825,10 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     let ambiguous = true;
     try {
       const maximum = displayedQuote?.quote.billingMode === 'fixed' ? displayedQuote.quote.estimatedCredits
+        : seedreamRequest && !retryTask ? seedreamSinglePrice ?? undefined
         : !retryTask && !actualQuoteRequired && !pricingBySpecification && moduleUnitCredits !== null
           ? sumCredits(Array.from({ length: payload.count }, () => moduleUnitCredits)) : undefined;
-      const submission = templateWorkbench && confirmedQuote?.billingMode !== 'actual'
+      const submission = useCurrentPrice && confirmedQuote?.billingMode !== 'actual'
         ? { ...payload, currentFixedPricing: true, expectedChannelId: requestChannelId,
           ...(maximum !== undefined ? { maxEstimatedCost: maximum } : {}) }
         : { ...payload, ...imageUiQuoteFields(confirmedQuote!) };
@@ -4175,7 +4199,7 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
   }
   const estimateSignature = effectiveGenerationSignature;
   useEffect(() => {
-    if (sessionChanged || isClientSessionBlocked() || sourceSharingBlocked || restoredSettingsError || !estimateSignature || hidden || !active || !quoteVisible || !draftLoaded || draftRestoring
+    if (seedreamSelected || sessionChanged || isClientSessionBlocked() || sourceSharingBlocked || restoredSettingsError || !estimateSignature || hidden || !active || !quoteVisible || !draftLoaded || draftRestoring
       || submitting || pendingSubmission || batch.mode !== 'single'
       || !Number.isInteger(count) || count < 1 || count > 8) return;
     if (billingQuote && validImageUiQuote(billingQuote.quote)) return;
@@ -4198,9 +4222,10 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
         }).catch(cause => { if (!abort.signal.aborted && sharedLive && [401, 403, 404, 409].includes(Number(cause?.status))) onSharedRefresh(); });
     }, 500);
     return () => { window.clearTimeout(timer); abort.abort(); };
-  }, [sessionChanged, sourceSharingBlocked, restoredSettingsError, actualQuoteRequired, pricingBySpecification, estimateSignature, hidden, active, quoteVisible, draftLoaded, draftRestoring, submitting, pendingSubmission, batch.mode, count, billingQuote, onSharedRefresh]);
+  }, [seedreamSelected, sessionChanged, sourceSharingBlocked, restoredSettingsError, actualQuoteRequired, pricingBySpecification, estimateSignature, hidden, active, quoteVisible, draftLoaded, draftRestoring, submitting, pendingSubmission, batch.mode, count, billingQuote, onSharedRefresh]);
   const visibleQuote = billingQuote?.signature === estimateSignature
-    && (!billingQuote.quote.expiresAt || Date.parse(billingQuote.quote.expiresAt) > Date.now()) ? billingQuote.quote : null;
+    && (seedreamSelected && billingQuote.quote.currentFixedPricing || !billingQuote.quote.expiresAt
+      || Date.parse(billingQuote.quote.expiresAt) > Date.now()) ? billingQuote.quote : null;
   const displayedFixedCredits = !actualQuoteRequired && !pricingBySpecification && moduleUnitCredits !== null
     && Number.isInteger(count) && count >= 1 && count <= 8 ? sumCredits(Array.from({ length: count }, () => moduleUnitCredits)) : null;
   useEffect(() => {
@@ -4212,12 +4237,13 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     previousEstimateSignature.current = estimateSignature;
   }, [estimateSignature]);
   useEffect(() => {
-    if (!billingQuote?.quote.expiresAt) return;
+    // Seedream confirmation is only a displayed maximum; submission always prices again.
+    if (!billingQuote?.quote.expiresAt || seedreamSelected && billingQuote.quote.currentFixedPricing) return;
     const delay = Date.parse(billingQuote.quote.expiresAt) - Date.now();
     if (delay <= 0) { setBillingQuote(null); return; }
     const timer = window.setTimeout(() => setBillingQuote(current => current?.requestId === billingQuote.requestId ? null : current), delay);
     return () => window.clearTimeout(timer);
-  }, [billingQuote]);
+  }, [billingQuote, seedreamSelected]);
   const selectedProviderReady = imageStudioChannelReadyForModel(selectedChannel, moduleModel, settings?.modelReady?.[moduleModel] ?? settings?.providerReady);
   const channelIssue = !imageChannelReady ? '正在读取生图通道，请稍候。' : imageStudioChannelIssue(selectedChannel, moduleModel, {
     legacyReady: settings?.modelReady?.[moduleModel] ?? settings?.providerReady,
@@ -4248,6 +4274,8 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
     : !settings ? { message: '正在读取生成设置，请稍候；长时间无变化请刷新页面。', tone: 'progress' }
     : channelIssue ? { message: channelIssue, tone: imageChannelMessage ? 'info' : 'warning' }
     : !selectedProviderReady ? { message: '当前模型的图片服务尚未就绪，请换一个模型或联系管理员检查接口。', tone: 'warning' }
+    : seedreamSelected && (batch.mode !== 'single' || count !== 1) ? { message: 'Seedream 5.5 仅支持单次生成 1 张。', tone: 'info' }
+    : seedreamSelected && seedreamSinglePrice === null ? { message: '请检查 Seedream 5.5 的输出尺寸和参考图。', tone: 'warning' }
     : !actualQuoteRequired && !pricingBySpecification && moduleUnitCredits === null ? { message: '当前模型尚未设置点数，请换一个模型或联系管理员配置。', tone: 'warning' }
     : generationFixedReferences.some(item => item.available === false) ? { message: '当前固定参考图不可用，请在设置中处理。', tone: 'info' }
     : generationStyles.some(group => group.unavailable) ? { message: '当前风格组不可用，请在设置中处理。', tone: 'info' }
@@ -4741,18 +4769,19 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
         }} />
         <div className={styles.generationToolbar}>
           <div className={styles.generationActions}>
-            <div className={styles.generationModes} role="group" aria-label="生成方式"><button type="button" aria-pressed={batch.mode === 'single'} disabled={submitting || Boolean(pendingSubmission) || Boolean(batch.pending) || batch.busy || batch.previewing} onClick={() => batch.setMode('single')}>单次</button><button type="button" aria-pressed={batch.mode === 'batch'} disabled={submitting || Boolean(pendingSubmission) || batch.busy || batch.previewing} onClick={() => batch.setMode('batch')}>批量</button></div>
+            <div className={styles.generationModes} role="group" aria-label="生成方式"><button type="button" aria-pressed={batch.mode === 'single'} disabled={submitting || Boolean(pendingSubmission) || Boolean(batch.pending) || batch.busy || batch.previewing} onClick={() => batch.setMode('single')}>单次</button><button type="button" aria-pressed={batch.mode === 'batch'} disabled={seedreamSelected || submitting || Boolean(pendingSubmission) || batch.busy || batch.previewing} onClick={() => batch.setMode('batch')}>批量</button></div>
             <button type="button" className={`${styles.generate} sd2-loading-surface`} data-busy={submitting || queryingSubmission || batch.busy} disabled={Boolean(generationFeedback)} title={generationFeedback?.message} aria-describedby={generationFeedback ? `generation-blocker-${module.id}` : undefined} onClick={() => void (pendingSubmission && !pendingPriceContinuation ? querySubmission() : submit())}>{queryingSubmission ? '正在查询' : submitting ? '正在提交' : pendingPriceContinuation ? '确认价格并生成' : pendingSubmission || batch.pending ? '查询这次提交' : batch.mode === 'batch' ? '开始批量生成' : Number.isInteger(count) && count >= 1 && count <= 8 ? `生成 ${count} 张` : '生成图片'}</button>
           </div>
           {batch.mode === 'single' && <div className={`${styles.counts} ${styles.generationQuantity}`} role="group" aria-label="单次生成张数">
             <label htmlFor={`studio-count-${module.id}`}>张数</label>
-            {[1, 2, 4, 8].map(n => <button type="button" disabled={submitting || Boolean(pendingSubmission)} key={n} aria-pressed={count === n} onClick={() => setCount(n)}>{n}</button>)}
-            <input id={`studio-count-${module.id}`} disabled={submitting || Boolean(pendingSubmission)} type="number" min={1} max={8} step={1} value={count} onChange={event => setCount(Number(event.target.value))} />
+            {(seedreamSelected ? [1] : [1, 2, 4, 8]).map(n => <button type="button" disabled={submitting || Boolean(pendingSubmission)} key={n} aria-pressed={count === n} onClick={() => setCount(n)}>{n}</button>)}
+            <input id={`studio-count-${module.id}`} disabled={submitting || Boolean(pendingSubmission)} type="number" min={1} max={seedreamSelected ? 1 : 8} step={1} value={count} onChange={event => setCount(Number(event.target.value))} />
           </div>}
           {batch.mode === 'batch' && batch.controls}
           {batch.mode === 'single' && <p className={styles.generationEstimate}>
             {visibleQuote && Number.isFinite(visibleQuote.estimatedCredits)
               ? imageUiQuotePriceText(visibleQuote)
+              : seedreamSinglePrice !== null && count === 1 ? imageUiQuotePriceText({ billingMode: 'fixed', estimatedCredits: seedreamSinglePrice })
               : templateWorkbench && displayedFixedCredits !== null ? imageUiQuotePriceText({ billingMode: 'fixed', estimatedCredits: displayedFixedCredits })
               : !legacyImageRoute && !selectedChannelModel?.billingMode ? '费用未配置'
                 : pricingBySpecification ? '按规格计费，费用待报价' : '费用待估算'}

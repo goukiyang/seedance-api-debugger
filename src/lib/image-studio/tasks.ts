@@ -34,6 +34,7 @@ import { assertNoSynchronousImageAdmission, SynchronousImageAdmissionError } fro
 import { assertStudioRequestWritable, markStudioSubmitFailure } from './submit-receipts.server';
 import { isEncryptedStudioPersonalPrompt } from './personal-prompt';
 import { serverStudioPersonalPromptProjection } from './personal-prompt.server';
+import { SEEDREAM_55_MODEL, seedream55Credits } from './seedream-pricing';
 import { samePricingImageCharge, withImagePricing } from '@/lib/pricing/image';
 import { creditCents, sumCredits } from '@/lib/credits/precision';
 import { studioTaskState, studioTaskStates, publicPricingTaskState, studioBillingState, isPricingImageTask } from './pricing-state';
@@ -751,6 +752,10 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     if (requestedQuality !== undefined && requestedQuality !== null
       && !(IMAGE_STUDIO_MODEL_QUALITY_OPTIONS[requestedModel as keyof typeof IMAGE_STUDIO_MODEL_QUALITY_OPTIONS] as readonly string[] | undefined)?.includes(requestedQuality)) throw new StudioError('当前模型不支持所选图片质量');
     const generation = resolveStudioModuleGenerationConfig(generationSource, settings);
+    const seedreamSingle = generation.model === SEEDREAM_55_MODEL;
+    if (seedreamSingle && (!currentPricing || input.count !== 1)) {
+      throw new StudioError('Seedream 5.5 目前仅支持生图工作台单张生成', 409);
+    }
     const acceptedContract = preparation?.frozenContract;
     const sharedGeneration = sharedUse ? studioSharedGenerationSource(sharedUse, input) : null;
     const effectiveResolution = sharedGeneration?.resolution || input.resolution || generation.resolution;
@@ -862,10 +867,16 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     if (imageChannel && requestedBillingMode === 'actual' && !billingQuoteId && !preparation) {
       throw new StudioError('实际计费需先获取并确认同一通道的有效报价', 409);
     }
-    if (price === null || !Number.isFinite(price) || (!pricingQuote && !acceptedContract && !Number.isInteger(price)) || price < 0 || price > 100000) throw new StudioError('管理员尚未设置当前模块的有效生成积分', 409);
-    creditCents(price);
-    const quotedUnitCredits = price;
-    if (!currentPricing && !billingQuoteId && input.maxEstimatedCost !== undefined && sumCredits(Array.from({ length: input.count }, () => quotedUnitCredits)) > input.maxEstimatedCost) throw new StudioError('图片价格已变化，请重新确认点数', 409);
+
+    if (!seedreamSingle) {
+      if (price === null || !Number.isFinite(price) || (!pricingQuote && !acceptedContract && !Number.isInteger(price)) || price < 0 || price > 100000) throw new StudioError('管理员尚未设置当前模块的有效生成积分', 409);
+      creditCents(price);
+      const quotedUnitCredits = price;
+      if (!currentPricing && !billingQuoteId && input.maxEstimatedCost !== undefined
+        && sumCredits(Array.from({ length: input.count }, () => quotedUnitCredits)) > input.maxEstimatedCost) {
+        throw new StudioError('图片价格已变化，请重新确认点数', 409);
+      }
+    }
     let snapshotGlobalContext = avatar || characterLabPlanId || headlessSource ? '' : user.role === 'admin' && input.draft?.globalContext !== undefined ? input.draft.globalContext : settings.context;
     let snapshotModuleContext = characterLabPlanId || headlessSource ? '' : input.draft?.moduleContext !== undefined ? input.draft.moduleContext : workspace?.context || '';
     if (sharedDefinition) {
@@ -1206,6 +1217,10 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     if (ratioIssue) throw new StudioError(ratioIssue);
     const resolution = normalizeImageResolution(generation.model, effectiveResolution, imageApi.provider);
     const outputSize = imageGenerationModelOutputSize(imageApi, generation.model, resolution, resolvedAspectRatio, sizePolicyVersion);
+    if (seedreamSingle) {
+      price = seedream55Credits(outputSize, orderedReferenceIds.length);
+    }
+    if (price === null) throw new StudioError('当前尺寸或参考图数量超出 Seedream 5.5 支持范围，请调整后重试', 400);
     submissionStage = 'context-version';
     // A preview does not allocate a persistent display code. Acceptance binds it
     // in the original task/credit transaction; the quote fingerprint uses the context itself.

@@ -1,3 +1,4 @@
+import { SEEDREAM_55_MODEL } from './seedream-pricing';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isGeminiImageModel } from '@/lib/image-generation/resolution';
 import { IMAGE_STUDIO_MODELS, IMAGE_STUDIO_NEW_REQUEST_MODELS } from '@/lib/image-studio/model-catalog';
@@ -148,9 +149,9 @@ export function imageStudioChannelUnitCredits(
   return typeof price === 'number' && Number.isFinite(price) && price >= 0 ? price : null;
 }
 
-export function imageStudioChannelModels(channelOrChannels: ImageStudioChannel | ImageStudioChannels, legacyModels: readonly string[]) {
+export function imageStudioChannelModels(channelOrChannels: ImageStudioChannel | ImageStudioChannels, legacyModels: readonly string[], includeSeedreamSingle = false) {
   const channels: ImageStudioChannel[] = 'items' in channelOrChannels ? channelOrChannels.items : [channelOrChannels];
-  return legacyModels.filter(model => IMAGE_STUDIO_NEW_REQUEST_MODELS.some(item => item === model)
+  return legacyModels.filter(model => (model !== SEEDREAM_55_MODEL || includeSeedreamSingle) && IMAGE_STUDIO_NEW_REQUEST_MODELS.some(item => item === model)
     && channels.some(channel => channel.enabled && channel.configured
     && channel.models[model]?.ready === true));
 }
