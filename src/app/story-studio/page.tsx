@@ -8,7 +8,7 @@ import { readCanvasDocument } from '@/lib/canvas-documents';
 import { prisma } from '@/lib/prisma';
 import { USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { videoDeliveryStageForTask, videoPlayableAvailableForTask } from '@/lib/video/delivery-status';
-import { videoReceptionStatus, type StoryVideoRun } from './story-video-result';
+import { storyVideoRunForNode, videoReceptionStatus, type StoryVideoRun } from './story-video-result';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,15 +17,19 @@ async function readStoryVideoResults(user: SessionUser, documentId: string, node
   const document = await readCanvasDocument(user, documentId);
   if (document.status !== 'active' || !document.project_id) return null;
   const graph = JSON.parse(document.document_json) as { canvas?: { nodes?: Array<{
-    id: string; type: string; data?: {
+    id: string; type: string; data?: Record<string, unknown> & {
       storyWorkflow?: { shots?: Array<{ id: string }> };
       storyPreparation?: { videoRuns?: Record<string, StoryVideoRun> };
+      storyMediaNodes?: Record<string, string>;
     };
   }> } };
   const source = graph.canvas?.nodes?.find(node => node.id === nodeId && ['text', 'script'].includes(node.type));
   const runs = source?.data?.storyPreparation?.videoRuns;
   const shots = source?.data?.storyWorkflow?.shots || [];
-  const taskIds = shots.slice(0, 30).flatMap(shot => runs?.[shot.id]?.taskId || []);
+  const taskIds = shots.slice(0, 30).flatMap(shot => {
+    const video = graph.canvas?.nodes?.find(node => node.id === source?.data?.storyMediaNodes?.[shot.id] && node.type === 'video');
+    return runs?.[shot.id]?.taskId || storyVideoRunForNode(video?.data)?.taskId || [];
+  });
   if (!taskIds.length) return null;
 
   const tasks = await prisma.videoTask.findMany({
@@ -37,12 +41,14 @@ async function readStoryVideoResults(user: SessionUser, documentId: string, node
     select: {
       id: true, source_type: true, local_status: true, provider_task_id: true, error_code: true,
       public_video_url: true, local_video_path: true, result_video_url: true, delivery_status: true,
+      user_id: true, actual_cost: true, frozen_cost: true,
     },
   });
   return { revision: document.revision, results: Object.fromEntries(tasks.map(task => [task.id, {
     status: videoReceptionStatus(task),
     previewAvailable: videoPlayableAvailableForTask(task),
     stableDownloadReady: videoDeliveryStageForTask(task).stableDownloadReady,
+    ...(task.user_id === user.id ? { actualCost: task.actual_cost, frozenCost: task.frozen_cost } : {}),
   }])) };
 }
 

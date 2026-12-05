@@ -3425,7 +3425,7 @@
             if (Array.isArray(value)) return value.map(clean);
             if (!value || typeof value !== 'object') return value;
             return Object.fromEntries(Object.entries(value)
-                .filter(([key]) => !/^(roleMediaOrigin|roleMediaContext|role_?(?:task_?run_?id|work_?id|attempt_?id|delivery_?id|confirmation|handoff|fees)|task_?ids?|provider_?task_?id|run_?id|batch_?id|generationResult|generationError|statusEndpoint|frozenCost|styleJob|imageBillingJob|videoSubmission|videoSubmissionLegacy|videoHistory|selectedVideoResult|previewVideoTaskId|generationPayload)$/i.test(key))
+                .filter(([key]) => !/^(roleMediaOrigin|roleMediaContext|role_?(?:task_?run_?id|work_?id|attempt_?id|delivery_?id|confirmation|handoff|fees)|task_?ids?|provider_?task_?id|run_?id|batch_?id|generationResult|generationError|statusEndpoint|frozenCost|actualCost|styleJob|imageBillingJob|videoSubmission|videoSubmissionLegacy|videoHistory|selectedVideoResult|previewVideoTaskId|generationPayload)$/i.test(key))
                 .map(([key, item]) => [key, key === 'generationStatus' ? 'idle' : clean(item)]));
         };
         return JSON.stringify(clean(JSON.parse(raw)));
@@ -4154,7 +4154,13 @@
             recoveredTasklessVideoStatus = hydrateNodeViews();
             if (canvasRuntime.explicitFocusNode && /^[A-Za-z0-9_-]{1,160}$/.test(canvasRuntime.explicitFocusNode)
                 && engine.nodes.has(canvasRuntime.explicitFocusNode)) {
-                planSplit.focus([canvasRuntime.explicitFocusNode], { includeControls: true });
+                const node = engine.nodes.get(canvasRuntime.explicitFocusNode);
+                const viewport = engine.container.getBoundingClientRect();
+                const related = node.data?.storySource ? engine.connections.filter(edge => edge.to === node.id)
+                    .map(edge => engine.nodes.get(edge.from))
+                    .filter(source => source?.type === 'image' && Math.abs(source.x - node.x) + 640 < viewport.width * 1.35
+                        && Math.abs(source.y - node.y) + 330 < viewport.height * 1.35).slice(0, 2) : [];
+                planSplit.focus([node.id, ...related.map(source => source.id)], { includeControls: true });
                 canvasRuntime.explicitFocusNode = null;
             }
             refreshContextRulesButtons();
@@ -5754,8 +5760,10 @@
                     padding: '0', minHeight: '0', margin: '0', cursor: 'pointer',
                     font: 'inherit', fontSize: '11px', whiteSpace: 'nowrap',
                 });
-                cost.textContent = settings.count !== 1 ? `${settings.count}个 · 生成前逐项报价` : node.data?.frozenCost
+                cost.textContent = settings.count !== 1 ? `${settings.count}个 · 生成前逐项报价`
+                    : node.data?.frozenCost
                     ? `已冻结 ${node.data.frozenCost}`
+                    : Number.isFinite(node.data?.actualCost) ? `实扣 ${node.data.actualCost} 点`
                     : estimate?.signature === estimateSignature && estimate.status === 'success'
                         ? `预计 ${estimate.estimatedCost} 点`
                         : rejected ? estimate.definitive ? '报价被拒绝 · 查看原因' : '报价失败 · 点击重查'
@@ -6479,6 +6487,7 @@
         }
         releaseInlineVideos(node.id);
         Object.assign(data, { taskId: '', providerTaskId: null, generationResult: null,
+            frozenCost: null, actualCost: null,
             videoPreviewUrl: '', videoDownloadUrl: '', thumbnailUrl: '', resultVideoUrl: '', resultLastFrameUrl: '',
             stableDownloadReady: false, previewAvailable: false, playableAvailable: false, videoPlaybackPosition: null });
     }
@@ -6503,6 +6512,7 @@
     function videoStageLabel(status) {
         return ({ draft: '视频设置已保留，尚未生成', queued: '视频正在排队', submitted: '任务已提交，正在核对生成状态',
             running: '视频正在生成', processing: '视频正在生成', pending: '任务等待处理',
+            succeeded: '已出片，正在准备原件', failed: '生成失败', cancelled: '任务已取消',
             unconfirmed: '提交结果待确认，请查询原请求；不会重复生成', uncertain: '提交结果待确认，请查询原请求；不会重复生成'
         })[status] || '任务状态尚未确认，请读取任务状态';
     }
@@ -7003,9 +7013,15 @@
         if (!readOrder) beginVideoRead(nodeId, normalized.taskId);
         const history = node.data.videoHistory || [];
         const previousResult = history.find(item => item.taskId === normalized.taskId);
+        const actualCost = task.actual_cost ?? task.actualCost;
+        const frozenCost = task.frozen_cost ?? task.frozenCost;
+        const billing = {
+            ...(Number.isFinite(actualCost) && actualCost >= 0 ? { actualCost } : {}),
+            ...(Number.isFinite(frozenCost) && frozenCost >= 0 ? { frozenCost } : {}),
+        };
         if (previousResult) {
             const before = JSON.stringify(previousResult);
-            Object.assign(previousResult, normalized, { contentKey: `video_task:${normalized.taskId}`, lookupError: false });
+            Object.assign(previousResult, normalized, billing, { contentKey: `video_task:${normalized.taskId}`, lookupError: false });
             if (JSON.stringify(previousResult) !== before) scheduleCanvasSave('video_history_status');
             renderVideoResultHistory(nodeId);
             renderCanvasVideoBatch(nodeId);
@@ -7019,6 +7035,7 @@
         const preview = normalized.previewAvailable ? normalized.thumbnailUrl || videoPreviewForTask(task) : '';
         node.data = {
             ...node.data,
+            ...billing,
             taskId: normalized.taskId,
             providerTaskId: task.provider_task_id || node.data.providerTaskId || null,
             generationStatus: nextStatus,
@@ -7374,6 +7391,7 @@
                 node.data.selectedVideoResult = { taskId, libraryItemId: key, contentKey: key, assetId: null,
                     requestId: result.requestId, playUrl: content.previewUrl, downloadUrl: content.downloadUrl,
                     thumbnailUrl: content.thumbnailUrl || '', resultVideoUrl: result.resultVideoUrl || '' };
+                if (node.data.taskId !== taskId) Object.assign(node.data, { actualCost: null, frozenCost: null });
                 node.data.taskId = taskId;
                 applyVideoTaskStatus(nodeId, { ...result, task_id: taskId, local_status: result.status,
                     thumbnail_url: content.thumbnailUrl || '', stable_download_ready: true, preview_available: true, playable_available: true,
@@ -7856,10 +7874,13 @@
             try {
                 const settings = payload.settings || {}, actorId = canvasRuntime.bootstrap?.user?.id;
                 const signature = videoEstimateSignature(settings, payload.nodeId);
+                const inputSignature = originalUnsent ? null : canvasVideoBatchInputSignature(payload);
                 const assertCurrentQuote = () => {
+                    const current = inputSignature && collectGenerationPayload(nodeEl);
                     if (canvasRuntime.bootstrap?.user?.id !== actorId
                         || !window.UltimateCanvasGenerationInteractions.generationContextMatches(quotedContext, currentGenerationContext(payload.nodeId))
-                        || videoEstimateSignature(generationSettingsForNode(submittingNode), payload.nodeId) !== signature) {
+                        || videoEstimateSignature(generationSettingsForNode(submittingNode), payload.nodeId) !== signature
+                        || inputSignature && (!current || canvasVideoBatchInputSignature(current) !== inputSignature)) {
                         throw Error('画布或参数已变化，请重新确认价格。');
                     }
                 };
@@ -9978,7 +9999,7 @@
             engine.performUserEdit('新增节点', () => {
                 const newNodeId = engine.addNode(type, x, y);
                 connectMenuNode(newNodeId, pendingConnection);
-            });
+            }, { independentAsset: !pendingConnection && ['text', 'script', 'image', 'video', 'audio'].includes(type) });
         } else if (action === 'reference-node') {
             engine._hideAddMenu();
             if (pendingConnection?.role === 'input') startReferenceSelection(pendingConnection.nodeId);

@@ -4,6 +4,10 @@ export type StoryTiming = { total?: number; count?: number; each?: number };
 
 // Only explicit instructions in the original story establish automatic constraints.
 export function timingFromStory(story: string): StoryTiming {
+  story = story.normalize('NFKC');
+  const adopted = Array.from(story.matchAll(/(?:^|[。；;！!？?\n，,])\s*(?:(?:最终|决定)\s*)?(?:采用|选定|定稿)\s*[:：]?/g)).at(-1);
+  if (adopted) story = story.slice(adopted.index! + adopted[0].length);
+  story = story.replace(/(?:大约|约为|约|大概|预计|暂定|大致|roughly\b|about\b|approximately\b)\s*\d+\s*(?:秒|sec(?:onds)?\b|s\b)(?:\s*左右)?|\d+\s*(?:秒|sec(?:onds)?\b|s\b)\s*左右/gi, '');
   const unit = '(?:秒|sec(?:onds)?|s)(?![a-z])';
   const split = new RegExp(`(\\d+)\\s*[x×*]\\s*(\\d+)\\s*${unit}`, 'i').exec(story);
   const count = /(\d+)\s*(?:个)?镜头/.exec(story);

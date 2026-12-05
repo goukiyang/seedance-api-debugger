@@ -142,8 +142,23 @@ export function composeStoryShot(shot: StoryShot, materials: StoryMaterial[]): P
 export function storyGenerationPrompt(shot: StoryShot, kind: 'image' | 'video'): string {
   const prompt = (kind === 'image' ? shot.imagePrompt : shot.videoPrompt) || shot.description;
   const choices = [shot.framing && `景别：${shot.framing}`, shot.lighting && `光线：${shot.lighting}`,
-    kind === 'video' && shot.camera && `运镜：${shot.camera}`].filter((item): item is string => Boolean(item));
+    kind === 'video' && shot.camera && `运镜：${shot.camera}`,
+    kind === 'video' && shot.dialogue.trim() && `对白：${shot.dialogue.trim()}`].filter((item): item is string => Boolean(item));
   return [prompt, shot.materialPrompt, ...choices.filter(item => !prompt.includes(item))].filter(Boolean).join('\n');
+}
+
+export function recoverStoryShots(content: string): StoryShot[] {
+  const fenced = /^\s*```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/i.exec(content);
+  if (fenced) return parseStoryShots(fenced[1]);
+  if (content.length > STORY_WORKFLOW_LIMITS.textInterfaceChars) throw Error('返回稿过长，请按镜头分段整理');
+  const timed = Array.from(content.matchAll(/^[ \t]*(?:[-*][ \t]*)?(\d{1,2}):([0-5]\d)[ \t]*[-–—~至][ \t]*(\d{1,2}):([0-5]\d)[ \t]*(?:\/|[:：])?[ \t]*/gm));
+  const shots = timed.map((mark, index) => {
+    const end = Number(mark[3]) * 60 + Number(mark[4]), start = Number(mark[1]) * 60 + Number(mark[2]);
+    const description = content.slice(mark.index! + mark[0].length, timed[index + 1]?.index ?? content.length).trim();
+    return { id: `shot-${index + 1}`, title: `镜头 ${index + 1}`, description, dialogue: '',
+      imagePrompt: description, videoPrompt: description, durationSeconds: end - start };
+  });
+  return normalizeShots(shots, 'shots', false, false);
 }
 
 function normalizeShots(value: unknown, field: string, allowEmpty: boolean, allowIncomplete: boolean): StoryShot[] {

@@ -179,7 +179,7 @@ function handoffAndSelection() {
   ], connections: [], viewport: { scale: .75, offsetX: 50, offsetY: 60 } } };
   const before = structuredClone(graph);
   const ref = { type: 'image', width: 3840, height: 2160, referenceImageId: 'ref', originalUrl: '/api/image-studio/assets/ref', fileName: '原图' } as PickerItem;
-  attachStoryVideo(graph, 'source', shot, 0, ref, 'video', 'image', 7);
+  attachStoryVideo(graph, 'source', shot, 0, [ref], 'video', ['image'], 7);
   const video = graph.canvas.nodes.find(n => n.id === 'video')!, image = graph.canvas.nodes.find(n => n.id === 'image')!;
   assert.equal((image.data.imageSettings as any).ratio, '16:9');
   assert.equal(image.data.width, 3840); assert.equal(image.data.height, 2160);

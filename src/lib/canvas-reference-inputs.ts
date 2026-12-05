@@ -85,7 +85,9 @@ export async function resolveCanvasReferenceInputs(user: SessionUser, body: Reco
           item.assetId && [data.assetId, data.asset_id, selected.assetId].includes(item.assetId),
           item.referenceImageId && [data.referenceImageId, data.reference_image_id, selected.referenceImageId].includes(item.referenceImageId),
           item.taskId && [data.taskId, selected.taskId].includes(item.taskId),
-        ].some(Boolean)) fail('参考节点与已保存原素材不一致');
+        ].some(Boolean)) fail(asset?.file_name
+          ? `参考节点与已保存原素材不一致，请核对「${asset.file_name}」的连线或重新选择此原件`
+          : '参考节点与已保存原素材不一致');
       }
       if (items.some(previous => previous.kind === item.kind && previous.role === item.role
         && (asset && previous.assetId === asset.id || item.taskId && previous.taskId === item.taskId))) fail('同一原素材重复，请核对参考清单', 400);
