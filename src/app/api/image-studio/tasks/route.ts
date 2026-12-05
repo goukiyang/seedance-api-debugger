@@ -15,7 +15,7 @@ import { VideoFeishuError } from '@/lib/video/feishu-contract';
 import { videoFeishuErrorText } from '@/lib/video/feishu-errors';
 import { submitStudioWithCurrentPricing, logImagePricingFailure } from '@/lib/image-studio/billing-quote-service';
 import { activeStudioTaskPage } from '@/lib/image-studio/active-tasks';
-import { studioTaskDTOs } from '@/lib/image-studio/tasks';
+import { readStudioTaskRestoredSettings, studioTaskDTOs } from '@/lib/image-studio/tasks';
 import { prisma } from '@/lib/prisma';
 import { validStudioModuleId } from '@/lib/image-studio/modules';
 import { projectStudioTaskSummary, STUDIO_TASK_SUMMARY } from '@/lib/image-studio/task-summary';
@@ -24,7 +24,8 @@ import { studioTemplateTaskWhere } from '@/lib/image-studio/task-visibility';
 import { isPrivatePromptError } from '@/lib/security/private-prompts.server';
 import { rejectStudioSubmission, studioSubmitFailureDetail, StudioSubmitReceiptError, validStudioSubmitRequestId } from '@/lib/image-studio/submit-receipts.server';
 import { characterLabTaskBatchIds } from '@/lib/character-lab/task-source';
-import { studioMethodHistoryModuleId } from '@/lib/image-studio/shared-contract';
+import { assertStudioActor, resolveSharedStudioModule, studioMethodHistoryModuleId } from '@/lib/image-studio/shared-contract';
+import { readSharedStudioSnapshot } from '@/lib/image-studio/read-snapshot';
 import { StudioSharingError } from '@/lib/image-studio/shared-command-storage';
 import { RestoredStudioSettingsError } from '@/lib/image-studio/restored-settings';
 import { StudioTaskSettingsError } from '@/lib/image-studio/task-settings';
@@ -118,12 +119,32 @@ export async function GET(request: NextRequest) {
     const result = pinnedFeed
       ? await listStudioResultFeed(user, moduleId, params.get('cursor') || undefined, likedOnly)
       : await listStudioTasks(user.id, params.get('cursor') || undefined, moduleId, user.role === 'admin', taskId, requestId, likedOnly, historyModuleId);
-    const response = { ...result, ...(summary ? { projection: STUDIO_TASK_SUMMARY, tasks: result.tasks.map(projectStudioTaskSummary) } : {}),
+    const verifyRestore = params.get('restore') === '1';
+    if (verifyRestore) {
+      if (!moduleId || !taskId || requestId || !result.tasks.some(task => task.id === taskId)) {
+        throw new StudioError('原记录或当前工作区不可用，当前输入保留', 403);
+      }
+      await readSharedStudioSnapshot(async tx => {
+        const actor = await assertStudioActor(user.id, tx);
+        if (isExternalImageStudioActor(actor)) throw new StudioError('只能将本人参数用于当前可用模板', 403);
+        const shared = await resolveSharedStudioModule(actor, moduleId, tx);
+        await readStudioTaskRestoredSettings(actor, moduleId, taskId, shared, tx);
+      });
+    }
+    const response = { ...result, ...(verifyRestore ? { restoreVerified: true } : {}),
+      ...(summary ? { projection: STUDIO_TASK_SUMMARY, tasks: result.tasks.map(projectStudioTaskSummary) } : {}),
       ...(likedOnly ? { viewerId: user.id } : {}), ...(entrySnapshot ? { entrySnapshot } : {}) };
     observed({ rows: result.tasks.length, bytes: Buffer.byteLength(JSON.stringify(response)) });
     return NextResponse.json(response, { headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } });
   }
-  catch (error) { return NextResponse.json({ error: error instanceof StudioError || error instanceof StudioPinError ? error.message : '生成记录读取失败，请重试', ...(error instanceof StudioPinError && error.code ? { code: error.code } : {}) }, { status: error instanceof StudioError || error instanceof StudioPinError ? error.status : 503 }); }
+  catch (error) {
+    const expected = error instanceof StudioError || error instanceof StudioPinError
+      || error instanceof StudioSharingError || error instanceof RestoredStudioSettingsError;
+    return NextResponse.json({
+      error: expected ? error.message : '生成记录读取失败，请重试',
+      ...(error instanceof StudioPinError && error.code ? { code: error.code } : {}),
+    }, { status: expected ? error.status : 503, headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } });
+  }
 }
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();
