@@ -84,11 +84,14 @@ test('story reentry reads authorized saved video tasks without changing the draf
   const run = { requestId: 'original', taskId: 'old-video', provider: 'seedance', status: 'running' };
   const openDraft = { id: 'story', type: 'text', data: {
     storyWorkflow: { shots: [{ id: 'existing' }, { id: 'unknown' }] },
+    storyMediaNodes: { unknown: 'other-video-node' },
     storyPreparation: { videoRuns: { removed: { ...run, taskId: 'removed-video' }, existing: run,
-      unknown: { requestId: 'pending', status: 'unconfirmed' } } }
+      unknown: { requestId: 'older-request', taskId: 'older-adopted', status: 'succeeded' } } }
   } };
   const document = { status: 'active', project_id: 'project', revision: 9,
-    document_json: JSON.stringify({ canvas: { nodes: [openDraft] } }) };
+    document_json: JSON.stringify({ canvas: { nodes: [openDraft, { id: 'other-video-node', type: 'video', data: {
+      taskId: 'older-adopted', generationStatus: 'succeeded', videoSubmission: { requestId: 'pending', state: 'unconfirmed' }
+    } }] } }) };
   const task = { id: 'old-video', source_type: 'web', local_status: 'succeeded', public_video_url: 'existing-file' };
   const scope = vm.createContext({ USER_VISIBLE_TASK_RETENTION_STATUSES: ['active', 'retained'],
     readCanvasDocument: async (actor, id) => { assert.equal(actor, user); assert.equal(id, 'doc'); return document; },
@@ -98,7 +101,7 @@ test('story reentry reads authorized saved video tasks without changing the draf
       return [task];
     } } }
   });
-  Object.assign(scope, functions('src/app/story-studio/story-video-result.ts', ['videoReceptionStatus', 'storyVideoForDisplay'], scope));
+  Object.assign(scope, functions('src/app/story-studio/story-video-result.ts', ['videoReceptionStatus', 'storyVideoForDisplay', 'storyVideoRunForNode'], scope));
   Object.assign(scope, functions('src/lib/video/delivery-status.ts', ['videoDeliveryStageForTask', 'videoPlayableAvailableForTask', 'hasPreview', 'isInternalOnlyResultUrl'], scope));
   scope.H3_INTERNAL_OUTPUT_SCHEME = 'h3-internal-output://';
   const { readStoryVideoResults } = functions('src/app/story-studio/page.tsx', ['readStoryVideoResults'], scope);
@@ -264,17 +267,24 @@ test('opening a canvas queries the original save receipt and retains edits after
   assert.equal(await resolveCanvasRecoveryDraft(document), newer);
   assert.equal(cleared.length, 1);
 });
-test('one move to slot two and one undo preserve all nine existing story shot identities', () => {
+test('consecutive moves and undos preserve all nine existing story shot identities', () => {
   const original = Array.from({ length: 9 }, (_, index) => ({ id: String(index + 1).padStart(2, '0') }));
   const runtime = { current: { draft: { shots: original } } };
+  let history = [];
   const context = vm.createContext({ current: runtime, previousShotOrder: [], updateDraft: draft => { runtime.current.draft = draft; },
-    setPreviousShotOrder: ordered => { context.previousShotOrder = ordered; } });
+    setShotOrderHistory: update => { history = update(history); context.previousShotOrder = history.at(-1) || []; } });
   const { moveShot, undoShotMove } = functions('src/app/story-studio/story-studio.tsx', ['moveShot', 'undoShotMove'], context);
   moveShot(7, -6);
-  assert.deepEqual(plain(runtime.current.draft.shots.map(shot => shot.id)), ['01', '08', '02', '03', '04', '05', '06', '07', '09']);
+  const firstMove = ['01', '08', '02', '03', '04', '05', '06', '07', '09'];
+  assert.deepEqual(plain(runtime.current.draft.shots.map(shot => shot.id)), firstMove);
   assert.equal(runtime.current.draft.shots[1], original[7]);
+  moveShot(8, -8);
+  assert.equal(runtime.current.draft.shots[0], original[8]);
+  undoShotMove();
+  assert.deepEqual(plain(runtime.current.draft.shots.map(shot => shot.id)), firstMove);
   undoShotMove();
   assert.deepEqual(plain(runtime.current.draft.shots), original);
+  original.forEach((shot, index) => assert.equal(runtime.current.draft.shots[index], shot));
 });
 test('the actual canvas text route rejects a withdrawn model before sending the prompt', async () => {
   const calls = [];
