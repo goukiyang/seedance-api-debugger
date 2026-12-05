@@ -154,6 +154,36 @@ test('ordinary canvas model choices intersect the active directory without rewri
   assert.equal(text.model, 'gpt-5.5');
   assert.equal(refreshed, true);
 });
+test('canvas restores the default resolution and lets an allowed unknown channel use the model directory', () => {
+  const model = 'gemini-nano-banana-2.1';
+  const modelDirectory = { value: model, ready: true, capabilities: { size_options: ['1K', '2K', '4K'] } };
+  const configured = { resolutions: null, canvas: { allowsUnknownParameters: true } };
+  const channel = { id: 'managed', models: { [model]: configured } };
+  const context = vm.createContext({
+    canvasRuntime: { bootstrap: { capabilities: { image: { model, model_options: [modelDirectory] } } } },
+    canvasImageChannels: () => [channel],
+    selectedImageChannel: () => ({ id: 'original', channel }),
+    usesLegacyImageRoute: () => false,
+    effectiveImageChannelId: () => channel.id,
+    availableGenerationReferenceItems: () => [],
+    generationSettingsLockReason: () => '',
+    window: { UltimateCanvasGenerationInteractions: interactions }
+  });
+  const { generationSettingsForNode, applyGenerationSettingChoice } = functions('public/tools/ultimate-canvas/app.js',
+    ['generationSettingsForNode', 'applyGenerationSettingChoice'], context);
+  const node = { id: 'image', type: 'image', data: {} };
+  assert.equal(generationSettingsForNode(node).resolution, '1K');
+  assert.equal(generationSettingsForNode(node).sizeOptionsFromModelDirectory, true);
+  assert.deepEqual(plain(generationSettingsForNode(node).sizeOptions), modelDirectory.capabilities.size_options);
+  assert.equal(applyGenerationSettingChoice(node, 'resolution', '4K', { draft: true }), true);
+  assert.equal(generationSettingsForNode(node).resolution, '4K');
+  configured.resolutions = ['1K'];
+  assert.deepEqual(plain(generationSettingsForNode(node).sizeOptions), ['1K']);
+  assert.equal(generationSettingsForNode(node).resolution, '4K', 'channel switch keeps existing selected value');
+  assert.equal(applyGenerationSettingChoice(node, 'resolution', '2K', { draft: true }), false);
+  configured.resolutions = [];
+  assert.deepEqual(plain(generationSettingsForNode(node).sizeOptions), [], 'an explicit empty capability never uses platform options');
+});
 test('a returning canvas reads model availability for its account through the exact same-origin route', async () => {
   const initial = { user: { id: 'designer' }, modelAvailabilityRevision: 'old', capabilities: {} };
   const runtime = { bootstrap: initial, bootstrapLoaded: true, selectedProjectId: 'project', documentRevision: 8 };

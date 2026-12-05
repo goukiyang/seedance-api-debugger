@@ -4890,10 +4890,13 @@
             const actual = canvasImageChannels().find(item => item.id === (legacy ? originalImageChannelRouteForModel(model) : effectiveImageChannelId(model, selection, routedQuality)));
             const channelModel = !legacy ? actual?.models?.[model] : null;
             const legacyLimits = capability.model_options?.find(item => item.value === model)?.capabilities || capability.capabilities || {};
+            const modelDirectorySizes = channelModel?.resolutions === null && channelModel.canvas?.allowsUnknownParameters
+                ? legacyLimits.size_options || [] : null;
+            const knownSizes = channelModel?.resolutions || modelDirectorySizes || [];
             const limits = !legacy ? {
-                quality_options: qualityRouted ? ['medium', 'max'] : channelModel?.qualities || [], size_options: channelModel?.resolutions || [],
+                quality_options: qualityRouted ? ['medium', 'max'] : channelModel?.qualities || [], size_options: knownSizes,
                 ratio_options: channelModel?.ratios || [], default_quality: routedQuality,
-                default_resolution: channelModel?.resolutions?.includes('1K') ? '1K' : channelModel?.resolutions?.[0]
+                default_resolution: knownSizes.includes('1K') ? '1K' : knownSizes[0]
             } : legacyLimits;
             const maximum = !legacy ? 8 : Math.max(1, Number(limits.max_outputs_per_request) || 1);
             const references = availableGenerationReferenceItems(node.id);
@@ -4924,6 +4927,7 @@
                     ? (current.count == null ? 1 : Number(current.count))
                     : Math.max(1, Math.min(maximum, Number(current.count) || 1)),
                 maximumCount: maximum,
+                sizeOptionsFromModelDirectory: Boolean(modelDirectorySizes?.length),
                 sizeOptions: resolutionOptions
             };
         }
@@ -5933,6 +5937,7 @@
             const fixedByStyle = Boolean(node.data?.canvasStyle);
             const sizeControl = sizeChoices.length
                 ? generationChoiceGroup('resolution', fixedByStyle ? '分辨率 · 由风格固定'
+                    : settings.sizeOptionsFromModelDirectory ? '分辨率 · 以实际报价为准'
                     : settings.sizeOptions.length === 1 ? '分辨率 · 当前通道仅支持一档' : '分辨率', sizeChoices, sizeValue,
                     value => sizeUnavailable && value === sizeValue ? `${value}（当前通道不可用）` : String(value),
                     sizeUnavailable || fixedByStyle ? [sizeValue] : [])
@@ -5992,7 +5997,8 @@
                 const selection = selectedImageChannel();
                 const channel = canvasImageChannels().find(item => item.id === settings.effectiveChannelId);
                 const model = !usesLegacyImageRoute(settings.model, selection) ? channel?.models?.[settings.model] : null;
-                const allowedValues = name === 'quality' ? settings.model === 'gpt-image-2.5-sunburst' ? ['medium', 'max'] : model?.qualities : name === 'resolution' ? model?.resolutions : model?.ratios;
+                const allowedValues = name === 'quality' ? settings.model === 'gpt-image-2.5-sunburst' ? ['medium', 'max'] : model?.qualities
+                    : name === 'resolution' ? settings.sizeOptions : model?.ratios;
                 if (Array.isArray(allowedValues) && !allowedValues.includes(rawValue)) return false;
             }
             node.data = {
