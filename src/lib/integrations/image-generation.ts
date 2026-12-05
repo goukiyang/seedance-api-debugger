@@ -1,3 +1,4 @@
+import { SEEDREAM_55_MODEL } from '@/lib/image-studio/seedream-pricing';
 import type { Prisma } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CapturedPricingImageInputs } from '@/lib/pricing/image-menu-inputs';
@@ -1244,8 +1245,12 @@ function modelCapabilityMissingRequirements(capability: ImageGenerationModelCapa
   if (capability.qualities === null ? !allowsUnconfirmed : capability.qualities.length === 0) missing.push('尚未确认支持的图片质量');
   if (capability.resolutions === null ? !allowsUnconfirmed : capability.resolutions.length === 0) missing.push('尚未确认支持的分辨率');
   if (capability.maxReferences === null && !allowsUnconfirmed) missing.push('尚未确认参考图上限');
-  if (!capability.billingMode) missing.push('尚未设置计费方式');
-  if (capability.billingMode === 'fixed' && capability.fixedPoints === null) missing.push('固定点数未填写，明确免费时请填写 0');
+  if (model === SEEDREAM_55_MODEL && capability.protocol === 'ark_seedream') {
+    if (capability.billingMode === 'actual') missing.push('Seedream 5.5 使用站内单图价表');
+  } else {
+    if (!capability.billingMode) missing.push('尚未设置计费方式');
+    if (capability.billingMode === 'fixed' && capability.fixedPoints === null) missing.push('固定点数未填写，明确免费时请填写 0');
+  }
   return missing;
 }
 
@@ -1375,7 +1380,8 @@ async function modelDisabledReason(
   if (!settings.enabled) return '通道已停用';
   if (!settings.api_key) return '尚未配置 API Key';
   const capability = settings.modelCapabilities[model];
-  if (model === 'doubao-seedream-5-5-261028' && (!settings.managedChannel || capability?.protocol !== 'ark_seedream'
+  if (model === SEEDREAM_55_MODEL && (!settings.managedChannel || capability?.protocol !== 'ark_seedream'
+    || capability.upstreamModel && capability.upstreamModel !== SEEDREAM_55_MODEL
     || !/^https:\/\/ark\.cn-beijing\.volces\.com(?:\/api\/v3)?\/?$/.test(settings.base_url))) {
     return 'Seedream 5.5 需要已配置的火山方舟专用通道';
   }
@@ -1662,7 +1668,8 @@ export function validateImageGenerationChannel(
   }
   settings = resolveImageGenerationModelSettings(settings, model);
   const capability = settings.modelCapabilities[model];
-  if (model === 'doubao-seedream-5-5-261028' && (!settings.managedChannel || capability?.protocol !== 'ark_seedream'
+  if (model === SEEDREAM_55_MODEL && (!settings.managedChannel || capability?.protocol !== 'ark_seedream'
+    || capability.upstreamModel && capability.upstreamModel !== SEEDREAM_55_MODEL
     || !/^https:\/\/ark\.cn-beijing\.volces\.com(?:\/api\/v3)?\/?$/.test(settings.base_url))) {
     return { ok: false, code: 'image_channel_model_not_enabled', error: 'Seedream 5.5 需要已配置的火山方舟专用通道' };
   }
@@ -1686,7 +1693,7 @@ export function validateImageGenerationChannel(
       return { ok: false, code: 'image_channel_actual_billing_not_ready', error: '同一 API Key 与型号尚无有效账单证明' };
     }
   }
-  if (capability.billingMode === 'fixed' && capability.fixedPoints === null) {
+  if (model !== SEEDREAM_55_MODEL && capability.billingMode === 'fixed' && capability.fixedPoints === null) {
     return { ok: false, code: 'image_channel_fixed_price_missing', error: '固定点数未填写，明确免费时请填写 0' };
   }
   const tests: Array<['quality' | 'resolution', string | undefined, string[] | null, string]> = [
@@ -3046,6 +3053,9 @@ export async function createImageGeneration(params: {
   referenceImages?: string[];
   quality?: string;
 }): Promise<ImageGenerationResult> {
+  if (params.settings.default_model === SEEDREAM_55_MODEL) {
+    throw new ImageGenerationApiError('Seedream 5.5 目前仅支持生图工作台单张生成', 409, 'seedream_single_studio_only');
+  }
   if ((params.settings as ImageGenerationResolvedSettings).modelCapabilities) {
     params = { ...params, settings: resolveImageGenerationModelSettings(params.settings as ImageGenerationResolvedSettings, params.settings.default_model) };
   }
@@ -3120,7 +3130,7 @@ export async function createImageGeneration(params: {
       const usesGeminiProtocol = managedProtocol
         ? managedProtocol === 'gemini_native'
         : params.settings.provider === 'musk' && GEMINI_IMAGE_MODELS.has(params.settings.default_model);
-      const attempts = usesGeminiProtocol || managedProtocol === 'ark_seedream'
+      const attempts = usesGeminiProtocol
         ? Array.from({ length: count }, () => requestStudioImages({ ...request, count: 1 }))
         : [requestStudioImages(request)];
       const completed = await Promise.allSettled(attempts);

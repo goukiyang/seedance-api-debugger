@@ -1,5 +1,7 @@
 import { studioRatioSize, CURRENT_STUDIO_SIZE_POLICY_VERSION, type StudioSizePolicyVersion } from '@/lib/image-studio/ratios';
 
+import { SEEDREAM_55_MODEL } from '@/lib/image-studio/seedream-pricing';
+
 export const IMAGE_RESOLUTION_OPTIONS = ['0.5K', '1K', '2K', '4K'] as const;
 export type ImageResolution = typeof IMAGE_RESOLUTION_OPTIONS[number];
 
@@ -24,12 +26,13 @@ export function imageResolutionOptions(model: string, provider?: string): ImageR
   if (model === 'gemini-nano-banana-2.1') return [...PRO_RESOLUTIONS];
   if (model === 'gemini-3.1-flash-image-preview') return [...FLASH_RESOLUTIONS];
   if (model === 'gemini-3-pro-image-preview') return [...PRO_RESOLUTIONS];
-  if (model.startsWith('gpt-image-')) return [...GPT_RESOLUTIONS];
+  if (model === SEEDREAM_55_MODEL || model.startsWith('gpt-image-')) return [...GPT_RESOLUTIONS];
   if (provider === 'seedream') return ['1K', '2K'];
   return ['1K', '2K'];
 }
 
 export function defaultImageResolution(model: string, provider?: string): ImageResolution {
+  if (model === SEEDREAM_55_MODEL) return '2K';
   const options = imageResolutionOptions(model, provider);
   return options[options.length - 1] || '1K';
 }

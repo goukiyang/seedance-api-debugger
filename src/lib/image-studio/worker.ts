@@ -17,6 +17,7 @@ import { beginStudioRequest, recordStudioResponse, createStudioBase64Delivery, c
   createStudioAsyncReceipt, readStudioAsyncReceipt, updateStudioAsyncReceipt, readStudioRequestReceipt, resetStudioAsyncDelivery, setStudioUnsentRequestState, type StudioAsyncReceipt } from './delivery';
 import { prepareStudioOutput } from './output';
 import { imageBillingScope } from './billing-scope';
+import { SEEDREAM_55_MODEL } from './seedream-pricing';
 import { parseImageBillingContract } from './billing-contract';
 import { imageBillingReady } from './billing-readiness';
 import { reserveImageStudioQueueCapacity } from './queue-capacity';
@@ -362,6 +363,11 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
             || new URL(settings.base_url).origin !== 'https://api.muskapis.com'
             || !(await imageBillingReady(scope, task.model)).ready) {
             throw new Error('图片通道实际计费授权或同范围账单证明已停止，未向供应商提交');
+          }
+        } else if (task.model === SEEDREAM_55_MODEL && capability.protocol === 'ark_seedream') {
+          if (frozenContract.mode !== 'fixed' || frozenContract.model !== task.model || frozenContract.scope !== scope
+            || frozenContract.authorizedCredits !== task.unit_credits) {
+            throw new Error('Seedream 5.5 冻结点数与原任务不匹配，未向供应商提交');
           }
         } else if (capability.billingMode !== 'fixed' || capability.fixedPoints !== task.unit_credits) {
           throw new Error('图片通道固定点数已变化，未向供应商提交');

@@ -81,7 +81,7 @@ export const IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS: Record<ImageStudioModel, imp
   'gpt-image-2.5-sunburst': ['1K', '2K', '4K'],
   'gpt-image-2.6-flare': ['1K', '2K', '4K'],
   'gpt-image-2.6-sunburst': ['1K', '2K', '4K'],
-  'doubao-seedream-5-5-261028': ['1K', '2K'],
+  'doubao-seedream-5-5-261028': ['1K', '2K', '4K'],
 };
 
 export function isGptImageStudioModel(model: string) {
