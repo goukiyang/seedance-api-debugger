@@ -137,7 +137,7 @@ export default {
   // keep enforcing the same revision, and deny shared access on rollback.
   "src/lib/canvas-documents.ts": {
     "previous": "7d6f3a63850cdc30b2dbae2fb6fb9540b023f48ee3ddac50da3b045fdd4fceb3",
-    "current": "7f5293d412f18a6824d1b1de906995acc02e5ba8f94508906facd6591fbe6775"
+    "current": "81ec7657a67a8a62e0ee796683a91797d12a073a16cc0d1d47c9dc4a1052e51b"
   },
   "src/lib/canvas-collaboration.ts": {
     "previous": null,

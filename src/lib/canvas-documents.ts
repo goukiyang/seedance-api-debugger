@@ -216,7 +216,7 @@ export function canvasMetadata(document: Metadata) {
     id: document.id, owner_user_id: document.owner_user_id, project_id: document.project_id,
     title: document.title, active_generation_node_id: document.active_generation_node_id,
     status: document.status, revision: document.revision, schema_version: document.schema_version,
-    protocol_version: document.protocol_version, access_scope: document.access_scope.startsWith('invite-v1:') ? 'invited' : document.access_scope,
+    protocol_version: document.protocol_version, access_scope: document.access_scope?.startsWith('invite-v1:') ? 'invited' : document.access_scope ?? 'private',
     workspace_context: document.project_id ? { version: 2, owner_id: document.owner_user_id, document_id: document.id, project_id: document.project_id,
       video_card_id: raw?.context?.video_card_id || raw?.context?.videoCardId || null,
       workspace_key: canvasWorkspaceKey(document.owner_user_id, document.project_id, document.id) } : null,
