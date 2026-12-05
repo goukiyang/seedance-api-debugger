@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { execFileSync } = require('node:child_process');
 const { createHash, createHmac, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
@@ -6,6 +7,7 @@ const path = require('node:path');
 const { tmpdir } = require('node:os');
 const Module = require('node:module');
 
+globalThis.AsyncLocalStorage ??= AsyncLocalStorage;
 const root = process.cwd();
 const fixture = fs.mkdtempSync(path.join(fs.realpathSync(tmpdir()), 'sd2-customer-api-'));
 const policyFile = path.join(fixture, 'policy.json');
