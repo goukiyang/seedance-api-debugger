@@ -1028,7 +1028,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
         const reason = message(cause);
         const referenceNames = /参考|原件/.test(reason)
           ? [current.current.references[shot.id], ...boundReferences(shot)].flatMap(item => item?.fileName ? [item.fileName] : []) : [];
-        throw Error(`「${shot.title}」${reason}${referenceNames.length ? `。本镜引用 ${[...new Set(referenceNames)].join('、')}` : ''}`);
+        throw Error(`「${shot.title}」${reason}${referenceNames.length ? `。本镜引用 ${Array.from(new Set(referenceNames)).join('、')}` : ''}`);
       });
       if (!quote) { setNotice('已取消准备，本次没有派发生成任务'); return; }
       quotes.push(quote);
