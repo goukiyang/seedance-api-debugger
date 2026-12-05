@@ -1,5 +1,29 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/app/api/image-studio/tasks/route.ts": {
+    "previous": "e4d9a75e310668878a910dbe01d5c13561dc1ed9f49f6de3ea229fbf156d619b",
+    "current": "bac154c4101b51fab7902d2d750d2d6fe23dd0d5248dad9bace0c87befb43226"
+  },
+  "src/lib/image-studio/presets.ts": {
+    "previous": "c6539b24aa1bf20b27194412cbacca1108435dde73d784dddfee12a6013d18b5",
+    "current": "b11c758522b6a378249368b482d12f2c6b7f473f68417021cf08e9262adbb8b9"
+  },
+  "src/lib/image-studio/quick-preset-links.ts": {
+    "previous": null,
+    "current": "1ae94506928474689245a7c815342b1d3c7047e8207c9323d79c0b7dc3f038e5"
+  },
+  "src/lib/image-studio/restored-settings.server.ts": {
+    "previous": null,
+    "current": "d8974de2e479f1ba55a1176084fe2612e271c9578f958e31dda6c1e1fb1989cf"
+  },
+  "src/lib/image-studio/restored-settings.ts": {
+    "previous": "7e5679227c11a4fc43f8bf997ce0519acecd0a578d773c430adc93b0347752b8",
+    "current": "23c1b11f741233a86c1f4bebfa846e5b1ae8d440844e5c9346c283e332fefbb3"
+  },
+  "src/lib/image-studio/shared-contract.ts": {
+    "previous": "9623480972bd0183713f9914144426b7218a26d2a3c4fc41d7facfb816ee3719",
+    "current": "802603ec21fc8d0ada88468440ada0a26930484e4fc89bfb3ebfc2a73d25c0ca"
+  },
   // 0.153.1 sessions (audit A6/A7). Tokens minted by either version verify on the other: same HMAC over the same
   // configured SESSION_SECRET, and the v2 nonce keeps the 32-character shape the old reader checks. Only password
   // sessions without a v2 nonce are refused by the new reader, which is the planned one-time re-login.
@@ -211,8 +235,8 @@ export default {
     "current": "c795b8f6c3370cf1402d78989a6f1d66757f9f1c2a9c7887f4e210dd3fe2317a"
   },
   "src/lib/image-studio/tasks.ts": {
-    "previous": "42759435ffdf9b175f5bbe1638f1563faa9246422b6bcd0923da64a7b30a92d6",
-    "current": "837c5418a27ff7760b450a0b387208377460608c73cf001f12885f3fcba48c91"
+    "previous": "837c5418a27ff7760b450a0b387208377460608c73cf001f12885f3fcba48c91",
+    "current": "34a4448e5ad45a5da539469c8e88e1f0246c68ade21f0491ffa65084a1b016ea"
   },
   "src/lib/security/private-prompts.server.ts": {
     "previous": "ae549459c929465abbe7afdebc302a19f81a0ab2af2e8569f76c382db755d246",
