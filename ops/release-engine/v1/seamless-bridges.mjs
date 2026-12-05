@@ -408,8 +408,8 @@ export default {
     "current": "62a13a5af320a44a16d0f7fbeda4377592036f3de909c0679213d48feb54be02"
   },
   "src/app/api/approvals/route.ts": {
-    "previous": "be52fb7cdb8aa76d49357e56140f2ac35459da6c6545667649ca52113575edfa",
-    "current": "7e77336b4649208746b9f5691e375e2236228ae1fa59ca1e5f99618bcb6757e9"
+    "previous": "7e77336b4649208746b9f5691e375e2236228ae1fa59ca1e5f99618bcb6757e9",
+    "current": "1eb7c159e9e56f3e82e1228e8fa83aa43236bca1ad91b374e05b3d7009e80ca7"
   },
   "src/app/api/assets/library/bulk-move/route.ts": {
     "previous": "a3be40b0477dcbcb0d621d788f64b0ca500ee0ccdf11978645cfc103f8ce2e28",

@@ -55,7 +55,9 @@ export async function GET(request: NextRequest) {
     const items = [];
     for (const approval of approvals) {
       const access = approval.project_id ? await getProjectAccess(user, approval.project_id) : null;
-      const canManage = user.role === 'admin' || (approval.type !== MEMBER_API_APPROVAL && access?.canManageProject === true);
+      const canManage = approval.type === MEMBER_API_APPROVAL
+        ? user.role === 'admin' && approval.requester_user_id !== user.id
+        : user.role === 'admin' || access?.canManageProject === true;
       items.push({ ...approval, can_manage: canManage, task: approval.task ? projectSelectedMultiviewTask(approval.task) : null });
     }
     return NextResponse.json({ actor_id: user.id, approvals: items }, { headers: { 'Cache-Control': 'private, no-store', Vary: 'Cookie' } });

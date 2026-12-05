@@ -97,6 +97,11 @@ async function main() {
   const { getAdminPricingSnapshot, previewAdminPricing, saveAdminPricing } = require('../src/lib/pricing/policy');
   const { quoteVideoPricing } = require('../src/lib/pricing/video');
   const { NextRequest } = require('next/server');
+  const { requestAsyncStorage } = require('next/dist/client/components/request-async-storage.external');
+  const { RequestCookies } = require('next/dist/compiled/@edge-runtime/cookies');
+  const { createSession } = require('../src/lib/auth/session');
+  const approvalsList = require('../src/app/api/approvals/route');
+  const approvalDecision = require('../src/app/api/approvals/[id]/route');
   const api = require('../src/app/api/v1/[...path]/route');
   const callback = require('../src/app/api/internal/customer-video/[id]/route');
   const providerMedia = require('../src/app/api/internal/customer-media/[id]/route');
@@ -199,6 +204,38 @@ async function main() {
   const applications = await prisma.approvalRecord.findMany({ where: { requester_user_id: member.id } });
   assert.equal(applications.length, 1);
   const approval = applications[0];
+  async function approvalWeb(userId, approvalId, action, pageActor = userId) {
+    const token = await createSession(userId);
+    const host = 'site.fixture.invalid';
+    const headers = new Headers({ host, cookie: `session=${token}` });
+    if (action) {
+      headers.set('Content-Type', 'application/json');
+      headers.set('Origin', 'https://' + host);
+      headers.set('x-app-session-user', pageActor);
+    }
+    const path = action ? '/' + approvalId : '?id=' + approvalId;
+    const request = new NextRequest('https://' + host + '/api/approvals' + path, {
+      headers, method: action ? 'PATCH' : 'GET', body: action ? JSON.stringify({ action }) : undefined,
+    });
+    const store = { headers, cookies: new RequestCookies(headers) };
+    return requestAsyncStorage.run(store, async () => read(action
+      ? await approvalDecision.PATCH(request, { params: { id: approvalId } })
+      : await approvalsList.GET(request)));
+  }
+  const applicantView = await approvalWeb(member.id, approval.id);
+  assert.equal(applicantView.code, 200);
+  assert.equal(applicantView.body.actor_id, member.id);
+  assert.equal(applicantView.body.approvals[0].can_manage, false);
+  const approverView = await approvalWeb(admin.id, approval.id);
+  assert.equal(approverView.code, 200);
+  assert.equal(approverView.body.approvals[0].can_manage, true);
+  assert.equal((await approvalWeb(admin.id, approval.id, 'approve', member.id)).code, 403);
+  if (memberRole === 'admin') {
+    const denied = await approvalWeb(member.id, approval.id, 'approve');
+    assert.equal(denied.code, 403);
+    assert.equal(denied.body.error, '请由其他管理员审批这笔 API 申请。');
+  }
+  assert.equal((await prisma.approvalRecord.findUniqueOrThrow({ where: { id: approval.id } })).status, 'pending');
   assert.equal(await prisma.notification.count({ where: { approval_id: approval.id, channel: 'feishu' } }), memberRole === 'admin' ? 0 : 1);
   process.env.FEISHU_FEEDBACK_ENABLED = 'true';
   const delivered = await processApprovalDeliveries();
@@ -483,6 +520,13 @@ async function main() {
       approvalId: ownImage.id, approverUserId: admin.id, action: 'approve',
     })), { code: 'OTHER_APPROVER_REQUIRED' });
     await assert.rejects(() => claimMemberApiKey(admin.id, 'image'), { code: 'APPROVAL_REQUIRED' });
+    const websiteApprover = await prisma.user.create({ data: { name: 'Site approver', username: 'fixture-site-approver',
+      email: 'site-approver@fixture.invalid', password_hash: 'synthetic', role: 'admin', account_type: 'internal', status: 'active' } });
+    assert.equal((await approvalWeb(websiteApprover.id, ownImage.id)).body.approvals[0].can_manage, true);
+    const approved = await approvalWeb(websiteApprover.id, ownImage.id, 'approve');
+    assert.equal(approved.code, 200);
+    assert.equal(approved.body.approval.status, 'approved');
+    assert.equal(approved.body.approval.approver_user_id, websiteApprover.id);
   }
   function assertSubmissionReceipt(message, approvalId, product) {
     const card = JSON.parse(message.content);
