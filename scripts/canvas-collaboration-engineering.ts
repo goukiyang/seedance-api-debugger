@@ -60,7 +60,10 @@ async function main() {
     await setCanvasInvitation(owner, id, editorTwo.id, true);
     await setCanvasInvitation(owner, id, viewer.id, true);
     assert.equal((await canvasInvitationSettings(owner, id)).members.filter(member => member.invited).length, 3);
-    assert.equal((await sharedCanvasDocument(viewer, id)).document?.collaboration.can_edit_text, false);
+    const readOnly = (await sharedCanvasDocument(viewer, id)).document?.collaboration;
+    assert.equal(readOnly?.can_edit_text, false);
+    assert.equal(readOnly?.project.id, source.id);
+    assert.equal(readOnly?.project.can_generate, false);
     await rejects(() => editSharedCanvasText(viewer, id, { node_id: 'body', base_text: 'Draft A', text: 'No', mutation_id: 'viewer-request' }), 403);
     await rejects(() => sharedCanvasDocument(viewer, id, target.id), 403);
     await rejects(() => assertCanEditCanvasDocument(editor, id), 403);

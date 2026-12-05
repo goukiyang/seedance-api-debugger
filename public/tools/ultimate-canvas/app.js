@@ -2197,7 +2197,10 @@
             });
             if (requestId !== canvasRuntime.bootstrapRequestId) return null;
             if (options.sharedDocument) {
-                if (!data.context?.projects?.some(project => project.id === projectId)) throw new Error('当前账号已无权查看这个项目。');
+                const { project, actor_user_id: actor } = options.sharedDocument;
+                if (actor !== data.user?.id || project?.id !== projectId) throw new Error('登录账号已变化，请重新打开共享画布。');
+                // The ordinary bootstrap omits projects that a viewer cannot use to generate.
+                if (!data.context.projects.some(item => item.id === projectId)) data.context.projects.push(project);
                 Object.assign(data.context, { selected_project_id: projectId, selected_video_card_id: null, video_cards: [],
                     workspace_context: null, canvas_document: null, needs_project_selection: false });
             }
@@ -3492,7 +3495,7 @@
         setContextSwitching(true);
         try {
             const bootstrap = await loadCanvasBootstrap(nextProjectId, parsed?.context?.video_card_id || null,
-                { restoreDocument: false, sharedDocument: Boolean(data.document.collaboration) });
+                { restoreDocument: false, sharedDocument: data.document.collaboration });
             if (!bootstrap) throw new Error('项目读取失败，未覆盖原画布。');
             canvasRuntime.documentLoaded = false;
             const loaded = await loadCanvasDocument({ document: data.document, skipDraft: options.skipDraft, recoverDraft: options.recoverDraft });
@@ -3545,7 +3548,7 @@
             }
             const initialContext = initial ? JSON.parse(initial.document_json)?.context : null;
             const bootstrap = await loadCanvasBootstrap(initial?.project_id || null, initialContext?.video_card_id || null,
-                { restoreDocument: false, sharedDocument: Boolean(initial?.collaboration) });
+                { restoreDocument: false, sharedDocument: initial?.collaboration });
             if (!bootstrap) throw new Error('项目读取失败，请刷新重试。');
             window.UltimateCanvasDocuments?.mount({
                 requestJson,

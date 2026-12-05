@@ -141,7 +141,7 @@ export default {
   },
   "src/lib/canvas-collaboration.ts": {
     "previous": null,
-    "current": "62738d9b367508c618356155148e2e31b6de698ead30a056ca417b407cd57d62"
+    "current": "82e6bb1beb6742cd7fbd8573d19275774a83918628dd0ecb72d63217354d45b8"
   },
   "src/app/api/tools/ultimate-canvas/document/collaboration/route.ts": {
     "previous": null,
@@ -197,6 +197,11 @@ export default {
   "src/lib/bridge/gpt-directory.ts": {
     "previous": null,
     "current": "497e86488f2ee7410316eeb5526fac69c2b3241ad72671bc4de3c97da69460c7"
+  },
+  // Owner-only lookup for an existing work; sharing writes keep their existing endpoints and contracts.
+  "src/app/api/assets/library/share/route.ts": {
+    "previous": null,
+    "current": "86bdf34ed1786dfc601147ba39e132ca6e11226e07539110fc101671b4245e16"
   },
   // Read-only account-filtered logical storage accounting.
   "src/app/api/bridge/storage-usage/route.ts": {

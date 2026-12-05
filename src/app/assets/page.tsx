@@ -41,6 +41,7 @@ import { TaskPromptGroupOrigin } from '@/components/generate/TaskPromptGroupOrig
 import { InlineVideoCover } from '@/components/InlineVideoCover';
 import { AssetPreviewMedia } from '@/components/AssetPreviewMedia';
 import { useDialogDismiss } from '@/components/useDialogDismiss';
+import AssetPlazaShare from './AssetPlazaShare';
 import assetStyles from './assets.module.css';
 import {
   createAssetLibraryCacheKey,
@@ -967,6 +968,7 @@ function AssetsPageContent() {
     () => items.filter((item) => selectedSet.has(item.id)),
     [items, selectedSet],
   );
+  const shareItem = selectedIds.length === 1 ? selectedItems[0] : null;
   const downloadableTaskIds = selectedItems
     .filter((item) => item.source === 'video_task' && item.taskId && item.downloadable)
     .map((item) => item.taskId as string);
@@ -2246,6 +2248,11 @@ function AssetsPageContent() {
               <FolderInput size={15} />
               移动视频
             </button>
+            {user && shareItem?.owner?.id === user.id && shareItem.kind !== 'audio'
+              && shareItem.source !== 'reference_image'
+              && (shareItem.source === 'video_task' ? shareItem.status === 'succeeded' : shareItem.status === 'active') && (
+              <AssetPlazaShare key={`${user.id}:${shareItem.id}`} viewerId={user.id} itemId={shareItem.id} />
+            )}
         </SelectionBar>
       )}
 

@@ -198,6 +198,33 @@ select.scopeField, .scopeField select, .panelField select { min-block-size: 36px
 .activeFilters :global(.exp-filter-clear) { white-space: nowrap; }
 .topNotice { max-block-size: min(112px, 22dvh); overflow: auto; overflow-wrap: anywhere; }
 .compactBulkbar { max-block-size: min(180px, 30dvh); overflow: auto; }
+.plazaShare {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-inline-start: auto;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--border-color, #384148);
+}
+.plazaShareLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  white-space: nowrap;
+}
+.plazaShareLabel > span:first-child { color: var(--text-primary); }
+.plazaShare small { color: var(--text-secondary); }
+.plazaShareLabel input:focus-visible + :global(.toggle-slider) {
+  outline: 2px solid #79c8b5;
+  outline-offset: 2px;
+}
+.plazaShareLabel input:checked + :global(.toggle-slider) { background: oklch(0.59 0.105 177); }
+.plazaShareLabel input:disabled + :global(.toggle-slider) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 @media (max-width: 650px) {
   .topbar { gap: 8px; flex-wrap: wrap; }
   .topbar h1 { font-size: 19px; }

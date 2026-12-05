@@ -35,13 +35,13 @@ async function collaborationAccess(db: Db, user: SessionUser, documentId: string
   }
   const member = await db.projectMember.findUnique({
     where: { project_id_user_id: { project_id: document.project_id, user_id: user.id } },
-    include: { project: { select: { type: true, status: true } } },
+    include: { project: { select: { id: true, name: true, type: true, status: true, owner_user_id: true } } },
   });
   if (!member || member.status !== 'active' || !['team', 'public'].includes(member.project.type)
     || member.project.status === 'deleted' || invitations(document.access_scope)[user.id] !== member.joined_at.toISOString()) {
     throw new AuthError('未受邀或邀请已失效，请联系画布所有者', 403);
   }
-  return { document, canEdit: document.status === 'active' && member.project.status === 'active'
+  return { document, project: member.project, canEdit: document.status === 'active' && member.project.status === 'active'
     && ['project_owner', 'editor', 'member'].includes(member.role)
     && document.protocol_version >= 2 && !(document.schema_version >= 5 && isRoleCollaborationReadOnly()) };
 }
@@ -140,7 +140,7 @@ async function projectedSnapshot(db: Db, user: SessionUser, source: Snapshot, pr
 
 export async function sharedCanvasDocument(user: SessionUser, documentId: string, targetProject?: string) {
   // SQLite interactive transactions acquire a write lock. Media checks are read-only.
-  const { document, canEdit } = await collaborationAccess(prisma, user, documentId);
+  const { document, project, canEdit } = await collaborationAccess(prisma, user, documentId);
   const source = parseCanvasSnapshot(document.document_json, document.project_id, false);
   if (targetProject) {
     if (!canEdit) throw new AuthError('当前共享权限仅可查看画布', 403);
@@ -153,7 +153,8 @@ export async function sharedCanvasDocument(user: SessionUser, documentId: string
   const { document_json: _original, ...metadata } = document;
   return { document: { ...canvasMetadata(metadata), schema_version: 2, active_generation_node_id: null,
     workspace_context: null, document_json: documentJson,
-    collaboration: { actor_user_id: user.id, can_edit_text: canEdit, restricted_nodes: hiddenNodes,
+    collaboration: { actor_user_id: user.id, project: { ...project, can_generate: false, group: 'joined' },
+      can_edit_text: canEdit, restricted_nodes: hiddenNodes,
       editable_nodes: source.canvas.nodes.filter(node => editableText(node)).map(node => node.id) } } } as const;
 }
 
