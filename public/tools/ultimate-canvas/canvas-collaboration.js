@@ -5,6 +5,7 @@
         const escape = options.escape;
         let scope = null;
         const endpoint = context => '/api/tools/ultimate-canvas/document/collaboration?document_id=' + encodeURIComponent(context.id);
+        const session = context => ({ headers: { 'x-app-session-user': context.userId }, cache: 'no-store' });
 
         function stateFor(context) {
             const key = JSON.stringify([context.userId, context.id]);
@@ -25,7 +26,7 @@
         function draftKey(state, suffix = state.nodeId) { return `sd2:canvas-collaboration:${state.key}:${suffix}`; }
 
         async function loadSettings(state) {
-            state.settings = await options.request(endpoint(state.context), { cache: 'no-store' });
+            state.settings = await options.request(endpoint(state.context), session(state.context));
         }
 
         function render(context) {
@@ -134,7 +135,7 @@
                     await navigator.clipboard.writeText(link);
                     state.status = '邀请链接已复制。';
                 } else if (command === 'invite' || command === 'revoke') {
-                    await options.post(endpoint(original), { action: command, member_id: action.dataset.member });
+                    await options.post(endpoint(original), { action: command, member_id: action.dataset.member }, session(original));
                     await loadSettings(state);
                     state.status = command === 'invite' ? '邀请已保存。' : '邀请已撤回。';
                 } else if (command === 'refresh') {
@@ -144,14 +145,14 @@
                     const key = draftKey(state, `copy:${target}`);
                     let job = readDraft(key);
                     if (!job) {
-                        const { copy } = await options.request(`${endpoint(original)}&target_project=${encodeURIComponent(target)}`, { cache: 'no-store' });
+                        const { copy } = await options.request(`${endpoint(original)}&target_project=${encodeURIComponent(target)}`, session(original));
                         job = { title: copy.title, document_json: copy.document_json, restricted: copy.restricted_nodes,
                             project_id: target, protocol_version: 2, base_revision: 0, mutation_id: crypto.randomUUID() };
                         writeDraft(key, job);
                     }
                     if (options.isCurrent(original)) {
                         const { restricted, ...payload } = job;
-                        const result = await options.post('/api/tools/ultimate-canvas/document', payload);
+                        const result = await options.post('/api/tools/ultimate-canvas/document', payload, session(original));
                         if (options.isCurrent(original)) await options.open(result.document);
                         writeDraft(key, null);
                         options.notice(restricted ? `副本已创建，${restricted} 个节点需要重新选择素材或补齐内容。` : '副本已创建。');
@@ -165,7 +166,7 @@
                         node_id: node.id, base_text: command === 'rebase' ? nodeText(node) : draft?.base_text ?? nodeText(node), text, mutation_id: crypto.randomUUID()
                     };
                     writeDraft(key, job);
-                    await options.post(endpoint(original), { action: 'text', ...job });
+                    await options.post(endpoint(original), { action: 'text', ...job }, session(original));
                     if (options.isCurrent(original)) await options.reload(original);
                     if (readDraft(key)?.mutation_id === job.mutation_id) writeDraft(key, null);
                     state.status = '已保存文字。';

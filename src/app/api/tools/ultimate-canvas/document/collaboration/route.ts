@@ -15,6 +15,7 @@ async function respond(request: NextRequest) {
   try {
     const user = await getSession();
     if (!user) throw new AuthError('未登录', 401);
+    if (request.headers.get('x-app-session-user') !== user.id) throw new AuthError('登录账号已变化，请重新打开画布。', 409);
     assertInternalOnly(user, '外部账号无权使用无限画布。');
     const query = request.nextUrl.searchParams;
     const documentId = query.get('document_id') || '';

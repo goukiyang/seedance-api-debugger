@@ -4078,6 +4078,9 @@
                 return false;
             }
             let documentToRestore = data.document;
+            if (documentToRestore.collaboration && documentToRestore.collaboration.actor_user_id !== canvasRuntime.bootstrap?.user?.id) {
+                throw new Error('登录账号已变化，请重新打开共享画布。');
+            }
             let parsed = JSON.parse(documentToRestore.document_json);
             const savedProjectId = parsed?.context?.project_id || data.document.project_id;
             if (savedProjectId && savedProjectId !== projectId) {

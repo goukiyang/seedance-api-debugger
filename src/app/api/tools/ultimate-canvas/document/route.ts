@@ -28,16 +28,18 @@ function failure(error: unknown) {
   return json({ error: '画布操作失败，请保留当前内容后重试' }, 500);
 }
 
-async function session() {
+async function session(request: NextRequest) {
   const user = await getSession();
   if (!user) throw new AuthError('未登录', 401);
+  const expected = request.headers.get('x-app-session-user');
+  if (expected && user.id !== expected) throw new AuthError('登录账号已变化，请重新打开画布。', 409);
   assertInternalOnly(user, '外部账号无权使用无限画布。');
   return user;
 }
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await session();
+    const user = await session(request);
     const params = request.nextUrl.searchParams;
     if (params.get('list') === '1') return json(await listCanvasDocuments(user, params));
     const documentId = params.get('document_id')?.trim();
@@ -76,7 +78,7 @@ export async function GET(request: NextRequest) {
 
 async function mutate(request: NextRequest, method: 'POST' | 'PATCH') {
   try {
-    const user = await session();
+    const user = await session(request);
     // JSON-in-JSON escaping may increase the wire size beyond the snapshot size.
     const maxBodyBytes = MAX_CANVAS_BYTES * 3 + 64 * 1024;
     if (Number(request.headers.get('content-length')) > maxBodyBytes) {

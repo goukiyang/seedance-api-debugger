@@ -153,7 +153,7 @@ export async function sharedCanvasDocument(user: SessionUser, documentId: string
   const { document_json: _original, ...metadata } = document;
   return { document: { ...canvasMetadata(metadata), schema_version: 2, active_generation_node_id: null,
     workspace_context: null, document_json: documentJson,
-    collaboration: { can_edit_text: canEdit, restricted_nodes: hiddenNodes,
+    collaboration: { actor_user_id: user.id, can_edit_text: canEdit, restricted_nodes: hiddenNodes,
       editable_nodes: source.canvas.nodes.filter(node => editableText(node)).map(node => node.id) } } } as const;
 }
 

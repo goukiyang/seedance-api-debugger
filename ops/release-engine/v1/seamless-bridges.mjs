@@ -133,10 +133,23 @@ export default {
     "previous": null,
     "current": "49c9bfb7bd867e0454fab2e5a9b756ec303a7dd2dd145adbc17c42bbfe1b6aa0"
   },
-  // Add owner-scoped receipt and revision reads while retaining the existing save and duplicate contract.
+  // Invited members use the original revision and history tables. Older writers preserve access_scope,
+  // keep enforcing the same revision, and deny shared access on rollback.
   "src/lib/canvas-documents.ts": {
-    "previous": "366b97bc6ec6eef74a64e894241837902fb04aedd1792319862742a78387f2b1",
-    "current": "7d6f3a63850cdc30b2dbae2fb6fb9540b023f48ee3ddac50da3b045fdd4fceb3"
+    "previous": "7d6f3a63850cdc30b2dbae2fb6fb9540b023f48ee3ddac50da3b045fdd4fceb3",
+    "current": "7f5293d412f18a6824d1b1de906995acc02e5ba8f94508906facd6591fbe6775"
+  },
+  "src/lib/canvas-collaboration.ts": {
+    "previous": null,
+    "current": "62738d9b367508c618356155148e2e31b6de698ead30a056ca417b407cd57d62"
+  },
+  "src/app/api/tools/ultimate-canvas/document/collaboration/route.ts": {
+    "previous": null,
+    "current": "9088216fecd53ae27af85bb7b585bc1a0c8af2b75e9252c738f68e68e939ed4b"
+  },
+  "src/lib/reference-albums/permissions.ts": {
+    "previous": "404a0325cc9eea6e9d2abf3b944ae754f3116cc8cd7effd0c70fa4a04b62e31c",
+    "current": "48738e5c245c7cf77964e00da7a3fe6e98d167fae6023d7b63ad1a9e1f914598"
   },
   // Add the failing step name to quote errors. Flow runs and quote proof stay compatible.
   "src/lib/tools/toolflow-runtime.ts": {
@@ -752,10 +765,10 @@ export default {
     "previous": null,
     "current": "ec73a48298cc2a54736885b13710465cdfac8eda2315f7707590d01fd93ff592"
   },
-  // Canvas queries retain the existing owner checks and add no document, asset, or billing writes.
+  // Only the current document admits an explicitly invited member. Receipt and historical reads retain owner checks.
   "src/app/api/tools/ultimate-canvas/document/route.ts": {
-    "previous": "95b611b40dba30b18e2b7ae8d6bf3b94a4b27322f9dccaa169478ab4979d9aed",
-    "current": "deecc6e0f8b0cbab6a8a1bb8238b6b28dc1c1ea2e9a5230a3da59b84e9396aac"
+    "previous": "deecc6e0f8b0cbab6a8a1bb8238b6b28dc1c1ea2e9a5230a3da59b84e9396aac",
+    "current": "ce5392dac8ece4097f1d962fbe82ca6526e19aa59e4277a4f00d6bb4b77b1d0c"
   },
   "src/app/api/workspace/route.ts": {
     "previous": "1334abd450e2dbb74b47dee002bbbc6272db3596c54415eab44694bde24ecfbe",
