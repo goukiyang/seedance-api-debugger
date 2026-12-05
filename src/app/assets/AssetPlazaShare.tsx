@@ -1,0 +1,93 @@
+'use client';
+
+import { useCallback, useEffect, useId, useState } from 'react';
+import type { AssetWorkShare } from '@/app/api/assets/library/share/route';
+import { pendingWorkOperations, queryWorkOperation, WorksClientError, worksMutate, worksRead } from '@/lib/works/client';
+import styles from './assets.module.css';
+
+type ShareRead = { share: AssetWorkShare | null; reason?: string | null };
+
+const audienceLabel = { team: '全体同事可预览', project: '项目组可预览' };
+
+export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string; itemId: string }) {
+  const descriptionId = useId();
+  const [status, setStatus] = useState<ShareRead | null>(null);
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const readShare = useCallback((signal?: AbortSignal) =>
+    worksRead<ShareRead>(`/api/assets/library/share?content=${encodeURIComponent(itemId)}`, viewerId, signal),
+  [itemId, viewerId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+    readShare(signal).then(result => {
+      if (!controller.signal.aborted) setStatus(result);
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      if (error instanceof WorksClientError && error.code === 'WORK_PREVIEW_UNAVAILABLE') {
+        setStatus({ share: null });
+      } else {
+        setMessage(error instanceof WorksClientError ? error.message : '分享状态读取失败');
+      }
+    });
+    return () => controller.abort();
+  }, [readShare]);
+
+  const share = status?.share;
+  const operationKey = share ? `work:${share.workId}` : '';
+  const pending = operationKey ? pendingWorkOperations(viewerId).find(item => item.key === operationKey) : undefined;
+
+  async function save(next?: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      if (pending) {
+        await queryWorkOperation(viewerId, pending);
+      } else if (share && next !== undefined) {
+        if (next && !share.enableAudience) return;
+        await worksMutate(viewerId, operationKey, `/api/works/${encodeURIComponent(share.workId)}/lifecycle`, {
+          ...(next ? { action: 'set-audience', audience: share.enableAudience } : { action: 'withdraw' }),
+          expectedRevision: share.revision,
+          expectedMediaVersion: share.mediaVersion,
+        });
+      }
+      setStatus(null);
+      setStatus(await readShare());
+    } catch (error) {
+      setMessage(error instanceof WorksClientError ? error.message : '分享状态读取失败，请重试');
+      if (error instanceof WorksClientError && ['WORKS_VERSION_CHANGED', 'WORKS_AUDIENCE_CEILING'].includes(error.code)) {
+        setStatus(null);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!status) return (
+    <span className={styles.plazaShare} role="status">
+      {message || (busy ? '正在核对分享状态' : '正在读取分享状态')}
+      {message && <button type="button" onClick={() => void save()} disabled={busy}>重试</button>}
+    </span>
+  );
+  if (!share) return status.reason ? <small role="status">{status.reason}</small> : null;
+
+  const audience = share.sharedAudience || share.enableAudience;
+  return (
+    <span className={styles.plazaShare}>
+      <label className={styles.plazaShareLabel}>
+        <span>分享到广场</span>
+        <span className="toggle-switch">
+          <input type="checkbox" role="switch" checked={Boolean(share.sharedAudience)}
+            disabled={busy || Boolean(pending) || !audience} aria-busy={busy || undefined} aria-describedby={descriptionId}
+            onChange={event => void save(event.target.checked)} />
+          <span className="toggle-slider" />
+        </span>
+      </label>
+      <small role="status" id={descriptionId}>{busy ? '正在核对分享状态' : pending ? '分享结果待确认'
+        : message || (audience ? `${share.sharedAudience ? '' : '开启后'}${audienceLabel[audience]}` : share.reason)}</small>
+      {pending && <button type="button" onClick={() => void save()} disabled={busy}>核对结果</button>}
+    </span>
+  );
+}
