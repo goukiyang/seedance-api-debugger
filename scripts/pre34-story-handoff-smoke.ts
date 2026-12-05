@@ -55,6 +55,10 @@ assert.deepEqual(storyVideoRunForNode({ taskId: 'adopted-old', generationStatus:
   stableDownloadReady: true, videoSubmission: { requestId: 'new-request', taskId: 'new-task', state: 'accepted' },
   videoHistory: [{ taskId: 'new-task', status: 'running', previewAvailable: false, stableDownloadReady: false }],
 }), { requestId: 'new-request', taskId: 'new-task', status: 'running', provider: 'seedance', previewAvailable: false, stableDownloadReady: false });
+assert.deepEqual(storyVideoRunForNode({ taskId: 'adopted-old', generationStatus: 'succeeded', stableDownloadReady: true,
+  videoSubmission: { requestId: 'unknown-request', state: 'unconfirmed' },
+}, { requestId: 'old-request', taskId: 'adopted-old', status: 'succeeded', provider: 'seedance' }),
+{ requestId: 'unknown-request', taskId: undefined, status: 'unconfirmed', provider: 'seedance' });
 assert.equal(AUDIO_CAPABILITY.enabled, false);
 assert.equal(AUDIO_CAPABILITY.configured, false);
 assert.equal(AUDIO_CAPABILITY.quote, null);

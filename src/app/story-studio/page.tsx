@@ -28,7 +28,7 @@ async function readStoryVideoResults(user: SessionUser, documentId: string, node
   const shots = source?.data?.storyWorkflow?.shots || [];
   const taskIds = shots.slice(0, 30).flatMap(shot => {
     const video = graph.canvas?.nodes?.find(node => node.id === source?.data?.storyMediaNodes?.[shot.id] && node.type === 'video');
-    return runs?.[shot.id]?.taskId || storyVideoRunForNode(video?.data)?.taskId || [];
+    return storyVideoRunForNode(video?.data, runs?.[shot.id])?.taskId || [];
   });
   if (!taskIds.length) return null;
 

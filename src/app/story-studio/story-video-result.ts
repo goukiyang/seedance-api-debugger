@@ -25,12 +25,17 @@ export function storyVideoForDisplay(run: StoryVideoRun | undefined, results: Re
   return result ? { ...run, ...result } : run;
 }
 
-export function storyVideoRunForNode(data: Record<string, unknown> | undefined): StoryVideoRun | undefined {
-  if (!data) return undefined;
+export function storyVideoRunForNode(data: Record<string, unknown> | undefined, saved?: StoryVideoRun): StoryVideoRun | undefined {
+  if (!data) return saved;
   const submission = data.videoSubmission as {
     requestId?: string; taskId?: string; state?: string; generationPayload?: { settings?: { provider?: string } };
   } | undefined;
-  const taskId = submission?.taskId || (typeof data.taskId === 'string' ? data.taskId : undefined);
+  if (!submission?.requestId && saved) return saved;
+  const sameRequest = submission?.requestId === saved?.requestId;
+  const taskId = submission?.requestId
+    ? submission.taskId || (sameRequest ? saved?.taskId : undefined)
+    : typeof data.taskId === 'string' ? data.taskId : undefined;
+  if (saved && sameRequest && saved.taskId === taskId && submission?.state !== 'unconfirmed') return saved;
   if (!taskId && !submission?.requestId) return undefined;
   const settings = data.videoSettings as { provider?: string } | undefined;
   const history = Array.isArray(data.videoHistory) ? data.videoHistory.find(item => item.taskId === taskId) : undefined;

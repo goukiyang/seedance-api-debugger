@@ -606,8 +606,8 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
       if (!differences.length && (!references.length || previous.data.canvas_references)) {
         setFocusVideoId(previous.id); setNotice('画布视频节点已核对'); return previous.id;
       }
-      if (['queued', 'submitted', 'pending', 'running', 'processing', 'unconfirmed', 'uncertain'].includes(String(previous.data.generationStatus))
-        || (previous.data.videoSubmission as { state?: string } | undefined)?.state === 'unconfirmed') {
+      const original = storyVideoRunForNode(previous.data, current.current.videoRuns?.[shot.id]);
+      if (original && ['queued', 'submitted', 'accepted', 'pending', 'running', 'processing', 'unconfirmed', 'uncertain'].includes(original.status)) {
         throw Error('该镜头的原任务仍在处理，可继续编辑分镜，稍后再更新视频节点。');
       }
       setFocusVideoId(previous.id);
@@ -837,13 +837,14 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
       } catch (error) { errors.push(message(error)); }
     }
     for (const id of shotIds) {
-      const videoNode = snapshot.current?.canvas.nodes.find(node => node.id === current.current.mediaNodes[id]);
-      if (!videoNode) continue;
-      const run = videos[id] || storyVideoRunForNode(videoNode.data);
+      const videoNodeId = current.current.mediaNodes[id];
+      const videoNode = snapshot.current?.canvas.nodes.find(node => node.id === videoNodeId);
+      const run = storyVideoRunForNode(videoNode?.data, videos[id]);
       if (!run) continue;
       try {
         if (!run.taskId) {
-          const data = await request<{ state: string; task?: { id: string; local_status: string; provider_task_id?: string | null; error_code?: string | null } }>(`/api/tools/ultimate-canvas/video-submission?${new URLSearchParams({ document_id: documentId, node_id: videoNode.id, request_id: run.requestId })}`);
+          if (!videoNodeId) continue;
+          const data = await request<{ state: string; task?: { id: string; local_status: string; provider_task_id?: string | null; error_code?: string | null } }>(`/api/tools/ultimate-canvas/video-submission?${new URLSearchParams({ document_id: documentId, node_id: videoNodeId, request_id: run.requestId })}`);
           if (data.task) videos[id] = { ...run, taskId: data.task.id, status: videoReceptionStatus({ ...data.task, submission_unconfirmed: data.state === 'unconfirmed' }) };
         } else {
           const data = await request<{ task?: Record<string, unknown>; local_status?: string }>(`/api/${run.provider === 'volcengine_ip' ? 'ip/' : ''}video/status/${encodeURIComponent(run.taskId)}?refresh=true`);
@@ -923,25 +924,18 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
     if (kind === 'image') await guardOriginalImages(shots);
     if (kind === 'video') {
       for (const shot of shots) {
-        const originalRun = current.current.videoRuns?.[shot.id];
-        if (originalRun && originalRun.status !== 'failed') continue;
         const node = snapshot.current?.canvas.nodes.find(item => item.id === current.current.mediaNodes[shot.id]);
-        const submission = node?.data.videoSubmission as { requestId?: string; state?: string; taskId?: string; generationPayload?: { settings?: { provider?: string } } } | undefined;
-        const taskId = String(originalRun?.taskId || node?.data.taskId || submission?.taskId || '');
-        if (taskId || (submission?.requestId && !['not_sent', 'rejected'].includes(submission.state || ''))) {
-          const provider = originalRun?.provider || submission?.generationPayload?.settings?.provider || String((node?.data.videoSettings as { provider?: string })?.provider || 'seedance');
-          let status = 'unconfirmed';
-          if (taskId) {
-            const result = await request<{ task?: Record<string, unknown>; local_status?: string }>(`/api/${provider === 'volcengine_ip' ? 'ip/' : ''}video/status/${encodeURIComponent(taskId)}?refresh=true`);
-            status = videoReceptionStatus(result.task || result);
-          }
-          change({ ...current.current, videoRuns: { ...current.current.videoRuns, [shot.id]: { requestId: originalRun?.requestId || submission?.requestId || taskId, taskId: taskId || undefined, provider, status } } });
-          await save();
-        } else if (originalRun?.status === 'failed') {
-          // A historical local failure without upstream identity is not a safe retry receipt.
-          change({ ...current.current, videoRuns: { ...current.current.videoRuns, [shot.id]: { ...originalRun, status: 'unconfirmed' } } });
-          await save();
+        const saved = current.current.videoRuns?.[shot.id];
+        const original = storyVideoRunForNode(node?.data, saved);
+        if (!original || original === saved && original.status !== 'failed') continue;
+        const { taskId, provider } = original;
+        let status = original.status === 'failed' ? 'unconfirmed' : original.status;
+        if (taskId && original.status !== 'unconfirmed') {
+          const result = await request<{ task?: Record<string, unknown>; local_status?: string }>(`/api/${provider === 'volcengine_ip' ? 'ip/' : ''}video/status/${encodeURIComponent(taskId)}?refresh=true`);
+          status = videoReceptionStatus(result.task || result);
         }
+        change({ ...current.current, videoRuns: { ...current.current.videoRuns, [shot.id]: { ...original, status } } });
+        await save();
       }
     }
     const runs = kind === 'image' ? current.current.imageRuns : current.current.videoRuns;
@@ -1255,7 +1249,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
         {work.draft.shots.map((shot, index) => {
           const imageStatus = imageRunLabel[work.imageRuns?.[shot.id]?.status || 'not_sent'] || work.imageRuns?.[shot.id]?.status || '未派发';
           const videoNode = snapshot.current?.canvas.nodes.find(node => node.id === work.mediaNodes[shot.id]);
-          const run = work.videoRuns?.[shot.id] || storyVideoRunForNode(videoNode?.data);
+          const run = storyVideoRunForNode(videoNode?.data, work.videoRuns?.[shot.id]);
           const shownVideo = storyVideoForDisplay(run, savedVideoResults);
           const videoStatus = shownVideo?.status === 'succeeded'
             ? shownVideo.stableDownloadReady ? '原件就绪' : shownVideo.previewAvailable ? '可预览，原件准备中' : '已出片'
