@@ -623,6 +623,14 @@ export default {
     "current": "6f7d0922a77b78cd785dce1fd633f8efc52e2a7ce3e595b7f8d046f5ab3650d0"
   },
   // 0.155.0 works permissions, retained receipts, ranked snapshots and drained writer handoff.
+  "prisma/schema.prisma": {
+    "previous": "f87ea039805ff67ca569a2cd0f9b4ab4c01d37c07f5552999a8ea502816dbcd8",
+    "current": "5d272557c28bca86e39638ceec922c107e9e0e7a27c84242398f1b52c1e91919"
+  },
+  "prisma/migrations/20261204090000_works_plaza_rebuild/migration.sql": {
+    "previous": null,
+    "current": "d7061bd2b934bd2694aae7199acd21f2b69cb6f9b5931bdbc7c832196ddd6550"
+  },
   "scripts/process-image-studio.ts": {
     "previous": "156f8013abf0fda69839fe0671e658dd5e0af50ca122eba509517112f8599540",
     "current": "65fc204f2d1b00d43aae408644c3b4c01ca0cfdb3a24ee11e6bd7d0a24bea0f3"

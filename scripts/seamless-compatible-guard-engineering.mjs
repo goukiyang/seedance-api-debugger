@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import liveBridges from '../ops/release-engine/v1/seamless-bridges.mjs';
 import { readCurrentBuildEvidence, readCompatibleGuardEvidence, remapStartupRelease } from '../ops/release-engine/v1/seamless-web.mjs';
-import { REFERENCE_MEDIA_CHECKS, referenceMediaChecksFor, verifyReferenceMediaEngineering, assertSeamlessCompatible } from '../ops/release-engine/v1/seamless-policy.mjs';
+import { REFERENCE_MEDIA_CHECKS, referenceMediaChecksFor, verifyReferenceMediaEngineering, assertSeamlessCompatible, WORKS_PLAZA_MIGRATION } from '../ops/release-engine/v1/seamless-policy.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const readers = ['src/app/api/provider/reference-media/route.ts', 'src/lib/provider/reference-video-delivery.server.ts',
@@ -154,6 +156,26 @@ check('retired-explicit-source-is-removed-without-unpinning-other-startup-inputs
   assert.throws(() => remapStartupRelease(previous, f.main), /Startup reader missing/);
   const mapped = remapStartupRelease(previous, f.main, [removed]);
   assert.deepEqual(mapped.sourceSha256, { [readers[0]]: f.main.sourceFiles[readers[0]] });
+});
+check('works-plaza-admission-requires-exact-schema-and-retired-source-bridges', () => {
+  const f = fixture();
+  const retired = 'src/lib/works/recommendation-worker.ts';
+  const schema = 'prisma/schema.prisma';
+  const provenance = 'src/lib/image-studio/process-provenance.ts';
+  const paths = [schema, WORKS_PLAZA_MIGRATION, retired];
+  const pins = Object.fromEntries([...paths, provenance].map(name => [name, liveBridges[name]]));
+  const sources = side => Object.fromEntries(paths.filter(name => pins[name][side])
+    .map(name => [name, pins[name][side]]));
+  const old = { ...f.previous, source: 'd'.repeat(40), sourceFiles: sources('previous') };
+  const main = { ...f.main, sourceFiles: sources('current') };
+  const guard = { ...f.guard, sourceFiles: sources('current') };
+  const read = file => file.endsWith(provenance)
+    ? readFileSync(new URL('../' + provenance, import.meta.url)) : Buffer.from('{"version":"fixture"}');
+  const result = assertSeamlessCompatible({ releases: [old, f.previous] }, main, guard, read, pins, guard);
+  assert.deepEqual(result.stagedMigrations, [WORKS_PLAZA_MIGRATION]);
+  assert.deepEqual(result.retiredSourceFiles, [retired]);
+  assert.throws(() => assertSeamlessCompatible({ releases: [old, f.previous] }, main, guard, read,
+    { ...pins, [schema]: undefined }, guard), /needs staged compatibility: prisma\/schema\.prisma/);
 });
 function routingFixture() {
   const inputs = Object.fromEntries(REFERENCE_MEDIA_CHECKS.flatMap(check => check.inputs.map(name => [name, hash(name)])));
