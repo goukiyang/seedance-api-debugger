@@ -5039,7 +5039,9 @@
                 const currentNode = engine.nodes.get(nodeId);
                 if (current?.controller !== controller || current?.signature !== estimateSignature
                     || !currentNode || videoEstimateSignature(generationSettingsForNode(currentNode), nodeId) !== estimateSignature) return;
-                canvasRuntime.videoEstimates.set(nodeId, { signature: estimateSignature, status: 'failure' });
+                const definitive = error?.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
+                canvasRuntime.videoEstimates.set(nodeId, { signature: estimateSignature, status: 'failure', definitive,
+                    reason: definitive ? String(error.message || '当前生成条件不可用。') : '读取报价暂时失败，请重试。' });
                 renderGenerationNodeControls(nodeId);
             }
         }, 350);
@@ -5047,7 +5049,7 @@
     }
 
     function generationReferenceState(nodeId) {
-        const seen = new Set();
+        const seen = new Map();
         const data = engine.nodes.get(nodeId)?.data;
         const saved = data?.canvas_references?.items || [];
         const identity = item => `${item.kind || 'image'}:${item.assetId || item.referenceImageId || item.taskId || `node:${item.nodeId}`}`;
@@ -5098,14 +5100,23 @@
         });
         const detached = saved.filter(item => !item.sourceNodeId && !imported.some(plan => item.assetId && plan.assetId === item.assetId || item.referenceImageId && plan.referenceImageId === item.referenceImageId || item.taskId && plan.taskId === item.taskId))
             .map(item => ({ ...item, nodeId: `typed-reference-${item.assetId || item.referenceImageId || item.taskId}`, available: true, title: item.kind === 'image' ? '图片参考' : item.kind === 'video' ? '视频参考' : '音频参考' }));
-        const items = [...imported, ...detached, ...connected].map(item => ({ ...item, kind: item.kind || 'image',
-            available: item.available !== false && Boolean(item.assetId || item.referenceImageId || item.taskId),
-            preview: (item.kind || 'image') === 'image' && item.referenceImageId ? `/api/reference-images/${encodeURIComponent(item.referenceImageId)}/content?variant=thumbnail` : item.preview || '' })).filter(item => {
+        for (const [rows, origin] of [[imported, '素材库'], [detached, '已保存引用'], [connected, '画布连线']]) {
+            for (const item of rows) {
                 const key = identity(item);
-                if (seen.has(key)) return false;
-                seen.add(key);
-                return true;
-            }).sort((a, b) => (savedOrder.get(identity(a)) ?? saved.length) - (savedOrder.get(identity(b)) ?? saved.length));
+                const previous = seen.get(key);
+                if (previous) {
+                    if (!previous.origins.includes(origin)) previous.origins.push(origin);
+                    continue;
+                }
+                const kind = item.kind || 'image';
+                seen.set(key, { ...item, kind, origins: [origin],
+                    available: item.available !== false && Boolean(item.assetId || item.referenceImageId || item.taskId),
+                    preview: kind === 'image' && item.referenceImageId
+                        ? `/api/reference-images/${encodeURIComponent(item.referenceImageId)}/content?variant=thumbnail` : item.preview || '' });
+            }
+        }
+        const items = [...seen.values()].sort((a, b) =>
+            (savedOrder.get(identity(a)) ?? saved.length) - (savedOrder.get(identity(b)) ?? saved.length));
         return { items, imported };
     }
 
@@ -5709,6 +5720,7 @@
             const estimate = canvasRuntime.videoEstimates.get(nodeId);
             let estimateSignature = '';
             try { estimateSignature = videoEstimateSignature(settings, nodeId); } catch { /* Invalid input stays visibly unquoted. */ }
+            const rejected = settings.count === 1 && estimate?.signature === estimateSignature && estimate.status === 'failure';
             if (cost) {
                 if (priceStack && cost.parentElement !== priceStack) priceStack.appendChild(cost);
                 cost.classList.add('canvas-node-credits');
@@ -5721,10 +5733,22 @@
                     ? `已冻结 ${node.data.frozenCost}`
                     : estimate?.signature === estimateSignature && estimate.status === 'success'
                         ? `预计 ${estimate.estimatedCost} 点`
-                        : estimate?.signature === estimateSignature && estimate.status === 'failure' ? '报价失败 · 点击重查'
+                        : rejected ? estimate.definitive ? '报价被拒绝 · 查看原因' : '报价失败 · 点击重查'
                         : estimate?.signature === estimateSignature && estimate.status === 'pending' ? '正在报价' : '报价待确认';
-                cost.onclick = () => { canvasRuntime.videoEstimates.delete(nodeId); scheduleVideoEstimate(nodeId); };
-                cost.title = '点击重新读取当前模型的价格';
+                cost.onclick = () => {
+                    if (rejected && estimate.definitive && inspectorTrigger) {
+                        inspectorTab = 'references';
+                        inspector.querySelectorAll('[data-inspector-tab]').forEach(button =>
+                            button.setAttribute('aria-pressed', String(button.dataset.inspectorTab === inspectorTab)));
+                        engine.selectNode(nodeId);
+                        if (inspector.hidden) inspectorTrigger.click();
+                        else renderCanvasInspector();
+                    } else {
+                        canvasRuntime.videoEstimates.delete(nodeId);
+                        scheduleVideoEstimate(nodeId);
+                    }
+                };
+                cost.title = rejected ? estimate.reason : '点击重新读取当前模型的价格';
             }
             if (settings.model && settings.duration && settings.resolution) scheduleVideoEstimate(nodeId);
         }
@@ -7205,7 +7229,8 @@
                         const key = source?.referenceImageId ? `reference_image:${source.referenceImageId}` : source?.assetId ? `asset:${source.assetId}` : '';
                         const image = key ? `<button type="button" data-canvas-media-preview data-content-key="${escapeHtml(key)}" aria-label="预览此镜原图"><img loading="lazy" alt="" src="/api/content-reactions/media?key=${encodeURIComponent(key)}&amp;variant=thumbnail"></button>` : '';
                         const id = node.data.storyMediaNodes?.[shot.id];
-                        return `<li class="canvas-inspector-row">${image}<span>${index + 1}. ${escapeHtml(shot.title || '未命名镜头')}<small>${escapeHtml(source?.fileName || '')}</small></span><button type="button" data-inspector-action="${engine.nodes.has(id) ? 'focus' : 'story'}" data-target-node="${escapeHtml(id || '')}" data-shot-id="${escapeHtml(shot.id)}">定位</button></li>`;
+                        const label = [source?.fileName, key && key.slice(-6)].filter(Boolean).join(' · ');
+                        return `<li class="canvas-inspector-row">${image}<span>${index + 1}. ${escapeHtml(shot.title || '未命名镜头')}<small>${escapeHtml(label)}</small></span><button type="button" data-inspector-action="${engine.nodes.has(id) ? 'focus' : 'story'}" data-target-node="${escapeHtml(id || '')}" data-shot-id="${escapeHtml(shot.id)}">定位</button></li>`;
                     }).join('') + '</ul>';
                 }
                 if (!markup) markup = '<p>此节点没有可编辑的生成属性。</p>';
@@ -7215,14 +7240,26 @@
                 const limits = generation ? referenceMediaLimits(node) : {};
                 const counts = Object.entries(limits).filter(([, limit]) => limit > 0)
                     .map(([kind, limit]) => `${labels[kind]} ${items.filter(item => item.kind === kind && item.available).length}/${limit}`);
-                markup = counts.length ? `<p>${escapeHtml(counts.join(' · '))}</p>` : '';
+                const estimate = node.type === 'video' && canvasRuntime.videoEstimates.get(node.id);
+                const reason = estimate?.definitive ? estimate.reason : '';
+                const undersized = reason.includes('409600') ? items.filter(item => ['image', 'video'].includes(item.kind)
+                    && item.width > 0 && item.height > 0 && item.width * item.height < 409600) : [];
+                markup = reason ? `<p>${escapeHtml(reason)}</p>` : '';
+                if (undersized.length) markup += `<p>请替换：${escapeHtml(undersized.map(item => `${item.title}（${item.width}×${item.height}）`).join('、'))}</p>`;
+                if (counts.length) markup += `<p>${escapeHtml(counts.join(' · '))}</p>`;
                 markup += items.length ? '<ul>' + items.map(item => {
                     const key = item.taskId ? `video_task:${item.taskId}` : item.referenceImageId ? `reference_image:${item.referenceImageId}`
                         : item.assetId ? `asset:${item.assetId}` : '';
                     const preview = item.kind === 'image' && key ? `<img loading="lazy" alt="" src="/api/content-reactions/media?key=${encodeURIComponent(key)}&amp;variant=thumbnail">` : '';
-                    return `<li class="canvas-inspector-row">${preview}<span>${escapeHtml(item.title || labels[item.kind])}<small>${escapeHtml([labels[item.kind], item.sourceVersion, item.available ? '' : '未就绪'].filter(Boolean).join(' · '))}</small></span>${
+                    return `<li class="canvas-inspector-row">${preview}<span>${escapeHtml(item.title || labels[item.kind])}<small>${escapeHtml([labels[item.kind], String(item.sourceVersion || '').slice(-6),
+                        ...(item.origins || []), item.available ? '' : '未就绪'].filter(Boolean).join(' · '))}</small></span>${
                         key && item.available ? `<button type="button" data-canvas-media-preview data-content-key="${escapeHtml(key)}">预览</button>` : ''}</li>`;
                 }).join('') + '</ul>' : '<p>此节点还没有参考素材。</p>';
+                const availableImages = new Set(items.filter(item => item.available && item.kind === 'image').map(item => item.referenceImageId));
+                const usedMentions = new Set(String(node.data?.prompt || '').match(/@图[1-9]\d*/g) || []);
+                const bindings = node.data?.promptMentions?.items;
+                const missing = Array.isArray(bindings) ? bindings.filter(item => usedMentions.has(item?.token) && !availableImages.has(item.referenceImageId)) : [];
+                if (missing.length) markup += `<p>${escapeHtml(missing.map(item => item.token).join('、'))}的原素材已不在参考中，请重新添加或更新提示词。</p>`;
                 const importer = document.querySelector(`[data-node-id="${CSS.escape(node.id)}"] [data-generation-command="import-reference"]`);
                 if (generation && importer) markup += `<button type="button" data-inspector-action="import" ${importer.disabled ? 'disabled' : ''}>添加参考</button>`;
             } else {

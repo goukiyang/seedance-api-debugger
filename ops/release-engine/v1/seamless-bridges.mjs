@@ -138,10 +138,10 @@ export default {
     "previous": "366b97bc6ec6eef74a64e894241837902fb04aedd1792319862742a78387f2b1",
     "current": "7d6f3a63850cdc30b2dbae2fb6fb9540b023f48ee3ddac50da3b045fdd4fceb3"
   },
-  // A successful retry appends assets at the existing terminal output. Both versions read the same run and asset fields.
+  // Add the failing step name to quote errors. Flow runs and quote proof stay compatible.
   "src/lib/tools/toolflow-runtime.ts": {
-    "previous": "1dcaa3ce4b0fbe38353a253c6aae434f2a19349db29cb2c6381c8cd1d8244da6",
-    "current": "2300abb1a6c637aa96af90dd5a9f01dbbf3bddbc05cd4236cb75846bb9a871dd"
+    "previous": "2300abb1a6c637aa96af90dd5a9f01dbbf3bddbc05cd4236cb75846bb9a871dd",
+    "current": "b9a4f228cf6acf6c01daa965282cb6c1a9491a8fddf7b3d0c20f4848a9a0db7a"
   },
   // The review service uses separate, account-owned storage keys.
   "src/app/api/bridge/gpt-reviews/route.ts": {

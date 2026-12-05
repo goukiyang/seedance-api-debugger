@@ -3,11 +3,12 @@
 
     const ENDPOINT = '/api/tools/ultimate-canvas/document';
     const LAST_KEY = 'ultimate-canvas:last-library-document';
-    const labels = { rename: '重命名', duplicate: '创建副本', archive: '归档', restore: '恢复', restore_revision: '恢复版本' };
+    const labels = { rename: '重命名', duplicate: '创建副本', archive: '移至归档', restore: '恢复到使用中', restore_revision: '恢复版本' };
     let options, root, ui, dialog, projects = [], documents = [];
     let projectId = '', status = 'active', query = '', cursor = null, snapshot = '';
     let sequence = 0, loading = false, busy = false, timer, relativeTimeTimer, previousFocus;
     let lastId = '', retryList = null, dialogJob = null;
+    let parkedScroll = 0;
     const pendingMutations = new Map();
     let pendingCreate = null, historySequence = 0, historyState = null;
     let phase = 'initial', projectsReady = false, selectedInitialProject = false;
@@ -163,6 +164,8 @@
         ui.empty.hidden = true;
         ui.stateRetry.hidden = true;
         ui.stateNew.hidden = true;
+        ui.stateClear.hidden = true;
+        ui.stateAll.hidden = true;
         ui.state.setAttribute('aria-busy', String(loading));
         if (phase === 'initial' || loading) {
             ui.stateTitle.textContent = '正在加载画布';
@@ -181,6 +184,8 @@
                 : status === 'archived' ? '归档的画布会显示在这里。'
                     : projects.some(isCreatableProject) ? '在项目中新建第一张画布。' : '当前项目没有创建权限，请联系项目管理员。';
             ui.stateNew.hidden = Boolean(query) || status !== 'active' || !projects.some(isCreatableProject);
+            ui.stateClear.hidden = !query;
+            ui.stateAll.hidden = !projectId;
         }
         ui.stateRetry.disabled = busy || loading;
         ui.stateNew.disabled = busy || loading;
@@ -657,7 +662,7 @@
         if (canCreate()) ui.dialogProject.value = projectId;
         if (dialogJob.createRequest) ui.dialogProject.value = dialogJob.createRequest.projectId;
         ui.dialogDescription.hidden = action !== 'archive';
-        ui.dialogDescription.textContent = action === 'archive' ? '归档“' + (doc.title || '未命名画布') + '”？归档后不再显示在使用中列表，可在已归档中恢复。' : '';
+        ui.dialogDescription.textContent = action === 'archive' ? '将“' + (doc.title || '未命名画布') + '”移动到已归档？可从已归档恢复到使用中，素材和历史仍可查找。' : '';
         setDialogBusy(false);
         showPendingCreate(dialogJob);
         dialog.showModal();
@@ -883,7 +888,7 @@
         const searchLabel = el('label', 'uc-doc-field uc-doc-search');
         ui.search = el('input');
         ui.search.type = 'search';
-        ui.search.placeholder = '搜索画布';
+        ui.search.placeholder = '按画布名称搜索';
         ui.search.maxLength = 120;
         searchLabel.append(el('span', 'uc-doc-sr-only', '搜索画布'), ui.search);
         ui.search.addEventListener('input', () => {
@@ -932,7 +937,9 @@
         ui.stateDescription = el('p');
         ui.stateRetry = button('重新加载', refresh);
         ui.stateNew = button('新建画布', () => showDialog('new'), 'uc-doc-button uc-doc-primary');
-        ui.state.append(ui.stateTitle, ui.stateDescription, ui.stateRetry, ui.stateNew);
+        ui.stateClear = button('清空关键词', () => { ui.search.value = ''; return refresh(); });
+        ui.stateAll = button('在全部项目中找', () => { projectId = ''; return refresh(); });
+        ui.state.append(ui.stateTitle, ui.stateDescription, ui.stateRetry, ui.stateNew, ui.stateClear, ui.stateAll);
         ui.more = button('加载更多', () => load(true));
         ui.more.hidden = true;
         ui.count = el('span', 'uc-doc-count');
@@ -1091,7 +1098,18 @@
         }
         if (!lastId) lastId = idOf(current());
         root.focus({ preventScroll: true });
-        return refresh();
+        const previousFilters = !selection.projectId && snapshot === key() ? snapshot : '';
+        const previouslyOpened = previousFilters ? documents.length : 0;
+        root.scrollTop = 0;
+        const ready = await refresh();
+        if (ready && previousFilters && snapshot === previousFilters) {
+            while (!root.hidden && snapshot === previousFilters && key() === previousFilters && documents.length < previouslyOpened && cursor) {
+                const page = cursor;
+                if (!await load(true) || page === cursor) break;
+            }
+            if (!root.hidden && snapshot === previousFilters && key() === previousFilters) root.scrollTop = parkedScroll;
+        }
+        return ready;
     }
 
     function hide() {
@@ -1117,6 +1135,7 @@
         clearInterval(relativeTimeTimer);
         ++sequence;
         loading = false;
+        parkedScroll = root.scrollTop;
         root.hidden = true;
         document.body.classList.remove('canvas-library-open');
         backgroundInert.forEach((value, node) => { node.inert = value; });

@@ -1,11 +1,11 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '无限画布编辑与交付',
+  title: '画布列表与参考素材提示',
   outline: [
-    '分开保留各标签页的草稿，重开可核对原保存结果',
-    '在右侧详情查看节点参考和视频版本',
-    '分镜可直接移到指定位置'
+    '返回列表时恢复此前的搜索和浏览位置',
+    '参考列表显示素材来源，报价受限时可查看原因',
+    '工具流报价指出需要调整的步骤'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

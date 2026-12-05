@@ -14,7 +14,7 @@ function functionBody(source: string, signature: string, nextSignature: string) 
 
 const leave = functionBody(library, 'async function leave()', 'async function openDocument(');
 const initialCancel = functionBody(library, 'async function cancelInitialSelection(reason)', 'function mutationId()');
-const openDocument = functionBody(library, 'async function openDocument(doc, returning)', 'function returnToEditor(');
+const openDocument = functionBody(library, 'async function openDocument(doc,', 'function returnToEditor(');
 const mutate = functionBody(library, 'async function mutate(action, doc, title, job)', 'function setDialogBusy(');
 
 assert.match(leave, /options\.beforeLeave\(\)/, 'chooser exits preserve the app save/conflict guard');
@@ -25,6 +25,9 @@ assert.match(initialCancel, /closeLibraryLayer\(focusTarget\)/);
 assert.doesNotMatch(initialCancel, /createDocument\s*\(/, 'cancel never creates a document');
 assert.match(openDocument, /if \(!await leave\(\)\) return/);
 assert.match(openDocument, /idOf\(current\(\)\) !== idOf\(doc\)/);
+assert.match(openDocument, /options\.openDocument\(doc, \{ returning \}\)/);
+assert.match(library, /openDocument\(doc \|\| \{ id: lastId \}, \{ recent: true \}\)/);
+assert.match(library, /root\.scrollTop = parkedScroll/);
 assert.match(mutate, /base_revision: doc\.revision/);
 assert.match(mutate, /pendingMutations\.get\(attemptKey\)/);
 

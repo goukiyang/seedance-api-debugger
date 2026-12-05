@@ -938,8 +938,9 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
     ? '登录状态已变化，当前草稿仍保留，请重新登录后继续。'
     : userLoadError || (accountMismatch ? '当前登录账号无权继续这个故事，页面草稿仍保留。' : hasLoadedUser && !sessionUser ? '登录后才能读取故事，当前草稿不会清除。' : !sessionReady ? '正在确认登录状态' : '');
   function referenceButton(item: PickerItem, label: string, compact = false) {
+    const source = item.referenceImageId || item.assetId;
     return <button type="button" className={`${styles.referencePreview} ${compact ? styles.referencePreviewCompact : ''}`} onClick={() => setReferencePreview({ item, label })}>
-      <img src={item.thumbnailUrl || item.originalUrl} alt="" /><span>{label}</span><Eye size={16} />
+      <img src={item.thumbnailUrl || item.originalUrl} alt="" loading="lazy" /><span>{compact ? [item.fileName || label, source?.slice(-6)].filter(Boolean).join(' · ') : label}</span><Eye size={16} />
     </button>;
   }
   function generatedResults(targetId: string, label: string) {

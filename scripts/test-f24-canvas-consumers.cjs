@@ -320,6 +320,21 @@ test('actual collector retains connected video/audio identity and clears disconn
   engine.nodes.get('audio').data.assetId = 'audio-b'; delete engine.nodes.get('audio').data.sourceVersion;
   assert.equal(actual.canvasReferencesForNode('target').items[0].sourceVersion, undefined, 'old version is not borrowed by a replacement source');
 });
+test('same asset retains separate library and connected origins while quoting only one input', () => {
+  const target = { id: 'target', type: 'video', data: { planReferences: [
+    { nodeId: 'library-a', kind: 'image', assetId: 'asset-a', referenceImageId: 'ref-a' }
+  ] } };
+  const source = { id: 'source', type: 'image', data: { assetId: 'asset-a', referenceImageId: 'ref-a' } };
+  const engine = { nodes: new Map([[target.id, target], [source.id, source]]), connections: [{ from: source.id, to: target.id }] };
+  const context = vm.createContext({ engine, window: { UltimateCanvasGenerationNodes: workflow, UltimateCanvasGenerationInteractions: interactions } });
+  const actual = functions('public/tools/ultimate-canvas/app.js', ['generationReferenceState', 'generationReferenceItems',
+    'canvasReferencesForNode', 'referenceIdsFromNodeData', 'referenceUrlsFromNodeData', 'uniqueList'], context);
+  assert.deepEqual(plain(actual.generationReferenceItems(target.id).map(item => item.origins)), [['素材库', '画布连线']]);
+  assert.equal(actual.canvasReferencesForNode(target.id).items.length, 1);
+  engine.connections = [];
+  assert.deepEqual(plain(actual.generationReferenceItems(target.id).map(item => item.origins)), [['素材库']]);
+  assert.equal(actual.canvasReferencesForNode(target.id).items[0].assetId, source.data.assetId);
+});
 test('actual workspace consumer accepts server scope only and isolates account/document', () => {
   const runtime = { selectedProjectId: 'p', documentId: 'd', bootstrap: { user: { id: 'u' } },
     workspaceContext: { owner_id: 'u', project_id: 'p', document_id: 'd', workspace_key: 'uc2_' + 'a'.repeat(64) } };

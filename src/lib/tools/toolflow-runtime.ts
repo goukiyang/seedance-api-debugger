@@ -468,18 +468,29 @@ async function buildToolFlowQuote(
   for (const node of graph.nodes) {
     if (node.type !== 'flow-template') continue;
     if (retry && node.id !== retry.nodeId) continue;
-    const config = retry?.config || await resolveTemplate(tx, flow.owner_id, flow.owner_id, node, [], settings,
-      user as unknown as ImageStudioIdentity, { cloneReferenceAssets: false, allowUnknownModel: true, allowUnknownPrice: true });
+    const step = clean(node.data.title || node.data.label, `图片步骤 ${steps.length + 1}`);
+    let config: TemplateConfig;
+    try {
+      config = retry?.config || await resolveTemplate(tx, flow.owner_id, flow.owner_id, node, [], settings,
+        user as unknown as ImageStudioIdentity, { cloneReferenceAssets: false, allowUnknownModel: true, allowUnknownPrice: true });
+    } catch (error) {
+      if (!(error instanceof AuthError)) throw error;
+      throw new AuthError(`「${step}」 ${error.message}`, error.status);
+    }
     const api = await getImageGenerationSettingsForModel(config.model, tx);
     let pricing: Awaited<ReturnType<typeof withImagePricing>>;
     try { pricing = await withImagePricing(api, config.model, tx, undefined, { quality: config.quality, ratio: config.aspectRatio }); }
-    catch (error) { throw new AuthError(error instanceof Error ? error.message : '收费规则暂不可用，请重新报价', 409); }
+    catch (error) { throw new AuthError(`「${step}」 ${error instanceof Error ? error.message : '收费规则暂不可用，请重新报价'}`, 409); }
     if (pricing.quote?.charge.identity.billingMode === 'actual'
       || pricing.settings.modelCapabilities[config.model as keyof typeof pricing.settings.modelCapabilities]?.billingMode === 'actual') {
-      throw new AuthError('工具流仅支持原固定计费合同，当前实际费用模式不能在此提交。', 409);
+      throw new AuthError(`「${step}」 当前使用实际计费，工具流只支持固定点数。`, 409);
     }
     const rawPrice = pricing.quote ? pricing.quote.credits : settings.prices[config.model as keyof typeof settings.prices];
-    await assertToolFlowLegacyRoute(tx, config, rawPrice, Boolean(pricing.quote));
+    try { await assertToolFlowLegacyRoute(tx, config, rawPrice, Boolean(pricing.quote)); }
+    catch (error) {
+      if (!(error instanceof AuthError)) throw error;
+      throw new AuthError(`「${step}」 ${error.message}`, error.status);
+    }
     const count = retry ? retry.remaining : config.count;
     const scope = imageBillingScope(api);
     const contractDigest = createHash('sha256').update(stringify({ config, scope, api, count })).digest('hex');
