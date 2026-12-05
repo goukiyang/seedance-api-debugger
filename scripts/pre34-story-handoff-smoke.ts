@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { timingFromStory, validateStoryTiming } from '../src/app/story-studio/story-duration';
-import { attachStoryVideo, storyVideoDifferences, storyVideoReferences, type StoryCanvas } from '../src/app/story-studio/story-handoff';
+import { attachStoryVideo, recoverStoryShots, storyGenerationPrompt, storyVideoDifferences, storyVideoReferences, type StoryCanvas } from '../src/app/story-studio/story-handoff';
 import { storyVideoRunForNode } from '../src/app/story-studio/story-video-result';
 import type { PickerItem } from '../src/lib/assets/picker-types';
 import { AUDIO_CAPABILITY } from '../src/lib/provider/audio-contract';
 
 const shot = { id: 'shot-1', title: '雨夜', description: '寻找纸船', dialogue: '', imagePrompt: '纸船停在水面', videoPrompt: '纸船缓慢漂过水面', durationSeconds: 5 };
+assert.match(storyGenerationPrompt({ ...shot, dialogue: '灯亮了' }, 'video'), /对白：灯亮了/);
+assert.doesNotMatch(storyGenerationPrompt({ ...shot, dialogue: '灯亮了' }, 'image'), /灯亮了/);
+assert.deepEqual(recoverStoryShots('00:00–00:05 / 角色进门\n00:05–00:10 / 场景亮灯').map(shot => shot.durationSeconds), [5, 5]);
+assert.throws(() => recoverStoryShots('只有故事正文'), /镜头/);
 const shots = [shot, { ...shot, id: 'shot-2' }, { ...shot, id: 'shot-3' }];
 const timing = timingFromStory('总时长15秒，3x5秒。');
 assert.deepEqual(timing, { total: 15, count: 3, each: 5 });

@@ -10,7 +10,7 @@ import { sumCredits } from '@/lib/credits/precision';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowDown, ArrowUp, Clapperboard, Eye, ImagePlus, Plus, RefreshCw, Save, Trash2, WandSparkles } from 'lucide-react';
-import { buildStoryPrompt, parseStoryShots, recoverStoryShots, validateStoryDraft, parseStoryMaterials, composeStoryShot, separateStoryPrompt, storyGenerationPrompt, type StoryMaterial, type StoryDraft, type StoryShot } from '@/lib/story-workflow';
+import { buildStoryPrompt, parseStoryShots, validateStoryDraft, parseStoryMaterials, composeStoryShot, separateStoryPrompt, type StoryMaterial, type StoryDraft, type StoryShot } from '@/lib/story-workflow';
 import { canvasImageReferencePolicy } from '@/lib/canvas-image-references';
 import { canvasWorkspaceHeaders, isCanvasWorkspaceKey, type CanvasWorkspaceContext } from '@/components/canvas-workspace-client';
 import { IMAGE_STUDIO_MODELS, IMAGE_STUDIO_MODEL_LABELS, IMAGE_STUDIO_MODEL_QUALITY_OPTIONS, imageStudioModelForNewSelection, IMAGE_STUDIO_QUALITY_LABELS, imageResolutionOptions, imageStudioNewQualityOptions, imageStudioQualityLabel } from '@/lib/image-studio/model-catalog';
@@ -27,7 +27,7 @@ import type { PickerItem } from '@/lib/assets/picker-types';
 import type { ContentKey } from '@/lib/content-reactions/types';
 import styles from './story-studio.module.css';
 import { timingFromStory, validateStoryTiming } from './story-duration';
-import { attachStoryVideo, storyVideoDifferences, storyVideoReferences, type StoryCanvas as Snapshot } from './story-handoff';
+import { attachStoryVideo, recoverStoryShots, storyGenerationPrompt, storyVideoDifferences, storyVideoReferences, type StoryCanvas as Snapshot } from './story-handoff';
 import { CANVAS_REFERENCES_CAPABILITY, normalizeCanvasReferences } from '@/lib/canvas-references';
 import { STUDIO_TEXT_MODELS, isStudioTextModel } from '@/lib/template-studio/text-models';
 import { STORY_TEXT_CLIENT_WAIT_MS } from '@/lib/story-text-contract';
@@ -1024,7 +1024,12 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
     };
     const quotes: NonNullable<Awaited<ReturnType<typeof prepareQuote>>>[] = [];
     for (const shot of selected) {
-      const quote = await prepareQuote(shot);
+      const quote = await prepareQuote(shot).catch(cause => {
+        const reason = message(cause);
+        const referenceNames = /参考|原件/.test(reason)
+          ? [current.current.references[shot.id], ...boundReferences(shot)].flatMap(item => item?.fileName ? [item.fileName] : []) : [];
+        throw Error(`「${shot.title}」${reason}${referenceNames.length ? `。本镜引用 ${[...new Set(referenceNames)].join('、')}` : ''}`);
+      });
       if (!quote) { setNotice('已取消准备，本次没有派发生成任务'); return; }
       quotes.push(quote);
     }

@@ -1,4 +1,4 @@
-import type { StoryShot } from '@/lib/story-workflow';
+import { parseStoryShots, storyGenerationPrompt as baseStoryGenerationPrompt, STORY_WORKFLOW_LIMITS, type StoryShot } from '@/lib/story-workflow';
 import type { PickerItem } from '@/lib/assets/picker-types';
 import { normalizeCanvasReferences } from '@/lib/canvas-references';
 
@@ -8,6 +8,26 @@ export type StoryCanvas = { context?: { project_id?: string; video_card_id?: str
 }; [key: string]: unknown };
 
 type VideoSettings = { model?: string; provider?: string; ratio?: string; resolution?: string; generateAudio?: boolean };
+
+export function storyGenerationPrompt(shot: StoryShot, kind: 'image' | 'video'): string {
+  const prompt = baseStoryGenerationPrompt(shot, kind);
+  const dialogue = kind === 'video' && shot.dialogue.trim();
+  return dialogue && !prompt.includes(`对白：${dialogue}`) ? [prompt, `对白：${dialogue}`].filter(Boolean).join('\n') : prompt;
+}
+
+export function recoverStoryShots(content: string): StoryShot[] {
+  const fenced = /^\s*```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/i.exec(content);
+  if (fenced) return parseStoryShots(fenced[1]);
+  if (content.length > STORY_WORKFLOW_LIMITS.textInterfaceChars) throw Error('返回稿过长，请按镜头分段整理');
+  const timed = Array.from(content.matchAll(/^[ \t]*(?:[-*][ \t]*)?(\d{1,2}):([0-5]\d)[ \t]*[-–—~至][ \t]*(\d{1,2}):([0-5]\d)[ \t]*(?:\/|[:：])?[ \t]*/gm));
+  const shots = timed.map((mark, index) => {
+    const end = Number(mark[3]) * 60 + Number(mark[4]), start = Number(mark[1]) * 60 + Number(mark[2]);
+    const description = content.slice(mark.index! + mark[0].length, timed[index + 1]?.index ?? content.length).trim();
+    return { id: `shot-${index + 1}`, title: `镜头 ${index + 1}`, description, dialogue: '',
+      imagePrompt: description, videoPrompt: description, durationSeconds: end - start };
+  });
+  return parseStoryShots(JSON.stringify({ shots }));
+}
 
 export function storyVideoReferences(items: Array<PickerItem | undefined>) {
   const references = new Map<string, PickerItem>();

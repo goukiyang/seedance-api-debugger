@@ -5,8 +5,6 @@ const {
   parseStoryShots,
   StoryWorkflowError,
   validateStoryDraft,
-  storyGenerationPrompt,
-  recoverStoryShots,
 } = workflow;
 
 const emptyShot = (overrides = {}) => ({
@@ -19,11 +17,6 @@ const emptyShot = (overrides = {}) => ({
   durationSeconds: 5,
   ...overrides,
 });
-
-assert.match(storyGenerationPrompt(emptyShot({ dialogue: '灯亮了' }), 'video'), /对白：灯亮了/);
-assert.doesNotMatch(storyGenerationPrompt(emptyShot({ dialogue: '灯亮了' }), 'image'), /灯亮了/);
-assert.deepEqual(recoverStoryShots('00:00–00:05 / 角色进门\n00:05–00:10 / 场景亮灯').map(shot => shot.durationSeconds), [5, 5]);
-assert.throws(() => recoverStoryShots('只有故事正文'), /镜头/);
 
 const draft = validateStoryDraft({
   version: 1,
