@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const library = readFileSync('public/tools/ultimate-canvas/document-library.js', 'utf8');
 const styles = readFileSync('public/tools/ultimate-canvas/document-library.css', 'utf8');
+const canvas = readFileSync('public/tools/ultimate-canvas/index.html', 'utf8');
 
 function functionBody(source: string, signature: string, nextSignature: string) {
   const start = source.indexOf(signature);
@@ -28,6 +29,8 @@ assert.match(openDocument, /idOf\(current\(\)\) !== idOf\(doc\)/);
 assert.match(openDocument, /options\.openDocument\(doc, \{ returning \}\)/);
 assert.match(library, /openDocument\(doc \|\| \{ id: lastId \}, \{ recent: true \}\)/);
 assert.match(library, /root\.scrollTop = parkedScroll/);
+assert.match(canvas, /id="user-avatar"[^>]*><\/div>\s*<\/div>\s*<button[^>]*id="btn-canvas-inspector"/,
+  'the inspector trigger is outside the hidden placeholder controls');
 assert.match(mutate, /base_revision: doc\.revision/);
 assert.match(mutate, /pendingMutations\.get\(attemptKey\)/);
 

@@ -1157,6 +1157,7 @@ button.context-status:disabled { opacity: 0.55; cursor: wait; }
     border-left: 1px solid #3b3648;
 }
 .canvas-inspector[hidden] { display: none; }
+#btn-canvas-inspector { flex-shrink: 0; margin-inline-start: 8px; }
 .canvas-inspector-head, .canvas-inspector-tabs {
     display: flex; align-items: center; gap: 6px; padding: 14px 14px 10px;
 }
