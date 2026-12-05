@@ -21,6 +21,64 @@ function functions(file, names, context) {
 }
 const tests = [], test = (name, run) => tests.push({ name, run });
 const plain = value => JSON.parse(JSON.stringify(value));
+test('canvas draft recovery keeps other pages and legacy data after a successful save', () => {
+  const localStorage = Object.create(null, {
+    getItem: { value(key) { return this[key] ?? null; } },
+    setItem: { value(key, value) { this[key] = value; } },
+    removeItem: { value(key) { delete this[key]; } }
+  });
+  const page = (canvasDraftPageId, projectId = 'project') => {
+    const context = vm.createContext({ canvasDraftPageId, localStorage, showCanvasNotice: assert.fail,
+      canvasRuntime: { bootstrap: { user: { id: 'designer' } }, selectedProjectId: projectId,
+        documentId: 'canvas', documentRevision: 3 } });
+    return functions('public/tools/ultimate-canvas/app.js', ['draftStorageKey', 'canvasPageDraftKey',
+      'clearCanvasPageDraft', 'readCanvasRecoveryDrafts', 'clearRecoveredCanvasDraft', 'cacheCanvasDraft'], context);
+  };
+  const snapshot = text => ({ request: { document_id: 'canvas', project_id: 'project', document_json: text } });
+  const pageA = page('page-a');
+  const pageB = page('page-b');
+  assert.ok(pageA.cacheCanvasDraft(snapshot('A')));
+  assert.ok(pageB.cacheCanvasDraft(snapshot('B')));
+  const legacyKey = pageA.draftStorageKey();
+  localStorage.setItem(legacyKey, JSON.stringify({ ...snapshot('legacy'), baseRevision: 3, savedAt: 0 }));
+  pageA.clearCanvasPageDraft();
+  assert.equal(localStorage.getItem(pageA.canvasPageDraftKey()), null);
+  assert.ok(localStorage.getItem(legacyKey));
+  const reopened = page('reopened');
+  const recovery = reopened.readCanvasRecoveryDrafts('canvas', 'A');
+  assert.deepEqual(Array.from(recovery, item => item.request.document_json), ['legacy', 'B']);
+  assert.equal(page('other', 'other-project').readCanvasRecoveryDrafts('canvas', 'A').length, 0);
+  pageB.cacheCanvasDraft(snapshot('B changed after recovery was offered'));
+  reopened.clearRecoveredCanvasDraft(recovery.at(-1));
+  assert.ok(localStorage.getItem(pageB.canvasPageDraftKey()));
+  const latest = reopened.readCanvasRecoveryDrafts('canvas', 'A').at(-1);
+  assert.ok(reopened.cacheCanvasDraft(latest));
+  reopened.clearRecoveredCanvasDraft(latest);
+  assert.equal(localStorage.getItem(pageB.canvasPageDraftKey()), null);
+  assert.equal(JSON.parse(localStorage.getItem(reopened.canvasPageDraftKey())).request.document_json,
+    'B changed after recovery was offered');
+});
+test('a running video leaves independent assets writable while shared graph changes stay protected', () => {
+  const canvasRuntime = { documentWritable: true, pendingGenerationSubmissions: { size: () => 0 } };
+  const node = { id: 'video', data: { generationStatus: 'running' } };
+  const nextShot = { id: 'next-shot', data: {} };
+  const context = vm.createContext({ canvasRuntime, engine: { nodes: new Map([[node.id, node]]) },
+    roleJoinPending: () => false, workflowHub: null, hasCurrentGenerationSubmission: () => false,
+    CSS: { escape: id => id }, document: { querySelector: () => null } });
+  const { canvasWriteAllowed, graphEditAllowed, nodeEditAllowed } = functions('public/tools/ultimate-canvas/app.js',
+    ['canvasWriteAllowed', 'graphEditAllowed', 'nodeHasActiveGeneration', 'nodeEditAllowed'], context);
+  assert.equal(canvasWriteAllowed(), true);
+  assert.equal(graphEditAllowed(), false);
+  assert.equal(nodeEditAllowed(node), false);
+  assert.equal(nodeEditAllowed(nextShot), true);
+  for (const blocked of ['contextSwitching', 'documentRestoring', 'documentOperation', 'failedSaveRequest', 'saveConflict', 'uploadsInFlight']) {
+    canvasRuntime[blocked] = true;
+    assert.equal(canvasWriteAllowed(), false, blocked);
+    delete canvasRuntime[blocked];
+  }
+  canvasRuntime.documentWritable = false;
+  assert.equal(canvasWriteAllowed(), false);
+});
 test('story reentry reads authorized saved video tasks without changing the draft or original receipt', async () => {
   const user = { id: 'author' };
   const run = { requestId: 'original', taskId: 'old-video', provider: 'seedance', status: 'running' };
@@ -122,10 +180,11 @@ test('a returning canvas reads model availability for its account through the ex
   assert.equal(authorizations.length, 2);
 });
 test('canvas opening leaves the library idle and the visible pane rejects data from the previous project', async () => {
-  const runtime = { bootstrapLoaded: true, selectedProjectId: 'old', bootstrap: { user: { id: 'designer' } }, libraryReads: new Map() };
+  const runtime = { bootstrapLoaded: true, documentLoaded: true, selectedProjectId: 'old', bootstrap: { user: { id: 'designer' } }, libraryReads: new Map() };
   const panels = { 'assets-panel-body': {}, 'history-panel-body': {} };
   const requests = [];
   const context = vm.createContext({ canvasRuntime: runtime, activePanel: null,
+    canvasWorkspaceKey: () => '',
     document: { getElementById: id => panels[id] },
     fetchLibraryItems: query => new Promise(resolve => requests.push({ query, resolve })),
     renderLibraryItems: (panel, items) => { panel.rows = items; } });
@@ -145,13 +204,47 @@ test('canvas opening leaves the library idle and the visible pane rejects data f
   assert.equal(panels['assets-panel-body'].rows, undefined);
   requests[1].resolve(['current asset']);
   await current;
-  assert.deepEqual(panels['assets-panel-body'].rows, ['current asset']);
+  assert.deepEqual(plain(panels['assets-panel-body'].rows), ['current asset']);
   context.activePanel = 'history-panel';
   const history = actual.loadLibraryPanels();
   assert.equal(requests[2].query.type, 'video');
   requests[2].resolve(['current task']);
   await history;
-  assert.deepEqual(panels['history-panel-body'].rows, ['current task']);
+  assert.deepEqual(plain(panels['history-panel-body'].rows), ['current task']);
+});
+test('opening a canvas queries the original save receipt and retains edits after it', async () => {
+  const document = { id: 'canvas', project_id: 'project', document_json: '{}', title: 'Board' };
+  const acknowledged = { attempt: { mutationId: 'save-7', editSequence: 7 }, editSequence: 7, request: { title: 'Saved at 7' } };
+  const newer = { attempt: acknowledged.attempt, editSequence: 8, request: { title: 'Draft 8' } };
+  const cleared = [];
+  let draft = acknowledged;
+  let receipt = { mutation_id: 'save-7', revision: 17 };
+  const context = vm.createContext({ URLSearchParams, readCanvasRecoveryDrafts: () => [draft], clearRecoveredCanvasDraft: item => cleared.push(item),
+    requestJson: async (url, options) => {
+      assert.equal(url, '/api/tools/ultimate-canvas/document?document_id=canvas&project_id=project&save_receipt=save-7');
+      assert.equal(options.method, undefined);
+      return { receipt };
+    } });
+  const { resolveCanvasRecoveryDraft } = functions('public/tools/ultimate-canvas/app.js', ['resolveCanvasRecoveryDraft'], context);
+  assert.equal(await resolveCanvasRecoveryDraft(document), null);
+  assert.deepEqual(cleared, [acknowledged]);
+  draft = newer;
+  assert.deepEqual(plain(await resolveCanvasRecoveryDraft(document)), { ...newer, baseRevision: 17 });
+  receipt = null;
+  assert.equal(await resolveCanvasRecoveryDraft(document), newer);
+  assert.equal(cleared.length, 1);
+});
+test('one move to slot two and one undo preserve all nine existing story shot identities', () => {
+  const original = Array.from({ length: 9 }, (_, index) => ({ id: String(index + 1).padStart(2, '0') }));
+  const runtime = { current: { draft: { shots: original } } };
+  const context = vm.createContext({ current: runtime, previousShotOrder: [], updateDraft: draft => { runtime.current.draft = draft; },
+    setPreviousShotOrder: ordered => { context.previousShotOrder = ordered; } });
+  const { moveShot, undoShotMove } = functions('src/app/story-studio/story-studio.tsx', ['moveShot', 'undoShotMove'], context);
+  moveShot(7, -6);
+  assert.deepEqual(plain(runtime.current.draft.shots.map(shot => shot.id)), ['01', '08', '02', '03', '04', '05', '06', '07', '09']);
+  assert.equal(runtime.current.draft.shots[1], original[7]);
+  undoShotMove();
+  assert.deepEqual(plain(runtime.current.draft.shots), original);
 });
 test('the actual canvas text route rejects a withdrawn model before sending the prompt', async () => {
   const calls = [];
@@ -553,7 +646,7 @@ test('actual reopened upload follows the original file, receipt and target witho
       canvasRuntime: { documentId: 'canvas-a', selectedProjectId: 'project-a', selectedVideoCardId: 'card-a' },
       engine: { nodes: new Map(), performUserEdit: (_name, operation) => operation() },
       uploadContextKey: () => sameContext ? 'original-context' : 'new-context',
-      graphEditAllowed: () => true, canvasWorkspaceKey: () => 'from-server',
+      canvasWriteAllowed: () => true, canvasWorkspaceKey: () => 'from-server',
       workspaceHeaders: node => ({ 'x-canvas-node-id': node }),
       requestJson: async url => {
         operations.push('lookup');

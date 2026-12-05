@@ -150,10 +150,10 @@
             node.setAttribute('aria-disabled', String(busy || loading || stale || phase === 'error'));
             node.tabIndex = busy || loading || stale || phase === 'error' ? -1 : 0;
         });
-        const resume = status === 'active' && !stale && documents.find(doc => idOf(doc) === lastId && doc.status === 'active');
-        ui.resume.hidden = !resume;
-        ui.resume.disabled = busy || loading || phase === 'error';
-        ui.resume.textContent = resume ? '继续上次：' + (resume.title || '未命名画布') : '';
+        const resume = documents.find(doc => idOf(doc) === lastId && doc.status === 'active');
+        ui.resume.hidden = !lastId || status !== 'active';
+        ui.resume.disabled = busy || loading;
+        ui.resume.textContent = resume && !stale ? '继续上次：' + (resume.title || '未命名画布') : '继续编辑上次画布';
         ui.message.textContent = loading ? '正在加载画布…' : stale && documents.length ? '下方保留上次列表，请重试加载当前筛选。' : '';
         renderState();
     }
@@ -498,8 +498,8 @@
         try { window.sessionStorage.setItem(LAST_KEY, lastId); } catch { /* Storage is optional. */ }
     }
 
-    async function openDocument(doc, returning) {
-        if (busy || (!returning && (loading || snapshot !== key() || phase === 'error'))) return false;
+    async function openDocument(doc, { returning = false, recent = false } = {}) {
+        if (busy || (!returning && !recent && (loading || snapshot !== key() || phase === 'error'))) return false;
         if (!idOf(doc)) return false;
         if (doc.status && doc.status !== 'active') { announce('请先恢复画布，再打开编辑。'); return false; }
         busy = true;
@@ -511,7 +511,7 @@
         updateControls();
         try {
             if (!await leave()) return;
-            if ((await options.openDocument(doc)) === false) throw new Error('Open declined');
+            if ((await options.openDocument(doc, { returning })) === false) throw new Error('Open declined');
             if (idOf(current()) !== idOf(doc)) throw new Error('Document not loaded');
             remember(doc);
             busy = false;
@@ -525,13 +525,13 @@
         const doc = current();
         // The current editor may be outside the selected project, search or archive tab.
         // Reopen through the parent to revalidate access and restore writable state.
-        if (idOf(doc)) return openDocument(doc, true);
+        if (idOf(doc)) return openDocument(doc, { returning: true });
         return cancelInitialSelection(reason);
     }
 
     async function cancelInitialSelection(reason) {
         if (busy || dialog.open) return false;
-        if (idOf(current())) return openDocument(current(), true);
+        if (idOf(current())) return openDocument(current(), { returning: true });
         if (typeof options.onInitialCancel !== 'function') {
             ui.errorText.textContent = '暂时无法安全返回。请选择已有画布，或稍后重试。';
             ui.error.hidden = false;
@@ -691,7 +691,34 @@
             detail.append(el('strong', '', '版本 ' + revision.revision), el('p', '', revision.title || '未命名画布'), timeControl(revision.created_at));
             row.append(detail);
             if (revision.revision === historyState.doc.revision) row.append(el('span', 'uc-doc-count', '当前版本'));
-            else row.append(button('恢复', () => {
+            else row.append(button('预览', async () => {
+                const token = ++historySequence;
+                dialogJob.action = 'preview_revision';
+                ui.historyBack.hidden = false;
+                ui.history.replaceChildren(el('p', '', '正在读取版本差异…'));
+                const params = new URLSearchParams({ document_id: idOf(historyState.doc), preview_revision: revision.revision });
+                try {
+                    const { preview } = await options.requestJson(ENDPOINT + '?' + params, { cache: 'no-store' });
+                    if (token !== historySequence || !dialog.open || dialogJob.action !== 'preview_revision') return;
+                    if (preview?.revision !== revision.revision) throw new Error('版本预览暂不可用。');
+                    ui.history.replaceChildren(el('h3', '', '版本 ' + preview.revision + ' · ' + preview.title),
+                        el('p', '', preview.node_count + ' 个节点，' + preview.connection_count + ' 条连线。与当前版本 ' + preview.current_revision + ' 对比。'));
+                    const changes = el('ul');
+                    for (const item of preview.changes) changes.append(el('li', '', item.title + ' · ' + item.change));
+                    if (preview.change_count > preview.changes.length) changes.append(el('li', '', '另有 ' + (preview.change_count - preview.changes.length) + ' 项变化'));
+                    ui.history.append(preview.change_count ? changes : el('p', '', '未发现镜头文字、规格或引用差异。'));
+                    ui.history.append(button('恢复这个版本', () => confirmRevisionRestore(revision)));
+                } catch (error) {
+                    if (token === historySequence && dialog.open && dialogJob.action === 'preview_revision') {
+                        ui.history.replaceChildren(el('p', '', errorMessage(error, '读取版本预览')));
+                    }
+                }
+            }));
+            list.append(row);
+        });
+        ui.history.append(list);
+
+        function confirmRevisionRestore(revision) {
                 dialogJob.action = 'restore_revision';
                 dialogJob.targetRevision = revision.revision;
                 dialogJob.mutationId = null;
@@ -702,10 +729,7 @@
                 ui.dialogDescription.textContent = '恢复到版本 ' + revision.revision + '（' + exactTimeLabel(revision.created_at) + '）？当前画布内容将被此版本替换。';
                 setDialogBusy(false);
                 ui.cancel.focus();
-            }));
-            list.append(row);
-        });
-        ui.history.append(list);
+        }
     }
 
     async function loadHistory() {
@@ -888,7 +912,7 @@
         subbar.append(tabs, el('span', 'uc-doc-sort', '最近更新优先'));
         ui.resume = button('', () => {
             const doc = documents.find(item => idOf(item) === lastId && item.status === 'active');
-            if (doc) openDocument(doc);
+            if (lastId) openDocument(doc || { id: lastId }, { recent: true });
         }, 'uc-doc-resume');
         ui.resume.hidden = true;
         ui.error = el('div', 'uc-doc-error');

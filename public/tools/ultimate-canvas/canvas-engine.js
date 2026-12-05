@@ -434,6 +434,16 @@ class CanvasEngine {
             const my = (e.clientY - cr.top - this.offsetY) / this.scale;
             const sp = this._getConnectorPos(this.connectionStartConnector);
             this._setPath(this.tempConnectionLine, sp.x, sp.y, mx, my);
+            const connector = this._connectorFromPoint(e.clientX, e.clientY);
+            if (this.hoveredConnectionPort !== connector) {
+                this.hoveredConnectionPort?.classList.remove('valid-connection-target', 'invalid-connection-target');
+                this.hoveredConnectionPort = connector;
+                if (connector && connector !== this.connectionStartConnector) {
+                    const pair = this._connectionPair(this.connectionStartConnector, connector);
+                    const valid = pair && !this._connectionValidationError(pair.fromId, pair.toId);
+                    connector.classList.add(valid ? 'valid-connection-target' : 'invalid-connection-target');
+                }
+            }
         }
     }
 
@@ -466,7 +476,8 @@ class CanvasEngine {
             const startConnector = this.connectionStartConnector;
             if (conn && conn !== startConnector) {
                 const pair = this._connectionPair(startConnector, conn);
-                if (pair && pair.fromId !== pair.toId) this.performUserEdit('连接节点', () => this._createConnection(pair.fromId, pair.toId));
+                if (pair) this.performUserEdit('连接节点', () => this._createConnection(pair.fromId, pair.toId));
+                else this._showNodeIssue(conn.closest('.canvas-node')?.dataset.nodeId, '请连接一个输出端口和一个输入端口。');
             } else if (conn === startConnector || !target?.closest('.canvas-node')) {
                 const startId = startConnector?.closest('.canvas-node')?.dataset.nodeId;
                 if (startId) {
@@ -1690,7 +1701,7 @@ class CanvasEngine {
         const issue = this._connectionValidationError(fromId, toId);
         if (issue) {
             if (options.showError !== false) this._showNodeIssue(toId, issue.message);
-            if (options.notify !== false) this.onConnectionRejected?.(fromId, toId, issue.reason);
+            if (options.notify !== false) this.onConnectionRejected?.(fromId, toId, issue.reason, issue.message);
             return false;
         }
         const lineId = `conn-${fromId}-${toId}`;
@@ -1768,7 +1779,7 @@ class CanvasEngine {
         const endRole = endConnector.classList.contains('input') ? 'input' : 'output';
         if (startRole === 'output' && endRole === 'input') return { fromId: startId, toId: endId };
         if (startRole === 'input' && endRole === 'output') return { fromId: endId, toId: startId };
-        return { fromId: startId, toId: endId };
+        return null;
     }
     _updateConnections() {
         // Tool-flow rebuilding can replace the in-memory connection list while
@@ -1800,6 +1811,8 @@ class CanvasEngine {
         this.connectionStartConnector = null;
         this.tempConnectionLine?.remove();
         this.tempConnectionLine = null;
+        this.hoveredConnectionPort?.classList.remove('valid-connection-target', 'invalid-connection-target');
+        this.hoveredConnectionPort = null;
     }
     _bezier(x1, y1, x2, y2) {
         const dx = Math.abs(x2 - x1) * 0.5;

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=generation-selection-layer-1">
+    <link rel="stylesheet" href="styles.css?v=canvas-workflow-reliability-1">
     <link rel="stylesheet" href="/styles/loading.css?v=0.36.1">
     <link rel="stylesheet" href="style-gallery.css?v=20261006-unified-likes">
     <link rel="stylesheet" href="like-button.css?v=20261006-unified-likes">
@@ -58,6 +58,7 @@
                     <line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>
                 </svg>
             </button>
+            <button type="button" class="header-btn" id="btn-canvas-inspector" aria-controls="canvas-inspector" aria-expanded="false">详情</button>
             <button class="header-btn icon-btn is-coming-soon" id="btn-share" title="分享待接入" data-coming-soon="分享链接还没有接入后台权限校验，当前不会生成公开分享地址。">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
@@ -104,7 +105,7 @@
                     <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
                 </svg>
             </button>
-            <button class="toolbar-btn" id="tool-help" data-tooltip="帮助" data-help-tip="当前版本读取后台 GPT-5.5、图形生成和默认视频 API 配置；图片和视频会带项目、视频卡、点数来源提交。">
+            <button class="toolbar-btn" id="tool-help" data-tooltip="帮助" data-help-tip="空格加拖动可平移画布；从左侧添加节点。模型以节点菜单为准，原任务和结果可在节点的生成记录查看。">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
                 </svg>
@@ -401,17 +402,26 @@
             </button>
         </div>
         <canvas id="canvas-minimap" width="240" height="160" hidden aria-label="画布小地图" tabindex="0"></canvas>
+        <aside id="canvas-inspector" class="canvas-inspector" aria-label="节点详情" hidden>
+            <div class="canvas-inspector-head"><h2 id="canvas-inspector-title">节点详情</h2><button type="button" data-inspector-close aria-label="关闭详情">×</button></div>
+            <div class="canvas-inspector-tabs" role="group" aria-label="查看节点详情">
+                <button type="button" data-inspector-tab="spec" aria-pressed="true">属性</button>
+                <button type="button" data-inspector-tab="references" aria-pressed="false">参考</button>
+                <button type="button" data-inspector-tab="results" aria-pressed="false">版本</button>
+            </div>
+            <div class="canvas-inspector-body"></div>
+        </aside>
     </main>
 
     <script src="assets/director/liblib/director-liblib-data.js"></script>
     <script src="icons.js?v=role-release-20261010"></script>
     <script src="plan-split.js?v=0.35.0"></script>
     <script src="plan-split-ui.js?v=0.35.0"></script>
-    <script src="canvas-engine.js?v=viewport-zoom-floor-1"></script>
+    <script src="canvas-engine.js?v=canvas-workflow-reliability-1"></script>
     <script src="canvas-commands.js?v=role-collaboration-v2"></script>
     <script src="canvas-groups.js?v=pre34-0.58.0"></script>
     <script src="canvas-minimap.js?v=role-collaboration-v2"></script>
-    <script src="backend-contract.js?v=canvas-focus-model-1"></script>
+    <script src="backend-contract.js?v=canvas-workflow-reliability-1"></script>
     <script src="generation-api.js?v=20260713-sd2-same-origin"></script>
     <script src="generation-node-interactions.js?v=0.35.0"></script>
     <script src="generation-node-workflow.js?v=can37-0.61.0"></script>
@@ -419,7 +429,7 @@
     <script src="video-card-workflow.js?v=20260711-video-card-complete"></script>
     <script src="generation-task-coordinator.js?v=0.35.0-history-closure"></script>
     <script src="canvas-save-coordinator.js?v=20260712-final-hardening"></script>
-    <script src="document-library.js?v=pre34-0.58.0"></script>
+    <script src="document-library.js?v=canvas-workflow-reliability-1"></script>
     <script src="node-pricing.js?v=20260925-model-price-menu"></script>
     <script src="style-gallery.js?v=20261006-unified-likes"></script>
     <script src="canvas-styles.js?v=can37-0.61.0"></script>
@@ -427,8 +437,8 @@
     <script src="role-routing.js?v=role-collaboration-v2"></script>
     <script src="role-workflow.js?v=role-collaboration-v2"></script>
     <script src="role-workflows.js?v=role-collaboration-v2"></script>
-    <script src="app.js?v=canvas-open-library-1"></script>
-    <script src="toolflow-workflow.js?v=20260924-canvas-parallel"></script>
+    <script src="app.js?v=canvas-workflow-reliability-1"></script>
+    <script src="toolflow-workflow.js?v=canvas-workflow-reliability-1"></script>
     <script type="module" src="director-3d.js"></script>
 </body>
 </html>

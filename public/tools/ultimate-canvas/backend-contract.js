@@ -48,6 +48,7 @@
                 && url.search === '?refresh=true';
         }
         if (policy !== 'canvas') return false;
+        if (url.pathname === '/api/workspace') return url.search === '?view=canvas-media';
         return CANVAS_PATHS.some(pattern => pattern.test(url.pathname));
     }
 

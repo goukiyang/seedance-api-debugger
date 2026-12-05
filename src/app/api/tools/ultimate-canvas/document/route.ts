@@ -6,7 +6,7 @@ import { CanvasVideoBatchError, requireCanvasVideoBatchDocumentCapability } from
 import { CanvasReferenceError } from '@/lib/canvas-references';
 import {
   CanvasDocumentError, MAX_CANVAS_BYTES, canvasDetail, canvasHistory,
-  latestCanvasDocument, listCanvasDocuments, mutateCanvasDocument, readCanvasDocument,
+  latestCanvasDocument, listCanvasDocuments, mutateCanvasDocument, previewCanvasRevision, readCanvasDocument, readCanvasSaveReceipt,
 } from '@/lib/canvas-documents';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +51,18 @@ export async function GET(request: NextRequest) {
     if (document && requestedProject && document.project_id !== requestedProject) throw new AuthError('画布不属于当前项目', 400);
     const capabilities = (request.headers.get('x-canvas-capabilities') || '').split(',').map(item => item.trim());
     if (document) await requireCanvasVideoBatchDocumentCapability(prisma, document.id, capabilities);
+    if (params.has('save_receipt')) {
+      if (!documentId || !document) throw new AuthError('缺少画布', 400);
+      canvasDetail(document, capabilities);
+      return json({ receipt: await readCanvasSaveReceipt(user, document, params.get('save_receipt') || '') });
+    }
+    if (params.has('preview_revision')) {
+      if (!documentId || !document) throw new AuthError('缺少画布', 400);
+      canvasDetail(document, capabilities);
+      const revision = params.get('preview_revision') || '';
+      if (!/^\d+$/.test(revision)) throw new AuthError('版本号无效', 400);
+      return json({ preview: await previewCanvasRevision(document, Number(revision)) });
+    }
     return json({ document: document ? canvasDetail(document, capabilities) : null });
   } catch (error) { return failure(error); }
 }

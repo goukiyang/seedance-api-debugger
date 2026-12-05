@@ -209,7 +209,9 @@
                     state.quote = null;
                     state.quoteKey = '';
                     state.quoteLoading = false;
-                    state.quoteMessage = `${error.message || '报价读取失败'}；点击运行可重试`;
+                    const reason = error.message || '报价读取失败';
+                    state.quoteMessage = error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)
+                        ? reason : `${reason}；可稍后重新获取报价`;
                     renderQuoteLines();
                 }
                 return null;
@@ -643,7 +645,8 @@
         }
         if (!quoteMatchesCurrentFlow()) {
             const refreshedQuote = await refreshFlowQuote();
-            notice(refreshedQuote ? '报价已更新，请核对总价后再次运行；本次未派发。' : '尚未取得有效报价，请检查后重试；本次未派发。', refreshedQuote ? 'info' : 'warn');
+            notice(refreshedQuote ? '报价已更新，请核对总价后再次运行；本次未派发。'
+                : state.quoteMessage || '尚未取得有效报价；本次未派发。', refreshedQuote ? 'info' : 'warn');
             return;
         }
         const quote = state.quote;

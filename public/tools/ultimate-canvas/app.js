@@ -162,17 +162,28 @@
             flow: '#deb775', connection: '#666a73', viewport: '#eeeeef'
         } });
 
-    function graphEditAllowed() {
+    function canvasWriteAllowed() {
         return canvasRuntime.documentWritable && !canvasRuntime.contextSwitching && !canvasRuntime.documentRestoring
             && !canvasRuntime.documentOperation && !canvasRuntime.failedSaveRequest && !canvasRuntime.saveConflict
             && !roleJoinPending()
             && !workflowHub?.hasPending()
-            && !canvasRuntime.uploadsInFlight && canvasRuntime.pendingGenerationSubmissions.size() === 0
-            && ![...engine.nodes.values()].some(node =>
-                ['pending', 'unconfirmed'].includes(node.data?.storyRequest?.state)
-                || ['submitting', 'submitted', 'running', 'queued', 'processing', 'unconfirmed', 'uncertain'].includes(node.data?.generationStatus)
-                || node.data?.videoSubmission?.state === 'unconfirmed'
-                || document.querySelector(`[data-node-id="${CSS.escape(node.id)}"] .is-generating, [data-node-id="${CSS.escape(node.id)}"] [data-busy="true"]`));
+            && !canvasRuntime.uploadsInFlight;
+    }
+
+    function graphEditAllowed() {
+        return canvasWriteAllowed() && canvasRuntime.pendingGenerationSubmissions.size() === 0
+            && ![...engine.nodes.values()].some(nodeHasActiveGeneration);
+    }
+
+    function nodeHasActiveGeneration(node) {
+        return ['pending', 'unconfirmed'].includes(node.data?.storyRequest?.state)
+            || ['submitting', 'submitted', 'running', 'queued', 'processing', 'unconfirmed', 'uncertain'].includes(node.data?.generationStatus)
+            || node.data?.videoSubmission?.state === 'unconfirmed'
+            || !!document.querySelector(`[data-node-id="${CSS.escape(node.id)}"] .is-generating, [data-node-id="${CSS.escape(node.id)}"] [data-busy="true"]`);
+    }
+
+    function nodeEditAllowed(node) {
+        return canvasWriteAllowed() && !!node && !hasCurrentGenerationSubmission(node.id) && !nodeHasActiveGeneration(node);
     }
 
     function minimapKey() {
@@ -273,8 +284,8 @@
         const panel = document.createElement('section');
         panel.dataset.canvasSearch = ''; panel.className = 'canvas-node-search';
         panel.setAttribute('aria-label', '查找画布节点');
-        const input = document.createElement('input'); input.type = 'search'; input.placeholder = '查找节点名称';
-        input.setAttribute('aria-label', '节点名称');
+        const input = document.createElement('input'); input.type = 'search'; input.placeholder = '查找节点、镜头或素材';
+        input.setAttribute('aria-label', '节点、镜头或素材');
         const results = document.createElement('div'); results.className = 'canvas-search-results';
         const close = () => { panel.remove(); document.removeEventListener('pointerdown', outside, true); engine.container.focus({ preventScroll: true }); };
         const outside = event => { if (!panel.contains(event.target)) close(); };
@@ -283,7 +294,10 @@
             const query = input.value.trim().toLocaleLowerCase();
             const matches = [...engine.nodes.values()].filter(node => {
                 const title = node.data?.title || node.data?.label || engine.canvas.querySelector(`[data-node-id="${CSS.escape(node.id)}"] .node-label`)?.textContent || '';
-                return String(title).toLocaleLowerCase().includes(query);
+                const data = node.data || {};
+                return [title, data.fileName, data.uploadedFileName, data.planSource?.number, data.storySource?.shotTitle,
+                    ...(Array.isArray(data.storyWorkflow?.shots) ? data.storyWorkflow.shots.map(shot => shot.title) : [])]
+                    .some(value => typeof value === 'string' && value.toLocaleLowerCase().includes(query));
             });
             for (const node of matches.slice(0, 80)) {
                 const button = document.createElement('button'); button.type = 'button';
@@ -322,7 +336,9 @@
     let explicitGraphPlacement = false;
     engine.onUserEdit = (label, operation, options = {}) => {
         if (graphRestoring || canvasRuntime.documentRestoring) return operation();
-        if (!graphEditAllowed()) {
+        const allowed = options.nodeId ? nodeEditAllowed(engine.nodes.get(options.nodeId))
+            : options.independentAsset === true ? canvasWriteAllowed() : graphEditAllowed();
+        if (!allowed) {
             showCanvasNotice('请先处理保存或未确认的请求，再编辑画布结构。', 'warn');
             return false;
         }
@@ -383,7 +399,8 @@
     const graphTextEdits = new WeakMap();
     document.addEventListener('beforeinput', event => {
         const nodeId = event.target.closest('.canvas-node')?.dataset.nodeId;
-        if (!nodeId || graphRestoring || !graphEditAllowed()) return;
+        if (!nodeId || graphRestoring) return;
+        if (!nodeEditAllowed(engine.nodes.get(nodeId))) { event.preventDefault(); return; }
         syncAllNodesFromDom();
         graphTextEdits.set(event.target, graphCommands.begin('编辑文字', { coalesceKey: `${nodeId}:${event.target.className}` }));
     }, true);
@@ -456,7 +473,7 @@
     });
     engine.onPlanSplit = nodeId => { void planSplit.open(nodeId); };
 
-    async function openStoryStudio(nodeId) {
+    async function openStoryStudio(nodeId, shotId) {
         if (!canvasRuntime.documentWritable || canvasRuntime.contextSwitching) return;
         if (window.UltimateCanvasGetExitRisk?.().busy?.length) {
             showCanvasNotice('当前请求尚未确认，请先处理后再打开故事与分镜。', 'warn');
@@ -471,6 +488,7 @@
         }
         if (engine.nodes.get(nodeId) !== node) return;
         const query = new URLSearchParams({ document_id: canvasRuntime.documentId, node_id: nodeId });
+        if (shotId) query.set('focus_shot', shotId);
         window.top.location.href = '/story-studio?' + query;
     }
 
@@ -2498,6 +2516,9 @@
         canvasRuntime.documentDirty = false;
         canvasRuntime.documentTitle = '未命名画布';
         canvasRuntime.failedSaveRequest = null;
+        canvasRuntime.draftSaveAttempt = null;
+        canvasRuntime.lastReadCanvasContent = null;
+        canvasRuntime.lastReadCanvasTitle = null;
         canvasRuntime.saveConflict = false;
         canvasRuntime.documentProjectId = null;
         canvasRuntime.documentVideoCardId = null;
@@ -2523,7 +2544,15 @@
             closeContextMenus();
             return;
         }
-        if (engine.nodes.size > 0 || canvasRuntime.documentId) {
+        const risk = canvasExitRisk();
+        const saving = canvasRuntime.saveState === 'saving';
+        if (canvasRuntime.uploadsInFlight || canvasRuntime.documentOperation || canvasRuntime.documentRestoring
+            || roleJoinPending() || workflowHub?.hasPending()
+            || document.querySelector('[data-context-rules-modal]')?._saving) {
+            showCanvasNotice(risk.busy[0] || '请先完成当前画布操作，再切换项目。', 'warn');
+            return;
+        }
+        if (risk.unsaved.length || canvasRuntime.saveConflict || canvasRuntime.failedSaveRequest) {
             const confirmed = await requestCanvasConfirmation({
                 title: '切换项目',
                 message: '当前画布会先保存，再打开目标项目的画布列表。你可以选择已有画布，或新建画布。',
@@ -2532,6 +2561,7 @@
             });
             if (!confirmed) return;
         }
+        if (saving) showCanvasNotice('当前画布保存后将切换项目。', 'info');
         canvasRuntime.openContextMenu = null;
         finishReferenceSelection({ returnToTarget: false });
         canvasRuntime.projectCreateOpen = false;
@@ -2640,19 +2670,40 @@
             canvasRuntime.videoCardCreateOpen = false;
         } catch (error) {
             if (error?.status === 409 && error?.response?.code === 'SIMILAR_VIDEO_CARD_EXISTS' && !confirmDuplicate) {
-                const confirmed = await requestCanvasConfirmation({
-                    title: '可能存在重复视频卡',
-                    message: '同一项目下发现标题或目标相近的视频卡。你可以取消后选择已有卡，也可以确认继续新建。',
-                    detail: error.response?.similar_video_cards?.[0]?.title || title,
-                    confirmLabel: '仍然新建'
+                const projectId = canvasRuntime.selectedProjectId;
+                const candidates = Array.isArray(error.response?.similar_video_cards) ? error.response.similar_video_cards.filter(card =>
+                    canvasRuntime.bootstrap?.context?.video_cards?.some(existing => existing.id === card.id)) : [];
+                const choice = await new Promise(resolve => {
+                    const id = `duplicate-card-${crypto.randomUUID()}`;
+                    const finish = choice => { layer.close(); resolve(choice); };
+                    const layer = openCanvasProductDialog({ labelledBy: id, className: 'canvas-confirm-dialog',
+                        onDismiss: () => finish(null), content: `<div class="canvas-confirm-head"><strong id="${id}">同项目中已有相似视频卡</strong></div>
+                        ${candidates.map((card, index) => `<section class="canvas-confirm-detail"><strong>${escapeHtml(card.title)}</strong>
+                            ${card.objective ? `<p>${escapeHtml(card.objective)}</p>` : ''}
+                            <button type="button" class="context-command" data-similar-card="${index}">选用此卡</button></section>`).join('')}
+                        <div class="canvas-confirm-actions"><button type="button" class="context-command" data-similar-card="cancel" autofocus>返回填写</button>
+                        <button type="button" class="context-primary-command" data-similar-card="new">仍然新建</button></div>` });
+                    layer.dialog.addEventListener('click', event => {
+                        const value = event.target.closest('[data-similar-card]')?.dataset.similarCard;
+                        if (value === 'cancel') finish(null);
+                        else if (value === 'new') finish({ create: true });
+                        else if (candidates[Number(value)]) finish({ cardId: candidates[Number(value)].id });
+                    });
                 });
                 canvasRuntime.contextSwitching = false;
-                if (confirmed) return await createVideoCardFromValues(title, objective, true);
+                if (canvasRuntime.selectedProjectId !== projectId) return;
+                if (choice?.create) return await createVideoCardFromValues(title, objective, true);
+                if (choice?.cardId) return await switchVideoCardContext(choice.cardId);
             } else {
                 showCanvasNotice(error?.message || '新建视频卡失败。', 'error');
             }
         } finally {
             setContextSwitching(false);
+            if (canvasRuntime.videoCardCreateOpen) {
+                const form = document.querySelector('[data-video-card-create-form]');
+                if (form?.elements.video_card_title) form.elements.video_card_title.value = title;
+                if (form?.elements.video_card_objective) form.elements.video_card_objective.value = objective || '';
+            }
         }
     }
 
@@ -2696,7 +2747,9 @@
     }
 
     installAutosaveHooks();
-    engine.onConnectionRejected = (_fromId, _toId, reason) => showCanvasNotice(reason || '这条连线不兼容。', 'warn');
+    engine.onConnectionRejected = (_fromId, toId, _reason, message) => {
+        if (!engine.nodes.has(toId)) showCanvasNotice(message || '这条连线不兼容。', 'warn');
+    };
     initializeCanvasDocuments();
 
     document.addEventListener('input', event => {
@@ -3111,9 +3164,9 @@
             document.body.appendChild(recovery);
         }
         const failed = ['conflict', 'error', 'offline'].includes(canvasRuntime.saveState);
-        const backup = readConflictBackups().length > 0;
-        recovery.hidden = !failed && !backup;
-        const startupDraft = canvasRuntime.startupDraftDocumentId === canvasRuntime.documentId;
+        const backup = readStoredConflictBackups(draftStorageKey()).length > 0 || hasOtherCanvasDraft();
+        const startupDraft = Boolean(canvasRuntime.startupDraft) && canvasRuntime.startupDraftDocumentId === canvasRuntime.documentId;
+        recovery.hidden = !failed && !backup && !startupDraft;
         recovery.querySelector('span').textContent = failed ? '修改尚未同步' : startupDraft
             ? '当前只读显示服务器稿；请选择本机草稿或服务器稿。服务器已有更新时，本机稿会另存副本' : '此设备保留了冲突备份';
         recovery.querySelector('[data-canvas-recover-backup]').hidden = !backup || startupDraft;
@@ -3152,7 +3205,7 @@
         let contentSignature = '';
         try {
             snapshot = canvasSaveSnapshot('exit_check');
-            const cached = JSON.parse(localStorage.getItem(draftStorageKey()) || 'null');
+            const cached = JSON.parse(localStorage.getItem(canvasPageDraftKey()) || 'null');
             const content = raw => {
                 const value = JSON.parse(raw);
                 // The save timestamp changes on every snapshot without changing the recoverable content.
@@ -3188,7 +3241,7 @@
             const busy = canvasRuntime.documentOperation || canvasRuntime.contextSwitching || canvasRuntime.documentRestoring;
             if (target?.closest('[data-canvas-confirm], .canvas-product-dialog[open]')) return;
             if (!busy && !canvasRuntime.documentWritable && safeVideoReadInteraction(target, event)) return;
-            if (!busy && target?.closest('[data-plan-open], [data-plan-view-source], [data-video-history-preview], [data-video-history-more]')) return;
+            if (!busy && target?.closest('[data-plan-open], [data-plan-view-source], [data-video-history-preview], [data-video-history-more], [data-inspector-tab], [data-inspector-close], #canvas-inspector a')) return;
             if (target?.closest('#ultimate-canvas-documents') && !busy) return;
             const editorEvent = target?.closest('#canvas-workspace, .generation-popover, [data-prompt-editor], [data-context-rules-editor]');
             const shortcut = ['keydown', 'paste', 'drop'].includes(type) && !target?.closest('#header-bar, #canvas-save-recovery');
@@ -3234,17 +3287,84 @@
         return crypto.randomUUID();
     }
 
-    function draftStorageKey() {
+    const canvasDraftPageId = crypto.randomUUID();
+
+    function draftStorageKey(documentId = canvasRuntime.documentId) {
         const userId = canvasRuntime.bootstrap?.user?.id;
-        return userId && canvasRuntime.documentId
-            ? `sd2:canvas-draft:${userId}:${canvasRuntime.selectedProjectId}:${canvasRuntime.documentId}` : null;
+        return userId && documentId
+            ? `sd2:canvas-draft:${userId}:${canvasRuntime.selectedProjectId}:${documentId}` : null;
+    }
+
+    function canvasPageDraftKey() {
+        const key = draftStorageKey();
+        return key ? `${key}:page:${canvasDraftPageId}` : null;
+    }
+
+    function clearCanvasPageDraft() {
+        const key = canvasPageDraftKey();
+        if (key) try { localStorage.removeItem(key); } catch { /* The server receipt still stands. */ }
+    }
+
+    function hasOtherCanvasDraft() {
+        const key = draftStorageKey();
+        if (!key) return false;
+        const ownKey = canvasPageDraftKey();
+        try {
+            return Object.keys(localStorage).some(storageKey => storageKey !== ownKey
+                && (storageKey === key || storageKey.startsWith(`${key}:page:`)));
+        } catch { return false; }
+    }
+
+    function readCanvasRecoveryDrafts(documentId, serverContent, serverTitle) {
+        const key = draftStorageKey(documentId);
+        if (!key) return [];
+        const drafts = [];
+        try {
+            for (const storageKey of Object.keys(localStorage)) {
+                if (storageKey !== key && !storageKey.startsWith(`${key}:page:`)) continue;
+                const stored = localStorage.getItem(storageKey);
+                try {
+                    const draft = JSON.parse(stored);
+                    if (draft?.request?.document_id !== documentId
+                        || draft.request.project_id !== canvasRuntime.selectedProjectId
+                        || typeof draft.request.document_json !== 'string'
+                        || (draft.request.document_json === serverContent && draft.request.title === serverTitle)) continue;
+                    drafts.push({ ...draft, storageKey, stored });
+                } catch { /* An unreadable slot must not hide other pages' drafts. */ }
+            }
+        } catch { /* Storage may be unavailable while opening a saved canvas. */ }
+        return drafts.sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
+    }
+
+    async function resolveCanvasRecoveryDraft(document) {
+        const candidates = readCanvasRecoveryDrafts(document.id, document.document_json, document.title);
+        for (const draft of candidates.reverse()) {
+            if (!draft.attempt?.mutationId) return draft;
+            const params = new URLSearchParams({ document_id: document.id, project_id: document.project_id,
+                save_receipt: draft.attempt.mutationId });
+            try {
+                const { receipt } = await requestJson('/api/tools/ultimate-canvas/document?' + params, { cache: 'no-store' });
+                if (receipt?.mutation_id !== draft.attempt.mutationId || !Number.isSafeInteger(receipt.revision)) return draft;
+                if (draft.editSequence !== draft.attempt.editSequence) return { ...draft, baseRevision: receipt.revision };
+                clearRecoveredCanvasDraft(draft);
+            } catch { return draft; }
+        }
+        return null;
+    }
+
+    function clearRecoveredCanvasDraft(draft) {
+        if (!draft?.storageKey) return;
+        try {
+            if (localStorage.getItem(draft.storageKey) === draft.stored) localStorage.removeItem(draft.storageKey);
+        } catch { /* Keep the recovery copy if the original slot cannot be cleared. */ }
     }
 
     function cacheCanvasDraft(snapshot) {
-        const key = draftStorageKey();
+        const key = canvasPageDraftKey();
         if (!key || !snapshot?.request) return false;
         try {
-            const serialized = JSON.stringify({ baseRevision: canvasRuntime.documentRevision, savedAt: Date.now(), request: snapshot.request });
+            const serialized = JSON.stringify({ baseRevision: canvasRuntime.documentRevision, savedAt: Date.now(),
+                editSequence: snapshot.editSequence, request: snapshot.request, attempt: canvasRuntime.draftSaveAttempt });
             localStorage.setItem(key, serialized);
             if (localStorage.getItem(key) !== serialized) throw new Error('draft_not_retained');
             return true;
@@ -3254,8 +3374,7 @@
         }
     }
 
-    function readConflictBackups() {
-        const key = draftStorageKey();
+    function readStoredConflictBackups(key) {
         if (!key) return [];
         try {
             const items = JSON.parse(localStorage.getItem(key.replace('sd2:canvas-draft:', 'sd2:canvas-conflict:')) || '[]');
@@ -3263,11 +3382,21 @@
         } catch { return []; }
     }
 
+    function readConflictBackups() {
+        const backups = readStoredConflictBackups(draftStorageKey());
+        const ownKey = canvasPageDraftKey();
+        for (const draft of readCanvasRecoveryDrafts(canvasRuntime.documentId, canvasRuntime.lastReadCanvasContent, canvasRuntime.lastReadCanvasTitle)) {
+            if (draft.storageKey !== ownKey && !backups.some(item =>
+                item.request.document_json === draft.request.document_json && item.request.title === draft.request.title)) backups.push(draft);
+        }
+        return backups;
+    }
+
     function preserveConflictBackup(snapshot) {
         const key = draftStorageKey();
         if (!key || !snapshot?.request) throw new Error('无法保留备份，已取消重新读取。');
-        const items = readConflictBackups();
-        if (!items.some(item => item.request.document_json === snapshot.request.document_json)) {
+        const items = readStoredConflictBackups(key);
+        if (!items.some(item => item.request.document_json === snapshot.request.document_json && item.request.title === snapshot.request.title)) {
             items.push({ request: snapshot.request, baseRevision: snapshot.request.base_revision, savedAt: Date.now() });
         }
         try {
@@ -3323,8 +3452,8 @@
         if (window.parent !== window) window.parent.postMessage({ type: 'sd2-canvas-document', documentId: canvasRuntime.documentId }, window.location.origin);
     }
 
-    async function openManagedDocument(doc) {
-        return withDocumentOperation(() => openManagedDocumentNow(doc));
+    async function openManagedDocument(doc, options) {
+        return withDocumentOperation(() => openManagedDocumentNow(doc, options));
     }
 
     async function openManagedDocumentNow(doc, options = {}) {
@@ -3336,6 +3465,9 @@
             : await requestJson(`/api/tools/ultimate-canvas/document?document_id=${encodeURIComponent(doc.id)}`, { cache: 'no-store' });
         if (!data.document || !['active', 'archived'].includes(data.document.status)) throw new Error('画布不存在或无权访问。');
         const parsed = JSON.parse(data.document.document_json);
+        const returning = options.returning && data.document.id === canvasRuntime.documentId;
+        const view = returning ? { viewport: { scale: engine.scale, offsetX: engine.offsetX, offsetY: engine.offsetY },
+            selection: engine.getSelectedNodeIds() } : null;
         const nextProjectId = data.document.project_id;
         if (!nextProjectId) throw new Error('此旧画布尚未关联项目，已保留原内容，请管理员处理归属。');
         const previous = {
@@ -3354,6 +3486,10 @@
             canvasRuntime.documentLoaded = false;
             const loaded = await loadCanvasDocument({ document: data.document, skipDraft: options.skipDraft, recoverDraft: options.recoverDraft });
             if (!loaded) throw new Error('画布未恢复，请重试。');
+            if (view) {
+                engine.setViewport(view.viewport);
+                engine.selectNodes(view.selection.filter(id => engine.nodes.has(id)));
+            }
             window.UltimateCanvasDocuments?.hide();
         } catch (error) {
             Object.assign(canvasRuntime, previous);
@@ -3480,6 +3616,7 @@
                     if (!backup) return;
                     if (canvasRuntime.documentWritable && !await flushCanvasSave('before_backup_recovery', true)) throw new Error('请先保存当前修改或另存副本。');
                     const copy = await createRecoveryCopy(backup, `${String(backup.request.title || '画布').slice(0, 108)}（恢复副本）`);
+                    clearRecoveredCanvasDraft(backup);
                     await openManagedDocumentNow(copy, { skipSave: true, skipDraft: true });
                 });
             } else if (event.target.closest('[data-canvas-restore-startup]')) {
@@ -3492,12 +3629,18 @@
                         await openManagedDocumentNow(data.document, { skipSave: true, recoverDraft: draft });
                     } else {
                         const copy = await createRecoveryCopy(draft, `${String(draft.request.title || '画布').slice(0, 108)}（恢复副本）`);
+                        clearRecoveredCanvasDraft(draft);
                         await openManagedDocumentNow(copy, { skipSave: true, skipDraft: true });
                     }
                 });
             } else if (event.target.closest('[data-canvas-use-server]')) {
                 if (canvasRuntime.documentOperation || canvasRuntime.startupDraftDocumentId !== canvasRuntime.documentId) return;
-                await withDocumentOperation(() => openManagedDocumentNow({ id: canvasRuntime.documentId }, { skipSave: true, skipDraft: true }));
+                await withDocumentOperation(() => {
+                    const draft = canvasRuntime.startupDraft;
+                    preserveConflictBackup(draft);
+                    clearRecoveredCanvasDraft(draft);
+                    return openManagedDocumentNow({ id: canvasRuntime.documentId }, { skipSave: true, skipDraft: true });
+                });
             } else if (event.target.closest('[data-canvas-library]')) {
                 await showManagedLibrary();
             } else if (event.target.closest('[data-canvas-new]')) {
@@ -3670,6 +3813,9 @@
                 && canvasRuntime.documentProjectId === job.snapshot.projectId) {
                 request.document_id = canvasRuntime.documentId;
             }
+            canvasRuntime.draftSaveAttempt = { mutationId: request.mutation_id, editSequence: job.snapshot.editSequence };
+            cacheCanvasDraft(job.snapshot.editSequence === canvasRuntime.editSequence ? { ...job.snapshot, request }
+                : canvasSaveSnapshot('save_queued'));
             return postJson('/api/tools/ultimate-canvas/document', request).catch(error => {
                 if (canvasSaveContextMatches(job.snapshot)) {
                     const status = Number(error?.status);
@@ -3715,9 +3861,16 @@
                 }
             } catch { /* A missing acknowledgement cannot make an unconfirmed rule active. */ }
             canvasRuntime.documentDirty = snapshot.editSequence !== canvasRuntime.editSequence || Boolean(state.hasPending || canvasRuntime.saveTimer);
+            canvasRuntime.draftSaveAttempt = null;
+            canvasRuntime.lastReadCanvasContent = snapshot.request.document_json;
+            canvasRuntime.lastReadCanvasTitle = snapshot.request.title;
             canvasRuntime.saveState = canvasRuntime.documentDirty ? 'idle' : 'saved';
             canvasRuntime.saveError = null;
-            if (!canvasRuntime.documentDirty) { try { localStorage.removeItem(draftStorageKey()); } catch {} }
+            if (!canvasRuntime.documentDirty) {
+                clearCanvasPageDraft();
+            } else {
+                cacheCanvasDraft(canvasSaveSnapshot('after_save'));
+            }
             syncDocumentUrl();
             updateSaveIndicator();
         },
@@ -3768,6 +3921,18 @@
                 if (!canvasSaveContextMatches(identity)) return false;
                 canvasRuntime.documentRevision = result.document.revision;
                 canvasRuntime.failedSaveRequest = null;
+                const attempt = canvasRuntime.draftSaveAttempt;
+                canvasRuntime.draftSaveAttempt = null;
+                canvasRuntime.lastReadCanvasContent = failedRequest.document_json;
+                canvasRuntime.lastReadCanvasTitle = failedRequest.title;
+                if (attempt?.mutationId === failedRequest.mutation_id && attempt.editSequence === canvasRuntime.editSequence) {
+                    canvasRuntime.documentDirty = false;
+                    canvasRuntime.saveState = 'saved';
+                    canvasRuntime.saveError = null;
+                    clearCanvasPageDraft();
+                    updateSaveIndicator();
+                    return true;
+                }
             } catch (error) {
                 if (!canvasSaveContextMatches(identity)) return false;
                 const status = Number(error?.status);
@@ -3906,28 +4071,17 @@
             if (savedProjectId && savedProjectId !== projectId) {
                 throw new Error('画布文档归属与当前项目不一致，已停止恢复。');
             }
-            const userId = canvasRuntime.bootstrap?.user?.id;
-            const draftKey = userId ? `sd2:canvas-draft:${userId}:${projectId}:${documentToRestore.id}` : null;
-            let draft = null;
-            try { if (draftKey) draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch {}
+            canvasRuntime.lastReadCanvasContent = documentToRestore.document_json;
+            canvasRuntime.lastReadCanvasTitle = documentToRestore.title;
+            const draft = options.skipDraft || options.recoverDraft ? null : await resolveCanvasRecoveryDraft(documentToRestore);
+            if (!isCurrent()) return false;
             if (options.recoverDraft && documentToRestore.status === 'active') {
                 if (options.recoverDraft.baseRevision !== documentToRestore.revision) throw new Error('服务器版本已变化，本机草稿仍保留，请重新选择。');
-                draft = options.recoverDraft;
-                parsed = JSON.parse(draft.request.document_json);
+                parsed = JSON.parse(options.recoverDraft.request.document_json);
                 recoveredDraft = true;
                 canvasRuntime.startupDraftDocumentId = null;
                 canvasRuntime.startupDraft = null;
-            } else if (!options.skipDraft && documentToRestore.status === 'active' && draft?.request?.document_json
-                && draft.request.document_json !== documentToRestore.document_json) {
-                // Show the authorized server document first. Retain this device's draft
-                // before any subsequent edit can replace its normal cache slot.
-                const backupKey = draftKey.replace('sd2:canvas-draft:', 'sd2:canvas-conflict:');
-                const backups = JSON.parse(localStorage.getItem(backupKey) || '[]');
-                if (!Array.isArray(backups)) throw new Error('本机备份暂不可读取，原草稿未覆盖，请保持页面打开。');
-                if (!backups.some(item => item?.request?.document_json === draft.request.document_json)) backups.push(draft);
-                const serialized = JSON.stringify(backups);
-                localStorage.setItem(backupKey, serialized);
-                if (localStorage.getItem(backupKey) !== serialized) throw new Error('本机草稿未能保留，已停止读取。');
+            } else if (documentToRestore.status === 'active' && draft) {
                 canvasRuntime.startupDraftDocumentId = documentToRestore.id;
                 canvasRuntime.startupDraft = draft;
             } else {
@@ -3965,7 +4119,8 @@
             canvasRuntime.documentSchemaVersion = documentToRestore.schema_version || parsed.schemaVersion || 2;
             canvasRuntime.workspaceContext = documentToRestore.workspace_context || null;
             canvasRuntime.canvasReferenceVersion = parsed.canvasReferenceVersion === 1 ? 1 : null;
-            canvasRuntime.documentTitle = recoveredDraft ? draft.request.title : documentToRestore.title || '未命名画布';
+            canvasRuntime.documentTitle = recoveredDraft ? options.recoverDraft.request.title : documentToRestore.title || '未命名画布';
+            canvasRuntime.draftSaveAttempt = null;
             canvasRuntime.failedSaveRequest = null;
             canvasRuntime.saveConflict = false;
             canvasRuntime.documentProjectId = projectId;
@@ -4011,13 +4166,16 @@
                 if (recoveredTasklessVideoStatus && projectId === canvasRuntime.selectedProjectId) {
                     scheduleCanvasSave('recover_taskless_video_status');
                 }
+                if (recoveredDraft && canvasRuntime.documentLoaded && cacheCanvasDraft(canvasSaveSnapshot('draft_recovery'))) {
+                    clearRecoveredCanvasDraft(options.recoverDraft);
+                }
                 if (canvasRuntime.documentDirty) scheduleCanvasSave('draft_recovery');
                 if (canvasRuntime.documentLoaded && canvasRuntime.documentWritable) {
                     engine.nodes.forEach(node => {
                         if (node.data?.videoSubmission?.state === 'unconfirmed') void recoverVideoSubmission(node.id);
                     });
                 }
-                if (canvasRuntime.documentLoaded) { void recheckBoundVideoNodes(); void readCanvasVideoBatches(); }
+                if (canvasRuntime.documentLoaded) { void recheckBoundVideoNodes(); void readCanvasVideoBatches(); void loadLibraryPanels(); }
             }
         }
     }
@@ -4167,6 +4325,7 @@
     }
 
     function itemPreview(item) {
+        if (item.kind === 'audio' || item.kind === 'video') return item.thumbnailUrl || '';
         return item.thumbnailUrl || item.previewUrl || item.downloadUrl || '';
     }
 
@@ -4180,7 +4339,7 @@
             <button class="canvas-library-item" draggable="true" data-library-id="${escapeHtml(item.id)}">
                 <span class="library-thumb">
                     ${itemPreview(item)
-                        ? `<img src="${escapeHtml(itemPreview(item))}" alt="${escapeHtml(item.title)}">`
+                        ? `<img loading="lazy" decoding="async" src="${escapeHtml(itemPreview(item))}" alt="">`
                         : '<span class="library-thumb-placeholder"></span>'}
                 </span>
                 <span class="library-meta">
@@ -4203,8 +4362,9 @@
     async function loadLibraryPanels(force = false) {
         const projectId = canvasRuntime.selectedProjectId;
         const userId = canvasRuntime.bootstrap?.user?.id;
-        if (!canvasRuntime.bootstrapLoaded || !projectId || !userId) return;
-        const scope = JSON.stringify([userId, projectId]);
+        if (!canvasRuntime.bootstrapLoaded || !canvasRuntime.documentLoaded || !projectId || !userId) return;
+        const workspaceKey = canvasWorkspaceKey();
+        const scope = JSON.stringify([userId, projectId, workspaceKey]);
         if (canvasRuntime.libraryScope !== scope) {
             canvasRuntime.libraryScope = scope;
             canvasRuntime.libraryItems = [];
@@ -4225,18 +4385,27 @@
         canvasRuntime.libraryReads.set(items, token);
         const container = document.getElementById(`${activePanel}-body`);
         const isCurrent = () => canvasRuntime.libraryReads.get(items) === token
-            && canvasRuntime.selectedProjectId === projectId && canvasRuntime.bootstrap?.user?.id === userId;
+            && canvasRuntime.selectedProjectId === projectId && canvasRuntime.bootstrap?.user?.id === userId && canvasWorkspaceKey() === workspaceKey;
         const label = history ? '生成历史' : '素材库';
         if (container) container.innerHTML = `<div class="empty-state" role="status"><strong>正在读取${label}</strong></div>`;
         try {
-            const result = await fetchLibraryItems({
-                type: history ? 'video' : 'all', scope: 'project', status: 'all',
-                sort: 'created_desc', project_id: projectId, limit: 24
-            });
+            const [projectItems, workspaceMedia] = await Promise.allSettled([
+                fetchLibraryItems({ type: history ? 'video' : 'all', scope: 'project', status: 'all',
+                    sort: 'created_desc', project_id: projectId, limit: 24 }),
+                history || !workspaceKey ? [] : requestJson('/api/workspace?view=canvas-media', { cache: 'no-store' })
+                    .then(({ items }) => { if (!Array.isArray(items)) throw Error('画布素材读取失败'); return items; })
+            ]);
             if (!isCurrent()) return;
+            const result = [...(workspaceMedia.status === 'fulfilled' ? workspaceMedia.value : []),
+                ...(projectItems.status === 'fulfilled' ? projectItems.value : [])];
             canvasRuntime[items] = result;
-            canvasRuntime[loaded] = true;
-            renderLibraryItems(container, result, history ? '暂无生成历史' : '暂无素材');
+            canvasRuntime[loaded] = projectItems.status === 'fulfilled' && workspaceMedia.status === 'fulfilled';
+            if (canvasRuntime[loaded] || result.length) renderLibraryItems(container, result, history ? '暂无生成历史' : '暂无素材');
+            else if (container) container.replaceChildren();
+            if (!canvasRuntime[loaded]) {
+                const failed = [projectItems.status === 'rejected' ? label : '', workspaceMedia.status === 'rejected' ? '当前画布音视频' : ''].filter(Boolean);
+                container?.insertAdjacentHTML('beforeend', `<div class="empty-state" role="status"><strong>${escapeHtml(failed.join('、'))}读取失败</strong><button type="button" class="context-command" data-retry-canvas-library>重试</button></div>`);
+            }
         } catch {
             if (isCurrent() && container) {
                 container.innerHTML = `<div class="empty-state" role="status"><strong>${label}读取失败</strong><button type="button" class="context-command" data-retry-canvas-library>重试</button></div>`;
@@ -4247,14 +4416,15 @@
     }
 
     function createNodeFromLibraryItem(item) {
-        if (!item) return;
+        if (!item || !['image', 'video', 'audio'].includes(item.kind)) return;
         const center = canvasCenter();
         const isVideo = item.kind === 'video';
+        const isAudio = item.kind === 'audio';
         const referenceTargetId = canvasRuntime.pendingGenerationReferenceTargetId;
         const referenceTarget = referenceTargetId ? engine.nodes.get(referenceTargetId) : null;
         const nodeX = referenceTarget ? referenceTarget.x - 720 : center.x;
         const nodeY = referenceTarget ? referenceTarget.y : center.y;
-        const nodeId = engine.addNode(isVideo ? 'video' : 'image', nodeX, nodeY, {
+        const nodeId = engine.addNode(item.kind, nodeX, nodeY, {
             title: item.title,
             prompt: item.prompt || item.title,
             description: item.prompt || item.title,
@@ -4281,14 +4451,14 @@
                 taskId: item.taskId,
                 videoUrl: item.previewUrl,
                 downloadUrl: item.downloadUrl
-            } : isVideo && item.assetId ? {
-                mediaType: 'video', mediaUrl: `/api/content-reactions/media?key=${encodeURIComponent(`asset:${item.assetId}`)}&variant=preview`
+            } : (isVideo || isAudio) && item.assetId ? {
+                mediaType: item.kind, mediaUrl: `/api/content-reactions/media?key=${encodeURIComponent(`asset:${item.assetId}`)}&variant=preview`
             } : {
                 imageUrl: item.originalUrl || item.downloadUrl || itemPreview(item),
                 downloadUrl: item.downloadUrl || item.originalUrl || itemPreview(item)
             }
         );
-        if (referenceTargetId && !isVideo && engine.nodes.has(referenceTargetId)) {
+        if (referenceTargetId && (item.kind === 'image' || canvasRuntime.referenceSelection) && engine.nodes.has(referenceTargetId)) {
             if (canvasRuntime.referenceSelection?.targetNodeId === referenceTargetId) {
                 selectCanvasReference(nodeId);
             } else {
@@ -4315,18 +4485,21 @@
         const itemId = libraryItem.dataset.libraryId;
         const item = [...(canvasRuntime.libraryItems || []), ...(canvasRuntime.historyItems || [])]
             .find(entry => entry.id === itemId);
-        if (canvasRuntime.pendingGenerationReferenceTargetId && item?.kind === 'video') {
-            showCanvasNotice('视频不能作为图片参考，请选择一张已入库图片。', 'warn');
+        if (canvasRuntime.pendingGenerationReferenceTargetId && item && item.kind !== 'image' && !canvasRuntime.referenceSelection) {
+            showCanvasNotice('请选择一张已入库图片作为图片参考。', 'warn');
             return;
         }
-        engine.performUserEdit('添加素材节点', () => createNodeFromLibraryItem(item));
+        engine.performUserEdit('添加素材节点', () => createNodeFromLibraryItem(item),
+            { independentAsset: !canvasRuntime.pendingGenerationReferenceTargetId });
     });
 
     async function uploadCanvasFile(file, role = '', canvasNodeId = '', onProgress = null, originalRequestId = '') {
         if (!canvasRuntime.selectedProjectId) {
             throw new Error('请先选择项目，再上传素材。');
         }
-        if (!canvasRuntime.documentId || !graphEditAllowed() || window.parent === window) throw new Error('请先保存可编辑画布，再上传素材。');
+        if (!canvasRuntime.documentId || !canvasWriteAllowed() || !canvasWorkspaceKey() || window.parent === window) {
+            throw new Error('请先保存可编辑画布，再上传素材。');
+        }
         const requestId = originalRequestId || crypto.randomUUID();
         const captured = uploadContextKey();
         canvasRuntime.uploadsInFlight += 1;
@@ -4414,7 +4587,7 @@
 
     async function recoverCanvasUpload(marker, expectedContext, onOriginalFound) {
         const matches = () => expectedContext === uploadContextKey() && Boolean(canvasWorkspaceKey());
-        if (!matches() || !graphEditAllowed()) throw new Error('请先处理当前画布的保存或等待中的操作，再核对原上传。');
+        if (!matches() || !canvasWriteAllowed()) throw new Error('请先处理当前画布的保存或等待中的操作，再核对原上传。');
         if (engine.nodes.has(marker.nodeId)) return '已加入画布，请核对保存状态。';
         const projectId = canvasRuntime.selectedProjectId;
         const documentId = canvasRuntime.documentId;
@@ -4428,17 +4601,18 @@
         if (!result.found || !result.asset?.id) throw new Error('原文件仍未确认入库，请稍后核对原上传。');
         onOriginalFound(result.asset.fileName);
         if (!result.associated && !marker.scopeRecorded) return '原件已找到。旧记录缺少原视频卡信息，可按文件名从素材库选用。';
-        if (!graphEditAllowed()) throw new Error('当前画布暂不可编辑，已保留原件，请稍后继续。');
+        if (!canvasWriteAllowed()) throw new Error('当前画布暂不可编辑，已保留原件，请稍后继续。');
         const restored = result.associated ? { ...result.receipt, success: true, asset: result.asset }
             : await postJson(path, { ...scope, asset_id: result.asset.id }, {
                 headers: workspaceHeaders(marker.nodeId), signal: AbortSignal.timeout(20000)
             });
-        if (!matches() || !graphEditAllowed()) throw new Error('画布状态已变化，原关联已保留，请重新打开后核对。');
+        if (!matches() || !canvasWriteAllowed()) throw new Error('画布状态已变化，原关联已保留，请重新打开后核对。');
         if (!restored.success || restored.asset?.id !== result.asset.id) throw new Error('原关联尚未确认，请核对同一笔上传。');
         if (!engine.nodes.has(marker.nodeId)) {
             const { x, y, width, height } = document.getElementById('canvas-container').getBoundingClientRect();
             const point = canvasFilePosition(x + width / 2, y + height / 2);
-            const applied = engine.performUserEdit('恢复上传素材', () => createUploadedNode(restored, point.x, point.y, null, marker.nodeId));
+            const applied = engine.performUserEdit('恢复上传素材', () => createUploadedNode(restored, point.x, point.y, null, marker.nodeId),
+                { independentAsset: true });
             if (!applied) throw new Error('原关联已找到，画布暂不可编辑，请稍后继续。');
         }
         return '已加入画布，请核对保存状态。';
@@ -4482,7 +4656,10 @@
     }
 
     function queueCanvasFiles(files, cx, cy, pendingConnection = null, explicitPlacement = false) {
-        if (!graphEditAllowed()) { showCanvasNotice('当前画布不可编辑或正在处理，未上传文件。', 'warn'); return; }
+        if (!(pendingConnection ? graphEditAllowed() : canvasWriteAllowed())) {
+            showCanvasNotice(pendingConnection ? '当前暂不能修改连线，可以先将素材拖到画布空白处。' : '当前画布不可编辑，未上传文件。', 'warn');
+            return;
+        }
         const entries = Array.from(files || []);
         if (entries.length > 20) { showCanvasNotice('一次最多导入20个文件，请分批选择。', 'warn'); return; }
         if (!entries.length) return;
@@ -4497,6 +4674,9 @@
             const run = async () => {
                 if (removed || running) return;
                 if (queuedContext !== uploadContextKey()) { status.textContent = '画布或账号已变化，未上传此文件'; retry.hidden = true; return; }
+                if (pendingConnection && !graphEditAllowed()) {
+                    status.textContent = '当前暂不能修改连线，请稍后恢复此文件。'; retry.hidden = false; return;
+                }
                 const target = pendingConnection?.role === 'input' ? engine.nodes.get(pendingConnection.nodeId) : null;
                 if (!/^(image|video|audio)\//.test(file.type) || target && !referenceMediaLimits(target)[file.type.split('/')[0]]) {
                     status.textContent = '此处不支持该文件类型'; return;
@@ -4513,7 +4693,8 @@
                     if (!engine.nodes.has(nodeId)) {
                         const position = canvasUploadPosition(placedNodeIds, cx, cy);
                         const applied = engine.performUserEdit('添加上传素材', () =>
-                            createUploadedNode(result, position.x, position.y, pendingConnection, nodeId), { explicitPlacement });
+                            createUploadedNode(result, position.x, position.y, pendingConnection, nodeId),
+                            { explicitPlacement, independentAsset: !pendingConnection });
                         if (!applied) throw new Error('素材已上传，但当前画布暂不可编辑；请处理保存状态后恢复原上传条目。');
                     }
                     status.textContent = '已加入画布';
@@ -4649,7 +4830,7 @@
         const selection = selectedImageChannel();
         const settings = generationSettingsForNode(node);
         const qualityRouted = settings.model === 'gpt-image-2.5-sunburst';
-        const channel = qualityRouted ? canvasImageChannels().find(item => item.id === settings.effectiveChannelId) : selection.channel;
+        const channel = settings.effectiveChannelId ? canvasImageChannels().find(item => item.id === settings.effectiveChannelId) : selection.channel;
         if (qualityRouted && !['medium', 'max'].includes(settings.quality)) return '原质量待选择，请选择中等或最高；原素材已保留。';
         if (!qualityRouted && selection.fallbackReason) return selection.fallbackReason;
         if (!channel || channel.id !== 'original' && (channel.enabled !== true || channel.configured !== true || channel.ready !== true)) {
@@ -4701,19 +4882,18 @@
             }
             const capability = canvasRuntime.bootstrap?.capabilities?.image || {};
             const selection = selectedImageChannel();
-            const channel = selection.channel;
             const current = node.data?.imageSettings || {};
             const model = current.model || capability.model;
             const qualityRouted = model === 'gpt-image-2.5-sunburst';
             const routedQuality = current.quality || (qualityRouted ? 'max' : 'auto');
             const legacy = usesLegacyImageRoute(model, selection);
             const actual = canvasImageChannels().find(item => item.id === (legacy ? originalImageChannelRouteForModel(model) : effectiveImageChannelId(model, selection, routedQuality)));
-            const channelModel = !legacy ? (qualityRouted ? actual : channel)?.models?.[model] : null;
+            const channelModel = !legacy ? actual?.models?.[model] : null;
             const legacyLimits = capability.model_options?.find(item => item.value === model)?.capabilities || capability.capabilities || {};
             const limits = !legacy ? {
                 quality_options: qualityRouted ? ['medium', 'max'] : channelModel?.qualities || [], size_options: channelModel?.resolutions || [],
                 ratio_options: channelModel?.ratios || [], default_quality: routedQuality,
-                default_resolution: current.resolution || '1K'
+                default_resolution: channelModel?.resolutions?.includes('1K') ? '1K' : channelModel?.resolutions?.[0]
             } : legacyLimits;
             const maximum = !legacy ? 8 : Math.max(1, Number(limits.max_outputs_per_request) || 1);
             const references = availableGenerationReferenceItems(node.id);
@@ -4772,7 +4952,7 @@
         const capability = canvasRuntime.bootstrap?.capabilities?.[node.type];
         if (node.type === 'image' && !usesLegacyImageRoute(generationSettingsForNode(node).model)) {
             const settings = generationSettingsForNode(node);
-            const model = selectedImageChannel().channel?.models?.[settings.model];
+            const model = canvasImageChannels().find(channel => channel.id === settings.effectiveChannelId)?.models?.[settings.model];
             return { ...capability, enabled: model?.ready === true, interaction: {
                 modes: ['text-to-image', 'image-to-image', 'upscale-image', 'first-frame-draft', 'last-frame-draft'],
                 ratios: model?.ratios || [], size_options: model?.resolutions || [],
@@ -5218,15 +5398,20 @@
         if (!state) return;
         const target = engine.nodes.get(state.targetNodeId);
         if (!target) return;
-        const count = availableGenerationReferenceItems(target.id).length;
+        const items = availableGenerationReferenceItems(target.id);
+        const limits = referenceMediaLimits(target);
+        const counts = Object.entries({ image: '图', video: '视频', audio: '音频' })
+            .filter(([kind]) => limits[kind] > 0 || items.some(item => item.kind === kind))
+            .map(([kind, label]) => `${label} ${items.filter(item => item.kind === kind).length}/${limits[kind] || 0}`)
+            .join(' · ');
         const status = document.createElement('div');
         status.className = 'canvas-reference-selection-status';
         status.dataset.referenceSelectionStatus = '';
         status.innerHTML = `
-            <span>从画布选择参考 <strong>${count}/${state.maximumReferences}</strong></span>
+            <span>从画布选择参考 <strong>${counts}</strong></span>
             <button type="button" data-reference-selection-action="library" title="从素材库选择">素材库</button>
-            ${state.multiple ? '<button type="button" data-reference-selection-action="return" title="完成多选参考">完成</button>' : '<button type="button" data-reference-selection-action="multiple" title="一次选择多张参考">多选参考</button>'}
-            <button type="button" data-reference-selection-action="exit" title="取消选择">取消</button>`;
+            ${state.multiple ? '' : '<button type="button" data-reference-selection-action="multiple" title="一次选择多个参考素材">多选参考</button>'}
+            <button type="button" data-reference-selection-action="exit" title="结束选择并保留已经添加的素材">${state.multiple ? '完成' : '退出选择'}</button>`;
         document.body.appendChild(status);
     }
 
@@ -5255,7 +5440,7 @@
         finishReferenceSelection({ returnToTarget: false });
         const maximumReferences = Object.values(referenceMediaLimits(target)).reduce((sum, limit) => sum + limit, 0);
         if (availableGenerationReferenceItems(targetNodeId).length >= maximumReferences) {
-            showCanvasNotice(`当前模式最多支持 ${maximumReferences} 个参考图`, 'warn');
+            showCanvasNotice(`当前模式最多支持 ${maximumReferences} 个参考素材`, 'warn');
             return false;
         }
         closeGenerationPopover();
@@ -5279,14 +5464,18 @@
         const source = engine.nodes.get(sourceNodeId);
         const target = state ? engine.nodes.get(state.targetNodeId) : null;
         if (!state || !target || !['image', 'video', 'audio'].includes(source?.type)) return false;
+        const label = { image: '图片', video: '视频', audio: '音频' }[source.type];
         const limit = referenceMediaLimits(target)[source.type];
-        if (!limit || availableGenerationReferenceItems(target.id).filter(item => item.kind === source.type).length >= limit) { showCanvasNotice('此类参考已达当前模型上限。', 'warn'); return false; }
+        if (!limit || availableGenerationReferenceItems(target.id).filter(item => item.kind === source.type).length >= limit) {
+            showCanvasNotice(limit ? `当前模式的${label}参考已满（${limit} 个）。` : `当前模式不支持${label}参考。`, 'warn');
+            return false;
+        }
         const decision = CanvasReferenceSelection.add(state, {
             nodeId: sourceNodeId,
             referenceImageId: referenceIdsFromNodeData(source.data || {})[0] || source.data?.assetId || source.data?.selectedVideoResult?.taskId || source.data?.taskId || ''
         });
         if (!decision.accepted) {
-            showCanvasNotice('请选择尚未加入的合法图片参考。', 'warn');
+            showCanvasNotice(`请选择尚未加入且已就绪的${label}素材。`, 'warn');
             return false;
         }
         syncAllNodesFromDom();
@@ -5296,7 +5485,7 @@
         renderGenerationNodeControls(target.id);
         scheduleCanvasSave('generation_reference_add');
         if (decision.finished) {
-            finishReferenceSelection({ reason: state.multiple ? `已达当前模式的 ${state.maximumReferences} 张参考图上限` : '参考图已添加，尚未开始生成。' });
+            finishReferenceSelection({ reason: state.multiple ? `已达当前模式的 ${state.maximumReferences} 个参考素材上限` : '参考素材已添加，尚未开始生成。' });
         } else {
             renderReferenceSelectionStatus();
         }
@@ -5385,6 +5574,7 @@
         renderStoryEntry(nodeId);
         renderVideoResultHistory(nodeId);
         const node = engine.nodes.get(nodeId);
+        if (nodeId === engine.selectedNodeId) queueCanvasInspector();
         const nodeEl = document.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`);
         if (!node || !nodeEl || !['image', 'video'].includes(node.type)) return;
         const priceStack = ensureGenerationPriceStack(nodeEl);
@@ -5711,13 +5901,17 @@
             if (ratioValue && !ratioChoices.includes(ratioValue)) ratioChoices.push(ratioValue);
             const sizeValue = settings.resolution || settings.size;
             const sizeChoices = [...settings.sizeOptions];
-            const sizeUnavailable = Boolean(settings.channelId) && !sizeChoices.includes(sizeValue);
+            const sizeUnavailable = Boolean(sizeValue) && !sizeChoices.includes(sizeValue);
             if (sizeValue && !sizeChoices.includes(sizeValue)) sizeChoices.push(sizeValue);
             const qualityChoices = [...(settings.qualityOptions || [])];
             const qualityUnavailable = Boolean(settings.channelId) && !qualityChoices.includes(settings.quality);
             if (settings.quality && !qualityChoices.includes(settings.quality)) qualityChoices.push(settings.quality);
+            const fixedByStyle = Boolean(node.data?.canvasStyle);
             const sizeControl = sizeChoices.length
-                ? generationChoiceGroup('resolution', '分辨率', sizeChoices, sizeValue, value => String(value), sizeUnavailable ? [sizeValue] : [])
+                ? generationChoiceGroup('resolution', fixedByStyle ? '分辨率 · 由风格固定'
+                    : settings.sizeOptions.length === 1 ? '分辨率 · 当前通道仅支持一档' : '分辨率', sizeChoices, sizeValue,
+                    value => sizeUnavailable && value === sizeValue ? `${value}（当前通道不可用）` : String(value),
+                    sizeUnavailable || fixedByStyle ? [sizeValue] : [])
                 : capability.fixedSize
                     ? `<section class="generation-choice-section"><h3>尺寸</h3><div class="generation-spec-static">${escapeHtml(capability.fixedSize)}</div></section>`
                     : '<section class="generation-choice-section"><h3>尺寸</h3><div class="generation-spec-static">不可用</div></section>';
@@ -5763,7 +5957,7 @@
         const locked = generationSettingsLockReason(node);
         if (locked) { showCanvasNotice(locked, 'warn'); return false; }
         if (!options.draft && !options.inCommand) return engine.performUserEdit('修改生成参数', () =>
-            applyGenerationSettingChoice(node, name, rawValue, { inCommand: true }));
+            applyGenerationSettingChoice(node, name, rawValue, { inCommand: true }), { nodeId: node.id });
         const current = generationSettingsForNode(node);
         if (node.type === 'image') {
             const allowed = new Set(['ratio', 'resolution', 'count', 'quality']);
@@ -5772,7 +5966,7 @@
             if (name !== 'count') {
                 const settings = generationSettingsForNode(node);
                 const selection = selectedImageChannel();
-                const channel = settings.model === 'gpt-image-2.5-sunburst' ? canvasImageChannels().find(item => item.id === settings.effectiveChannelId) : selection.channel;
+                const channel = canvasImageChannels().find(item => item.id === settings.effectiveChannelId);
                 const model = !usesLegacyImageRoute(settings.model, selection) ? channel?.models?.[settings.model] : null;
                 const allowedValues = name === 'quality' ? settings.model === 'gpt-image-2.5-sunburst' ? ['medium', 'max'] : model?.qualities : name === 'resolution' ? model?.resolutions : model?.ratios;
                 if (Array.isArray(allowedValues) && !allowedValues.includes(rawValue)) return false;
@@ -5842,7 +6036,7 @@
             }
             return true;
         };
-        return options.draft ? apply() : engine.performUserEdit('修改图片模型', apply);
+        return options.draft ? apply() : engine.performUserEdit('修改图片模型', apply, { nodeId: node.id });
     }
 
     function refreshOpenGenerationSpecPopover(node) {
@@ -6943,9 +7137,123 @@
             }
         };
     }
+
+    let inspectorFrame = 0;
+    let inspectorTab = 'spec';
+    const inspector = document.getElementById('canvas-inspector');
+    const inspectorTrigger = document.getElementById('btn-canvas-inspector');
+    const inspectorBody = inspector.querySelector('.canvas-inspector-body');
+    inspectorTrigger.onclick = () => {
+        inspector.hidden = !inspector.hidden;
+        inspectorTrigger.setAttribute('aria-expanded', String(!inspector.hidden));
+        if (!inspector.hidden) {
+            renderCanvasInspector();
+            inspector.querySelector('[data-inspector-tab][aria-pressed="true"]').focus();
+        }
+    };
+    inspector.querySelector('[data-inspector-close]').onclick = () => { inspectorTrigger.click(); inspectorTrigger.focus(); };
+    inspector.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+            event.preventDefault(); event.stopPropagation();
+            inspectorTrigger.click(); inspectorTrigger.focus();
+        }
+    });
+    inspector.addEventListener('click', event => {
+        const tab = event.target.closest('[data-inspector-tab]');
+        const action = event.target.closest('[data-inspector-action]');
+        const node = engine.nodes.get(engine.selectedNodeId);
+        if (tab) {
+            inspectorTab = tab.dataset.inspectorTab;
+            inspector.querySelectorAll('[data-inspector-tab]').forEach(button => button.setAttribute('aria-pressed', String(button === tab)));
+            renderCanvasInspector();
+        } else if (node && action) {
+            const nodeEl = document.querySelector(`[data-node-id="${CSS.escape(node.id)}"]`);
+            if (!nodeEl) return;
+            if (action.dataset.inspectorAction === 'prompt' && nodeEditAllowed(node)) void openPromptModal(nodeEl);
+            if (action.dataset.inspectorAction === 'import') nodeEl.querySelector('[data-generation-command="import-reference"]')?.click();
+            if (action.dataset.inspectorAction === 'story') void openStoryStudio(node.id, action.dataset.shotId);
+            if (action.dataset.inspectorAction === 'focus' && engine.nodes.has(action.dataset.targetNode)) {
+                planSplit.focus([action.dataset.targetNode], { includeControls: true });
+            }
+        }
+    });
+
+    function queueCanvasInspector() {
+        if (inspector.hidden || inspectorFrame) return;
+        inspectorFrame = window.requestAnimationFrame(() => { inspectorFrame = 0; renderCanvasInspector(); });
+    }
+
+    function renderCanvasInspector() {
+        if (inspector.hidden) return;
+        const node = engine.nodes.get(engine.selectedNodeId);
+        inspector.querySelector('h2').textContent = node?.data?.title || '节点详情';
+        let markup = '<p>选择一个画布节点，查看它的属性、参考或生成版本。</p>';
+        if (node) {
+            const generation = ['image', 'video'].includes(node.type);
+            const story = ['text', 'script'].includes(node.type);
+            if (inspectorTab === 'spec') {
+                const settings = generation ? generationSettingsForNode(node) : {};
+                const spec = [settings.model, settings.ratio || settings.requestedRatio, settings.resolution, settings.quality,
+                    settings.duration ? `${settings.duration} 秒` : ''].filter(Boolean).join(' · ');
+                markup = spec ? `<p>${escapeHtml(spec)}</p>` : '';
+                if (generation || story) markup += `<div class="canvas-inspector-actions"><button type="button" data-inspector-action="prompt" ${nodeEditAllowed(node) ? '' : 'disabled'}>编辑提示词</button>${
+                    story ? `<button type="button" data-inspector-action="story" ${canvasRuntime.documentWritable ? '' : 'disabled'}>打开故事与分镜</button>` : ''}</div>`;
+                const shots = Array.isArray(node.data?.storyWorkflow?.shots) ? node.data.storyWorkflow.shots : [];
+                if (story && shots.length) {
+                    markup += '<h3>分镜</h3><ul>' + shots.map((shot, index) => {
+                        const source = node.data.storyReferences?.[shot.id];
+                        const key = source?.referenceImageId ? `reference_image:${source.referenceImageId}` : source?.assetId ? `asset:${source.assetId}` : '';
+                        const image = key ? `<button type="button" data-canvas-media-preview data-content-key="${escapeHtml(key)}" aria-label="预览此镜原图"><img loading="lazy" alt="" src="/api/content-reactions/media?key=${encodeURIComponent(key)}&amp;variant=thumbnail"></button>` : '';
+                        const id = node.data.storyMediaNodes?.[shot.id];
+                        return `<li class="canvas-inspector-row">${image}<span>${index + 1}. ${escapeHtml(shot.title || '未命名镜头')}<small>${escapeHtml(source?.fileName || '')}</small></span><button type="button" data-inspector-action="${engine.nodes.has(id) ? 'focus' : 'story'}" data-target-node="${escapeHtml(id || '')}" data-shot-id="${escapeHtml(shot.id)}">定位</button></li>`;
+                    }).join('') + '</ul>';
+                }
+                if (!markup) markup = '<p>此节点没有可编辑的生成属性。</p>';
+            } else if (inspectorTab === 'references') {
+                const items = generation ? generationReferenceItems(node.id) : [];
+                const labels = { image: '图片', video: '视频', audio: '音频' };
+                const limits = generation ? referenceMediaLimits(node) : {};
+                const counts = Object.entries(limits).filter(([, limit]) => limit > 0)
+                    .map(([kind, limit]) => `${labels[kind]} ${items.filter(item => item.kind === kind && item.available).length}/${limit}`);
+                markup = counts.length ? `<p>${escapeHtml(counts.join(' · '))}</p>` : '';
+                markup += items.length ? '<ul>' + items.map(item => {
+                    const key = item.taskId ? `video_task:${item.taskId}` : item.referenceImageId ? `reference_image:${item.referenceImageId}`
+                        : item.assetId ? `asset:${item.assetId}` : '';
+                    const preview = item.kind === 'image' && key ? `<img loading="lazy" alt="" src="/api/content-reactions/media?key=${encodeURIComponent(key)}&amp;variant=thumbnail">` : '';
+                    return `<li class="canvas-inspector-row">${preview}<span>${escapeHtml(item.title || labels[item.kind])}<small>${escapeHtml([labels[item.kind], item.sourceVersion, item.available ? '' : '未就绪'].filter(Boolean).join(' · '))}</small></span>${
+                        key && item.available ? `<button type="button" data-canvas-media-preview data-content-key="${escapeHtml(key)}">预览</button>` : ''}</li>`;
+                }).join('') + '</ul>' : '<p>此节点还没有参考素材。</p>';
+                const importer = document.querySelector(`[data-node-id="${CSS.escape(node.id)}"] [data-generation-command="import-reference"]`);
+                if (generation && importer) markup += `<button type="button" data-inspector-action="import" ${importer.disabled ? 'disabled' : ''}>添加参考</button>`;
+            } else {
+                const history = node.type === 'video' ? node.data.videoHistory || [] : [];
+                if (node.data?.videoSubmission?.state === 'unconfirmed') markup = '<p>提交结果待确认。</p><button type="button" data-video-request-lookup>核对原任务</button>';
+                else markup = '';
+                markup += history.length ? '<ul>' + history.slice().reverse().map((item, index) => {
+                    const task = window.UltimateCanvasGenerationNodes.normalizeVideoStatus({ ...item, task_id: item.taskId });
+                    const id = escapeHtml(item.taskId);
+                    const selected = node.data.selectedVideoResult?.taskId === item.taskId;
+                    const using = engine.connections.filter(edge => edge.from === node.id).length;
+                    const detail = [selected ? '当前采用' : '', task.stableDownloadReady ? '原件就绪' : videoStageLabel(task.status),
+                        selected && using ? `${using} 条下游连线` : ''].filter(Boolean).join(' · ');
+                    return `<li class="canvas-inspector-row ${selected ? 'is-current' : ''}">${task.thumbnailUrl ? `<img loading="lazy" alt="" src="${escapeHtml(task.thumbnailUrl)}">` : ''}<span>结果 ${history.length - index}<small>${escapeHtml(detail)}</small></span><div class="canvas-inspector-actions">
+                        <button type="button" data-video-history-preview="${id}" ${task.playableAvailable ? '' : 'disabled'}>预览</button>
+                        ${task.stableDownloadReady ? `<a download href="/api/video/download/${encodeURIComponent(item.taskId)}">下载</a>` : ''}
+                        ${!selected && task.stableDownloadReady ? `<button type="button" data-video-history-select="${id}" ${nodeEditAllowed(node) ? '' : 'disabled'}>选用</button>` : ''}
+                    </div></li>`;
+                }).join('') + '</ul>' : '<p>此节点暂无可预览的视频版本。</p>';
+            }
+        }
+        if (inspectorBody.dataset.markup !== markup) {
+            inspectorBody.dataset.markup = markup;
+            inspectorBody.innerHTML = markup;
+        }
+    }
+
     document.addEventListener('click', async event => {
         const target = event.target.closest('[data-video-request-lookup], [data-video-request-send], [data-video-history-preview], [data-video-history-select], [data-video-history-more]');
-        const nodeId = target?.closest('.canvas-node')?.dataset.nodeId;
+        const nodeId = target?.closest('.canvas-node')?.dataset.nodeId
+            || (target?.closest('#canvas-inspector') ? engine.selectedNodeId : null);
         if (!target || !nodeId) return;
         event.preventDefault();
         if (target.hasAttribute('data-video-request-lookup')) { void recoverVideoSubmission(nodeId); return; }
@@ -6970,7 +7278,7 @@
             node.data.previewVideoTaskId = taskId;
             window.parent.postMessage({ type: 'sd2-canvas-preview-request', contentKey: `video_task:${taskId}` }, window.location.origin);
             scheduleCanvasSave('video_history_preview');
-        } else if (target.dataset.videoHistorySelect && canvasRuntime.documentWritable && result.status === 'succeeded' && result.stableDownloadReady) {
+        } else if (target.dataset.videoHistorySelect && nodeEditAllowed(node) && result.status === 'succeeded' && result.stableDownloadReady) {
             const captured = currentGenerationContext(nodeId);
             target.disabled = true;
             try {
@@ -6979,7 +7287,7 @@
                 const content = data.content;
                 if (content?.key !== key || content.category !== 'video'
                     || content.previewUrl !== `/api/video/play/${taskId}` || content.downloadUrl !== `/api/video/download/${taskId}`) throw Error('产出已不可用或无权选用。');
-                if (!window.UltimateCanvasGenerationInteractions.generationContextMatches(captured, currentGenerationContext(nodeId))) return;
+                if (!nodeEditAllowed(node) || !window.UltimateCanvasGenerationInteractions.generationContextMatches(captured, currentGenerationContext(nodeId))) return;
                 node.data.selectedVideoResult = { taskId, libraryItemId: key, contentKey: key, assetId: null,
                     requestId: result.requestId, playUrl: content.previewUrl, downloadUrl: content.downloadUrl,
                     thumbnailUrl: content.thumbnailUrl || '', resultVideoUrl: result.resultVideoUrl || '' };
@@ -7790,9 +8098,6 @@
         if (action === 'library') {
             openReferenceImport(state.targetNodeId);
         }
-        if (action === 'return') {
-            finishReferenceSelection();
-        }
         if (action === 'multiple') { canvasRuntime.referenceSelection = { ...state, multiple: true }; renderReferenceSelectionStatus(); }
         if (action === 'exit') finishReferenceSelection();
     });
@@ -7898,6 +8203,7 @@
     });
     engine.onNodeSelected = nodeId => {
         updateGraphTools();
+        queueCanvasInspector();
         closeGenerationPopover();
         if (engine.nodes.get(nodeId)?.type === 'text') updateGenerationLabels(canvasRuntime.bootstrap);
         if (engine.nodes.get(nodeId)?.type === 'video') void readCanvasVideoBatches([nodeId]);
@@ -7907,7 +8213,7 @@
         if (nodeId !== canvasRuntime.referenceSelection.targetNodeId) selectCanvasReference(nodeId);
         return true;
     };
-    engine.onNodeDeselected = () => { closeGenerationPopover(); updateGraphTools(); };
+    engine.onNodeDeselected = () => { closeGenerationPopover(); updateGraphTools(); queueCanvasInspector(); };
     const minimapViewportChanged = engine.onViewportChanged;
     engine.onViewportChanged = (...args) => { minimapViewportChanged?.(...args); closeGenerationPopover(); };
 
@@ -8625,7 +8931,9 @@
         if (actual !== modal._base && actual !== modal._applied) {
             status.textContent = '节点已在编辑期间发生变化，草稿已保留。请关闭后重新打开核对。'; return null;
         }
-        if (!modal._applied && !graphEditAllowed()) {
+        const branchSelect = modal.querySelector('[data-video-branch-prompt-select]');
+        const changesDocumentBranch = node.type === 'video' && branchSelect?.value && branchSelect.value !== canvasRuntime.selectedVideoBranchId;
+        if (!modal._applied && !(changesDocumentBranch ? graphEditAllowed() : nodeEditAllowed(node))) {
             status.textContent = '请先处理画布保存或原请求状态，当前输入已保留。'; return null;
         }
         const draftSettings = node.type === 'image' ? modal._draft.imageSettings : node.type === 'video' ? modal._draft.videoSettings : null;
@@ -8663,7 +8971,6 @@
             description: node.data?.source === 'director' ? prompt : node.data?.description
         };
         if (node.type === 'video') {
-            const branchSelect = modal.querySelector('[data-video-branch-prompt-select]');
             if (branchSelect?.value && [...branchSelect.options].some(option => option.value === branchSelect.value)) selectVideoBranch(branchSelect.value);
             node.data = {
                 ...node.data,
@@ -8678,7 +8985,7 @@
         scheduleCanvasSave('prompt_modal_save');
         renderGenerationNodeControls(node.id);
         return true;
-        });
+        }, changesDocumentBranch ? {} : { nodeId });
         if (!applied) { status.textContent = '保存条件已变化，当前输入已保留。'; return null; }
         }
         modal._applied = JSON.stringify(promptEditableState(node, nodeEl));
@@ -9099,7 +9406,7 @@
             canvasRuntime.documentRevision = document.revision;
             canvasRuntime.documentSchemaVersion = Math.max(canvasRuntime.documentSchemaVersion, document.schema_version || 5);
             canvasRuntime.documentDirty = false; canvasRuntime.saveState = 'saved';
-            try { const key = draftStorageKey(); if (key) localStorage.removeItem(key); } catch {}
+            clearCanvasPageDraft();
             const nodeId = kind === 'run' ? result.node.id : result.nodes?.[0]?.id;
             if (nodeId) engine.selectNode(nodeId);
             workflowHub?.render(); updateSaveIndicator();
@@ -9280,8 +9587,7 @@
                 if (Array.isArray(result.roleWorkflows)) engine.roleWorkflows = structuredClone(result.roleWorkflows);
                 workflowHub?.render();
                 canvasRuntime.documentDirty = false; canvasRuntime.saveState = 'saved';
-                const draftKey = draftStorageKey();
-                try { if (draftKey) localStorage.removeItem(draftKey); } catch {}
+                clearCanvasPageDraft();
                 engine.selectNode(result.nodeId); updateSaveIndicator();
                 return { nodeId: result.nodeId, documentId: ctx.documentId };
             });
@@ -9311,7 +9617,7 @@
             } finally { canvasRuntime.documentRestoring = false; }
             canvasRuntime.documentRevision = result.document.revision; canvasRuntime.documentSchemaVersion = Math.max(canvasRuntime.documentSchemaVersion, result.document.schema_version || 5);
             canvasRuntime.documentDirty = false; canvasRuntime.saveState = 'saved';
-            try { const k = draftStorageKey(); if (k) localStorage.removeItem(k); } catch {}
+            clearCanvasPageDraft();
             if (result.nodes[0]) engine.selectNode(result.nodes[0].id);
             updateSaveIndicator();
         }
@@ -9619,7 +9925,6 @@
         if (type === 'dragover') { event.dataTransfer.dropEffect = canvasRuntime.documentWritable ? 'copy' : 'none'; return; }
         if (!event.target.closest?.('#canvas-workspace')) { showCanvasNotice('请把文件拖到画布中；不导入文件夹或外链。', 'warn'); return; }
         if (!event.dataTransfer.files.length) { showCanvasNotice('这里只接受实际文件，不导入文件夹或外链。', 'warn'); return; }
-        if (!graphEditAllowed()) { showCanvasNotice('当前画布不可编辑，未上传文件。', 'warn'); return; }
         const point = canvasFilePosition(event.clientX, event.clientY);
         const referenceZone = event.target.closest?.('[data-generation-reference-list],.generation-reference-zone');
         const target = referenceZone?.closest('[data-node-id]')?.dataset.nodeId;

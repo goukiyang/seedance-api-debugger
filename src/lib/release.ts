@@ -1,10 +1,11 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '生图开放 API',
+  title: '无限画布编辑与交付',
   outline: [
-    '站内生图型号可以用独立的图片 API Key 调用，价格与网页相同',
-    '在个人页「API 使用权限」申请图片 API'
+    '分开保留各标签页的草稿，重开可核对原保存结果',
+    '在右侧详情查看节点参考和视频版本',
+    '分镜可直接移到指定位置'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

@@ -254,6 +254,16 @@ export async function readCanvasDocument(user: SessionUser, documentId: string) 
   return assertCanReadCanvasDocument(user, documentId);
 }
 
+export async function readCanvasSaveReceipt(user: SessionUser, document: CanvasDocument, mutationId: string) {
+  if (!id(mutationId)) invalid('保存编号无效');
+  const receipt = await prisma.canvasDocumentMutation.findUnique({
+    where: { actor_user_id_mutation_id: { actor_user_id: user.id, mutation_id: mutationId } },
+  });
+  if (!receipt || receipt.document_id !== document.id || receipt.created_at.getTime() < Date.now() - MUTATION_TTL_MS) return null;
+  const revision = JSON.parse(receipt.response_json).document?.revision;
+  return Number.isSafeInteger(revision) ? { mutation_id: mutationId, revision } : null;
+}
+
 export async function assertCanReadCanvasDocument(user: SessionUser, documentId: string, projectId?: string | null, db: Db = prisma) {
   return assertCanAccessCanvasDocument(user, documentId, { projectId }, db);
 }
@@ -331,6 +341,32 @@ export async function canvasHistory(user: SessionUser, documentId: string) {
     select: { revision: true, schema_version: true, title: true, created_at: true },
   });
   return { revisions, history_limit: HISTORY_LIMIT };
+}
+
+export async function previewCanvasRevision(document: CanvasDocument, revision: number) {
+  if (!Number.isSafeInteger(revision) || revision < 0) invalid('版本号无效');
+  const saved = await prisma.canvasDocumentRevision.findUnique({
+    where: { document_id_revision: { document_id: document.id, revision } },
+    select: { title: true, document_json: true },
+  });
+  if (!saved) throw new AuthError('版本已不可用', 404);
+  const previous = (JSON.parse(saved.document_json) as Snapshot).canvas;
+  const current = (JSON.parse(document.document_json) as Snapshot).canvas;
+  const currentById = new Map(current.nodes.map(node => [node.id, node]));
+  const previousIds = new Set(previous.nodes.map(node => node.id));
+  const nodeTitle = (node: NodeSnapshot) => string(node.data.title).slice(0, 120) || '未命名节点';
+  const edited = previous.nodes.flatMap(node => {
+    const other = currentById.get(node.id);
+    if (!other) return [{ title: nodeTitle(node), kind: node.type, change: '该版本独有' }];
+    const fields = ['prompt', 'authoredText', 'imageSettings', 'videoSettings', 'assetId', 'referenceImageId',
+      'canvas_references', 'planReferences', 'selectedVideoResult'];
+    return nodeTitle(node) !== nodeTitle(other) || fields.some(field => JSON.stringify(node.data[field]) !== JSON.stringify(other.data[field]))
+      ? [{ title: nodeTitle(node), kind: node.type, change: '内容或引用有变化' }] : [];
+  });
+  const changes = [...edited, ...current.nodes.filter(node => !previousIds.has(node.id))
+    .map(node => ({ title: nodeTitle(node), kind: node.type, change: '当前版本新增' }))];
+  return { revision, current_revision: document.revision, title: saved.title, node_count: previous.nodes.length,
+    connection_count: previous.connections.length, change_count: changes.length, changes: changes.slice(0, 30) };
 }
 
 function resourceRefs(snapshot: Snapshot) {

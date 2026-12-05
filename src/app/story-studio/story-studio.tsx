@@ -120,6 +120,14 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
   const [resultShot, setResultShot] = useState<string | null>(null);
   const [resultAssets, setResultAssets] = useState<Record<string, PickerItem>>({});
   const [focusVideoId, setFocusVideoId] = useState<string | null>(null);
+  const [previousShotOrder, setPreviousShotOrder] = useState<string[]>([]);
+  const focusedShot = useRef('');
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('focus_shot') || '';
+    if (loading || !id || id === focusedShot.current || !work.draft.shots.some(shot => shot.id === id)) return;
+    const shot = window.document.getElementById('story-shot-' + id);
+    if (shot) { focusedShot.current = id; shot.scrollIntoView({ block: 'center' }); shot.focus({ preventScroll: true }); }
+  }, [loading, work.draft.shots]);
   const [referencePreview, setReferencePreview] = useState<{ item: PickerItem; label: string } | null>(null);
   const [textModelIds, setTextModelIds] = useState<string[] | null>(null);
   const [savedVideoResults, setSavedVideoResults] = useState<Record<string, StoryVideoResult>>({});
@@ -282,7 +290,8 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
   }, [documentId, nodeId, userId, key, scrollKey, confirm, defaultTextModel, sessionReady, initialVideoResults]);
 
   useEffect(() => {
-    if (!sessionReady || loading || !document || pendingScroll.current === null || window.location.hash || scrollTouched.current) return;
+    if (!sessionReady || loading || !document || pendingScroll.current === null || window.location.hash
+      || new URLSearchParams(location.search).has('focus_shot') || scrollTouched.current) return;
     const scrollY = pendingScroll.current;
     let secondFrame = 0;
     const firstFrame = requestAnimationFrame(() => {
@@ -486,8 +495,19 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
   }
   function moveShot(index: number, offset: number) {
     const shots = [...current.current.draft.shots];
-    if (index + offset < 0 || index + offset >= shots.length) return;
-    [shots[index], shots[index + offset]] = [shots[index + offset], shots[index]]; updateDraft({ shots });
+    const destination = index + offset;
+    if (!Number.isInteger(destination) || destination < 0 || destination >= shots.length || destination === index || !shots[index]) return;
+    setPreviousShotOrder(shots.map(shot => shot.id));
+    const [shot] = shots.splice(index, 1);
+    shots.splice(destination, 0, shot);
+    updateDraft({ shots });
+  }
+  function undoShotMove() {
+    const shots = current.current.draft.shots;
+    const byId = new Map(shots.map(shot => [shot.id, shot]));
+    if (previousShotOrder.length !== shots.length || previousShotOrder.some(shotId => !byId.has(shotId))) return;
+    updateDraft({ shots: previousShotOrder.map(shotId => byId.get(shotId)!) });
+    setPreviousShotOrder([]);
   }
   async function imageDraft(shot: StoryShot) {
     shot = { ...shot, imagePrompt: storyGenerationPrompt(shot, 'image') };
@@ -1000,6 +1020,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
     </section>
     <section id="story-shots" className={styles.shots}><div className={styles.toolbar}><h2>分镜 · {work.draft.shots.length}</h2>
       <div className={styles.actions}><div role="group" aria-label="分镜视图"><button aria-pressed={work.view !== 'board'} disabled={blocked} onClick={() => change({ ...current.current, view: 'editor' })}>编辑</button><button aria-pressed={work.view === 'board'} disabled={blocked} onClick={() => change({ ...current.current, view: 'board' })}>故事板</button></div>
+      {previousShotOrder.length > 0 && previousShotOrder.length === work.draft.shots.length && previousShotOrder.every(id => work.draft.shots.some(shot => shot.id === id)) && <button disabled={blocked} onClick={undoShotMove}>撤销移动</button>}
       <button disabled={blocked || !work.draft.shots.length} onClick={() => void operate('保存分镜组', createGroup)}><Plus size={16} />创建分镜组</button>
       <button disabled={blocked || work.draft.shots.length >= 30} onClick={() => updateDraft({ shots: [...work.draft.shots, { id: `shot-${crypto.randomUUID()}`, title: `镜头 ${work.draft.shots.length + 1}`, description: '', dialogue: '', imagePrompt: '', videoPrompt: '', durationSeconds: 5 }] })}><Plus size={16} />添加镜头</button></div>
       </div>
@@ -1041,15 +1062,18 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
             {work.images[shot.id]?.state === 'ready' && <button disabled={blocked} onClick={() => void operate('读取生成结果', () => readResults(shot.id))}><RefreshCw size={16} />读取结果</button>}
             <button disabled={blocked} onClick={() => setPicker(shot.id)}><ImagePlus size={16} />{work.references[shot.id] ? '更换原图' : '选择原图'}</button>
           </div>;
-          return <section className={`${styles.shot} ${work.view === 'board' ? styles.storyboardRow : ''}`} role={work.view === 'board' ? 'row' : undefined} key={shot.id}>
+          const positionControl = work.draft.shots.length > 1 && <select aria-label={`移动镜头 ${shot.title || index + 1} 到指定位置`} disabled={blocked} value={index} onChange={event => moveShot(index, Number(event.target.value) - index)}>
+            {work.draft.shots.map((position, targetIndex) => <option key={position.id} value={targetIndex}>第 {targetIndex + 1} 镜</option>)}
+          </select>;
+          return <section className={`${styles.shot} ${work.view === 'board' ? styles.storyboardRow : ''}`} role={work.view === 'board' ? 'row' : undefined} id={`story-shot-${shot.id}`} tabIndex={-1} key={shot.id}>
             {work.view === 'board' ? <>
-              <div className={styles.storyboardIdentity} role="cell"><strong>{index + 1}</strong>{titleAndDuration}</div>
+              <div className={styles.storyboardIdentity} role="cell">{positionControl || <strong>{index + 1}</strong>}{titleAndDuration}</div>
               <div className={styles.storyboardSummary} role="cell">{shot.description || '尚未填写画面与动作'}</div>
               <div className={styles.storyboardReference} role="cell">{work.references[shot.id] ? referenceButton(work.references[shot.id], '预览原图', true) : <span className={styles.status}>未选原图</span>}</div>
               <div className={styles.storyboardStatus} role="cell"><span>图片：{imageStatus}</span><span>视频：{videoStatus}</span></div>
               <div className={styles.storyboardActions} role="cell">{rowActions}</div>
             </> : <><header className={styles.shotHeader}><h3>{index + 1}. {shot.title || '未命名镜头'}</h3><div className={styles.actions}>
-              <button title="上移镜头" aria-label="上移镜头" disabled={blocked || index === 0} onClick={() => moveShot(index, -1)}><ArrowUp size={16} /></button>
+              {positionControl}<button title="上移镜头" aria-label="上移镜头" disabled={blocked || index === 0} onClick={() => moveShot(index, -1)}><ArrowUp size={16} /></button>
               <button title="下移镜头" aria-label="下移镜头" disabled={blocked || index === work.draft.shots.length - 1} onClick={() => moveShot(index, 1)}><ArrowDown size={16} /></button>
               <button title="删除镜头" aria-label="删除镜头" disabled={blocked} onClick={() => void removeShot(shot)}><Trash2 size={16} /></button></div></header>
               <div className={styles.shotFields}>{titleAndDuration}{(['description', 'dialogue', 'imagePrompt', 'videoPrompt'] as const).map(field => <label key={field}>{({ description: '画面与动作', dialogue: '台词', imagePrompt: '生图要求', videoPrompt: '视频要求' })[field]}<textarea disabled={Boolean(busy) || Boolean(localChoice)} value={shot[field]} onChange={event => editShot(shot.id, { [field]: event.target.value })} /></label>)}</div>
