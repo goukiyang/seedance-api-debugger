@@ -204,12 +204,22 @@ async function main() {
   const delivered = await processApprovalDeliveries();
   assert.equal(delivered.recovered, memberRole === 'admin' ? 1 : 0);
   assert.equal(delivered.sent, 1);
+  assert.equal(delivered.submissionReceipts.recovered, memberRole === 'admin' ? 1 : 0);
+  assert.equal(delivered.submissionReceipts.sent, memberRole === 'admin' ? 1 : 0);
   const noDuplicate = await processApprovalDeliveries();
   assert.equal(noDuplicate.sent, 0);
   assert.equal(noDuplicate.recovered, 0);
+  assert.equal(noDuplicate.submissionReceipts.sent, 0);
+  assert.equal(noDuplicate.submissionReceipts.recovered, 0);
   assert.equal(await prisma.approvalRecord.count({ where: { requester_user_id: member.id } }), 1);
-  assert.equal(feishuMessages.length, 1);
+  assert.equal(feishuMessages.length, memberRole === 'admin' ? 2 : 1);
   assert.equal(feishuMessages[0].receive_id, 'ou_fixture_admin');
+  if (memberRole === 'admin') {
+    const receipt = feishuMessages[1];
+    assert.equal(receipt.receive_id, 'ou_fixture_member');
+    assert.notEqual(receipt.uuid, feishuMessages[0].uuid);
+    assertSubmissionReceipt(receipt, approval.id, '视频');
+  }
   const button = JSON.parse(feishuMessages[0].content).elements.flatMap(element => element.actions || [])
     .find(item => item.value?.action === 'approval_approve').value;
   async function clickApproval(openId, messageId, action = button.action, validSignature = true, payload = button) {
@@ -224,6 +234,10 @@ async function main() {
   }
   assert.equal((await clickApproval('ou_fixture_member', 'om_fixture_api_approval_1')).body.toast.type, 'error');
   assert.equal((await clickApproval('ou_fixture_admin', 'om_another_message')).body.toast.type, 'error');
+  if (memberRole === 'admin') {
+    assert.equal((await clickApproval('ou_fixture_member', 'om_fixture_api_approval_2')).body.toast.type, 'error');
+    assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_2')).body.toast.type, 'error');
+  }
   assert.equal((await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_1', button.action, false)).code, 401);
   const before = await prisma.apiCustomer.findUniqueOrThrow({ where: { user_id: member.id } });
   await assert.rejects(() => claimMemberApiKey(member.id), { code: 'APPROVAL_REQUIRED' });
@@ -437,12 +451,48 @@ async function main() {
     email: 'rejected@fixture.invalid', password_hash: 'synthetic', role: 'user', account_type: 'internal', status: 'active' } });
   await requestMemberApi(rejectedMember.id);
   assert.equal((await processApprovalDeliveries()).sent, 1);
-  const rejectButton = JSON.parse(feishuMessages[1].content).elements.flatMap(element => element.actions || [])
+  const rejectionMessage = feishuMessages.at(-1);
+  const rejectButton = JSON.parse(rejectionMessage.content).elements.flatMap(element => element.actions || [])
     .find(item => item.value?.action === 'approval_reject').value;
-  const rejection = await clickApproval('ou_fixture_admin', 'om_fixture_api_approval_2', 'approval_reject', true, rejectButton);
+  const rejection = await clickApproval('ou_fixture_admin', `om_fixture_api_approval_${feishuMessages.length}`, 'approval_reject', true, rejectButton);
   assert.equal(rejection.body.toast.content, '申请未通过');
   assert.equal((await prisma.approvalRecord.findUniqueOrThrow({ where: { id: rejectButton.approvalId } })).status, 'rejected');
   await assert.rejects(() => claimMemberApiKey(rejectedMember.id), { code: 'APPROVAL_REQUIRED' });
+  if (memberRole === 'user') {
+    phase = 'image submission receipt when the applicant is the only Feishu administrator';
+    const imageApprovalCount = await prisma.approvalRecord.count({ where: { requester_user_id: admin.id } });
+    const priorMessages = feishuMessages.length;
+    await requestMemberApi(admin.id, 'image');
+    await requestMemberApi(admin.id, 'image');
+    const ownImage = await prisma.approvalRecord.findFirstOrThrow({ where: { requester_user_id: admin.id, status: 'pending' } });
+    assert.equal(await prisma.approvalRecord.count({ where: { requester_user_id: admin.id } }), imageApprovalCount + 1);
+    assert.deepEqual(await prisma.notification.findMany({
+      where: { approval_id: ownImage.id }, select: { type: true, status: true, target_user_id: true },
+    }), [{ type: 'approval_submission_feishu_v1', status: 'pending', target_user_id: admin.id }]);
+    const delivery = await processApprovalDeliveries();
+    assert.equal(delivery.recovered, 0);
+    assert.equal(delivery.sent, 0);
+    assert.equal(delivery.submissionReceipts.recovered, 0);
+    assert.equal(delivery.submissionReceipts.sent, 1);
+    assert.equal(feishuMessages.length, priorMessages + 1);
+    assert.equal(feishuMessages.at(-1).receive_id, 'ou_fixture_admin');
+    assertSubmissionReceipt(feishuMessages.at(-1), ownImage.id, '图片');
+    assert.equal((await processApprovalDeliveries()).submissionReceipts.sent, 0);
+    assert.equal(feishuMessages.length, priorMessages + 1);
+    await assert.rejects(() => prisma.$transaction(tx => decideApproval(tx, {
+      approvalId: ownImage.id, approverUserId: admin.id, action: 'approve',
+    })), { code: 'OTHER_APPROVER_REQUIRED' });
+    await assert.rejects(() => claimMemberApiKey(admin.id, 'image'), { code: 'APPROVAL_REQUIRED' });
+  }
+  function assertSubmissionReceipt(message, approvalId, product) {
+    const card = JSON.parse(message.content);
+    assert.equal(card.header.title.content, `SD2 · ${product} API 申请已提交`);
+    const actions = card.elements.flatMap(element => element.actions || []);
+    assert.equal(actions.length, 1);
+    assert.equal(actions[0].text.content, '查看原申请');
+    assert.equal(actions[0].value, undefined);
+    assert.equal(new URL(actions[0].url).searchParams.get('id'), approvalId);
+  }
   console.log(`PASS ${memberRole} Feishu approval/rejection, single Key, original account billing, replay, isolation, private media and recovery.`);
   await feedbackPrisma.$disconnect();
 }

@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { readCreditSummary } from '@/lib/credits/policy';
-import { queueMemberApiApproval } from '@/lib/approvals/feishu-notifications';
+import { queueMemberApiApproval, queueMemberApiSubmissionReceipt } from '@/lib/approvals/feishu-notifications';
 import { PUBLIC_IP_MODEL } from './contracts';
 import { isInternalApiAccount } from './account-eligibility';
 import { apiProductScopes, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
@@ -77,6 +77,7 @@ export async function requestMemberApi(userId: string, product: ApiProduct = 'vi
       type: MEMBER_API_APPROVAL, requester_user_id: userId, scope_json: JSON.stringify({ customer_id: customer.id, product }),
     } });
     await queueMemberApiApproval(tx, approval.id, user);
+    await queueMemberApiSubmissionReceipt(tx, approval.id, user.id);
   });
 }
 

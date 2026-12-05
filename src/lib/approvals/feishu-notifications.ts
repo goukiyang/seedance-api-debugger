@@ -7,19 +7,38 @@ import { FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
 import { processFeishuNotifications, readFeishuNotification, type FeishuNotificationDelivery } from '@/lib/feishu/notification-delivery';
 
 const APPROVAL_CARD_TYPE = 'approval_request_feishu_v1';
-type Delivery = FeishuNotificationDelivery & { version: 1; approvalId: string; nonce: string };
+const SUBMISSION_CARD_TYPE = 'approval_submission_feishu_v1';
+type CardType = typeof APPROVAL_CARD_TYPE | typeof SUBMISSION_CARD_TYPE;
+type SubmissionDelivery = FeishuNotificationDelivery & { version: 1; approvalId: string };
+type Delivery = SubmissionDelivery & { nonce: string };
 const recipientFields = {
   id: true, status: true, role: true, account_type: true, expires_at: true, feishu_open_id: true, feishu_tenant_key: true,
 } as const;
 
-function deliveryId(approvalId: string) {
-  return createHash('sha256').update(`${APPROVAL_CARD_TYPE}:${approvalId}`).digest('hex').slice(0, 32);
+function deliveryId(approvalId: string, type: CardType = APPROVAL_CARD_TYPE) {
+  return createHash('sha256').update(`${type}:${approvalId}`).digest('hex').slice(0, 32);
+}
+
+function parseCard<T extends SubmissionDelivery>(raw: string | null, type: CardType): T | null {
+  const card = readFeishuNotification<T>(raw);
+  return card?.version === 1 && typeof card.approvalId === 'string' && card.approvalId.length <= 80
+    && card.uuid === deliveryId(card.approvalId, type) ? card : null;
 }
 
 function parse(raw: string | null): Delivery | null {
-  const m = readFeishuNotification<Delivery>(raw);
-  return m?.version === 1 && typeof m.approvalId === 'string' && m.approvalId.length <= 80 && /^[a-f0-9]{48}$/.test(m.nonce)
-    && m.uuid === deliveryId(m.approvalId) ? m : null;
+  const card = parseCard<Delivery>(raw, APPROVAL_CARD_TYPE);
+  return card && /^[a-f0-9]{48}$/.test(card.nonce) ? card : null;
+}
+
+function pendingCard(approvalId: string, type: CardType, identity: string, content: string): SubmissionDelivery {
+  return { version: 1, approvalId, uuid: deliveryId(approvalId, type), identity,
+    state: 'pending', attempts: 0, nextAttemptAt: 0, firstSendAt: null, leaseToken: null, leaseUntil: null,
+    receiptId: null, ambiguousSend: false, lastErrorCode: null, message: { msgType: 'interactive', content } };
+}
+
+function viewApplicationButton(approvalId: string) {
+  return { tag: 'button', text: { tag: 'plain_text', content: '查看原申请' },
+    url: `${FEEDBACK_SITE}/approvals?api=pending&id=${encodeURIComponent(approvalId)}` };
 }
 
 async function boundApprover(tx: Pick<Prisma.TransactionClient, 'user'>, userId: string, config: ReturnType<typeof feedbackConfig>) {
@@ -44,7 +63,6 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
   const target = config.recipientId !== requesterId ? primary : delegate && await boundApprover(tx, delegate.id, config);
   if (!target) return false;
 
-  const id = deliveryId(approvalId);
   const nonce = randomBytes(24).toString('hex');
   const approval = await tx.approvalRecord.findUnique({ where: { id: approvalId }, select: { scope_json: true } });
   const product = API_PRODUCT_LABELS[memberApiApprovalProduct(approval?.scope_json)];
@@ -54,7 +72,7 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
     elements: [
       { tag: 'div', text: { tag: 'plain_text', content: `${requester.name.trim().slice(0, 80) || '站内成员'}申请开通${product} API。费率和额度沿用网页生成规则。` } },
       { tag: 'action', actions: [
-        { tag: 'button', text: { tag: 'plain_text', content: '查看原申请' }, url: `${FEEDBACK_SITE}/approvals?api=pending&id=${encodeURIComponent(approvalId)}` },
+        viewApplicationButton(approvalId),
         ...(['approve', 'reject'] as const).map(action => ({
           tag: 'button', type: action === 'approve' ? 'primary' : 'default',
           text: { tag: 'plain_text', content: action === 'approve' ? '通过' : '拒绝' },
@@ -63,24 +81,47 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
       ] },
     ],
   });
-  const state: Delivery = { version: 1, approvalId, nonce, uuid: id, identity: target.identity,
-    state: 'pending', attempts: 0, nextAttemptAt: 0, firstSendAt: null, leaseToken: null, leaseUntil: null,
-    receiptId: null, ambiguousSend: false, lastErrorCode: null, message: { msgType: 'interactive', content } };
-  await tx.notification.create({ data: { id, channel: 'feishu', type: APPROVAL_CARD_TYPE, target_user_id: target.user.id,
+  const state: Delivery = { ...pendingCard(approvalId, APPROVAL_CARD_TYPE, target.identity, content), nonce };
+  await tx.notification.create({ data: { id: state.uuid, channel: 'feishu', type: APPROVAL_CARD_TYPE, target_user_id: target.user.id,
     actor_user_id: requesterId, approval_id: approvalId, title: `${product} API 使用权限申请`, metadata_json: JSON.stringify(state) } });
   return true;
 }
 
-async function recoverMissingApprovalDeliveries(limit: number) {
+export async function queueMemberApiSubmissionReceipt(tx: Prisma.TransactionClient, approvalId: string, requesterId: string) {
+  const config = feedbackConfig();
+  if (!config.enabled || !config.appId || !config.appSecret || !config.tenant || config.recipientId !== requesterId) return false;
+  const recipient = await boundApprover(tx, requesterId, config);
+  if (!recipient || !validFeedbackRecipient(recipient.user, config)) return false;
+  const approval = await tx.approvalRecord.findUnique({ where: { id: approvalId },
+    select: { scope_json: true, status: true, type: true, requester_user_id: true } });
+  if (approval?.type !== MEMBER_API_APPROVAL || approval.status !== 'pending' || approval.requester_user_id !== requesterId) return false;
+  const product = API_PRODUCT_LABELS[memberApiApprovalProduct(approval.scope_json)];
+  const title = `${product} API 申请已提交`;
+  const content = JSON.stringify({
+    config: { wide_screen_mode: true },
+    header: { title: { tag: 'plain_text', content: `SD2 · ${title}` }, template: 'blue' },
+    elements: [
+      { tag: 'div', text: { tag: 'plain_text', content: '申请已保存，等待另一位管理员审批。可打开原申请查看进度。' } },
+      { tag: 'action', actions: [viewApplicationButton(approvalId)] },
+    ],
+  });
+  const state = pendingCard(approvalId, SUBMISSION_CARD_TYPE, recipient.identity, content);
+  await tx.notification.create({ data: { id: state.uuid, channel: 'feishu', type: SUBMISSION_CARD_TYPE,
+    target_user_id: requesterId, actor_user_id: requesterId, approval_id: approvalId, title, metadata_json: JSON.stringify(state) } });
+  return true;
+}
+
+async function recoverMissingApprovalDeliveries(limit: number, type: CardType) {
   const config = feedbackConfig();
   if (!config.enabled || !config.recipientId || !config.appId || !config.appSecret || !config.tenant) return 0;
   const primary = await boundApprover(feedbackPrisma, config.recipientId, config);
   if (!primary || !validFeedbackRecipient(primary.user, config)) return 0;
   const where: Prisma.ApprovalRecordWhereInput = {
     type: MEMBER_API_APPROVAL, status: 'pending',
+    ...(type === SUBMISSION_CARD_TYPE ? { requester_user_id: config.recipientId } : {}),
     requester: { account_type: 'internal', role: { in: ['user', 'admin'] }, status: 'active',
       OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }] },
-    notifications: { none: { channel: 'feishu', type: APPROVAL_CARD_TYPE } },
+    notifications: { none: { channel: 'feishu', type } },
   };
   const originals = await feedbackPrisma.approvalRecord.findMany({
     where, orderBy: [{ created_at: 'asc' }, { id: 'asc' }], take: Math.max(2, Math.min(10, limit + 1)), select: { id: true },
@@ -90,7 +131,10 @@ async function recoverMissingApprovalDeliveries(limit: number) {
     const queued = await feedbackPrisma.$transaction(async tx => {
       const original = await tx.approvalRecord.findFirst({ where: { ...where, id },
         select: { requester: { select: { id: true, name: true } } } });
-      return original ? queueMemberApiApproval(tx, id, original.requester) : false;
+      if (!original) return false;
+      return type === SUBMISSION_CARD_TYPE
+        ? queueMemberApiSubmissionReceipt(tx, id, original.requester.id)
+        : queueMemberApiApproval(tx, id, original.requester);
     });
     if (queued) recovered++;
   }
@@ -109,7 +153,7 @@ async function verifyBinding(tx: Prisma.TransactionClient, job: Notification, me
 }
 
 export async function processApprovalDeliveries(limit = 3) {
-  const recovered = await recoverMissingApprovalDeliveries(limit);
+  const recovered = await recoverMissingApprovalDeliveries(limit, APPROVAL_CARD_TYPE);
   const delivery = await processFeishuNotifications({
     type: APPROVAL_CARD_TYPE, errorPrefix: 'approval_feishu', limit, parse,
     async recipient(job, meta) {
@@ -118,7 +162,26 @@ export async function processApprovalDeliveries(limit = 3) {
       return binding.approver;
     },
   });
-  return { ...delivery, recovered };
+  const recoveredReceipts = await recoverMissingApprovalDeliveries(limit, SUBMISSION_CARD_TYPE);
+  const submissionReceipts = await processFeishuNotifications({
+    type: SUBMISSION_CARD_TYPE, errorPrefix: 'approval_submission_feishu', limit,
+    parse: raw => parseCard(raw, SUBMISSION_CARD_TYPE),
+    async recipient(job, meta) {
+      const config = feedbackConfig();
+      const [binding, approval] = await Promise.all([
+        boundApprover(feedbackPrisma, job.target_user_id, config),
+        feedbackPrisma.approvalRecord.findUnique({ where: { id: meta.approvalId },
+          select: { requester_user_id: true, type: true, status: true } }),
+      ]);
+      if (!config.enabled || !binding || !validFeedbackRecipient(binding.user, config) || binding.identity !== meta.identity
+        || job.approval_id !== meta.approvalId || job.actor_user_id !== binding.user.id
+        || approval?.type !== MEMBER_API_APPROVAL || approval.status !== 'pending' || approval.requester_user_id !== binding.user.id) {
+        throw new DeliveryError('approval_submission_feishu_request_unavailable', false, false);
+      }
+      return binding.user;
+    },
+  });
+  return { ...delivery, recovered, submissionReceipts: { ...submissionReceipts, recovered: recoveredReceipts } };
 }
 
 export async function resolveFeishuApproval(tx: Prisma.TransactionClient, input: {
