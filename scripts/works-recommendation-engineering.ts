@@ -13,6 +13,7 @@ import { freezeWorkSourcePolicy } from '../src/lib/works/source-policy';
 import { enqueueWorkPreviewBackfill, WORK_PREVIEW_BACKFILL_KIND } from '../src/lib/works/ingestion';
 import type { WorkShareAudience } from '../src/lib/works/types';
 import { runAutoReferenceEngineering } from './test-works-auto-reference';
+import { workRevalidationParams } from '../src/components/works/work-revalidation';
 
 type Image = { work: Work; media: WorkMediaVersion; task: ImageStudioTask; asset: Asset };
 type CreateImage = (key: string, audience?: 'source' | 'team' | 'project' | 'private', completedAt?: Date, creator?: SessionUser, projectId?: string) => Promise<Image>;
@@ -200,7 +201,16 @@ export async function runRecommendationEngineering(db: PrismaClient, owner: Sess
   await appendRecommendationEvent(db, { key: 'plaza-reprice', work: repriced.work.id, version: repriced.media.id, actor: admin.id,
     purpose: 'fixture', chain: 'fixture', fact: 'score-change', signal: 'input', at: new Date() });
   assert.ok(await score() > oldScore, 'The remaining work actually changed score');
-  await createImage('plaza-page-later');
+  const later = await createImage('plaza-page-later', 'team');
+  const refreshHead = workRevalidationParams(params.toString(), true, first.window, first.items[0].id);
+  const refreshed = await readWorkPage(colleague, refreshHead, db);
+  assert.notEqual(refreshed.window, first.window, 'Refreshing the head must open a fresh snapshot');
+  assert.ok((await savedPages(refreshed.window)).flat().includes(later.work.id), 'Newly visible work must join the refreshed snapshot');
+
+  const browsing = workRevalidationParams(params.toString(), false, first.window, repriced.work.id);
+  const retained = await readWorkPage(colleague, browsing, db);
+  assert.equal(retained.window, first.window, 'Refreshing a scrolled page preserves its snapshot');
+  assert.equal(retained.anchorId, repriced.work.id);
   const after = (cursor: string, check?: string) => readWorkPage(colleague, new URLSearchParams({
     ...Object.fromEntries(params), window: first.window, after: cursor, ...(check ? { check } : {}),
   }), db);

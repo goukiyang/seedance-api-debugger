@@ -36,7 +36,7 @@ export const WORKS_SOURCES = [
   'scripts/works-recommendation-score.test.ts',
   'src/lib/image-studio/reproduction-record-keys.ts',
   'src/lib/assets/catalog-visibility-sql.ts', 'src/lib/assets/directory-permissions-sql.ts',
-  'src/app/page.tsx', 'src/app/home.module.css', 'src/components/works/WorksWorkspace.tsx', 'src/lib/works/view-state.ts',
+  'src/app/page.tsx', 'src/app/home.module.css', 'src/components/works/WorksWorkspace.tsx', 'src/components/works/work-revalidation.ts', 'src/lib/works/view-state.ts',
   'src/components/works/WorkMedia.tsx', 'src/components/works/WorkDetail.tsx',
   'prisma/migrations/20261104_works_activity_trial/migration.sql',
   'src/lib/works/activity.ts',

@@ -12,6 +12,7 @@ import { AssetPlaybackCoordinator } from '@/lib/media/asset-playback';
 import { parseWorksQuery, pendingWorkOperations, queryWorkOperation, worksMutate, worksQueryString, worksRead, WorksClientError, type PendingWorkOperation } from '@/lib/works/client';
 import type { WorkCard, WorkPage, WorkQuery } from '@/lib/works/types';
 import { WorksMasonry, visibleWorkAnchor } from './WorksMasonry';
+import { workRevalidationParams } from './work-revalidation';
 import { savedWorkView, savedWorkUrl, saveWorkView, type SavedWorkView, type WorkRestore } from '@/lib/works/view-state';
 import { WorkFilterPicker } from './WorkFilterPicker';
 import { WorkDetail } from './WorkDetail';
@@ -116,9 +117,8 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
         || !rect || rect.top >= window.innerHeight || rect.bottom <= 64 || element?.contains(document.activeElement) && document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) return;
       const current = pagesRef.current, anchor = visibleWorkAnchor(), latest = !current[0]?.previousCursor && rect.top >= 32;
       if (!latest && !anchor) return;
-      const token = epoch.current, navigation = navigationEpoch.current, params = new URLSearchParams(queryKey);
-      if (latest && query.scope === 'recommended' && current[0]) params.set('window', current[0].window);
-      if (!latest && current[0]) { params.set('window', current[0].window); params.set('anchor', anchor!.id); }
+      const token = epoch.current, navigation = navigationEpoch.current;
+      const params = workRevalidationParams(queryKey, latest, current[0]?.window, anchor?.id);
       if (!latest && query.scope === 'recommended') {
         const cached = current.flatMap(page => page.items), position = cached.findIndex(work => work.id === anchor?.id);
         params.set('check', cached.slice(Math.max(0, position - 12), Math.max(0, position - 12) + 48).map(work => work.id).join(','));
