@@ -2320,6 +2320,9 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
   const currentReferenceCap = Math.min(generationReferencePolicy.primaryMax, Math.max(0, MAX_REFERENCE_IMAGES - generationAuxiliaryCount));
   const currentAuxiliaryCap = Math.max(0, Math.min((generationReferencePolicy.referenceMax ?? MAX_REFERENCE_IMAGES) - generationTemplateCount,
     generationReferencePolicy.auxiliaryMax - generationFixedCount, MAX_REFERENCE_IMAGES - images.length - generationFixedCount) - generationTemplateImageCount);
+  const fixedReferencesInContext = templateWorkbench && Boolean(sharedLive);
+  const showAuxiliaryMaterials = !fixedReferencesInContext || activeTemplateCount === 0
+    || currentAuxiliaryCap > 0 || auxiliaryImages.length > 0 || displayTemplateImageCount > 0;
   const currentTemplateCap = Math.max(0, Math.min(referenceImageLimit - activeTemplateCount, auxiliaryLimit - activeFixedCount, MAX_REFERENCE_IMAGES - images.length - activeFixedCount) - auxiliaryImages.length);
   const currentStyleCap = Math.max(0, Math.min(restoredSnapshot ? generationReferencePolicy.styleMax ?? MAX_REFERENCE_IMAGES : styleLimit,
     (restoredSnapshot ? generationReferencePolicy.auxiliaryMax : auxiliaryLimit) - ordinaryReferenceCount, MAX_REFERENCE_IMAGES - images.length - ordinaryReferenceCount));
@@ -4687,7 +4690,7 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
             onStyleUpdated={onSharedRefresh}
             onSkillsChange={setSkills} />
         </section>}
-        <section className={`${styles.materialSection} ${templateWorkbench ? styles.auxiliaryMaterials : ''}`} aria-label="参考图">
+        {showAuxiliaryMaterials && <section className={`${styles.materialSection} ${templateWorkbench ? styles.auxiliaryMaterials : ''}`} aria-label="参考图">
           {!templateWorkbench && <header className={styles.materialHeading}><h3>参考图</h3>
             <select aria-label="参考图数量上限" value={referenceImageLimit} disabled={uploading || submitting || Boolean(pendingSubmission)} onChange={event => setReferenceImageLimit(Number(event.target.value))}>
               {Array.from({ length: MAX_REFERENCE_IMAGES + 1 }, (_, value) => <option key={value} value={value}>最多 {value} 张</option>)}
@@ -4706,7 +4709,7 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
                 </button>
               </div>)}
               {displayTemplateImageCount > displayTemplateImages.length && <div className={styles.hiddenReferenceTile}><ImagePlus size={22} /><span>模板参考图</span><b>{displayTemplateImageCount - displayTemplateImages.length} 张</b></div>}
-              {isAdmin && activeFixedReferences.slice(0, activeTemplateCount).map((image, index) => <div className={styles.styleTile} key={`fixed-${image.id}-${index}`}>
+              {!fixedReferencesInContext && isAdmin && activeFixedReferences.slice(0, activeTemplateCount).map((image, index) => <div className={styles.styleTile} key={`fixed-${image.id}-${index}`}>
                 <button type="button" className={styles.styleTilePreview} disabled={!image.originalUrl} onClick={() => previewReference(image, index + 1)} aria-label={`预览模板固定图${index + 1}`}>
                   <ImagePlus size={24} />{image.thumbnailUrl && <img src={image.thumbnailUrl} alt={`模板固定图${index + 1}`} />}
                   <span className={styles.styleTileName}>模板{String.fromCharCode(65 + index)}</span>
@@ -4714,15 +4717,15 @@ function ImageStudioBlock({ isAdmin, externalActor, userId, module, hidden, onSh
                 {fixedEditable && !reproduceSourceTaskId && !restoredTaskSettings && <button type="button" className={styles.materialRemove} disabled={uploading || submitting || Boolean(pendingSubmission)}
                   title="移除本次固定参考图" aria-label={`移除模板固定图${index + 1}`} onClick={() => changeFixedReferences(fixedReferences.filter((_, position) => position !== index))}><X size={14} /></button>}
               </div>)}
-              {!isAdmin && activeTemplateCount > 0 && <div className={styles.hiddenReferenceTile}><ImagePlus size={22} /><span>模板固定图</span><b>{activeTemplateCount} 张</b></div>}
+              {!fixedReferencesInContext && !isAdmin && activeTemplateCount > 0 && <div className={styles.hiddenReferenceTile}><ImagePlus size={22} /><span>模板固定图</span><b>{activeTemplateCount} 张</b></div>}
               <button type="button" className={styles.materialAdd} disabled={uploading || submitting || Boolean(pendingSubmission) || auxiliaryImages.length >= currentAuxiliaryCap}
                 title={auxiliaryImages.length >= currentAuxiliaryCap ? '已达到可用图片数量上限' : '添加参考图'} onClick={() => openImageSource('auxiliary')}><Plus size={24} /><span>{currentAuxiliaryCap === 0 && !auxiliaryImages.length ? '参考图未启用' : auxiliaryImages.length >= currentAuxiliaryCap ? '参考图已满' : '添加参考图'}</span></button>
             </StudioReferenceGrid>
           </div>
-          {(fixedReferences.length > 0 || Boolean(module.fixedReferenceCount) || reproductionFixedCount > styleImageCount) && <label className={styles.referenceToggle}><input type="checkbox" checked={useFixedReferences} disabled={!definitionReady || uploading || submitting || Boolean(pendingSubmission)} onChange={event => setUseFixedReferences(event.target.checked)} />使用模板固定参考图</label>}
+          {!fixedReferencesInContext && (fixedReferences.length > 0 || Boolean(module.fixedReferenceCount) || reproductionFixedCount > styleImageCount) && <label className={styles.referenceToggle}><input type="checkbox" checked={useFixedReferences} disabled={!definitionReady || uploading || submitting || Boolean(pendingSubmission)} onChange={event => setUseFixedReferences(event.target.checked)} />使用模板固定参考图</label>}
           <input ref={auxiliaryFileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={event => { void addImages(Array.from(event.target.files || []), false, true); event.target.value = ''; }} />
-        </section>
-        {auxiliaryCount > 0 && <div className={styles.materialFooter}>
+        </section>}
+        {(fixedReferencesInContext ? auxiliaryImages.length > 0 : auxiliaryCount > 0) && <div className={styles.materialFooter}>
           <button type="button" title="清空本次风格组和参考图，保留主图与文字" disabled={uploading || submitting || Boolean(pendingSubmission) || !auxiliaryCount} onClick={clearAllReferences}><X size={14} />清空参考</button>
         </div>}
         </div>
