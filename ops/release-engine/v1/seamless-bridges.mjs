@@ -200,8 +200,8 @@ export default {
   },
   // Owner-only lookup for an existing work; sharing writes keep their existing endpoints and contracts.
   "src/app/api/assets/library/share/route.ts": {
-    "previous": null,
-    "current": "86bdf34ed1786dfc601147ba39e132ca6e11226e07539110fc101671b4245e16"
+    "previous": "86bdf34ed1786dfc601147ba39e132ca6e11226e07539110fc101671b4245e16",
+    "current": "619de8ffeaa844b152f17b462ef81c2e3981ee5e4059c6f43a701ad3d7d85cda"
   },
   // Read-only account-filtered logical storage accounting.
   "src/app/api/bridge/storage-usage/route.ts": {

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { AssetWorkShare } from '@/app/api/assets/library/share/route';
-import { pendingWorkOperations, queryWorkOperation, WorksClientError } from '@/lib/works/client';
-import { readAssetPlazaShare, saveAssetPlazaShare } from './AssetPlazaShare';
+import { pendingWorkOperations, WorksClientError } from '@/lib/works/client';
+import { confirmAssetPlazaShare, readAssetPlazaShare, saveAssetPlazaShare } from './AssetPlazaShare';
 import styles from './assets.module.css';
 
 type ShareAction = 'share' | 'withdraw';
@@ -47,7 +47,7 @@ export default function AssetPlazaBatchShare({ viewerId, itemIds, total, onCompl
           const workId = row.share?.workId;
           const pending = workId && pendingWorkOperations(viewerId).find(item => item.key === `work:${workId}`);
           if (pending && !controller.signal.aborted) {
-            await queryWorkOperation(viewerId, pending);
+            await confirmAssetPlazaShare(viewerId, pending);
             row = await readAssetPlazaShare(viewerId, id, controller.signal);
           }
           return row.share;
@@ -63,7 +63,10 @@ export default function AssetPlazaBatchShare({ viewerId, itemIds, total, onCompl
           if (seen.has(target.workId)) { result.unchanged++; continue; }
           seen.add(target.workId);
           const share = action === 'share';
-          if (Boolean(target.sharedAudience) === share) { result.unchanged++; continue; }
+          if (share ? Boolean(target.sharedAudience) : !(target.canWithdraw ?? Boolean(target.sharedAudience))) {
+            result.unchanged++;
+            continue;
+          }
           if (share && !target.enableAudience) { result.unavailable++; continue; }
           result.targets.push(target);
         }

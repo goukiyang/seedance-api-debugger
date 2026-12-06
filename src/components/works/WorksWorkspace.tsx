@@ -13,6 +13,7 @@ import { parseWorksQuery, pendingWorkOperations, queryWorkOperation, worksMutate
 import type { WorkCard, WorkPage, WorkQuery } from '@/lib/works/types';
 import { WorksMasonry, visibleWorkAnchor } from './WorksMasonry';
 import { workRevalidationParams } from './work-revalidation';
+import { workWithdrawalKey } from './work-withdrawal';
 import { savedWorkView, savedWorkUrl, saveWorkView, type SavedWorkView, type WorkRestore } from '@/lib/works/view-state';
 import { WorkFilterPicker } from './WorkFilterPicker';
 import { WorkDetail } from './WorkDetail';
@@ -108,6 +109,20 @@ function AccountWorks({ viewerId, account, embedded, layoutReady, layoutKey: out
     finally { if (alive.current && token === epoch.current) { loadBusy.current = false; setLoading(false); } }
   }, [queryKey, viewerId]);
   useEffect(() => { if (!ready) return; const token = ++epoch.current; loadBusy.current = false; pagesRef.current = []; setPages([]); setNotice(''); playback.stopAll('filter'); void load('initial', token); }, [ready, load, refresh, playback]);
+  useEffect(() => {
+    if (!ready) return;
+    const key = workWithdrawalKey(viewerId);
+    const onWithdrawal = (event: StorageEvent) => {
+      if (event.key !== key || !event.newValue) return;
+      const [id] = event.newValue.split(':', 1);
+      if (workIdRef.current === id) setDetailRevision(value => value + 1);
+      if (!loadBusy.current && !pagesRef.current.some(page => page.items.some(work => work.id === id))) return;
+      remember();
+      setRefresh(value => value + 1);
+    };
+    window.addEventListener('storage', onWithdrawal);
+    return () => window.removeEventListener('storage', onWithdrawal);
+  }, [ready, remember, viewerId]);
   useEffect(() => {
     if (!ready || workId) return;
     let cancelled = false;

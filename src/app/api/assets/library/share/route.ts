@@ -13,6 +13,7 @@ export type AssetWorkShare = {
   mediaVersion: string;
   revision: number;
   sharedAudience: SharedAudience | null;
+  canWithdraw?: boolean;
   enableAudience: SharedAudience | null;
   reason: string | null;
 };
@@ -27,6 +28,7 @@ type ShareRow = {
   selected_audience: WorkAudience;
   team_project: number | bigint | null;
   preview_ready: number | bigint;
+  can_withdraw: number | bigint;
 };
 
 export async function GET(request: Request) {
@@ -46,7 +48,7 @@ export async function GET(request: Request) {
     const access = await workAccessSql(prisma, user);
     const rows = await prisma.$queryRaw<ShareRow[]>(Prisma.sql`
       WITH ${access.ctes}
-      SELECT w.id, v.id AS media_id, w.revision, w.medium,
+      SELECT w.id, v.id AS media_id, w.revision, w.medium, w.withdrawn_at IS NULL AS can_withdraw,
         (${access.visibility.effective}) AS effective_audience,
         (${access.visibility.maximum}) AS max_audience, (${access.visibility.choice}) AS selected_audience,
         project_source.type = 'team' AS team_project,
@@ -74,6 +76,7 @@ export async function GET(request: Request) {
       mediaVersion: row.media_id,
       revision: Number(row.revision),
       sharedAudience,
+      canWithdraw: Boolean(row.can_withdraw),
       enableAudience: canPreview ? intendedAudience : null,
       reason: intendedAudience === null ? '当前项目或账号限制分享'
         : canPreview ? null : '成品预览尚未就绪',

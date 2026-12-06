@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useState } from 'react';
 import type { AssetWorkShare } from '@/app/api/assets/library/share/route';
-import { pendingWorkOperations, queryWorkOperation, WorksClientError, worksMutate, worksRead } from '@/lib/works/client';
+import { pendingWorkOperations, queryWorkOperation, WorksClientError, worksMutate, worksRead, type PendingWorkOperation } from '@/lib/works/client';
+import { notifyWorkWithdrawal } from '@/components/works/work-withdrawal';
 import styles from './assets.module.css';
 
 type ShareRead = { share: AssetWorkShare | null; reason?: string | null };
@@ -12,12 +13,18 @@ export function readAssetPlazaShare(viewerId: string, itemId: string, signal?: A
     signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : undefined);
 }
 
-export function saveAssetPlazaShare(viewerId: string, share: AssetWorkShare, next: boolean) {
-  return worksMutate(viewerId, `work:${share.workId}`, `/api/works/${encodeURIComponent(share.workId)}/lifecycle`, {
+export async function saveAssetPlazaShare(viewerId: string, share: AssetWorkShare, next: boolean) {
+  const result = await worksMutate(viewerId, `work:${share.workId}`, `/api/works/${encodeURIComponent(share.workId)}/lifecycle`, {
     ...(next ? { action: 'set-audience', audience: share.enableAudience } : { action: 'withdraw' }),
     expectedRevision: share.revision,
     expectedMediaVersion: share.mediaVersion,
   });
+  notifyWorkWithdrawal(viewerId, result);
+  return result;
+}
+
+export async function confirmAssetPlazaShare(viewerId: string, pending: PendingWorkOperation) {
+  notifyWorkWithdrawal(viewerId, await queryWorkOperation(viewerId, pending));
 }
 
 const audienceLabel = { team: '全体同事可预览', project: '项目组可预览' };
@@ -54,10 +61,11 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
     setMessage('');
     try {
       if (pending) {
-        await queryWorkOperation(viewerId, pending);
+        await confirmAssetPlazaShare(viewerId, pending);
       } else if (share && next !== undefined) {
         if (next && !share.enableAudience) return;
-        await saveAssetPlazaShare(viewerId, share, next);
+        const result = await saveAssetPlazaShare(viewerId, share, next);
+        if (!next && result.workId === share.workId && result.withdrawn === true) setMessage('已关闭分享');
       }
       setStatus(null);
       setStatus(await readShare());
@@ -92,7 +100,9 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
         </span>
       </label>
       <small role="status" id={descriptionId}>{busy ? '正在核对分享状态' : pending ? '分享结果待确认'
-        : message || (audience ? `${share.sharedAudience ? '' : '开启后'}${audienceLabel[audience]}` : share.reason)}</small>
+        : message || (share.sharedAudience ? audienceLabel[share.sharedAudience]
+          : share.canWithdraw ? '沿用原有可见范围，可关闭分享' : audience ? `开启后${audienceLabel[audience]}` : share.reason)}</small>
+      {!share.sharedAudience && share.canWithdraw && !pending && <button type="button" onClick={() => void save(false)} disabled={busy}>关闭分享</button>}
       {pending && <button type="button" onClick={() => void save()} disabled={busy}>核对结果</button>}
     </span>
   );
