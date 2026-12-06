@@ -80,13 +80,25 @@ export async function requestMemberApi(userId: string, product: ApiProduct = 'vi
   });
 }
 
-export async function assertMemberApiApprovalReady(tx: ApiTx, approverId: string, memberId: string) {
+export const MEMBER_API_WEB_SELF_APPROVER_KEY = 'member-api-web-self-approver:v1';
+
+export async function canApproveOwnMemberApiOnWeb(tx: Pick<ApiTx, 'platformSetting'>, userId: string) {
+  const grant = await tx.platformSetting.findUnique({
+    where: { key: MEMBER_API_WEB_SELF_APPROVER_KEY },
+    select: { value_json: true },
+  });
+  return grant?.value_json === JSON.stringify(userId);
+}
+
+export async function assertMemberApiApprovalReady(
+  tx: ApiTx, approverId: string, memberId: string, decisionSource?: 'web',
+) {
   const administrator = await tx.user.findUnique({ where: { id: approverId }, select: { role: true, status: true, expires_at: true } });
   if (administrator?.role !== 'admin' || administrator.status !== 'active'
     || (administrator.expires_at && administrator.expires_at <= new Date())) {
     throw new CustomerApiError('ADMIN_REQUIRED', '只有管理员可以审批 API 使用权限。', 403);
   }
-  if (approverId === memberId) {
+  if (approverId === memberId && (decisionSource !== 'web' || !await canApproveOwnMemberApiOnWeb(tx, approverId))) {
     throw new CustomerApiError('OTHER_APPROVER_REQUIRED', '请由其他管理员审批这笔 API 申请。', 403);
   }
   await activeMember(tx, memberId);

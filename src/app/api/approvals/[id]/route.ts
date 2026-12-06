@@ -58,10 +58,15 @@ export async function PATCH(
     const action = body.action === 'reject' ? 'reject' : body.action === 'approve' ? 'approve' : null;
     if (!action) return NextResponse.json({ error: 'action 必须是 approve 或 reject' }, { status: 400 });
 
+    if (action === 'reject' && approval.type === MEMBER_API_APPROVAL && approval.requester_user_id === user.id) {
+      return NextResponse.json({ error: '不能拒绝自己的 API 申请。' }, { status: 403 });
+    }
+
     const updated = await prisma.$transaction(async (tx) => decideApproval(tx, {
       approvalId: params.id,
       approverUserId: user.id,
       action,
+      decisionSource: 'web',
       reason: optionalString(body.reason),
       expiresAt: parseDate(body.expires_at ?? body.expiresAt),
     }));

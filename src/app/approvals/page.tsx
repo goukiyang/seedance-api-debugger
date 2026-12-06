@@ -21,6 +21,7 @@ type ApprovalUser = {
 
 type ApprovalItem = {
   id: string;
+  requester_user_id: string;
   revision: number; can_manage?: boolean; creation_intent_id?: string | null; scope_json?: string | null; used_count?: number; usage_limit?: number | null; authorized_cost_cents?: number; used_cost_cents?: number;
   type: string;
   status: string;
@@ -84,6 +85,15 @@ export default function ApprovalsPage() {
   const [actorId, setActorId] = useState('');
   const decisionActor = useRef<string | null>(null);
   decisionActor.current = session.hasLoadedUser && !session.userLoadError && !session.sessionChanged ? session.user?.id || null : null;
+  const canDecide = Boolean(actorId && decisionActor.current === actorId);
+  const isOwnApiApproval = (approval: ApprovalItem) =>
+    approval.type === 'member_api_access' && approval.requester_user_id === actorId;
+  const approvalSessionStatus = session.userLoadError || (session.hasLoadedUser
+    ? '请重新打开审批页核对当前账号' : '正在确认登录账号…');
+  const { hasLoadedUser, loadingUser, refreshUser, sessionChanged } = session;
+  useEffect(() => {
+    if (!hasLoadedUser && !loadingUser && !sessionChanged) void refreshUser();
+  }, [hasLoadedUser, loadingUser, refreshUser, sessionChanged]);
   useEffect(() => () => { decisionActor.current = ''; }, []);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -244,6 +254,7 @@ export default function ApprovalsPage() {
   };
 
   const decide = async (approval: ApprovalItem, action: 'approve' | 'reject') => {
+    if (!approval.can_manage || !canDecide || isClientSessionBlocked()) return;
     setError('');
     setMessage('');
     const label = action === 'approve' ? '通过' : '拒绝';
@@ -411,13 +422,15 @@ export default function ApprovalsPage() {
                   <td style={{ maxWidth: 280, overflowWrap: 'anywhere' }}>{approval.reason || '-'}{approval.decision_reason && <p>{approval.decision_reason}</p>}{approval.creation_intent_id && <p className="text-gray text-sm">数量 {approval.usage_limit || 0} · 已受理 {approval.used_count || 0} · 尚可授权 {Math.max(0, ((approval.authorized_cost_cents || 0) - (approval.used_cost_cents || 0)) / 100).toFixed(1)} 点</p>}</td>
                   <td>{approval.expires_at ? <RelativeTime value={approval.expires_at} /> : '-'}</td>
                   <td>
-                    {approval.status === 'pending' && approval.can_manage ? (
+                    {approval.status === 'pending' && isOwnApiApproval(approval) && !approval.can_manage ? (
+                      <span className="text-gray">{canDecide && session.user?.role === 'admin' ? '需由其他管理员审批' : '待管理员审批'}</span>
+                    ) : approval.status === 'pending' && approval.can_manage && canDecide ? (
                       <div className="approval-actions">
-                        {approval.type === 'member_api_access' && approval.requester?.id === session.user?.id
-                          ? <span className="text-gray">需由其他管理员审批</span>
-                          : <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'approve')}>通过</button>}
-                        <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'reject')}>拒绝</button>
+                        <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'approve')}>通过</button>
+                        {!isOwnApiApproval(approval) && <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'reject')}>拒绝</button>}
                       </div>
+                    ) : approval.status === 'pending' && approval.can_manage ? (
+                      <span className="text-gray">{approvalSessionStatus}</span>
                     ) : (
                       <span className="text-gray">{approval.approver ? `处理人：${approval.approver.name}` : statusLabel(approval.status)}</span>
                     )}
