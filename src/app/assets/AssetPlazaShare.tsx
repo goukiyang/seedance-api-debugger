@@ -7,6 +7,19 @@ import styles from './assets.module.css';
 
 type ShareRead = { share: AssetWorkShare | null; reason?: string | null };
 
+export function readAssetPlazaShare(viewerId: string, itemId: string, signal?: AbortSignal) {
+  return worksRead<ShareRead>(`/api/assets/library/share?content=${encodeURIComponent(itemId)}`, viewerId,
+    signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : undefined);
+}
+
+export function saveAssetPlazaShare(viewerId: string, share: AssetWorkShare, next: boolean) {
+  return worksMutate(viewerId, `work:${share.workId}`, `/api/works/${encodeURIComponent(share.workId)}/lifecycle`, {
+    ...(next ? { action: 'set-audience', audience: share.enableAudience } : { action: 'withdraw' }),
+    expectedRevision: share.revision,
+    expectedMediaVersion: share.mediaVersion,
+  });
+}
+
 const audienceLabel = { team: '全体同事可预览', project: '项目组可预览' };
 
 export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string; itemId: string }) {
@@ -14,14 +27,11 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
   const [status, setStatus] = useState<ShareRead | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const readShare = useCallback((signal?: AbortSignal) =>
-    worksRead<ShareRead>(`/api/assets/library/share?content=${encodeURIComponent(itemId)}`, viewerId, signal),
-  [itemId, viewerId]);
+  const readShare = useCallback((signal?: AbortSignal) => readAssetPlazaShare(viewerId, itemId, signal), [viewerId, itemId]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
-    readShare(signal).then(result => {
+    readShare(controller.signal).then(result => {
       if (!controller.signal.aborted) setStatus(result);
     }).catch(error => {
       if (controller.signal.aborted) return;
@@ -47,11 +57,7 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
         await queryWorkOperation(viewerId, pending);
       } else if (share && next !== undefined) {
         if (next && !share.enableAudience) return;
-        await worksMutate(viewerId, operationKey, `/api/works/${encodeURIComponent(share.workId)}/lifecycle`, {
-          ...(next ? { action: 'set-audience', audience: share.enableAudience } : { action: 'withdraw' }),
-          expectedRevision: share.revision,
-          expectedMediaVersion: share.mediaVersion,
-        });
+        await saveAssetPlazaShare(viewerId, share, next);
       }
       setStatus(null);
       setStatus(await readShare());

@@ -42,6 +42,7 @@ import { InlineVideoCover } from '@/components/InlineVideoCover';
 import { AssetPreviewMedia } from '@/components/AssetPreviewMedia';
 import { useDialogDismiss } from '@/components/useDialogDismiss';
 import AssetPlazaShare from './AssetPlazaShare';
+import AssetPlazaBatchShare from './AssetPlazaBatchShare';
 import assetStyles from './assets.module.css';
 import {
   createAssetLibraryCacheKey,
@@ -399,7 +400,7 @@ function buildAssetLibraryUploadProgress(file: File, progress: UploadProgressSna
   const sizeText = formatAssetUploadBytes(file.size);
   const loadedText = progress.loadedBytes != null ? formatAssetUploadBytes(progress.loadedBytes) : '';
   const detailParts = [
-    file.name,
+    assetUploadTypeLabel(file),
     loadedText && sizeText ? `${loadedText} / ${sizeText}` : sizeText,
   ].filter(Boolean);
   return {
@@ -479,7 +480,7 @@ function AssetLibraryThumbnail({ item }: { item: AssetLibraryItem }) {
 
   return <img
     src={previewUrl}
-    alt={item.title}
+    alt={assetDisplayTitle(item)}
     loading="lazy"
     onLoad={(event) => {
       if (useCheckedPreview || item.kind !== 'image' || item.source !== 'asset' || !item.previewUrl || item.thumbnailUrl === item.previewUrl) return;
@@ -689,6 +690,16 @@ function itemGroupKey(item: AssetLibraryItem, groupBy: AssetGroup) {
   if (groupBy === 'user') return item.owner?.id || 'unknown';
   const date = new Date(item.createdAt);
   return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+function assetMediaLabel(kind: string) {
+  return kind === 'video' ? '视频' : kind === 'audio' ? '音频' : '图片';
+}
+
+function assetDisplayTitle(item: AssetLibraryItem) {
+  if (item.source === 'asset') return assetMediaLabel(item.kind);
+  if (item.source === 'reference_image' && item.prompt === 'upload') return '参考素材';
+  return item.title;
 }
 
 function shortText(value: string | null | undefined, fallback = '未命名资产', length = 80) {
@@ -932,7 +943,7 @@ function AssetsPageContent() {
   const [assetUploading, setAssetUploading] = useState(false);
   const [assetUploadProgress, setAssetUploadProgress] = useState<AssetLibraryUploadProgress | null>(null);
   const [assetUploadReceipt, setAssetUploadReceipt] = useState<{ ownerId: string; assets: UploadedAssetPayload[] } | null>(null);
-  const assetUploadOwner = useRef(user?.id); assetUploadOwner.current = user?.id;
+  const assetPageOwner = useRef(user?.id); assetPageOwner.current = user?.id;
   useEffect(() => {
     setAssetUploadReceipt(null); setAssetUploadFile(null); setAssetUploadProgress(null); setAssetUploading(false);
   }, [user?.id]);
@@ -968,7 +979,9 @@ function AssetsPageContent() {
     () => items.filter((item) => selectedSet.has(item.id)),
     [items, selectedSet],
   );
-  const shareItem = selectedIds.length === 1 ? selectedItems[0] : null;
+  const shareableSelection = selectedItems.filter(item => user && item.owner?.id === user.id && item.kind !== 'audio'
+    && item.source !== 'reference_image' && (item.source === 'video_task' ? item.status === 'succeeded' : item.status === 'active'));
+  const shareItem = selectedIds.length === 1 ? shareableSelection[0] : null;
   const downloadableTaskIds = selectedItems
     .filter((item) => item.source === 'video_task' && item.taskId && item.downloadable)
     .map((item) => item.taskId as string);
@@ -1889,11 +1902,11 @@ function AssetsPageContent() {
     setMessage('');
     setAssetUploadProgress({
       label: '准备上传',
-      detail: `${assetUploadFile.name} · ${formatAssetUploadBytes(assetUploadFile.size)}`,
+      detail: `${assetUploadTypeLabel(assetUploadFile)} · ${formatAssetUploadBytes(assetUploadFile.size)}`,
     });
     const ownerId = user.id;
     const uploadEpoch = uploadSession().epoch;
-    const currentUpload = () => assetUploadOwner.current === ownerId && uploadSession().ownerId === ownerId && uploadSession().epoch === uploadEpoch;
+    const currentUpload = () => assetPageOwner.current === ownerId && uploadSession().ownerId === ownerId && uploadSession().epoch === uploadEpoch;
     try {
       const selectedFile = assetUploadFile;
       const uploadedAsset = await uploadFileAsAsset(selectedFile, {
@@ -1923,7 +1936,7 @@ function AssetsPageContent() {
       setAssetUploadFile(null);
       setAssetUploadProgress({
         label: uploadedAsset.reused ? '已复用相同素材' : '上传完成',
-        detail: uploadedAsset.fileName || selectedFile.name,
+        detail: `${assetUploadTypeLabel(selectedFile)} · ${formatAssetUploadBytes(selectedFile.size)}`,
         percent: 100,
       });
       if (assetUploadInputRef.current) assetUploadInputRef.current.value = '';
@@ -2120,7 +2133,7 @@ function AssetsPageContent() {
                 event.preventDefault(); setAssetUploadFile(image); setAssetUploadProgress(null); setError(''); setMessage('');
               }}>
                 <input ref={assetUploadInputRef} type="file" accept="image/*,video/*,audio/*" className="asset-library-upload-input" onChange={handleAssetUploadFileChange} />
-                <p className={assetStyles.uploadFile}>{assetUploadFile ? `${assetUploadTypeLabel(assetUploadFile)} · ${assetUploadFile.name} · ${formatAssetUploadBytes(assetUploadFile.size)}` : '选择图片、视频、音频，或在这里粘贴图片。音频最大 15MB。'}</p>
+                <p className={assetStyles.uploadFile}>{assetUploadFile ? `${assetUploadTypeLabel(assetUploadFile)} · ${formatAssetUploadBytes(assetUploadFile.size)}` : '选择图片、视频、音频，或在这里粘贴图片。音频最大 15MB。'}</p>
                 {assetUploadProgress && <UploadProgressIndicator busy={assetUploading} label={assetUploadProgress.label} detail={assetUploadProgress.detail} percent={assetUploadProgress.percent} variant="dark" />}
                 <div className={assetStyles.panelActions}>
                   <button type="button" onClick={() => assetUploadInputRef.current?.click()} disabled={assetUploading}>选择文件</button>
@@ -2198,7 +2211,7 @@ function AssetsPageContent() {
 
       {showUploadedAssets && assetUploadReceipt && assetUploadReceipt.ownerId === user?.id && assetUploadReceipt.assets.length > 0 && <UploadSimilarityReview
         key={`${assetUploadReceipt.ownerId}:${assetUploadReceipt.assets[0].upload?.requestId || assetUploadReceipt.assets[0].id}`}
-        ownerId={assetUploadReceipt.ownerId} assets={assetUploadReceipt.assets} onDismiss={() => setAssetUploadReceipt(null)} />}
+        ownerId={assetUploadReceipt.ownerId} assets={assetUploadReceipt.assets} previewTitle="本次上传" onDismiss={() => setAssetUploadReceipt(null)} />}
 
       {syncingAssets && showingCachedAssets && !error && (
         <div className="asset-library-sync-note sd2-loading-surface" data-busy="true" aria-live="polite">
@@ -2248,11 +2261,16 @@ function AssetsPageContent() {
               <FolderInput size={15} />
               移动视频
             </button>
-            {user && shareItem?.owner?.id === user.id && shareItem.kind !== 'audio'
-              && shareItem.source !== 'reference_image'
-              && (shareItem.source === 'video_task' ? shareItem.status === 'succeeded' : shareItem.status === 'active') && (
-              <AssetPlazaShare key={`${user.id}:${shareItem.id}`} viewerId={user.id} itemId={shareItem.id} />
-            )}
+            {user && shareItem && <AssetPlazaShare key={`${user.id}:${shareItem.id}`} viewerId={user.id} itemId={shareItem.id} />}
+            {user && selectedIds.length > 1 && <AssetPlazaBatchShare
+              key={`${user.id}:${selectedIds.join(',')}`}
+              viewerId={user.id} itemIds={shareableSelection.map(item => item.id)} total={selectedIds.length}
+              onComplete={summary => {
+                if (assetPageOwner.current !== user.id) return;
+                setError('');
+                setMessage(summary);
+              }}
+            />}
         </SelectionBar>
       )}
 
@@ -2407,7 +2425,7 @@ function AssetsPageContent() {
                         }
                       }}
                     >
-                      {item.kind === 'video' && !selectionMode ? <InlineVideoCover key={`${user?.id || 'anonymous'}:${item.id}:${assetPlaybackSource(item)}`} interaction="hover" assetKey={item.id} contextKey={`${pageScope}:${page}`} src={assetPlaybackSource(item)} title={item.title}
+                      {item.kind === 'video' && !selectionMode ? <InlineVideoCover key={`${user?.id || 'anonymous'}:${item.id}:${assetPlaybackSource(item)}`} interaction="hover" assetKey={item.id} contextKey={`${pageScope}:${page}`} src={assetPlaybackSource(item)} title={assetDisplayTitle(item)}
                         disabled={mediaPreviewOpen || Boolean(restoredPreview)} onHoverStart={beginHoverPlayback} isHoverCurrent={isHoverPlaybackCurrent} onHoverStop={endHoverPlayback}>
                         <AssetLibraryThumbnail item={item} />
                       </InlineVideoCover> : item.kind === 'audio' ? (
@@ -2438,8 +2456,8 @@ function AssetsPageContent() {
                     </span>
                     <div className="asset-card-meta">
                       {item.generationOrigin && <small>{item.generationOrigin.label}{item.generationOrigin.templateName ? ` · ${item.generationOrigin.templateName}` : ''}</small>}
-                      <div className="asset-card-title-row">
-                        <strong>{shortText(item.title, '未命名资产', 34)}</strong>
+                      {item.source !== 'asset' && <div className="asset-card-title-row">
+                        <strong>{shortText(assetDisplayTitle(item), '未命名资产', 34)}</strong>
                         {item.viaApi && <span className="badge" title="通过 API 生成">API</span>}
                         {item.canEnhanceVideo && item.taskId && (
                           <div
@@ -2475,7 +2493,7 @@ function AssetsPageContent() {
                             type="button"
                             className="asset-card-download-action"
                             data-tooltip={deliveryStatsTooltip(item)}
-                            aria-label={`${shortText(item.title, '视频', 24)} 下载；${deliveryStatsTooltip(item).replace(/\n/g, '；')}`}
+                            aria-label={`${shortText(assetDisplayTitle(item), '视频', 24)} 下载；${deliveryStatsTooltip(item).replace(/\n/g, '；')}`}
                             onClick={(event) => {
                               event.stopPropagation();
                               downloadSingleVideo(item);
@@ -2485,7 +2503,7 @@ function AssetsPageContent() {
                             <span>下载</span>
                           </button>
                         )}
-                      </div>
+                      </div>}
                       {enhanceStateLabel && (
                         <span className="asset-card-enhance-note is-result">
                           AI MediaKit 超分结果
@@ -2547,7 +2565,7 @@ function AssetsPageContent() {
           <div className="asset-detail-header">
             <div>
               <span>{activeItem.isEnhanceTask ? '超分视频资产' : activeItem.kind === 'video' ? '视频资产' : activeItem.kind === 'audio' ? '音频资产' : '图片资产'}</span>
-              <h2>{shortText(activeItem.title, '资产详情', 42)}</h2>
+              <h2>{shortText(assetDisplayTitle(activeItem), '资产详情', 42)}</h2>
             </div>
             <button type="button" onClick={closeAssetPreview} aria-label="关闭详情">
               <X size={18} />
@@ -2575,7 +2593,7 @@ function AssetsPageContent() {
                   contentKey={activeContentKey}
                   src={activePreviewSrc}
                   poster={activeItem.thumbnailUrl || undefined}
-                  title={activeItem.title}
+                  title={assetDisplayTitle(activeItem)}
                   onClaim={claimDetailPlayback}
                   onRelease={releaseDetailPlayback}
                 />
@@ -2588,7 +2606,7 @@ function AssetsPageContent() {
                   kind="audio"
                   contentKey={activeContentKey}
                   src={activePreviewSrc}
-                  title={activeItem.title}
+                  title={assetDisplayTitle(activeItem)}
                   onClaim={claimDetailPlayback}
                   onRelease={releaseDetailPlayback}
                 />
@@ -2630,7 +2648,7 @@ function AssetsPageContent() {
       {activeItem && !previewAccountChanged && mediaPreviewOpen && activePreviewSrc && <MediaPreview
         src={activePreviewSrc}
         type={activeItem.kind}
-        title={activeItem.title}
+        title={assetDisplayTitle(activeItem)}
         poster={activeItem.source === 'reference_image' && activeItem.referenceImageId
           ? `/api/reference-images/${encodeURIComponent(activeItem.referenceImageId)}/content?variant=thumbnail`
           : activeItem.thumbnailUrl || undefined}
@@ -2656,7 +2674,7 @@ function AssetsPageContent() {
       {!activeItem && !previewAccountChanged && restoredPreview && <MediaPreview
         src={restoredPreview.previewUrl as string}
         type={restoredPreview.category as 'image' | 'video' | 'audio'}
-        title={restoredPreview.title}
+        title={restoredPreview.key.startsWith('video_task:') ? restoredPreview.title : assetMediaLabel(restoredPreview.category)}
         poster={restoredPreview.thumbnailUrl || undefined}
         contentKey={restoredPreview.key}
         previewKey={restoredPreview.key}

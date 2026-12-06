@@ -17,6 +17,7 @@ export type UploadSimilarityReviewProps = {
   onChooseExisting?: (candidate: UploadedAssetPayload, uploadedAsset: UploadedAssetPayload) => Promise<void>;
   chooseExistingTarget?: (uploadedAsset: UploadedAssetPayload) => string;
   onDismiss?: () => void;
+  previewTitle?: string;
 };
 type Candidate = {
   assetId: string; sourceVersion: string; width: number | null; height: number | null;
@@ -80,7 +81,7 @@ function stateLabel(check?: Check) {
     failed: '相似检查暂未完成，已上传图片仍保留', unsupported: '这张图片暂不支持相似检查', unavailable: '图片权限或来源已变化，请重新读取' }[check.state];
 }
 
-export function UploadSimilarityReview({ ownerId, assets, onChooseExisting, chooseExistingTarget, onDismiss }: UploadSimilarityReviewProps) {
+export function UploadSimilarityReview({ ownerId, assets, onChooseExisting, chooseExistingTarget, onDismiss, previewTitle }: UploadSimilarityReviewProps) {
   const { user, hasLoadedUser } = useAppSession();
   const epoch = uploadSession().epoch;
   const scope = `${ownerId}:${user?.id || ''}:${user?.role || ''}:${user?.account_type || ''}:${epoch}`;
@@ -267,7 +268,7 @@ export function UploadSimilarityReview({ ownerId, assets, onChooseExisting, choo
       {notice && <p className={styles.status} role="status">{notice}</p>}
     </section>}
     {previewOpen && uploaded && candidate && <ZoomableImagePreview src={mediaUrl(uploaded.id!)} thumbnailSrc={mediaUrl(uploaded.id!, 'thumbnail')}
-      alt="本次上传" contentKey={`asset:${uploaded.id!}`} fileName={uploaded.fileName} previewKey={`upload-review-${uploaded.id!}-${candidate.assetId}`}
+      alt="本次上传" title={previewTitle} contentKey={`asset:${uploaded.id!}`} fileName={uploaded.fileName} previewKey={`upload-review-${uploaded.id!}-${candidate.assetId}`}
       safeDetails={{ width: uploaded.width || undefined, height: uploaded.height || undefined, fileSize: uploaded.fileSize }}
       comparison={{ src: mediaUrl(candidate.assetId), thumbnailSrc: mediaUrl(candidate.assetId, 'thumbnail'), alt: '已有相似图片',
         contentKey: `asset:${candidate.assetId}`, fileName: candidate.fileName, width: candidate.width || undefined, height: candidate.height || undefined, fileSize: candidate.fileSize || undefined }}
