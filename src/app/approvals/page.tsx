@@ -86,6 +86,8 @@ export default function ApprovalsPage() {
   const decisionActor = useRef<string | null>(null);
   decisionActor.current = session.hasLoadedUser && !session.userLoadError && !session.sessionChanged ? session.user?.id || null : null;
   const canDecide = Boolean(actorId && decisionActor.current === actorId);
+  const isOwnApiApproval = (approval: ApprovalItem) =>
+    approval.type === 'member_api_access' && approval.requester_user_id === actorId;
   const approvalSessionStatus = session.userLoadError || (session.hasLoadedUser
     ? '请重新打开审批页核对当前账号' : '正在确认登录账号…');
   const { hasLoadedUser, loadingUser, refreshUser, sessionChanged } = session;
@@ -420,12 +422,12 @@ export default function ApprovalsPage() {
                   <td style={{ maxWidth: 280, overflowWrap: 'anywhere' }}>{approval.reason || '-'}{approval.decision_reason && <p>{approval.decision_reason}</p>}{approval.creation_intent_id && <p className="text-gray text-sm">数量 {approval.usage_limit || 0} · 已受理 {approval.used_count || 0} · 尚可授权 {Math.max(0, ((approval.authorized_cost_cents || 0) - (approval.used_cost_cents || 0)) / 100).toFixed(1)} 点</p>}</td>
                   <td>{approval.expires_at ? <RelativeTime value={approval.expires_at} /> : '-'}</td>
                   <td>
-                    {approval.status === 'pending' && actorId && approval.type === 'member_api_access' && approval.requester_user_id === actorId ? (
+                    {approval.status === 'pending' && isOwnApiApproval(approval) && !approval.can_manage ? (
                       <span className="text-gray">{canDecide && session.user?.role === 'admin' ? '需由其他管理员审批' : '待管理员审批'}</span>
                     ) : approval.status === 'pending' && approval.can_manage && canDecide ? (
                       <div className="approval-actions">
                         <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'approve')}>通过</button>
-                        <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'reject')}>拒绝</button>
+                        {!isOwnApiApproval(approval) && <button className="btn btn-secondary" type="button" onClick={() => decide(approval, 'reject')}>拒绝</button>}
                       </div>
                     ) : approval.status === 'pending' && approval.can_manage ? (
                       <span className="text-gray">{approvalSessionStatus}</span>

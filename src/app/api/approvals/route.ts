@@ -7,6 +7,7 @@ import { assertCanViewVideoCard } from '@/lib/video-cards/permissions';
 import { createApprovalRequest, normalizeApprovalType, validateApprovalPayload } from '@/lib/approvals';
 import { projectSelectedMultiviewTask } from '@/lib/video/multiview-task-privacy';
 import { MEMBER_API_APPROVAL } from '@/lib/customer-api/auth';
+import { canApproveOwnMemberApiOnWeb } from '@/lib/customer-api/members';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,11 +53,14 @@ export async function GET(request: NextRequest) {
       take: 100,
     });
 
+    const canApproveOwn = user.role === 'admin' && approvals.some(approval =>
+      approval.type === MEMBER_API_APPROVAL && approval.status === 'pending' && approval.requester_user_id === user.id
+    ) && await canApproveOwnMemberApiOnWeb(prisma, user.id);
     const items = [];
     for (const approval of approvals) {
       const access = approval.project_id ? await getProjectAccess(user, approval.project_id) : null;
       const canManage = approval.type === MEMBER_API_APPROVAL
-        ? user.role === 'admin' && approval.requester_user_id !== user.id
+        ? user.role === 'admin' && (approval.requester_user_id !== user.id || (approval.status === 'pending' && canApproveOwn))
         : user.role === 'admin' || access?.canManageProject === true;
       items.push({ ...approval, can_manage: canManage, task: approval.task ? projectSelectedMultiviewTask(approval.task) : null });
     }

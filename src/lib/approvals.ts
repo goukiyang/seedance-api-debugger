@@ -497,6 +497,7 @@ export async function decideApproval(
     approvalId: string;
     approverUserId: string;
     action: 'approve' | 'reject';
+    decisionSource?: 'web';
     reason?: string | null;
     expiresAt?: Date | null;
   },
@@ -507,7 +508,7 @@ export async function decideApproval(
 
   const approved = input.action === 'approve';
   if (approved && approval.type === MEMBER_API_APPROVAL) {
-    await assertMemberApiApprovalReady(tx, input.approverUserId, approval.requester_user_id);
+    await assertMemberApiApprovalReady(tx, input.approverUserId, approval.requester_user_id, input.decisionSource);
     const product = API_PRODUCT_LABELS[memberApiApprovalProduct(approval.scope_json)];
     await createInAppNotification(tx, {
       targetUserId: approval.requester_user_id, actorUserId: input.approverUserId,

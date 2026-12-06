@@ -36,7 +36,7 @@ const exportsObject = {};
 new Function('require', 'exports', compiled)(id => dependencies[id] || require(id), exportsObject);
 const Page = exportsObject.default;
 
-async function verify(actor) {
+async function verify(actor, canManage = actor !== 'owner') {
   opens = [];
   requests = [];
   decision = null;
@@ -52,7 +52,7 @@ async function verify(actor) {
     }
     assert.equal(path, url);
     opens.push(path);
-    return Response.json({ actor_id: actor, approvals: [{ ...original, status, can_manage: actor !== 'owner' }] });
+    return Response.json({ actor_id: actor, approvals: [{ ...original, status, can_manage: canManage }] });
   };
   let view;
   await act(async () => { view = create(React.createElement(Page)); });
@@ -62,17 +62,17 @@ async function verify(actor) {
   assert.equal(sessionReads, 1);
   assert.equal(buttons('通过').length, 0);
   assert.equal(buttons('拒绝').length, 0);
-  assert.match(text(), actor === 'owner' ? /待管理员审批/ : /正在确认登录账号/);
+  assert.match(text(), canManage ? /正在确认登录账号/ : /待管理员审批/);
 
   session = { ...session, hasLoadedUser: true, user: { id: actor, role: 'admin' } };
   await act(async () => { view.update(React.createElement(Page)); });
-  if (actor === 'owner') {
+  if (!canManage) {
     assert.match(text(), /需由其他管理员审批/);
     assert.equal(buttons('通过').length, 0);
     assert.equal(buttons('拒绝').length, 0);
   } else {
     assert.equal(buttons('通过').length, 1);
-    assert.equal(buttons('拒绝').length, 1);
+    assert.equal(buttons('拒绝').length, actor === 'owner' ? 0 : 1);
     await act(async () => { await buttons('通过')[0].props.onClick(); });
     session = { ...session, user: { id: 'different-admin', role: 'admin' } };
     await act(async () => { view.update(React.createElement(Page)); });
@@ -91,6 +91,6 @@ async function verify(actor) {
 }
 
 global.window = { location: { search: '?api=pending&id=original-image-application' } };
-verify('owner').then(() => verify('other-admin')).then(() => {
-  console.log('PASS approval deep link loads the session, hides self actions, and preserves the stale-account guard');
+verify('owner').then(() => verify('owner', true)).then(() => verify('other-admin')).then(() => {
+  console.log('PASS approval deep link loads the session, allows only authorized self approval, and preserves the stale-account guard');
 }).catch(error => { console.error(error); process.exitCode = 1; });
