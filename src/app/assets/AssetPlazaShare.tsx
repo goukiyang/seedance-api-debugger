@@ -88,6 +88,11 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
   if (!share) return status.reason ? <small role="status">{status.reason}</small> : null;
 
   const audience = share.sharedAudience || share.enableAudience;
+  const description = share.sharedAudience ? audienceLabel[share.sharedAudience]
+    : [
+        share.canWithdraw ? '沿用原有可见范围，可关闭分享' : null,
+        share.enableAudience ? `开启后${audienceLabel[share.enableAudience]}` : share.reason,
+      ].filter(Boolean).join('，');
   return (
     <span className={styles.plazaShare}>
       <label className={styles.plazaShareLabel}>
@@ -100,8 +105,7 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
         </span>
       </label>
       <small role="status" id={descriptionId}>{busy ? '正在核对分享状态' : pending ? '分享结果待确认'
-        : message || (share.sharedAudience ? audienceLabel[share.sharedAudience]
-          : share.canWithdraw ? '沿用原有可见范围，可关闭分享' : audience ? `开启后${audienceLabel[audience]}` : share.reason)}</small>
+        : [message, description].filter(Boolean).join('，')}</small>
       {!share.sharedAudience && share.canWithdraw && !pending && <button type="button" onClick={() => void save(false)} disabled={busy}>关闭分享</button>}
       {pending && <button type="button" onClick={() => void save()} disabled={busy}>核对结果</button>}
     </span>
