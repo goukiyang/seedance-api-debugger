@@ -98,6 +98,8 @@ async function main() {
   status = await memberApiStatus(member.id);
   assert.equal(status.products.image.key.id, claimed.key.id);
   assert.equal(status.key, null, 'Top-level status stays the video status for existing clients');
+  // This fixture exercises both products in one minute with the same synthetic key.
+  await prisma.apiKey.update({ where: { id: claimed.key.id }, data: { requests_per_minute: 60 } });
 
   phase = 'agent contract without a browser session';
   const contractResponse = await call('GET', 'openapi.json', key);
