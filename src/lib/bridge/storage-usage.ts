@@ -38,6 +38,10 @@ export async function readBridgeStorageUsage(userId: string) {
       FROM "UserPreference" p WHERE p.user_id = ${userId} AND
         (substr(p.key,1,length('bridge_gpt_directory_v1:')) = 'bridge_gpt_directory_v1:' OR p.key IN ('bridge_devices_v1','bridge.feishu.rate.v1'))
       UNION ALL
+      SELECT 'covers', length(CAST(p.key AS BLOB)) + length(CAST(p.value_json AS BLOB))
+      FROM "UserPreference" p WHERE p.user_id = ${userId}
+        AND substr(p.key,1,length('bridge_gpt_cover_v1:')) = 'bridge_gpt_cover_v1:' AND json_valid(p.value_json)
+      UNION ALL
       SELECT 'presets', length(CAST(p.id || p.owner_id || p.name || p.items_json || COALESCE(p.client_id,'') || COALESCE(p.team_id,'') || COALESCE(p.copied_from,'') AS BLOB))
         FROM "BridgeQueuePreset" p WHERE p.owner_id = ${userId}
       UNION ALL
@@ -94,7 +98,7 @@ export async function readBridgeStorageUsage(userId: string) {
     if (!Number.isSafeInteger(result) || result < 0) throw Error('storage_usage_invalid');
     return result;
   };
-  const categories = ['directory','presets','settings','reports','feedback','attachments'].map(kind => {
+  const categories = ['directory','covers','presets','settings','reports','feedback','attachments'].map(kind => {
     const row = rows.find(value => value.kind === kind);
     return { kind, bytes: row ? safe(row.bytes) : 0, records: row ? safe(row.records) : 0 };
   });

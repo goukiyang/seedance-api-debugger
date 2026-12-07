@@ -32,9 +32,11 @@ export async function createDirectoryFixture() {
     return module.exports;
   }
   const service=load('src/lib/bridge/gpt-directory.ts',{'node:crypto':{randomUUID},'@/lib/prisma':{prisma:db,retrySqliteBusy:async run=>run()}});
+  const covers=load('src/lib/bridge/gpt-covers.ts',{'node:crypto':{randomUUID}, sharp:require('sharp'),'./gpt-directory':service,'@/lib/prisma':{prisma:db,retrySqliteBusy:async run=>run()}});
   const storage=load('src/lib/bridge/storage-usage.ts',{'@/lib/prisma':{prisma:db},'@/lib/assets/site-url':load('src/lib/assets/site-url.ts',{})});
   const identity={getBridgeUser:async request=>{const id=request.headers.get('x-fixture-session');return id?{id}:null;},isAllowedShellOrigin:origin=>origin==='chrome-extension://nkflamhogbmmfbjjkajhofaejlddjffc'};
   const storageRoutes=load('src/app/api/bridge/storage-usage/route.ts',{'next/server':{NextRequest,NextResponse},'@/lib/bridge/storage-usage':storage,'@/lib/bridge/panel-token':identity});
+  const coverRoutes=load('src/app/api/bridge/gpt-covers/route.ts',{'next/server':{NextRequest,NextResponse},'@/lib/bridge/gpt-directory':service,'@/lib/bridge/gpt-covers':covers,'@/lib/bridge/panel-token':identity});
   const routes=load('src/app/api/bridge/gpt-directory/route.ts',{'next/server':{NextRequest,NextResponse},'@/lib/bridge/gpt-directory':service,'@/lib/bridge/panel-token':{
     getBridgeUser:async request=>{const id=request.headers.get('x-fixture-session');return id?{id}:null;},
     isAllowedShellOrigin:origin=>origin==='chrome-extension://nkflamhogbmmfbjjkajhofaejlddjffc'
@@ -42,13 +44,15 @@ export async function createDirectoryFixture() {
   const server=http.createServer(async(req,res)=>{
     try {
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
-      const request=new NextRequest('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(req.method==='PATCH'?{body:Buffer.concat(chunks)}:{})});
-      const response=await (req.url.startsWith('/api/bridge/storage-usage')?storageRoutes:routes)[req.method](request);
+      const request=new NextRequest('http://127.0.0.1'+req.url,{method:req.method,headers:req.headers,...(['PATCH','POST'].includes(req.method)?{body:Buffer.concat(chunks)}:{})});
+      const handler=req.url.startsWith('/api/bridge/storage-usage')?storageRoutes:req.url.startsWith('/api/bridge/gpt-covers')?coverRoutes:routes;
+      const response=await handler[req.method](request);
       res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());
     }catch(error){res.writeHead(500);res.end(JSON.stringify({ok:false,error:error.message}));}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  return {service,routes,storage,db,url:'http://127.0.0.1:'+server.address().port+'/api/bridge/gpt-directory',storageUrl:'http://127.0.0.1:'+server.address().port+'/api/bridge/storage-usage',database,close:async()=>{await new Promise(resolve=>server.close(resolve));await db.$disconnect();}};
+  const base='http://127.0.0.1:'+server.address().port+'/api/bridge/';
+  return {service,routes,storage,db,url:base+'gpt-directory',storageUrl:base+'storage-usage',coversUrl:base+'gpt-covers',database,close:async()=>{await new Promise(resolve=>server.close(resolve));await db.$disconnect();}};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const fixture=await createDirectoryFixture(),scope='a'.repeat(64),project={id:'g-p-one',name:'项目一',color:'rgb(173,123,249)',icon:''};
@@ -66,5 +70,45 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     const wrong=await fetch(fixture.url+'?scope='+scope,{headers:{'X-Fixture-Session':'bob','X-SD2-User-ID':'alice'}});assert.equal(wrong.status,409);
     const anonymous=await fetch(fixture.url+'?scope='+scope);assert.equal(anonymous.status,401);
     const forbidden=await fetch(fixture.url,{method:'PATCH',headers:{'X-Fixture-Session':'alice','X-SD2-User-ID':'alice',Origin:'https://attacker.invalid'},body:JSON.stringify({scope,projects:[],conversations:[]})});assert.equal(forbidden.status,403);console.log('ok session switch, missing session and foreign origin stop before directory access');
+    const chat={id:'chat-one',title:'封面验证',projectId:'g-p-one',projectKnown:true,createdAt:null,updatedAt:null};
+    await request('alice',{projects:[],conversations:[{base:null,value:chat}]});
+    const cover=async (body,user='alice',source=scope,revision='')=>{
+      const query=new URLSearchParams({scope:source,id:chat.id,revision});
+      const result=await fetch(fixture.coversUrl+'?'+query,{method:body?'POST':'GET',
+        headers:{'X-Fixture-Session':user,'X-SD2-User-ID':user,Origin:'chrome-extension://nkflamhogbmmfbjjkajhofaejlddjffc','Content-Type':'application/json'},
+        ...(body?{body:JSON.stringify(body)}:{})});
+      const data=await result.json();
+      return {status:result.status,data};
+    };
+    const raw=await require('sharp')({create:{width:64,height:64,channels:3,background:'#554499'}}).webp().toBuffer();
+    const data='data:image/webp;base64,'+raw.toString('base64');
+    const choice={op:'write',id:chat.id,mode:'manual',base:'',change:randomUUID(),data};
+    assert.equal((await cover()).status,404);
+    process.env.SD2_GPT_COVER_SYNC='1';
+    assert.equal((await cover()).data.enabled,false);
+    assert.equal((await cover({...choice,generation:''})).status,409);
+    const enabled=(await cover({op:'configure',enabled:true,generation:''})).data;
+    assert.equal(enabled.enabled,true);
+    const committed=(await cover({...choice,generation:enabled.generation})).data.cover;
+    assert.ok(committed.revision);
+    assert.deepEqual((await cover()).data.covers,[{id:chat.id,revision:committed.revision,mode:'manual',data}]);
+    assert.deepEqual((await cover(null,'alice',scope,committed.revision)).data.covers,[{id:chat.id,revision:committed.revision}]);
+    assert.equal((await cover({...choice,generation:enabled.generation})).data.cover.revision,committed.revision);
+    assert.equal((await cover(null,'bob')).status,409);
+    assert.equal((await cover(null,'alice','b'.repeat(64))).status,409);
+    const used=await fixture.storage.readBridgeStorageUsage('alice');
+    const coverKey='bridge_gpt_cover_v1:'+scope+':'+chat.id;
+    const savedCover=await fixture.db.userPreference.findUnique({where:{user_id_key:{user_id:'alice',key:coverKey}}});
+    assert.equal(used.categories.find(row=>row.kind==='covers').bytes,Buffer.byteLength(savedCover.value_json)+Buffer.byteLength(coverKey));
+    const removed=(await cover({...choice,mode:'removed',data:'',change:randomUUID(),generation:enabled.generation,base:committed.revision})).data.cover;
+    const staleWrite=(await cover({...choice,mode:'auto',automatic:true,change:randomUUID(),generation:enabled.generation,base:committed.revision})).data;
+    assert.equal(staleWrite.conflict,true);
+    assert.equal(staleWrite.cover.revision,removed.revision);
+    assert.equal((await cover()).data.covers[0].mode,'removed');
+    const stopped=(await cover({op:'clear',enabled:false,generation:enabled.generation})).data;
+    assert.equal(stopped.enabled,false);
+    assert.equal((await cover({...choice,generation:enabled.generation})).status,409);
+    assert.equal((await cover()).data.covers.length,0);
+    console.log('ok defaults off; cover round trip, version-only read, namespace, parallel edits, bytes and fenced clearing');
   } finally {await fixture.close();}
 }
