@@ -11,7 +11,7 @@
 - 当前上传硬上限：图片 30 MiB、视频 200 MiB、音频 15 MiB，同时受客户配置的更小上限约束。文件必须与申报 SHA-256、字节数及 MIME 一致，通过完整解码检查。不符合生成线路边长或像素限制的参考图在报价时拒绝，保留上传原件。
 - 媒体保留时间以管理员与客户约定为准。本实现不自动删除文件；存储额度不足时拒绝新增。单任务成品预留上限由管理员配置，最多 200 MiB，超过上限不会提供不完整下载。
 
-机器协议：[openapi.json](openapi.json)。完整可恢复示例：[client.py](client.py)，仅 Python 标准库；运行即可能产生真实费用，请在客户实际开通且确认费用后使用。此候选交付未运行真实调用。
+Agent 可用现有图片或视频 Key 调用 `GET /api/v1/openapi.json` 获取带站点地址的 [OpenAPI 协议](openapi.json)。接口需要 `models:read` 权限，读取不扣点。完整可恢复示例见 [client.py](client.py)，仅使用 Python 标准库。运行生成示例可能产生真实费用，请先确认授权及费用。
 
 ```bash
 export SD2_API_BASE='https://管理员提供的域名'
@@ -46,6 +46,7 @@ python3 client.py --state ./request.json --file ./reference.png --mime image/png
 set +x
 : "${SD2_API_BASE:?}" "${SD2_API_KEY:?}"
 api() { printf 'header = "Authorization: Bearer %s"\n' "$SD2_API_KEY" | curl --silent --show-error --fail-with-body --config - "$@"; }
+api "$SD2_API_BASE/api/v1/openapi.json" > openapi.json
 api "$SD2_API_BASE/api/v1/models"
 
 # sha256、size_bytes 必须来自当前文件；不要照抄下面占位值。

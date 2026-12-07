@@ -99,6 +99,18 @@ async function main() {
   assert.equal(status.products.image.key.id, claimed.key.id);
   assert.equal(status.key, null, 'Top-level status stays the video status for existing clients');
 
+  phase = 'agent contract without a browser session';
+  const contractResponse = await call('GET', 'openapi.json', key);
+  assert.equal(contractResponse.headers.get('cache-control'), 'no-store');
+  const contract = await read(contractResponse);
+  assert.equal(contract.code, 200);
+  assert.equal(contract.body.servers[0].url, 'https://site.fixture.invalid/api/v1');
+  assert.deepEqual(contract.body.paths['/images/tasks'].post.parameters.map(header => header.name),
+    ['Idempotency-Key', 'X-Paid-Generation-Intent', 'X-Paid-Generation-Reason']);
+  assert.equal((await read(await call('GET', 'openapi.json', ''))).body.error.code, 'INVALID_KEY');
+  assert.equal(await prisma.imageStudioTask.count(), 0);
+  assert.equal(await prisma.creditLedger.count(), 0);
+
   phase = 'product isolation';
   const mismatch = await read(await call('GET', 'models', key));
   assert.equal(mismatch.code, 403);
@@ -261,6 +273,7 @@ async function main() {
 
   phase = 'revocation';
   await revokeMemberApiKey(member.id, claimed.key.id);
+  assert.equal((await call('GET', 'openapi.json', key)).status, 401);
   assert.equal((await call('GET', 'images/tasks/' + submitted.body.id, key)).status, 401);
   assert.equal(await prisma.imageStudioTask.count({ where: { batch_id: receipt.batch_id, status: { not: 'cancelled' } } }), 2,
     'Revoking a key does not cancel accepted work');

@@ -296,6 +296,10 @@ async function main() {
   await assert.rejects(() => claimMemberApiKey(outside.user.id), { code: 'MEMBER_REQUIRED' });
   const own = await claimMemberApiKey(member.id);
   const first = { token: own.token, id: own.key.id };
+  const contract = await read(await call('GET', 'openapi.json', first));
+  assert.equal(contract.code, 200);
+  assert.equal(contract.body.servers[0].url, 'https://site.fixture.invalid/api/v1');
+  assert.ok(contract.body.paths['/video/tasks'].post.parameters.some(header => header.name === 'X-Paid-Generation-Intent'));
   const context = await authenticateCustomerApi(new Request('https://site.fixture.invalid/api/v1/models', {
     headers: { authorization: `Bearer ${first.token}` },
   }), 'models:read');

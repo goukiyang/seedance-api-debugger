@@ -17,6 +17,24 @@
     }
   ],
   "paths": {
+    "/openapi.json": {
+      "get": {
+        "operationId": "getCustomerApiContract",
+        "description": "Read this OpenAPI document with a valid image or video key and models:read scope. This call does not generate media or charge points.",
+        "responses": {
+          "200": {
+            "description": "OpenAPI document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/assets/folders": {
       "get": {
         "operationId": "listOwnedApiAssetFolders",

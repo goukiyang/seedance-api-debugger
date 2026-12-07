@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '生图 API 参考图读取修复',
+  title: 'Agent 可直接读取 API 接入协议',
   outline: [
-    'API 上传的参考图可以直接用于生图',
-    '工作进程按素材归属读取私有原图'
+    '现有 Key 可读取 OpenAPI 协议',
+    '协议提供正确的服务地址和付费请求格式'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
