@@ -138,14 +138,15 @@ export async function updateGptCovers(userId: string, scope: string, body: Recor
     }));
   }
   if (op === 'configure' || op === 'clear') {
-    if (typeof body.enabled !== 'boolean' || typeof generation !== 'string') throw invalid();
+    const enabled = body.enabled;
+    if (typeof enabled !== 'boolean' || typeof generation !== 'string') throw invalid();
     return retrySqliteBusy(() => prisma.$transaction(async tx => {
       const old = await tx.userPreference.findUnique({ where: configWhere });
       const current = parseConfig(old?.value_json);
       const device = authorizedDevice(current, deviceHash, true);
       if (generation !== current.generation) throw new DirectoryError('同步设置已变化，请重新读取', 409);
-      if (op === 'configure' && current.enabled === body.enabled) return publicConfig(current, device);
-      const next = { ...current, enabled: op === 'configure' && body.enabled, generation: randomUUID(),
+      if (op === 'configure' && current.enabled === enabled) return publicConfig(current, device);
+      const next = { ...current, enabled: op === 'configure' && enabled, generation: randomUUID(),
         clearedAt: op === 'clear' ? randomUUID() : current.clearedAt };
       await tx.userPreference.upsert({ where: configWhere, create: { user_id: userId, key: configKey(scope), value_json: JSON.stringify(next) }, update: { value_json: JSON.stringify(next) } });
       if (op === 'clear') await tx.userPreference.deleteMany({ where: { user_id: userId, key: { startsWith: prefix(scope) } } });
