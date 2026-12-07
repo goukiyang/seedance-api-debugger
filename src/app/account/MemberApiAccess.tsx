@@ -13,7 +13,8 @@ type ProductStatus = {
   canCreate: boolean;
   key: { id: string; prefix: string; expires_at: string } | null;
 };
-type Snapshot = { available: number; products: Record<Product, ProductStatus> };
+type Renewal = { dueAt: string; status: 'active' | 'expired' | 'offboarded'; canRenew: boolean };
+type Snapshot = { available: number; products: Record<Product, ProductStatus>; renewal?: Renewal };
 type Action = 'apply' | 'claim' | 'revoke';
 
 const endpoint = '/api/me/api-access';
@@ -25,11 +26,13 @@ const RUNNING: Record<Action, string> = { apply: '申请中…', claim: '领取�
 
 type Tone = 'muted' | 'warning' | 'success' | 'danger';
 /** One label and at most one next step per product (account UX decision 2026-12-04). */
-function rowState(item: ProductStatus): { label: string; tone: Tone; action: Action | null; actionLabel?: string } {
+function rowState(item: ProductStatus, renewal?: Renewal): { label: string; tone: Tone; action: Action | null; actionLabel?: string } {
   const expired = item.key && new Date(item.key.expires_at).getTime() <= Date.now();
   if (item.status === 'pending') return { label: '审批中', tone: 'warning', action: null };
   if (item.status === 'rejected') return { label: '未通过', tone: 'danger', action: 'apply', actionLabel: '重新申请' };
   if (item.status !== 'approved') return { label: '未开通', tone: 'muted', action: 'apply', actionLabel: '申请开通' };
+  if (renewal?.status === 'offboarded') return { label: '已停用', tone: 'muted', action: null };
+  if (renewal?.status === 'expired') return { label: '待续约', tone: 'warning', action: null };
   if (expired) return { label: '已过期', tone: 'muted', action: item.canCreate ? 'claim' : null, actionLabel: '领取新 Key' };
   if (item.key) return { label: item.canCreate ? '使用中' : '暂停新建', tone: item.canCreate ? 'success' : 'warning', action: 'revoke', actionLabel: '吊销' };
   if (!item.canCreate) return { label: '暂停新建', tone: 'warning', action: null };
@@ -43,6 +46,8 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   const [copied, setCopied] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Product, string>>>({});
   const [busy, setBusy] = useState<{ product: Product; action: Action } | null>(null);
+  const [renewing, setRenewing] = useState(false);
+  const [renewalError, setRenewalError] = useState('');
   const active = useRef(true);
   const running = useRef(new Set<Product>());
   const secretInput = useRef<HTMLInputElement>(null);
@@ -106,6 +111,30 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
     if (ok) void update(product.id, 'revoke', key.id);
   }
 
+  async function renew(renewal: Renewal) {
+    if (renewing || isClientSessionBlocked()) return;
+    setRenewing(true);
+    setRenewalError('');
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-app-session-user': actorId },
+        body: JSON.stringify({ action: 'renew', due_at: renewal.dueAt }),
+      });
+      const data = await response.json();
+      if (!active.current || isClientSessionBlocked()) return;
+      if (!response.ok || data.actor_id !== actorId || !data.renewal) throw new Error(data.error?.message || '暂时无法续约。');
+      setSnapshot(data);
+    } catch (error) {
+      if (active.current) {
+        setRenewalError(error instanceof Error ? error.message : '暂时无法续约。');
+        await load();
+      }
+    } finally {
+      if (active.current) setRenewing(false);
+    }
+  }
+
   function copySecret(token: string) {
     void navigator.clipboard.writeText(token).then(() => {
       setCopied('已复制');
@@ -118,19 +147,28 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
 
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const rows = snapshot ? PRODUCTS.filter(product => snapshot.products[product.id].eligible) : [];
+  const renewal = snapshot?.renewal;
 
   return <section className="card">
     <div className={styles.header}>
       <h2 className="section-title">API 使用权限</h2>
       {snapshot && <span className={styles.credits}>可用积分 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</span>}
     </div>
+    {renewal && <p className={styles.note}>
+      {renewal.status === 'offboarded' ? 'API 使用权限已停用' :
+        (renewal.status === 'expired' ? 'API 使用期限已到期 · ' : 'API 使用期限至 ')
+        + new Date(renewal.dueAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
+      {renewal.canRenew && <button type="button" className={styles.textButton} disabled={renewing}
+        onClick={() => void renew(renewal)}>{renewing ? '续约中…' : '确认续约'}</button>}
+    </p>}
+    {renewalError && <p className={styles.error} role="status">{renewalError}</p>}
     {!snapshot && !loadFailed && <div aria-busy="true" aria-label="正在读取 API 状态">
       {PRODUCTS.map(product => <div key={product.id} className={styles.row}><span className={styles.skeleton} /><span className={styles.skeletonTag} /></div>)}
     </div>}
     {!snapshot && loadFailed && <p className={styles.note}>暂时读不到 API 状态 <button type="button" className={styles.textButton} onClick={() => void load()}>重试</button></p>}
     {rows.map(product => {
       const item = snapshot!.products[product.id];
-      const state = rowState(item);
+      const state = rowState(item, renewal);
       const pending = busy?.product === product.id;
       const shownSecret = secret?.product === product.id && !isClientSessionBlocked() ? secret.token : '';
       const expired = item.key && new Date(item.key.expires_at).getTime() <= Date.now();
@@ -147,7 +185,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
         {item.status === 'approved' && item.key && <p className={styles.note}>
           Key <code>{item.key.prefix}…</code> · {expired ? '已于' : '有效期至'} {new Date(item.key.expires_at).toLocaleDateString('zh-CN')}{expired ? ' 过期' : ''}
         </p>}
-        {item.status === 'approved' && !item.canCreate && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
+        {item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
         {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>
           接口地址 <code>{origin}{product.path}</code> · <a className="link" href={`${endpoint}?contract=1`}>接入协议</a>
         </p>}

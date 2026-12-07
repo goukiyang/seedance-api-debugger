@@ -69,7 +69,8 @@ type AssetView = AssetScope | 'enhance' | 'favorites' | 'likes';
 type AssetType = 'all' | 'video' | 'image' | 'audio' | 'reference';
 type AssetStatus = 'all' | 'succeeded' | 'running' | 'submitted' | 'failed' | 'cancelled' | 'hidden';
 type AssetSort = 'created_desc' | 'created_asc' | 'completed_desc' | 'project' | 'user' | 'duration';
-type AssetGroup = 'date' | 'project' | 'user';
+type AssetGroup = 'date' | 'project' | 'user' | 'api-folder';
+type ApiAssetFolder = { id: string; name: string };
 type AssetCardSize = 'standard' | 'compact';
 type AssetBulkTarget = 'video_project' | 'album';
 type AssetSourceFilter = 'all' | 'multiview-output';
@@ -131,8 +132,9 @@ type ReferenceAlbumItem = {
 
 type AssetLibraryItem = {
   viaApi?: boolean;
+  apiFolder?: ApiAssetFolder;
   multiviewGroup?: { workId: string; revision: number; children: AssetLibraryItem[]; roles: string[]; frameCount: number; missing: number; syncing: boolean };
-  generationOrigin?: { kind?: 'template-image' | 'random-person' | 'other-generated' | 'video-generated' | 'multiview-output' | 'unknown'; label: string; templateName?: string };
+  generationOrigin?: { kind?: 'template-image' | 'random-person' | 'other-generated' | 'video-generated' | 'multiview-output' | 'unknown'; label: string; templateName?: string; viaApi?: true; apiFolder?: ApiAssetFolder };
   id: AssetLibraryItemId;
   kind: 'video' | 'image' | 'audio';
   source: 'video_task' | 'asset' | 'reference_image' | 'multiview_work';
@@ -262,6 +264,7 @@ const sortOptions: Array<{ id: AssetSort; label: string; adminOnly?: boolean }> 
 const groupOptions: Array<{ id: AssetGroup; label: string; adminOnly?: boolean }> = [
   { id: 'date', label: '按时间' },
   { id: 'project', label: '按项目' },
+  { id: 'api-folder', label: '按 API 文件夹' },
   { id: 'user', label: '按用户', adminOnly: true },
 ];
 
@@ -680,12 +683,16 @@ function dateGroupLabel(value: string) {
 }
 
 function itemGroupLabel(item: AssetLibraryItem, groupBy: AssetGroup) {
+  if (groupBy === 'api-folder') return (item.apiFolder || item.generationOrigin?.apiFolder)?.name
+    || (item.viaApi || item.generationOrigin?.viaApi ? 'API · 未分配文件夹' : '其他资产');
   if (groupBy === 'project') return item.project?.name || '未归属项目';
   if (groupBy === 'user') return item.owner?.displayName || '未知用户';
   return dateGroupLabel(item.createdAt);
 }
 
 function itemGroupKey(item: AssetLibraryItem, groupBy: AssetGroup) {
+  if (groupBy === 'api-folder') return (item.apiFolder || item.generationOrigin?.apiFolder)?.id
+    || (item.viaApi || item.generationOrigin?.viaApi ? 'api-unassigned' : 'other-assets');
   if (groupBy === 'project') return item.project?.id || 'unassigned';
   if (groupBy === 'user') return item.owner?.id || 'unknown';
   const date = new Date(item.createdAt);
@@ -838,7 +845,7 @@ function AssetsPageContent() {
         if (!new URLSearchParams(window.location.search).has('type') && isAssetType(saved.type)) setType(saved.type);
         if (['all', 'succeeded', 'running', 'submitted', 'failed', 'cancelled', 'hidden'].includes(saved.status)) setStatus(saved.status);
         if (['created_desc', 'created_asc', 'completed_desc', 'project', 'user', 'duration'].includes(saved.sort)) setSort(saved.sort);
-        if (['date', 'project', 'user'].includes(saved.groupBy)) setGroupBy(saved.groupBy);
+        if (['date', 'project', 'user', 'api-folder'].includes(saved.groupBy)) setGroupBy(saved.groupBy);
         if (typeof saved.showUploadedAssets === 'boolean') setShowUploadedAssets(saved.showUploadedAssets);
         if (!hasExplicitSource && ['all', 'multiview-output'].includes(saved.sourceFilter)) setSourceFilter(saved.sourceFilter);
         if (typeof saved.projectId === 'string' && /^[a-zA-Z0-9_-]{0,100}$/.test(saved.projectId)) setProjectId(saved.projectId);
@@ -2455,7 +2462,9 @@ function AssetsPageContent() {
                       {contentKey && (item.status === 'succeeded' || item.source !== 'video_task') && <ContentReactions contentKey={contentKey} overlay />}
                     </span>
                     <div className="asset-card-meta">
-                      {item.generationOrigin && <small>{item.generationOrigin.label}{item.generationOrigin.templateName ? ` · ${item.generationOrigin.templateName}` : ''}</small>}
+                      {item.generationOrigin?.viaApi
+                        ? <span className="badge" title="通过 API 生成">API</span>
+                        : item.generationOrigin && <small>{item.generationOrigin.label}{item.generationOrigin.templateName ? ` · ${item.generationOrigin.templateName}` : ''}</small>}
                       {item.source !== 'asset' && <div className="asset-card-title-row">
                         <strong>{shortText(assetDisplayTitle(item), '未命名资产', 34)}</strong>
                         {item.viaApi && <span className="badge" title="通过 API 生成">API</span>}

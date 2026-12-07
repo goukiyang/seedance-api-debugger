@@ -317,8 +317,8 @@ export default {
     "current": "187a814ce5fd31995029018f54f6afe0e12b8e248c12c56c7cc361c7246aa957"
   },
   "src/app/api/assets/library/route.ts": {
-    "previous": "d84d56aac497c2a493fa85145b1bc6afe00eb393302f396483baa9edeaddcf3a",
-    "current": "3fc4f0856abac655b4ae16508cab8fa5bd0af2dfe146ec62a6c6485fab1a4463"
+    "previous": "3fc4f0856abac655b4ae16508cab8fa5bd0af2dfe146ec62a6c6485fab1a4463",
+    "current": "6f5752270193fefb4b9388c18b642dc489b59d7cd07ab47eb3bcd30b561a27a7"
   },
   "src/app/api/content-reactions/media/route.ts": {
     "previous": "5a957d5240a043edac99b2cf192a428d5f29d281173cf897af50b4c96400807b",
@@ -442,12 +442,12 @@ export default {
     "current": "ffcaa5ab2ab1cb57cf67a65f53220c3cbcf16c32012747a1199e25b29e33cfc6"
   },
   "src/app/api/me/api-access/route.ts": {
-    "previous": "edc2fc206dbe8c0fad3b91e277fda8e0dcef494626d896fd821ba0f0565bb9bc",
-    "current": "adbc37ee7d6d715ce3c4b7c826d2de942d112ce63b9773d3e2df9c608628646c"
+    "previous": "adbc37ee7d6d715ce3c4b7c826d2de942d112ce63b9773d3e2df9c608628646c",
+    "current": "62bee13d05dfe4a7d9b644dbd384a5a6de0bfdd499f4c7f53696da8288ecaa4f"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "920091ae73aa194af42528268e9b49c2e703f7bc392717f80a7e85b4755855e1",
-    "current": "899c9293d8ffd7a8dc5fbf5778df29c8df25b5b8a6026cce65784eb8125f034f"
+    "previous": "899c9293d8ffd7a8dc5fbf5778df29c8df25b5b8a6026cce65784eb8125f034f",
+    "current": "6101f08f816e79d6fcc4af245c36a92a9abd39830392526a6361df6c8609e246"
   },
   "src/app/api/video/download/[id]/route.ts": {
     "previous": "69aaa56abf8b7d65c08a205970916549113d8a0d010476bc9ddd10e9088f95b5",
@@ -482,16 +482,16 @@ export default {
     "current": "a743b347a2275a8a10770a9e2f8277b397b14408638784999afdbb9ac379220d"
   },
   "src/lib/customer-api/admin.ts": {
-    "previous": "f0b84e10203a417e66e41a5778ea5c700168b8e8799237da543bd683d6150924",
-    "current": "c9b7e223c39accb999e5feb4a4a7f24d31f4d201dada06aa91a402b37c91796f"
+    "previous": "c9b7e223c39accb999e5feb4a4a7f24d31f4d201dada06aa91a402b37c91796f",
+    "current": "c7d9241cd049d89562e06557768da8b1c4fd053b96cefcc8411cb346ae89ef00"
   },
   "src/lib/customer-api/admission.ts": {
-    "previous": "652de8c8d256463e9c7a2bf4a37a18a3c4732efba3f689e5b0c310b8b307024d",
-    "current": "79bac2484b5aeae68c7fe36c19bd7930228a655d829439ce730a443d8bf8f658"
+    "previous": "79bac2484b5aeae68c7fe36c19bd7930228a655d829439ce730a443d8bf8f658",
+    "current": "cee540cfacc4759cbe50ebf7ed323f77391750b691ce33dd4cc6e7eb9b3edf1b"
   },
   "src/lib/customer-api/auth.ts": {
-    "previous": "d83bb3f7cb2bb0e87daa812e910ddf5d44ceb20b62189e6439ec40b061b38426",
-    "current": "660624c676c555e8a8f62565025ebd98f16f6dae2d638ab1f511e69947432e2a"
+    "previous": "660624c676c555e8a8f62565025ebd98f16f6dae2d638ab1f511e69947432e2a",
+    "current": "3f63f9133d6916467ff37135840ad70cd13f9ed1f13bf64d9690973670bd5d93"
   },
   "src/lib/customer-api/contracts.ts": {
     "previous": "6cc6e6779d411d2e60367ff198d3f22f5c8ae3e8b70d8926c7b96fc71edd37ac",
@@ -506,8 +506,8 @@ export default {
     "current": "4e155d2955e891d60fcc6413c36c10694a6abe8009544e8fe92b9bac9b6aed61"
   },
   "src/lib/customer-api/members.ts": {
-    "previous": "14091ed62fccfa6ad66781df3098b7a93a56ec3d0af4c29c864c9f2078e3103d",
-    "current": "4246c47c23fef8354147aa0737f833eaed5bfa1958c65559544ecb25a55401d5"
+    "previous": "4246c47c23fef8354147aa0737f833eaed5bfa1958c65559544ecb25a55401d5",
+    "current": "f723d38baeeed4d1d223e0bf06ed76c805835d541ccd46b6ef3ad76bed79ac39"
   },
   "src/lib/customer-api/output.ts": {
     "previous": null,
@@ -522,8 +522,8 @@ export default {
     "current": "2f3f266198339cdd3e786af3ed2fecbf18a7474af6b674a24ed63a48db528005"
   },
   "src/lib/customer-api/tasks.ts": {
-    "previous": "2b804e95efd8c08324b8285c71332ee66f68314040db9ad0b13fdcf6a102cc8c",
-    "current": "cce504cabd049091d2f4a290a1d3197299b20883fd5ef4c232fa264b3bbd6adf"
+    "previous": "cce504cabd049091d2f4a290a1d3197299b20883fd5ef4c232fa264b3bbd6adf",
+    "current": "28cf0e2bcb25ad1bb1a3c2701547eb5298a8bff39760b0ec105f535e2220b2c3"
   },
   "src/lib/customer-api/uploads.ts": {
     "previous": "407c44838964e62a352c2de0be0a1e4016be7f3f9fb076ccd38f7f17325accd6",
@@ -587,12 +587,12 @@ export default {
   },
   // Member API approval and feedback transport share the existing persisted schema.
   "scripts/process-feedback-deliveries.ts": {
-    "previous": "990fc33fd412734f731207d7af051a34da65c81022c4f3814b77b2cb7a404053",
-    "current": "f5170fa108c78b87cd20eb1496e2c9d1b01f0900126dd1aca7d32ec9d59b4f3c"
+    "previous": "f5170fa108c78b87cd20eb1496e2c9d1b01f0900126dd1aca7d32ec9d59b4f3c",
+    "current": "bcc9bb54aa1bad6fa6907a3a37c669b8c1504f99179a366e1b9ad307c3ff3d5a"
   },
   "src/app/api/feishu/feedback-actions/route.ts": {
-    "previous": "7a740ed57d937a5de54f4a74b440e555d88947889ab3356eee0ddb16ee42ca1c",
-    "current": "1140b872718de6e45d92b61acf4d434aae29e1235e6211c00924b1b014f7ab84"
+    "previous": "1140b872718de6e45d92b61acf4d434aae29e1235e6211c00924b1b014f7ab84",
+    "current": "d53a77c5257aa272cf44fd5818c86cc2b2d59976d6b157d8bfddab3efcb431c1"
   },
   // Submission receipts use their own notification type and stable ID. Older workers only consume actionable approval cards.
   "src/lib/approvals/feishu-notifications.ts": {
@@ -650,8 +650,8 @@ export default {
     "current": "82a6b62bb3ad0021abf9a8459e0ec7cd71098f1b74ca19dc82e2ef0e0e65d6e8"
   },
   "src/lib/customer-api/images.ts": {
-    "previous": null,
-    "current": "5774ff0bc1df4d12e33bd9db92af91ba7b97c57c24e06ba565ace91d00a2c629"
+    "previous": "5774ff0bc1df4d12e33bd9db92af91ba7b97c57c24e06ba565ace91d00a2c629",
+    "current": "9e642e0508e6bdeb5eeda25484cc5ec8198e249cab1da08140217a22b4a18955"
   },
   "src/lib/image-studio/billing-quote-service.ts": {
     "previous": "ffddc4021e4dd5f1a4abce1769cefc5aa0a127e0e2174ea2c04feb514fbc6fcb",
@@ -778,5 +778,30 @@ export default {
   "src/app/api/workspace/route.ts": {
     "previous": "1334abd450e2dbb74b47dee002bbbc6272db3596c54415eab44694bde24ecfbe",
     "current": "2af8540fa3ce6d710c89e46be52ea7d77eb590986ba6007e2ba59b2cf4e4035d"
+  },
+  // Renewal and API folders add compatible PlatformSetting and notification records.
+  "src/app/api/feishu/member-api-events/route.ts": {
+    "previous": null,
+    "current": "c76fad97cf791aeaf84b659d52dc577103d179018e0cffa7963e4c86fa7b9fd2"
+  },
+  "src/lib/assets/generation-origin.ts": {
+    "previous": "158c6acd7d00d7d68a21d3c10d0a4e574d0853765eb25d06b7c7e05602d7e776",
+    "current": "6cc24559636281aabe8cee6807bb48460aec626bbd27e62f486c436e632fa0db"
+  },
+  "src/lib/customer-api/asset-folders.ts": {
+    "previous": null,
+    "current": "c66629073e57b29112758e5633055213855594326c1ce8bf97876c6656367e6e"
+  },
+  "src/lib/customer-api/member-api-renewal-delivery.ts": {
+    "previous": null,
+    "current": "bd4228658c1e6b2162139b0737d0f797e324638d250efb9b373867a4f6ffde1a"
+  },
+  "src/lib/customer-api/member-api-renewal.ts": {
+    "previous": null,
+    "current": "3e330960e754bdc37546f7bf4ab1c3cf31dbb92d2180639703fe3ac7bd66d573"
+  },
+  "src/lib/feishu/credit-callback.ts": {
+    "previous": "76ca619cfc70127c88b6dbff505ceaa437c34e02310dfd16f4dd82fcac0d4d89",
+    "current": "3ddfb6f7565bd435587559f092b57a01eee60cb905765c72a9601a3b13688255"
   },
 };

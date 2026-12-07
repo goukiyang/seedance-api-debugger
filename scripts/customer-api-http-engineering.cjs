@@ -108,6 +108,7 @@ async function main() {
   const callback = require('../src/app/api/internal/customer-video/[id]/route');
   const providerMedia = require('../src/app/api/internal/customer-media/[id]/route');
   const { finalizeVideoTaskStatus } = require('../src/lib/video/task-finalizer');
+  const { applyMemberDirectoryObservation, readMemberApiRenewal } = require('../src/lib/customer-api/member-api-renewal');
   const runtime = path.join(fixture, 'runtime');
   fs.mkdirSync(runtime, { mode: 0o700 });
   for (const entry of ['node_modules', 'src', 'tsconfig.json']) fs.symlinkSync(path.join(root, entry), path.join(runtime, entry));
@@ -362,10 +363,14 @@ async function main() {
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_freeze' } }), 0);
   await setWebPrice('0.2');
   const winner = { key: first, id: 'first-attempt', body: await quote(first) };
+  const folder = await read(await call('POST', 'assets/folders', first, { name: 'Video fixture' }, 'video-fixture-folder'));
+  assert.equal(folder.code, 201);
+  winner.body.folder_id = folder.body.id;
   const other = { key: first, id: 'second-attempt', body: await quote(first) };
   const submission = await read(await call('POST', 'video/tasks', winner.key, winner.body, winner.id));
   assert.equal(submission.code, 202, JSON.stringify(submission));
   const accepted = submission.body;
+  assert.equal(accepted.folder_id, folder.body.id);
   assert.equal(creates, 1);
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_freeze' } }), 1);
   const receipt = await prisma.apiRequest.findUnique({ where: { id: accepted.id } });
@@ -377,6 +382,7 @@ async function main() {
   await assert.rejects(() => prisma.$transaction(tx => allocateTaskCredits(tx, member, 1, 'fixture-internal-web-freeze')));
   assert.equal((await call('GET', 'video/tasks/' + accepted.id, stranger)).status, 404);
   const signed = new URL(acceptedInput.content.find(entry => entry.type === 'image_url').image_url.url);
+  const providerReference = new URL(signed);
   assert.equal(signed.pathname, '/api/internal/customer-media/' + assetId);
   const signedImage = await providerMedia.GET(new Request(signed), { params: { id: assetId } });
   assert.equal(signedImage.status, 200);
@@ -387,8 +393,22 @@ async function main() {
   phase = 'original replay and private delivery';
   const replay = await read(await call('POST', 'video/tasks', winner.key, winner.body, winner.id));
   assert.equal(replay.body.id, accepted.id);
+  const { folder_id, ...unfiledRetry } = winner.body;
+  assert.equal(folder_id, folder.body.id);
+  assert.equal((await read(await call('POST', 'video/tasks', first, unfiledRetry, winner.id))).body.error.code, 'IDEMPOTENCY_CONFLICT');
   assert.equal(creates, 1);
+  await prisma.$transaction(tx => applyMemberDirectoryObservation(tx, {
+    userId: member.id, binding: 'a'.repeat(64), observation: 'active', observedAt: Date.now() - 33 * 86400_000,
+    source: 'isolated-fixture', enroll: true,
+  }));
+  assert.equal((await read(await call('GET', 'video/tasks/' + accepted.id, first))).body.error.code, 'MEMBER_API_RENEWAL_REQUIRED');
+  const expiredReference = await providerMedia.GET(new Request(providerReference), { params: { id: assetId } });
+  assert.equal(expiredReference.status, 200);
+  assert.deepEqual(Buffer.from(await expiredReference.arrayBuffer()), image);
   const finalized = await finalizeVideoTaskStatus(receipt.task_id, { cacheOnSuccess: true, generateThumbnail: false });
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: receipt.task_id, type: 'task_success_deduct' } }), 1);
+  const expiredRenewal = await readMemberApiRenewal(prisma, member.id);
+  await prisma.platformSetting.delete({ where: { id: expiredRenewal.row.id } }); // End the isolated expiry window.
   const ready = await read(await call('GET', 'video/tasks/' + accepted.id, winner.key));
   assert.equal(ready.body.delivery_status, 'ready', JSON.stringify({ response: ready, cache: finalized.cacheResult?.error,
     taskDelivery: finalized.task?.delivery_status, providerError: finalized.providerError }));
@@ -452,17 +472,27 @@ async function main() {
   assert.equal(creates, 2);
   assert.equal((await prisma.creditBucket.findUniqueOrThrow({ where: { id: daily.id } })).amount_remaining, 0);
   providerStatus = 'failed';
+  const secondRef = new URL(acceptedInput.content.find(entry => entry.type === 'image_url').image_url.url);
+  const otherReceipt = await prisma.apiRequest.findUniqueOrThrow({ where: { id: unknown.body.id } });
+  await prisma.$transaction(tx => applyMemberDirectoryObservation(tx, {
+    userId: member.id, binding: 'a'.repeat(64), observation: 'departed', observedAt: Date.now(),
+    source: 'isolated-fixture', enroll: true,
+  }));
+  assert.equal((await call('GET', 'video/requests/' + other.id, other.key)).status, 401);
+  const departureReference = await providerMedia.GET(new Request(secondRef), { params: { id: assetId } });
+  assert.equal(departureReference.status, 200);
+  assert.deepEqual(Buffer.from(await departureReference.arrayBuffer()), image);
   const callbackRequest = new Request(acceptedInput.callback_url, { method: 'POST',
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'fixture-provider-2' }) });
   const attached = await callback.POST(callbackRequest, { params: { id: acceptedInput.client_request_id } });
   assert.equal(attached.status, 204, await attached.text());
-  const known = await read(await call('GET', 'video/requests/' + other.id, other.key));
-  assert.notEqual(known.body.status, 'submission_unconfirmed');
-  const otherReceipt = await prisma.apiRequest.findUniqueOrThrow({ where: { id: known.body.id } });
+  assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: otherReceipt.task_id } })).provider_task_id, 'fixture-provider-2');
   await finalizeVideoTaskStatus(otherReceipt.task_id, { cacheOnSuccess: true, generateThumbnail: false });
   assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_failed_refund' } }), 1);
   assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_success_deduct' } }), 1);
   assert.equal(await prisma.creditLedger.count({ where: { user_id: admin.id } }), 0);
+  const departedRenewal = await readMemberApiRenewal(prisma, member.id);
+  await prisma.platformSetting.delete({ where: { id: departedRenewal.row.id } });
   const credential = await prisma.apiProviderCredential.findFirst();
   assert(credential.configuration_json.startsWith('ppenc:v1:'));
   assert(!credential.configuration_json.includes('synthetic-upstream-key'));

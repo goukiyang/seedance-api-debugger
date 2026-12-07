@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server';
 import { getSession } from '@/lib/auth/session';
 import { apiError, apiJson, CustomerApiError, isApiProduct, isMemberApiSessionWrite, readJson, requestId } from '@/lib/customer-api/auth';
 import { claimMemberApiKey, memberApiStatus, requestMemberApi, revokeMemberApiKey } from '@/lib/customer-api/members';
+import { prisma } from '@/lib/prisma';
+import { confirmMemberApiOnSite } from '@/lib/customer-api/member-api-renewal-delivery';
 import contract from '../../../../../api-contracts/customer-api/openapi.json';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +28,12 @@ export async function POST(request: NextRequest) {
       throw new CustomerApiError('ACCOUNT_CHANGED', '请在原账号下重新打开个人页。', 403);
     }
     const input = await readJson(request);
+    if (input.action === 'renew') {
+      const dueAt = typeof input.due_at === 'string' ? Date.parse(input.due_at) : NaN;
+      if (!Number.isFinite(dueAt)) throw new CustomerApiError('INVALID_RENEWAL_PERIOD', '请刷新页面核对当前续约期限。');
+      await prisma.$transaction(tx => confirmMemberApiOnSite(tx, user.id, dueAt));
+      return apiJson({ ...await memberApiStatus(user.id), actor_id: user.id });
+    }
     if (input.product !== undefined && !isApiProduct(input.product)) throw new CustomerApiError('INVALID_PRODUCT', '无效的 API 类型。');
     const product = isApiProduct(input.product) ? input.product : 'video';
     if (input.action === 'apply') await requestMemberApi(user.id, product);

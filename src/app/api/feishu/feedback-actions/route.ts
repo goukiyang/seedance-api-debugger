@@ -8,6 +8,8 @@ import { feedbackRequestText } from '@/lib/feedback/action-request';
 import { decideApproval } from '@/lib/approvals';
 import { resolveFeishuApproval } from '@/lib/approvals/feishu-notifications';
 import { CustomerApiError } from '@/lib/customer-api/auth';
+import { confirmMemberApiFromCard, MEMBER_API_RENEWAL_CARD_ACTION } from '@/lib/customer-api/member-api-renewal-delivery';
+import { MemberApiRenewalError } from '@/lib/customer-api/member-api-renewal';
 
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
@@ -19,7 +21,19 @@ async function postFeedbackRequest(request: NextRequest) {
   catch { return NextResponse.json({ error: 'callback_verification_failed' }, { status: 401 }); }
   const value = verified.event?.action?.value;
   const approvalAction = value?.source === FEEDBACK_CARD_SOURCE && (value.action === 'approval_approve' || value.action === 'approval_reject');
+  const renewalAction = value?.source === FEEDBACK_CARD_SOURCE && value.action === MEMBER_API_RENEWAL_CARD_ACTION;
   try {
+    if (renewalAction) {
+      const dueAt = await feedbackPrisma.$transaction(tx => confirmMemberApiFromCard(tx, {
+        renewalId: value.renewalId, nonce: value.nonce, openId: verified.event.operator?.open_id,
+        messageId: verified.context?.open_message_id,
+      }), { maxWait: 750, timeout: 1250 });
+      const content = '已续约，有效期至 ' + dueAt;
+      return NextResponse.json({ toast: { type: 'success', content }, card: { type: 'raw', data: {
+        header: { title: { tag: 'plain_text', content: 'SD2 · API 使用权限续约' } },
+        elements: [{ tag: 'div', text: { tag: 'plain_text', content } }],
+      } } });
+    }
     if (approvalAction) {
       const action = value.action === 'approval_approve' ? 'approve' : 'reject';
       const status = await feedbackPrisma.$transaction(async tx => {
@@ -56,7 +70,9 @@ async function postFeedbackRequest(request: NextRequest) {
     } } catch { /* Receipt is committed; a card-render failure cannot undo it. */ }
     return NextResponse.json({ toast: { type: 'success', content: '已收到' }, ...(card ? { card } : {}) });
   } catch (error) {
-    return NextResponse.json({ toast: { type: 'error', content: error instanceof FeedbackFlowError || error instanceof CustomerApiError
-      ? error.message : approvalAction ? '暂未完成，请稍后重试或在网站查看原申请' : '暂未确认，请稍后或在后台查看反馈' } });
+    return NextResponse.json({ toast: { type: 'error', content:
+      error instanceof FeedbackFlowError || error instanceof CustomerApiError || error instanceof MemberApiRenewalError
+        ? error.message : renewalAction ? '暂未续约，请稍后重试或到个人页核对'
+          : approvalAction ? '暂未完成，请稍后重试或在网站查看原申请' : '暂未确认，请稍后或在后台查看反馈' } });
   }
 }

@@ -7,7 +7,7 @@ function equal(a: string, b: string) {
 
 // Feishu EventDispatcher SHA-256 protocol; unlike the SDK's permissive default, missing keys fail closed.
 export function verifyCreditCallback(raw: string, headers: Headers, config: {
-  encryptKey: string; verificationToken: string; appId: string; tenantKey: string;
+  encryptKey: string; verificationToken: string; appId: string; tenantKey: string; eventType?: string;
 }, now = Date.now()) {
   if (Buffer.byteLength(raw) > 32_768 || !config.encryptKey || !config.verificationToken || !config.appId || !config.tenantKey) throw new Error('callback_unavailable');
   const timestamp = headers.get('x-lark-request-timestamp') || '';
@@ -27,7 +27,7 @@ export function verifyCreditCallback(raw: string, headers: Headers, config: {
     return { challenge: payload.challenge };
   }
   const header = payload.header;
-  if (header?.event_type !== 'card.action.trigger' || header.app_id !== config.appId
+  if (header?.event_type !== (config.eventType ?? 'card.action.trigger') || header.app_id !== config.appId
     || header.tenant_key !== config.tenantKey || !equal(String(header.token || ''), config.verificationToken)) throw new Error('callback_source_invalid');
-  return { event: payload.event };
+  return { event: payload.event, eventId: header.event_id };
 }

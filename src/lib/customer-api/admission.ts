@@ -6,6 +6,7 @@ import { assertVideoPricingAcceptance, quoteVideoPricing, videoPricingError, vid
 import { SITE_UPLOAD_MAX_SIZE_BY_KIND } from '@/lib/assets/site-upload';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady, type VolcengineIpApiSettings } from '@/lib/integrations/volcengine-ip';
 import { apiJson, assertModel, assertNewAdmission, CUSTOMER_API_REQUEST_PREFIX, CustomerApiError, digest, recheckApiContext, type ApiContext, type ApiTx } from './auth';
+import { recordApiFolderAssignment, requireApiFolder } from './asset-folders';
 import { budgetPeriod, inputHash, INTERNAL_IP_MODEL, normalizeVideoInput, publicModels, type ApiVideoInput } from './contracts';
 import { reservationUsage, storageUsage } from './usage';
 import { resolveApiInputAssets, materializeApiInput, type ApiInputAssets } from './input-assets';
@@ -132,9 +133,10 @@ export async function rememberRejectedApiRequest(context: ApiContext, requestId:
   });
 }
 
-export async function prepareApiAdmission(context: ApiContext, requestId: string, quoteId: string, input: ApiVideoInput, fingerprint: string) {
+export async function prepareApiAdmission(context: ApiContext, requestId: string, quoteId: string, input: ApiVideoInput, fingerprint: string, folderId: string | null = null) {
   const original = await originalApiRequest(context, requestId, fingerprint);
   if (original) return { original, fingerprint };
+  if (folderId) await requireApiFolder(prisma, context, folderId);
   const quote = await prisma.apiQuote.findFirst({ where: { id: quoteId, customer_id: context.customer.id } });
   if (!quote) throw new CustomerApiError('QUOTE_NOT_FOUND', '报价不存在。', 404);
   const providerSettings = await getVolcengineIpApiSettings();
@@ -179,6 +181,7 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
         agent_id: context.key.agent_id, key_id: context.key.id,
         quote_id: quote.id, reserved_points: quote.points, day_key: period.day, month_key: period.month, timezone: context.customer.timezone,
         credential_id: credential.id, output_reserved_bytes: outputReserved } });
+      if (folderId) await recordApiFolderAssignment(tx, { ownerId: context.user.id, product: 'video', id: taskId }, folderId);
       await tx.apiRequestRejection.deleteMany({ where: { customer_id: context.customer.id, request_id: requestId } });
     } };
   return { original: null, fingerprint, admission, body: { ...materialized.body, model: INTERNAL_IP_MODEL,

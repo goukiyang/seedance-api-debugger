@@ -112,7 +112,7 @@ W08 未开始。发布前必须增量应用新表，备份现有数据库和私�
 |---|---|---|
 | GET | `/api/v1/images/models` | 可用型号与规格 |
 | POST | `/api/v1/images/quotes` | `{input, max_cost_points}` → `{id, input, points, unit_points, billing_mode, max_cost_points, expires_at}` |
-| POST | `/api/v1/images/tasks` | 头 `Idempotency-Key` + 扣费声明，体 `{quote_id, input}`，首次受理 202，重放 200 |
+| POST | `/api/v1/images/tasks` | 头 `Idempotency-Key` + 扣费声明，体 `{quote_id, input, folder_id?}`，首次受理 202，重放 200 |
 | GET | `/api/v1/images/requests/{requestId}` | 按原请求号恢复 |
 | GET | `/api/v1/images/tasks/{id}` | 总状态、每张图状态、`fee_status`（reserved / charged / refunded） |
 | GET/HEAD | `/api/v1/images/tasks/{id}/images/{n}/content` | 下载第 n 张（从 0 开始），支持 Range |
@@ -132,3 +132,9 @@ python3 image_client.py --state ./image-request.json --model gpt-image-2 --promp
 ```
 
 `/api/v1/usage` 的返回中，`image_records` 列出图片请求（按 Agent、Key 归因），视频记录保持原字段不变。
+
+## 站内成员的 API 资产文件夹
+
+同一账号的现有图片或视频 Key 都能管理该账号的 API 文件夹。`GET /api/v1/assets/folders` 列出文件夹，`POST` 同一路径用 `{name}` 和 `Idempotency-Key` 新建，`PATCH /api/v1/assets/folders/{id}` 用 `{name}` 重命名。文件夹按账号隔离，站内项目和图集仍在网页管理。
+
+生图和视频提交均可在请求体顶层附上 `folder_id`，报价流程照常。用原请求号重试须保留原 `folder_id`。资产管理可选「按 API 文件夹」查看。未指定文件夹的 API 产物仍显示 `API` 标签。

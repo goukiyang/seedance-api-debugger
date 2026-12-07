@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { isTaskHiddenFromRegularUsers, USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { CustomerApiError, recheckApiContext, type ApiContext, type ApiTx } from './auth';
 import { apiOutputFile } from './output';
+import { apiFolderAssignmentKey, resolveApiAssetFolders } from './asset-folders';
 
 export async function ownApiTask(context: ApiContext, id: string) {
   const receipt = await prisma.apiRequest.findFirst({ where: { id, customer_id: context.customer.id } });
@@ -27,7 +28,10 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
     (task.error_code === 'IP_SUBMISSION_UNCONFIRMED' || Date.now() - task.created_at.getTime() >= 5 * 60_000);
   const deliveryFailed = status === 'succeeded' && !ready &&
     (task.delivery_status === 'succeeded' || (task.delivery_attempts ?? 0) >= 6 && task.delivery_status !== 'running');
+  const folderRef = { ownerId: context.user.id, product: 'video' as const, id: task.id };
+  const folder = (await resolveApiAssetFolders([folderRef])).get(apiFolderAssignmentKey(folderRef));
   return { id: receipt.id, request_id: receipt.request_id, agent_id: receipt.agent_id, status,
+    ...(folder ? { folder_id: folder.id } : {}),
     delivery_status: ready ? 'ready' : deliveryFailed ? 'failed' : status === 'succeeded' ? 'pending' : 'not_ready',
     delivery_retryable: deliveryFailed && !receipt.delivery_recovery_used && Boolean(task.result_video_url),
     fee_status: settlement ? settlement.type === 'task_success_deduct' ? 'charged' : 'refunded' : 'reserved',
