@@ -2,13 +2,13 @@
 // It loads TypeScript sources, so it runs itself under the same runtime as the .ts tests when started with plain node.
 if (!process.env.SD2_IMAGE_API_TEST_CHILD) {
   const { status } = require('node:child_process').spawnSync(process.execPath,
-    ['--require', './scripts/server-runtime.cjs', '--import', 'tsx', __filename],
+    ['--require', './scripts/server-runtime.cjs', '--import', 'tsx', __filename, ...process.argv.slice(2)],
     { stdio: 'inherit', env: { ...process.env, SD2_IMAGE_API_TEST_CHILD: '1' } });
   process.exit(status ?? 1);
 }
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { tmpdir } = require('node:os');
@@ -204,6 +204,53 @@ async function main() {
   assert.equal(unavailable.code, 409, JSON.stringify(unavailable));
   assert.equal(unavailable.body.error.code, 'MODEL_UNAVAILABLE');
   await prisma.platformSetting.delete({ where: { key: IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY } });
+
+  // The upload path needs a real private data mount on Linux.
+  if (process.argv.includes('--private-reference')) {
+    phase = 'private upload reference';
+    const runtime = fs.mkdtempSync(path.join(root, '.image-api-reference-'));
+    try {
+      fs.mkdirSync(path.join(runtime, 'storage', 'verified-uploads'), { recursive: true, mode: 0o700 });
+      fs.mkdirSync(path.join(runtime, 'public', 'uploads'), { recursive: true });
+      for (const entry of ['scripts', 'prisma']) fs.symlinkSync(path.join(root, entry), path.join(runtime, entry));
+      process.chdir(runtime);
+      const png = await require('sharp')({ create: { width: 1024, height: 1024, channels: 3, background: 'red' } }).png().toBuffer();
+      const upload = await read(await call('POST', 'assets/uploads', key, { request_id: 'fixture-private-reference-upload',
+        sha256: createHash('sha256').update(png).digest('hex'), size_bytes: png.length, mime_type: 'image/png', file_name: 'reference.png' }));
+      assert.equal(upload.code, 201, JSON.stringify(upload));
+      const transfer = new NextRequest('https://site.fixture.invalid' + upload.body.transfer_url, { method: 'PUT', body: png,
+        headers: { authorization: 'Bearer ' + key, 'content-type': 'image/png', 'upload-nonce': upload.body.transfer_nonce } });
+      const stored = await read(await api.PUT(transfer, { params: { path: upload.body.transfer_url.slice('/api/v1/'.length).split('/') } }));
+      assert.equal(stored.body.status, 'completed', JSON.stringify(stored));
+      const apiAsset = await prisma.apiAsset.findUniqueOrThrow({ where: { id: stored.body.asset.id } });
+      const sourceAsset = await prisma.asset.findUniqueOrThrow({ where: { id: apiAsset.asset_id } });
+      assert.match(sourceAsset.original_url, /^api-private:\/\/uploads\//);
+      const refInput = { ...input, count: 1, reference_assets: [apiAsset.id] };
+      const refQuote = await read(await call('POST', 'images/quotes', key, { input: refInput, max_cost_points: 3 }));
+      assert.equal(refQuote.code, 200, JSON.stringify(refQuote));
+      const refRequest = 'fixture-private-reference-image';
+      const accepted = await read(await call('POST', 'images/tasks', key, { quote_id: refQuote.body.id, input: refQuote.body.input }, refRequest));
+      assert.equal(accepted.code, 202, JSON.stringify(accepted));
+      const { processStudioTask } = require('../src/lib/image-studio/worker');
+      await processStudioTask(async ({ images }) => {
+        assert.equal(images.length, 1);
+        const pixels = await require('sharp')(images[0].bytes).raw().toBuffer();
+        assert.deepEqual(pixels.subarray(0, 3), Buffer.from([255, 0, 0]));
+        const generated = await require('sharp')({ create: { width: 1024, height: 1024, channels: 3, background: 'blue' } }).png().toBuffer();
+        return { images: [generated.toString('base64')], usage: null };
+      });
+      const result = await read(await call('GET', 'images/requests/' + refRequest, key));
+      assert.equal(result.body.status, 'succeeded', JSON.stringify(result));
+      assert.equal(result.body.charged_points, 3);
+      assert.equal((await call('GET', result.body.images[0].content_url.slice('/api/v1/'.length), key)).status, 200);
+      const { readStudioReferenceImage } = require('../src/lib/image-studio/media');
+      await assert.rejects(() => readStudioReferenceImage({ ...sourceAsset, owner_id: outsider.id }), /Invalid private media reference/);
+      console.log('PASS private reference upload through the actual image API and worker, single settlement, result download and owner check.');
+    } finally {
+      process.chdir(root);
+      fs.rmSync(runtime, { recursive: true, force: true });
+    }
+  }
 
   phase = 'revocation';
   await revokeMemberApiKey(member.id, claimed.key.id);

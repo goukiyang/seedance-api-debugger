@@ -357,8 +357,12 @@ export default {
     "current": "ac13b950e540950d573833e38ea6692db1299805e126102c718b0cf8782fd93c"
   },
   "src/lib/image-studio/media.ts": {
-    "previous": "f2a3cf5cfbe936e61f114b1330b97d429efa426f5f5b260960b245c33a88bcc7",
-    "current": "d4f28e34e08c98d120a1fcaea7466454eab252cc5c4ec03d719c41939fe9e348"
+    "previous": "d4f28e34e08c98d120a1fcaea7466454eab252cc5c4ec03d719c41939fe9e348",
+    "current": "3cd1e6a5957a2df6d445f33ad65416c773c9462f2f6d250ddf101eb0a38bfe4c"
+  },
+  "src/lib/image-studio/worker.ts": {
+    "previous": "0e32e1aae79b1db6c7d95eeca471c084084dc110c47b817b71d1bb929ec87fbc",
+    "current": "f40fb506718ab355fd12bb8f5974f346709e9385643968a9f5e7dc3f9610ac99"
   },
   "src/lib/media/authorized-image-response.ts": {
     "previous": "3cf24e0755b54a5f9945af1808c258ff50c20d2903da4e24ad2635641b805cec",

@@ -11,6 +11,7 @@ import { isPrivateNetworkHost } from '@/lib/media/public-url';
 import { MAX_STUDIO_GENERATED_BYTES } from './limits';
 import { setTimeout as delay } from 'node:timers/promises';
 import { imageStatEtag } from '@/lib/media/image-validators';
+import { privateMediaPath } from '@/lib/customer-api/private-media';
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -176,6 +177,21 @@ async function readStudioDisplayImage(url: string, variant: StudioDisplayVariant
   })();
   thumbnailJobs.set(key, job);
   try { return await job; } finally { thumbnailJobs.delete(key); }
+}
+
+export async function readStudioReferenceImage(asset: {
+  original_url: string; owner_id: string; hash: string | null; file_size: number;
+}, signal?: AbortSignal): Promise<Buffer> {
+  if (!asset.original_url.startsWith('api-private://')) return readStudioImage(asset.original_url, signal);
+  signal?.throwIfAborted();
+  if (!asset.original_url.startsWith('api-private://uploads/') || !asset.hash) throw new Error('参考图原件不可用');
+  const file = await privateMediaPath(asset.original_url, createHash('sha256').update(asset.owner_id).digest('hex'));
+  if (!file) throw new Error('参考图原件不可用');
+  const { size } = await fs.stat(file);
+  if (size !== asset.file_size || size > MAX_STUDIO_GENERATED_BYTES) throw new Error('参考图原件不可用');
+  const bytes = await fs.readFile(file, { signal });
+  if (createHash('sha256').update(bytes).digest('hex') !== asset.hash) throw new Error('参考图原件已变化');
+  return bytes;
 }
 
 export async function readStudioImage(url: string, signal?: AbortSignal): Promise<Buffer> {

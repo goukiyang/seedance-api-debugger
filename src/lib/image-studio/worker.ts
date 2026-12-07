@@ -7,7 +7,7 @@ import { getImageGenerationSettingsForModel, isImageGenerationApiReady, isStudio
   imageGenerationSupportsStudioFourToOne, type ImageGenerationResolvedSettings } from '@/lib/integrations/image-generation';
 import { claimStudioTask, finishStudioTask, safeImageChannelSnapshot, assertFrozenSharedStudioTask } from './tasks';
 import { assertPrivateStudioDestination, requestStudioImages, StudioProviderError } from './provider';
-import { normalizeStudioImage, validateGeneratedStudioImage, readStudioImage, StudioImageDeliveryError, StudioImageDownloadError } from './media';
+import { normalizeStudioImage, validateGeneratedStudioImage, readStudioReferenceImage, StudioImageDeliveryError, StudioImageDownloadError } from './media';
 import { STUDIO_EXECUTION_MS } from './limits';
 import { completeToolFlowTask } from '@/lib/tools/toolflow-runtime';
 import { randomUUID } from 'node:crypto';
@@ -123,7 +123,7 @@ async function executeStudioTask(task: ImageStudioTask, generate: typeof request
       for (const id of JSON.parse(task.reference_ids) as string[]) {
         const asset = await prisma.asset.findFirst({ where: { id, owner_id: owners[id] || task.owner_id, status: 'active', type: 'image' } });
         if (!asset) throw new Error('参考图已不可用');
-        images.push({ bytes: await normalizeStudioImage(await readStudioImage(asset.original_url, taskSignal)), mimeType: 'image/png' });
+        images.push({ bytes: await normalizeStudioImage(await readStudioReferenceImage(asset, taskSignal)), mimeType: 'image/png' });
       }
       await assertLease();
       await assertStudioPostAuthorization(task);
@@ -376,7 +376,7 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
         for (const id of JSON.parse(task.reference_ids) as string[]) {
           const asset = await prisma.asset.findFirst({ where: { id, owner_id: owners[id] || task.owner_id, status: 'active', type: 'image' } });
           if (!asset) throw new Error('参考图已不可用');
-          images.push({ bytes: await normalizeStudioImage(await readStudioImage(asset.original_url, taskSignal)), mimeType: 'image/png' });
+          images.push({ bytes: await normalizeStudioImage(await readStudioReferenceImage(asset, taskSignal)), mimeType: 'image/png' });
         }
         await assertLease();
         await assertStudioPostAuthorization(task);
