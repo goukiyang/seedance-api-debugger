@@ -14,7 +14,8 @@ type KeyRow = { id: string; product: string; name: string; agent_id: string; pre
 type Rate = { resolution: string; cny_per_second: number | null; enabled: boolean };
 type Customer = { id: string; user_id: string; name: string; revision: number; create_enabled: boolean; read_enabled: boolean; license_confirmed: boolean;
   timezone: string; models_json: string; points_per_cny: number | null; max_task_points: number | null; daily_points: number | null; monthly_points: number | null;
-  concurrency_limit: number | null; storage_limit_bytes: string | null; upload_limit_bytes: string | null; retention_policy: string | null; rates: Rate[]; keys: KeyRow[]; has_bound_key: boolean; member_owned?: boolean; keys_next_cursor: string | null };
+  concurrency_limit: number | null; storage_limit_bytes: string | null; upload_limit_bytes: string | null; retention_policy: string | null; rates: Rate[]; keys: KeyRow[]; has_bound_key: boolean; member_owned?: boolean; keys_next_cursor: string | null;
+  renewal?: { dueAt: string; status: 'active' | 'expired' | 'offboarded'; notice: string | null } | null };
 type Usage = { balance_points: number; frozen_points: number; day_used_points: number; month_used_points: number; storage_bytes: string;
   records: Array<{ id: string; request_id: string; agent_id: string; key_id: string; review_required: boolean; status: string; reserved_points: number; charged_points: number; fee_status: string; created_at: string }>; next_cursor: string | null };
 type Snapshot = { actor_id: string; configuration: Configuration; customers?: Row[]; next_cursor?: string | null; customer?: Customer; usage?: Usage };
@@ -23,6 +24,8 @@ type Draft = { revision: number; fields: Fields };
 const endpoint = '/api/admin/api-clients', model = 'seedance-2.5-ip', MiB = 1024 * 1024;
 const scopeLabels: Record<string, string> = { 'models:read': '查看型号', 'assets:write': '上传素材', 'video:write': '报价与生成', 'video:read': '查询任务', 'content:read': '下载成品', 'usage:read': '查看用量' };
 const feeLabels: Record<string, string> = { reserved: '已冻结', charged: '已扣点', refunded: '已退回' };
+const renewalStatusLabels = { active: '有效', expired: '到期未续约', offboarded: '离职停用' };
+const renewalNoticeLabels: Record<string, string> = { sent: '续约卡已发，待确认', pending: '续约卡待发送', failed: '续约卡发送异常' };
 const value = (v: unknown) => v == null ? '' : String(v);
 const mb = (v: string | null) => v == null ? '' : String(Number(v) / MiB);
 const toBytes = (v: string | boolean) => v === '' ? null : String(Number(v) * MiB);
@@ -214,6 +217,11 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
         <div className={styles.summary}><span>余额 {usage.balance_points} 点</span><span>冻结 {usage.frozen_points} 点</span><span>今日占用 {usage.day_used_points} 点</span><span>本月占用 {usage.month_used_points} 点</span><span>媒体 {(Number(usage.storage_bytes) / MiB).toFixed(1)} MiB</span></div>
         {c.member_owned ? <form className={styles.section} onSubmit={saveCustomer}>
           <p>费率、额度和媒体保留沿用网页生成规则。</p>
+          {c.renewal && <div className={styles.summary}>
+            <span>{renewalStatusLabels[c.renewal.status]}</span>
+            <span>API 使用期限至 <RelativeTime value={c.renewal.dueAt} /></span>
+            {c.renewal.notice && renewalNoticeLabels[c.renewal.notice] && <span>{renewalNoticeLabels[c.renewal.notice]}</span>}
+          </div>}
           <div className={styles.options}>{toggle('read_enabled', '允许该成员使用 API')}</div>
           <button className="btn btn-primary" type="submit"><Save size={16} />保存访问设置</button>
         </form> : <form className={styles.section} onSubmit={saveCustomer}>

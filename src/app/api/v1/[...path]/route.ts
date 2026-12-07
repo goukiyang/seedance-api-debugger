@@ -12,6 +12,7 @@ import { apiOutputFile } from '@/lib/customer-api/output';
 import { privateFileResponse } from '@/lib/customer-api/file-response';
 import { VerifiedUploadError } from '@/lib/assets/verified-upload';
 import { availableImageModels } from '@/lib/customer-api/image-contracts';
+import { createApiAssetFolder, listApiAssetFolders, parseApiFolderId, renameApiAssetFolder } from '@/lib/customer-api/asset-folders';
 import { PAID_GENERATION_INTENT_HEADER, PAID_GENERATION_INTENT_USER_AUTHORIZED, PAID_GENERATION_REASON_HEADER } from '@/lib/tasks/paid-generation-guard';
 import { createImageQuote, imageContentFile, originalImageRequest, ownImageRequest, projectImageRequest, submitImageTask } from '@/lib/customer-api/images';
 
@@ -34,6 +35,15 @@ async function handle(request: NextRequest, { params }: { params: { path: string
       return apiJson(await publicUsage(context, cursor, agentId));
     }
     if (route === 'assets/uploads' && method === 'POST') return apiJson(await beginApiUpload(await authenticateCustomerApi(request, 'assets:write', BOTH), await readJson(request)), 201);
+    if (route === 'assets/folders' && method === 'GET') {
+      return apiJson({ folders: await listApiAssetFolders(await authenticateCustomerApi(request, 'content:read', BOTH)) });
+    }
+    if (p[0] === 'assets' && p[1] === 'folders' && (p.length === 2 && method === 'POST' || p.length === 3 && method === 'PATCH')) {
+      const context = await authenticateCustomerApi(request, 'assets:write', BOTH);
+      const body = await readJson(request);
+      if (method === 'POST') return apiJson(await createApiAssetFolder(context, requestId(request.headers.get('idempotency-key')), body), 201);
+      return apiJson(await renameApiAssetFolder(context, parseApiFolderId(p[2])!, body));
+    }
     if (p[0] === 'assets' && p[1] === 'uploads' && p.length >= 3 && p.length <= 4) {
       const context = await authenticateCustomerApi(request, 'assets:write', BOTH);
       if (p.length === 3 && method === 'GET') return apiJson(await recoverApiUpload(context, p[2]));
@@ -79,11 +89,12 @@ async function handle(request: NextRequest, { params }: { params: { path: string
     if (route === 'video/tasks' && method === 'POST') {
       const context = await authenticateCustomerApi(request, 'video:write');
       const id = requestId(request.headers.get('idempotency-key')), body = await readJson(request);
-      if (Object.keys(body).some(k => !['quote_id', 'input'].includes(k)) || typeof body.quote_id !== 'string' || body.quote_id.length > 128) throw new CustomerApiError('INVALID_INPUT', '需要 quote_id 与 input，不接受站内归属参数。');
+      if (Object.keys(body).some(k => !['quote_id', 'input', 'folder_id'].includes(k)) || typeof body.quote_id !== 'string' || body.quote_id.length > 128) throw new CustomerApiError('INVALID_INPUT', '需要 quote_id 与 input，不接受站内归属参数。');
       const input = normalizeVideoInput(body.input);
-      const fingerprint = apiRequestFingerprint(input);
+      const folderId = parseApiFolderId(body.folder_id);
+      const fingerprint = apiRequestFingerprint(input) + (folderId ? ':folder:' + folderId : '');
       try {
-        const prepared = await prepareApiAdmission(context, id, body.quote_id, input, fingerprint);
+        const prepared = await prepareApiAdmission(context, id, body.quote_id, input, fingerprint, folderId);
         if (prepared.original) return apiJson(await projectApiTask(context, prepared.original));
         const response = await createIpVideo(request, context.user, { source_type: 'customer_api', source_label: '客户 API', source_request_id: id,
           source_metadata: { customer_api: true, agent_id: context.key.agent_id, api_key_id: context.key.id } }, prepared.body!, prepared.admission);
@@ -144,4 +155,5 @@ async function handle(request: NextRequest, { params }: { params: { path: string
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
+export const PATCH = handle;
 export const HEAD = handle;

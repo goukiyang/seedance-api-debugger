@@ -17,6 +17,137 @@
     }
   ],
   "paths": {
+    "/assets/folders": {
+      "get": {
+        "operationId": "listOwnedApiAssetFolders",
+        "description": "List the account’s API asset folders. Either product key can access its own folders.",
+        "responses": {
+          "200": {
+            "description": "Owned folders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "folders": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiAssetFolder"
+                      }
+                    }
+                  },
+                  "required": [
+                    "folders"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createOwnedApiAssetFolder",
+        "description": "An identical Idempotency-Key returns the same folder. This call does not generate media.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAssetFolder"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets/folders/{folderId}": {
+      "patch": {
+        "operationId": "renameOwnedApiAssetFolder",
+        "description": "Rename a private API asset folder. Existing contents stay assigned.",
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAssetFolder"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Folder unavailable to this account"
+          }
+        }
+      }
+    },
     "/models": {
       "get": {
         "operationId": "listModels",
@@ -1073,6 +1204,11 @@
                   },
                   "input": {
                     "$ref": "#/components/schemas/VideoInput"
+                  },
+                  "folder_id": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$",
+                    "description": "Optional private API folder for this member. Use the same value when retrying a request."
                   }
                 },
                 "required": [
@@ -2487,6 +2623,11 @@
                   },
                   "input": {
                     "$ref": "#/components/schemas/ImageInput"
+                  },
+                  "folder_id": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$",
+                    "description": "Optional private API folder for this member. Use the same value when retrying a request."
                   }
                 }
               }
@@ -2953,6 +3094,25 @@
       }
     },
     "schemas": {
+      "ApiAssetFolder": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      },
       "VideoInput": {
         "type": "object",
         "properties": {
@@ -3052,6 +3212,11 @@
       "Task": {
         "type": "object",
         "properties": {
+          "folder_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "description": "Optional private API folder for this member. Use the same value when retrying a request."
+          },
           "id": {
             "type": "string"
           },
@@ -3329,6 +3494,11 @@
       "ImageTask": {
         "type": "object",
         "properties": {
+          "folder_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$",
+            "description": "Optional private API folder for this member. Use the same value when retrying a request."
+          },
           "id": {
             "type": "string"
           },

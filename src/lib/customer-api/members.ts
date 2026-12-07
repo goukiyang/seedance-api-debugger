@@ -6,6 +6,7 @@ import { isInternalApiAccount } from './account-eligibility';
 import { apiProductScopes, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
 import { MEMBER_IMAGE_MODELS } from './image-contracts';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
+import { assertMemberApiRenewal, projectMemberApiRenewal, readMemberApiRenewal } from './member-api-renewal';
 
 const boundKeyFields = { id: true, prefix: true, expires_at: true } as const;
 
@@ -46,12 +47,18 @@ async function productStatus(userId: string, product: ApiProduct, eligible: bool
 /** Top-level fields stay the video status for existing clients; `products` carries both. */
 export async function memberApiStatus(userId: string) {
   const user = await activeMember(prisma, userId);
-  const [credits, customer] = await Promise.all([
+  const [credits, customer, currentRenewal] = await Promise.all([
     readCreditSummary(prisma, userId),
     prisma.apiCustomer.findUnique({ where: { user_id: userId }, include: { keys: { where: { active: true }, select: { ...boundKeyFields, product: true } } } }),
+    readMemberApiRenewal(prisma, userId),
   ]);
   const [video, image] = await Promise.all([productStatus(userId, 'video', true, customer), productStatus(userId, 'image', canUseCompanyTemplates(user), customer)]);
-  return { ...video, available: credits.available, products: { video, image } };
+  const renewal = projectMemberApiRenewal(currentRenewal);
+  if (renewal && renewal.status !== 'active') {
+    video.canCreate = false;
+    image.canCreate = false;
+  }
+  return { ...video, available: credits.available, products: { video, image }, ...(renewal ? { renewal } : {}) };
 }
 
 export async function requestMemberApi(userId: string, product: ApiProduct = 'video') {
@@ -108,6 +115,7 @@ export async function assertMemberApiApprovalReady(
 export function claimMemberApiKey(userId: string, product: ApiProduct = 'video') {
   return prisma.$transaction(async tx => {
     const user = await activeMember(tx, userId);
+    await assertMemberApiRenewal(tx, userId);
     assertProductAllowed(user, product);
     const approval = await memberApiApproval(tx, userId, product);
     if (approval?.status !== 'approved' || approval.effect_status !== 'applied') {

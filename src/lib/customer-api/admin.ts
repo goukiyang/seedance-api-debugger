@@ -7,6 +7,7 @@ import { normalizeDecimal } from '@/lib/pricing/math';
 import { API_SCOPES, CustomerApiError, digest, newApiKey, requestId, stringList, type ApiTx } from './auth';
 import { budgetPeriod, PUBLIC_IP_MODEL } from './contracts';
 import { publicUsage } from './usage';
+import { memberApiRenewalAdminStatus } from './member-api-renewal-delivery';
 
 export function serializeApiAdmin<T>(value: T): unknown {
   return JSON.parse(JSON.stringify(value, (_key, v) => typeof v === 'bigint' ? String(v) : v));
@@ -24,8 +25,14 @@ export async function apiAdminSnapshot(id?: string, cursor?: string, keyCursor?:
     } });
     if (!customer) throw new CustomerApiError('CUSTOMER_NOT_FOUND', '客户不存在。', 404);
     const { _count, user, ...settings } = customer;
-    return serializeApiAdmin({ configuration, customer: { ...settings, member_owned: user.account_type === 'internal', has_bound_key: _count.keys > 0, keys: customer.keys.slice(0, 50),
-      keys_next_cursor: customer.keys.length > 50 ? customer.keys[49].id : null }, usage: await publicUsage({ customer, user: { id: customer.user_id, account_type: user.account_type } }, cursor) });
+    const memberOwned = user.account_type === 'internal';
+    const [usage, renewal] = await Promise.all([
+      publicUsage({ customer, user: { id: customer.user_id, account_type: user.account_type } }, cursor),
+      memberOwned ? memberApiRenewalAdminStatus(prisma, customer.user_id) : null,
+    ]);
+    return serializeApiAdmin({ configuration, customer: { ...settings, member_owned: memberOwned, renewal,
+      has_bound_key: _count.keys > 0, keys: customer.keys.slice(0, 50),
+      keys_next_cursor: customer.keys.length > 50 ? customer.keys[49].id : null }, usage });
   }
   const customers = await prisma.apiCustomer.findMany({ where: cursor ? { id: { lt: cursor } } : {}, orderBy: { id: 'desc' }, take: 51,
     include: { user: { select: { account_type: true, credit_account: { select: { balance: true, frozen_credits: true } } } }, keys: { select: { last_used_at: true }, orderBy: { last_used_at: 'desc' }, take: 1 } } });

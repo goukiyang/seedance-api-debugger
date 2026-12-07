@@ -12,6 +12,7 @@ import { canRequestTaskThumbnail, shouldExposeTaskThumbnailUrl } from '@/lib/vid
 import { videoDeliveryStageForTask, type VideoDeliveryStage } from '@/lib/video/delivery-status';
 import { sameOriginPublicUrlForSiteUpload } from '@/lib/assets/site-url';
 import { assetGenerationOrigin, generationOrigins, type GenerationOrigin } from '@/lib/assets/generation-origin';
+import { apiFolderAssignmentKey, resolveApiAssetFolders, type ApiAssetFolder } from '@/lib/customer-api/asset-folders';
 import { imageBillingView, type ImageBillingView } from '@/lib/image-studio/billing-contract';
 import { studioOutputTaskWhere, studioTaskHasViewableOutput } from '@/lib/image-studio/dimension-mismatch';
 import { studioHiddenAssetUrls, studioVisibleReferenceWhere } from '@/lib/image-studio/protected-assets';
@@ -32,7 +33,7 @@ const ITEM_TYPES = new Set(['all', 'video', 'image', 'audio', 'reference']);
 const SCOPES = new Set(['history', 'project', 'user']);
 const STATUSES = new Set(['all', 'succeeded', 'running', 'submitted', 'failed', 'cancelled', 'hidden']);
 const SORTS = new Set(['created_desc', 'created_asc', 'completed_desc', 'project', 'user', 'duration']);
-const GROUPS = new Set(['date', 'project', 'user']);
+const GROUPS = new Set(['date', 'project', 'user', 'api-folder']);
 const ENHANCE_FILTERS = new Set(['none', 'all']);
 
 type LibraryItemKind = 'video' | 'image' | 'audio';
@@ -56,6 +57,7 @@ type LibraryProject = {
 
 type LibraryItem = {
   viaApi?: boolean;
+  apiFolder?: ApiAssetFolder;
   referenceQuote?: AccountingCost | null;
   multiviewGroup?: { workId: string; revision: number; children: LibraryItem[]; roles: string[]; frameCount: number; missing: number; syncing: boolean };
   id: string;
@@ -672,8 +674,15 @@ async function loadVideoItems(options: {
   let normalRates: ReadonlyMap<string, number> = new Map();
   try { normalRates = await loadNormalVideoChargeRates(unbilledTasks); }
   catch { console.warn('[AssetCosts] Ordinary billing rate lookup unavailable'); }
+  const apiTasks = tasks.filter(task => task.source_type === 'customer_api' && task.user
+    && (user.role === 'admin' || task.user.id === user.id));
+  const folders = await resolveApiAssetFolders(apiTasks.map(task => ({ ownerId: task.user!.id, product: 'video', id: task.id })));
   return {
-    items: await Promise.all(tasks.map((task) => serializeTask(task, user, normalRates, options.referenceBasis))),
+    items: await Promise.all(tasks.map(async task => {
+      const item = await serializeTask(task, user, normalRates, options.referenceBasis);
+      const folder = task.user && folders.get(apiFolderAssignmentKey({ ownerId: task.user.id, product: 'video', id: task.id }));
+      return folder ? { ...item, apiFolder: folder } : item;
+    })),
     total,
   };
 }

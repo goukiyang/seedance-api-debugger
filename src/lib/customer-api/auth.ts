@@ -4,6 +4,7 @@ import type { Prisma, User } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
 import { isInternalApiAccount } from './account-eligibility';
+import { assertMemberApiRenewal, MemberApiRenewalError } from './member-api-renewal';
 
 /** Each product has its own key (token prefix), scopes and member approval; keys never cross products. */
 export const API_PRODUCTS = ['video', 'image'] as const;
@@ -50,7 +51,7 @@ export class CustomerApiError extends Error {
 }
 
 export function apiError(error: unknown, retry?: string) {
-  const known = error instanceof CustomerApiError;
+  const known = error instanceof CustomerApiError || error instanceof MemberApiRenewalError;
   return NextResponse.json({ error: {
     code: known ? error.code : 'SERVICE_UNAVAILABLE',
     message: known ? error.message : '服务暂不可用，请保留原请求号查询。',
@@ -98,6 +99,7 @@ async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope, products: 
   if (!customer.read_enabled || !await apiOwnerCanRead(tx, owner, key.product)) {
     throw new CustomerApiError('CUSTOMER_BLOCKED', '客户访问已停用。', 403);
   }
+  if (owner.account_type === 'internal') await assertMemberApiRenewal(tx, owner.id);
   const project = await tx.project.findUnique({ where: { id: customer.project_id } });
   const card = await tx.videoCard.findUnique({ where: { id: customer.video_card_id } });
   if (!project || project.owner_user_id !== owner.id || project.type !== 'personal' || project.visibility !== 'private'

@@ -130,15 +130,19 @@ async function main() {
 
   phase = 'submission';
   const requestId = 'ext-image-0001';
+  const folder = await read(await call('POST', 'assets/folders', key, { name: '图片试验' }, 'create-image-folder-001'));
+  assert.equal(folder.code, 201, JSON.stringify(folder));
+  const submitBody = { quote_id: quote.body.id, input: quote.body.input, folder_id: folder.body.id };
   const undeclared = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, requestId, false));
   assert.equal(undeclared.body.error.code, 'PAID_GENERATION_AUTH_REQUIRED', 'Paid generation must be declared');
   const changed = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: { ...input, prompt: 'Other' } }, requestId));
   assert.equal(changed.body.error.code, 'QUOTE_CHANGED');
-  const submitted = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, requestId));
+  const submitted = await read(await call('POST', 'images/tasks', key, submitBody, requestId));
   assert.equal(submitted.code, 202, JSON.stringify(submitted));
   assert.equal(submitted.body.images.length, 2);
   assert.equal(submitted.body.status, 'queued');
   assert.equal(submitted.body.fee_status, 'reserved');
+  assert.equal(submitted.body.folder_id, folder.body.id);
   const receipt = await prisma.apiImageRequest.findUniqueOrThrow({ where: { id: submitted.body.id } });
   assert.equal(receipt.key_id, claimed.key.id);
   const tasks = await prisma.imageStudioTask.findMany({ where: { batch_id: receipt.batch_id } });
@@ -148,9 +152,12 @@ async function main() {
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_freeze', user_id: member.id } }), 2);
 
   phase = 'idempotency';
-  const replay = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, requestId));
+  const replay = await read(await call('POST', 'images/tasks', key, submitBody, requestId));
   assert.equal(replay.code, 200);
   assert.equal(replay.body.id, submitted.body.id);
+  assert.equal(replay.body.folder_id, folder.body.id);
+  const noFolderReplay = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, requestId));
+  assert.equal(noFolderReplay.body.error?.code, 'IDEMPOTENCY_CONFLICT');
   const conflict = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: { ...quote.body.input, count: 1 } }, requestId));
   assert.equal(conflict.body.error?.code, 'IDEMPOTENCY_CONFLICT', JSON.stringify(conflict));
   const reused = await read(await call('POST', 'images/tasks', key, { quote_id: quote.body.id, input: quote.body.input }, 'ext-image-0002'));
@@ -160,6 +167,7 @@ async function main() {
   phase = 'recovery and content';
   const byRequest = await read(await call('GET', 'images/requests/' + requestId, key));
   assert.equal(byRequest.body.id, submitted.body.id);
+  assert.equal(byRequest.body.folder_id, folder.body.id);
   assert.equal((await call('GET', 'images/requests/never-sent-0001', key)).status, 404);
   const byId = await read(await call('GET', 'images/tasks/' + submitted.body.id, key));
   assert.equal(byId.body.request_id, requestId);
@@ -173,7 +181,26 @@ async function main() {
   assert.equal((await call('GET', 'images/tasks/' + submitted.body.id, key)).status, 401);
   assert.equal(await prisma.imageStudioTask.count({ where: { batch_id: receipt.batch_id, status: { not: 'cancelled' } } }), 2,
     'Revoking a key does not cancel accepted work');
-  console.log('PASS member image API: separate approval and key, product isolation, site pricing, quote ceiling, atomic receipt, idempotency, recovery, revocation.');
+
+  phase = 'asset provenance';
+  const { generationOrigins } = require('../src/lib/assets/generation-origin');
+  const { apiFolderAssignmentKey } = require('../src/lib/customer-api/asset-folders');
+  const asset = await prisma.asset.create({ data: { owner_id: member.id, type: 'image', original_url: '/fixture/result.png',
+    file_name: 'result.png', mime_type: 'image/png', file_size: 100 } });
+  await prisma.imageStudioTask.update({ where: { id: tasks[0].id }, data: { asset_id: asset.id, status: 'succeeded' } });
+  const owned = (await generationOrigins(member, [asset], true)).get(asset.id);
+  assert.equal(owned?.viaApi, true);
+  assert.deepEqual(owned?.apiFolder, { id: folder.body.id, name: '图片试验' });
+  const adminOrigin = (await generationOrigins({ id: 'admin-reader', role: 'admin' }, [asset], true)).get(asset.id);
+  assert.deepEqual(adminOrigin?.apiFolder, owned.apiFolder);
+  const viewer = (await generationOrigins({ id: 'shared-reader', role: 'user' }, [asset], true)).get(asset.id);
+  assert.equal(viewer?.viaApi, true);
+  assert.equal(viewer?.apiFolder, undefined, 'An authorized shared image does not reveal a private folder');
+  await prisma.platformSetting.delete({ where: { key: apiFolderAssignmentKey({ ownerId: member.id, product: 'image', id: receipt.batch_id }) } });
+  const legacy = (await generationOrigins(member, [asset], true)).get(asset.id);
+  assert.equal(legacy?.viaApi, true, 'A historical API receipt is enough to show the badge');
+  assert.equal(legacy?.apiFolder, undefined);
+  console.log('PASS member image API: approval, pricing, original receipt and folder, revocation, current and historical asset provenance.');
 }
 
 main().then(() => process.exit(0)).catch(error => { console.error('Image API fixture failed in ' + phase, error); process.exit(1); });

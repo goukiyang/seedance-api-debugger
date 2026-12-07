@@ -17,6 +17,7 @@ import { captureImageGenerationRequestChannel, ImageGenerationChannelError } fro
 import type { ImageGenerationChannelSnapshot } from '@/lib/integrations/image-generation-channel';
 import { sumCredits } from '@/lib/credits/precision';
 import { CustomerApiError, digest, recheckApiContext, type ApiContext } from './auth';
+import { apiFolderAssignmentKey, parseApiFolderId, recordApiFolderAssignment, requireApiFolder, resolveApiAssetFolders } from './asset-folders';
 import { budgetPeriod } from './contracts';
 import { assertImageModel, imageInputHash, imageRequestFingerprint, normalizeImageInput, type ApiImageInput } from './image-contracts';
 
@@ -114,14 +115,16 @@ export async function originalImageRequest(context: ApiContext, requestId: strin
 }
 
 export async function submitImageTask(context: ApiContext, requestId: string, body: Record<string, unknown>) {
-  if (Object.keys(body).some(k => !['quote_id', 'input'].includes(k)) || typeof body.quote_id !== 'string' || body.quote_id.length > 128) {
+  if (Object.keys(body).some(k => !['quote_id', 'input', 'folder_id'].includes(k)) || typeof body.quote_id !== 'string' || body.quote_id.length > 128) {
     throw new CustomerApiError('INVALID_INPUT', '需要 quote_id 与 input，不接受站内归属参数。');
   }
   const input = normalizeImageInput(body.input);
-  const fingerprint = imageRequestFingerprint(input);
+  const folderId = parseApiFolderId(body.folder_id);
+  const fingerprint = imageRequestFingerprint(input) + (folderId ? ':folder:' + folderId : '');
   assertImageMember(context);
   const original = await originalImageRequest(context, requestId, fingerprint);
   if (original) return { receipt: original, accepted: false };
+  if (folderId) await requireApiFolder(prisma, context, folderId);
   assertImageModel(context, input.model);
   const quote = await prisma.apiQuote.findFirst({ where: { id: body.quote_id, customer_id: context.customer.id, product: 'image' } });
   if (!quote) throw new CustomerApiError('QUOTE_NOT_FOUND', '报价不存在。', 404);
@@ -144,6 +147,7 @@ export async function submitImageTask(context: ApiContext, requestId: string, bo
     await tx.apiImageRequest.create({ data: { customer_id: fresh.customer.id, request_id: requestId, fingerprint, agent_id: fresh.key.agent_id,
       key_id: fresh.key.id, batch_id: batchId, quote_id: quote.id, count: input.count, reserved_points: quote.points,
       day_key: period.day, month_key: period.month, timezone: fresh.customer.timezone } });
+    if (folderId) await recordApiFolderAssignment(tx, { ownerId: fresh.user.id, product: 'image', id: batchId }, folderId);
   };
   try {
     await submitStudioBatch(context.user.id, { ...studio, ...(pricing.billingQuoteId ? { billingQuoteId: pricing.billingQuoteId } : {}),
@@ -190,7 +194,10 @@ export async function projectImageRequest(context: ApiContext, receipt: ApiImage
     : succeeded === images.length ? 'succeeded' : succeeded ? 'partially_succeeded' : images.every(image => image.status === 'cancelled') ? 'cancelled' : 'failed';
   const charged = sumCredits(ledgers.filter(l => l.type === 'task_success_deduct').map(l => Math.abs(l.amount)));
   const settled = new Set(ledgers.filter(l => l.type !== 'task_billing_release').map(l => l.related_task_id)).size === tasks.length;
+  const folderRef = { ownerId: context.user.id, product: 'image' as const, id: receipt.batch_id };
+  const folder = (await resolveApiAssetFolders([folderRef])).get(apiFolderAssignmentKey(folderRef));
   return { id: receipt.id, request_id: receipt.request_id, agent_id: receipt.agent_id, status, images,
+    ...(folder ? { folder_id: folder.id } : {}),
     fee_status: settled ? charged > 0 ? 'charged' : 'refunded' : 'reserved', reserved_points: receipt.reserved_points,
     charged_points: settled ? charged : null, retry_after_seconds: done ? null : 5, resubmit_allowed: false,
     created_at: receipt.created_at.toISOString(),
