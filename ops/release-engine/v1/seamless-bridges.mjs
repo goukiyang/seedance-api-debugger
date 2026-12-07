@@ -358,7 +358,7 @@ export default {
   },
   "src/lib/image-studio/media.ts": {
     "previous": "d4f28e34e08c98d120a1fcaea7466454eab252cc5c4ec03d719c41939fe9e348",
-    "current": "3cd1e6a5957a2df6d445f33ad65416c773c9462f2f6d250ddf101eb0a38bfe4c"
+    "current": "83a8ce910f302275e75d885b7b8e3810dae788f6306f8ff2c962596aac108a4d"
   },
   "src/lib/image-studio/worker.ts": {
     "previous": "0e32e1aae79b1db6c7d95eeca471c084084dc110c47b817b71d1bb929ec87fbc",
