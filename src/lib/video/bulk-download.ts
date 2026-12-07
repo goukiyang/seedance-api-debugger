@@ -1,4 +1,3 @@
-import { stat } from 'fs/promises';
 import { Readable } from 'stream';
 import { ZipFile } from 'yazl';
 import type { Prisma } from '@prisma/client';
@@ -10,7 +9,7 @@ import { formatAmountMicrosWithFixedCny, formatAmountMinorWithFixedCny } from '@
 import { assertCanViewProject, assertCanViewTask } from '@/lib/projects/permissions';
 import { USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { cacheTaskVideoToLocal, type CacheableVideoTask } from '@/lib/video/local-cache';
-import { localPublicVideoPath } from '@/lib/video/thumbnail';
+import { savedVideoOriginal } from '@/lib/video/saved-original';
 import { isPrivateMultiviewTask, MULTIVIEW_PUBLIC_TASK_TITLE, privateMultiviewFailure } from '@/lib/video/multiview-task-privacy';
 import { hasVideoPromptGroups } from '@/lib/video/prompt-groups';
 import { apiOutputFile } from '@/lib/customer-api/output';
@@ -316,16 +315,6 @@ function buildManifestCsv(items: BulkDownloadItem[]) {
   return `\uFEFF${[headers.map(csvCell).join(','), ...rows].join('\n')}\n`;
 }
 
-async function fileSizeIfReady(absolutePath: string | null) {
-  if (!absolutePath) return null;
-  try {
-    const info = await stat(absolutePath);
-    return info.isFile() && info.size > 0 ? info.size : null;
-  } catch {
-    return null;
-  }
-}
-
 async function prepareDownloadItem(task: BulkVideoTask, index: number): Promise<BulkDownloadItem> {
   const fileName = buildVideoFileName(task, index);
   if (task.source_type === 'customer_api') {
@@ -336,6 +325,14 @@ async function prepareDownloadItem(task: BulkVideoTask, index: number): Promise<
       fileSize: output?.bytes || null, errorMessage: output ? null : '原视频文件暂不可用',
     };
   }
+  const original = await savedVideoOriginal(task.local_video_path);
+  if (original) {
+    return {
+      task, taskId: task.id, fileName, status: 'success', localVideoPath: task.local_video_path,
+      publicVideoUrl: null, absolutePath: original.path, fileSize: original.bytes, errorMessage: null,
+    };
+  }
+
   if (task.public_video_url) {
     return {
       task,
@@ -365,9 +362,8 @@ async function prepareDownloadItem(task: BulkVideoTask, index: number): Promise<
     };
   }
 
-  const absolutePath = localPublicVideoPath(cached.local_video_path);
-  const fileSize = await fileSizeIfReady(absolutePath);
-  if (!absolutePath || !fileSize) {
+  const downloaded = await savedVideoOriginal(cached.local_video_path);
+  if (!downloaded) {
     return {
       task,
       taskId: task.id,
@@ -388,8 +384,8 @@ async function prepareDownloadItem(task: BulkVideoTask, index: number): Promise<
     fileName,
     localVideoPath: cached.local_video_path,
     publicVideoUrl: null,
-    absolutePath,
-    fileSize,
+    absolutePath: downloaded.path,
+    fileSize: downloaded.bytes,
     errorMessage: null,
   };
 }

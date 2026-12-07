@@ -22,6 +22,7 @@ import { v4 as uuidv4 } from 'uuid';
 import sharp from 'sharp';
 import { TosClient } from '@volcengine/tos-sdk';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { createR2VideoOriginalClient, publishR2VideoOriginal } from '@/lib/video/r2-video-original';
 import { resolveSitePublicBaseUrl } from '@/lib/assets/site-url';
 
 const PUBLIC_VIDEO_STREAM_TIMEOUT_MS = 5 * 60 * 1000;
@@ -508,10 +509,38 @@ export async function uploadPublicVideoStream(input: PublicVideoStreamUploadInpu
   }
 }
 
-export async function uploadPublicVideoFile(input: PublicVideoFileUploadInput): Promise<PublicUploadResult> {
+export async function uploadPublicVideoFile(
+  input: PublicVideoFileUploadInput,
+  original?: { checkExisting: boolean; signal?: AbortSignal },
+): Promise<PublicUploadResult> {
   const size = input.size && input.size > 0
     ? input.size
     : (await stat(input.filePath)).size;
+  if (original && getStorageConfig().provider === 'r2') {
+    const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE_URL } = process.env;
+    if (!R2_PUBLIC_BASE_URL || !isPubliclyReachableUrl(R2_PUBLIC_BASE_URL)) throw new Error('VIDEO_R2_PUBLIC_BASE_INVALID');
+    const client = createR2VideoOriginalClient({
+      region: 'auto', endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId: R2_ACCESS_KEY_ID!, secretAccessKey: R2_SECRET_ACCESS_KEY! },
+    });
+    const timeout = AbortSignal.timeout(publicVideoStreamTimeoutMs());
+    const signal = original.signal ? AbortSignal.any([timeout, original.signal]) : timeout;
+    try {
+      const key = await publishR2VideoOriginal(client, {
+        bucket: R2_BUCKET!, filePath: input.filePath, keyStem: safeFileStem(input.fileName),
+        size, checkExisting: original.checkExisting, signal,
+      });
+      return {
+        publicUrl: `${R2_PUBLIC_BASE_URL.replace(/\/$/, '')}/${key}`, storageProvider: 'r2',
+        storageKey: key, size, mimeType: input.mimeType, isPubliclyReachable: true,
+      };
+    } catch (error) {
+      if (timeout.aborted) throw new Error('VIDEO_R2_UPLOAD_TIMEOUT', { cause: error });
+      throw error;
+    } finally {
+      client.destroy();
+    }
+  }
   return uploadPublicVideoStream({
     body: createReadStream(input.filePath),
     fileName: input.fileName,

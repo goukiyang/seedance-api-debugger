@@ -8,6 +8,8 @@ import { getAccessibleProjectIds, getTaskWhereForUser } from '@/lib/projects/per
 import { USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { displayUserName, displayUserSubtitle } from '@/lib/users/display';
 import { fileExists, thumbnailFilePath } from '@/lib/video/thumbnail';
+import { savedVideoOriginal } from '@/lib/video/saved-original';
+import { isVideoDeliveryFastPathTask } from '@/lib/video/delivery-policy';
 import { canRequestTaskThumbnail, shouldExposeTaskThumbnailUrl } from '@/lib/video/thumbnail-availability';
 import { videoDeliveryStageForTask, type VideoDeliveryStage } from '@/lib/video/delivery-status';
 import { sameOriginPublicUrlForSiteUpload } from '@/lib/assets/site-url';
@@ -105,6 +107,7 @@ type LibraryItem = {
   project: LibraryProject | null;
   owner: (LibraryUser & { displayName: string; subtitle: string }) | null;
   downloadable: boolean;
+  localDownloadReady?: boolean;
   movable: boolean;
 };
 
@@ -240,6 +243,8 @@ async function serializeTask(task: {
   user: LibraryUser | null;
 }, viewer: SessionUser, normalRates: ReadonlyMap<string, number>, referenceBasis?: CurrentRateBasis): Promise<LibraryItem> {
   const viaApi = task.source_type === 'customer_api';
+  const localDownloadReady = !viaApi && task.local_status === 'succeeded'
+    && Boolean(await savedVideoOriginal(task.local_video_path));
   const deliveryStage = videoDeliveryStageForTask(viaApi && (!task.api_request?.output_bytes || !task.api_request.output_version)
     ? { ...task, local_video_path: null } : task);
   const hasVideo = viaApi ? deliveryStage.previewAvailable
@@ -336,7 +341,10 @@ async function serializeTask(task: {
     deliveryCompletedAt: (task.delivery_completed_at || task.public_video_cached_at)?.toISOString() || null,
     project: task.project,
     owner,
-    downloadable: viaApi ? deliveryStage.stableDownloadReady : isDownloadableTask(task),
+    localDownloadReady,
+    downloadable: viaApi ? deliveryStage.stableDownloadReady : isVideoDeliveryFastPathTask(task)
+      ? task.local_status === 'succeeded' && (localDownloadReady || Boolean(task.public_video_url))
+      : isDownloadableTask(task),
     movable: true,
   };
 }

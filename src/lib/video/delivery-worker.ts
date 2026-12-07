@@ -9,6 +9,7 @@ import {
 import { ensurePublicVideoDeliveryFromProvider } from './public-delivery';
 import { wakeMultiviewWorkForTask } from './multiview-works';
 import { VIDEO_SAVE_TOTAL_TIMEOUT_MS } from './save-lock';
+import { videoDeliveryDiagnostic, type VideoDeliveryDiagnostic } from './delivery-diagnostic';
 
 type WorkerOptions = {
   workerId?: string;
@@ -48,6 +49,12 @@ async function loadTaskForDelivery(taskId: string) {
   });
 }
 
+function reportDeliveryFailure(job: VideoDeliveryJobRecord, diagnostic: VideoDeliveryDiagnostic) {
+  console.warn('[video-delivery-worker] attempt failed', {
+    taskId: job.task_id, attempt: job.attempts, ...diagnostic,
+  });
+}
+
 export async function processVideoDeliveryJob(job: VideoDeliveryJobRecord) {
   const task = await loadTaskForDelivery(job.task_id);
   if (!task) {
@@ -70,15 +77,20 @@ export async function processVideoDeliveryJob(job: VideoDeliveryJobRecord) {
   } finally { clearInterval(timer); if (renewal) await renewal; }
   if (controller.signal.aborted) throw new Error('VIDEO_SAVE_LEASE_LOST');
   if (!result.success || !result.public_video_url) {
+    if (result.diagnostic) reportDeliveryFailure(job, result.diagnostic);
     throw new Error(result.message || result.error || '稳定视频交付未完成');
   }
 
+  const recordStartedAt = Date.now();
   const completed = await completeVideoDeliveryJob(job, {
     publicVideoUrl: result.public_video_url,
     storageProvider: result.storage_provider ?? null,
     storageKey: result.storage_key ?? null,
     fileSize: result.file_size ?? null,
     source: { provider_task_id: task.provider_task_id, result_video_url: result.cacheResult?.result_video_url || task.result_video_url },
+  }).catch((error: unknown) => {
+    reportDeliveryFailure(job, videoDeliveryDiagnostic('record-delivery', error, recordStartedAt));
+    throw error;
   });
   // This only wakes an existing intent. A work failure must never reverse successful video delivery.
   try { await wakeMultiviewWorkForTask(task.id); }

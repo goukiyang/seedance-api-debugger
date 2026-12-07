@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { uploadPublicVideoFile, type PublicUploadResult } from '@/lib/assets/public-storage';
 import { cacheTaskVideoToLocal, type CacheableVideoTask, type LocalVideoCacheResult, validateLocalMp4 } from './local-cache';
 import { isVideoDeliveryFastPathTask } from './delivery-policy';
+import { videoDeliveryDiagnostic, type VideoDeliveryDiagnostic } from './delivery-diagnostic';
 import {
   ensureTaskThumbnail,
   localPublicVideoPath,
@@ -11,7 +12,7 @@ import {
 
 const VIDEO_MIME_TYPE = 'video/mp4';
 const LOCAL_FALLBACK_PROVIDER = 'not_configured';
-import { assertVideoSaveOwnership, commitVideoSaveTask, withVideoSaveProcess, VIDEO_SAVE_TOTAL_TIMEOUT_MS, type VideoSaveOptions } from './save-lock';
+import { assertVideoSaveOwnership, commitVideoSaveTask, withVideoSaveProcess, videoSaveSignal, VIDEO_SAVE_TOTAL_TIMEOUT_MS, type VideoSaveOptions } from './save-lock';
 
 export type MediaIngestTask = CacheableVideoTask & {
   generation_mode?: string | null;
@@ -38,6 +39,7 @@ export type MediaIngestResult = {
   warning?: string;
   error?: string;
   message?: string;
+  diagnostic?: VideoDeliveryDiagnostic;
 };
 
 function hasR2Config() {
@@ -157,13 +159,20 @@ async function ingestTaskMediaFromProviderInner(task: MediaIngestTask, options: 
     };
   }
 
-  const localVideo = await resolveLocalVideo(task, options.cacheTimeoutMs ?? VIDEO_SAVE_TOTAL_TIMEOUT_MS);
+  const localStartedAt = Date.now();
+  const localVideo = await resolveLocalVideo(task, options.cacheTimeoutMs ?? VIDEO_SAVE_TOTAL_TIMEOUT_MS).catch((error: unknown) => ({
+    cacheResult: { success: false, error: 'local_cache_failed' } as LocalVideoCacheResult,
+    localPath: null, absolutePath: null, fileSize: null, diagnostic: videoDeliveryDiagnostic('local-original', error, localStartedAt),
+  }));
   if (!localVideo.cacheResult.success || !localVideo.localPath || !localVideo.absolutePath || !localVideo.fileSize) {
     return {
       success: false,
       cacheResult: localVideo.cacheResult,
       error: localVideo.cacheResult.error || 'local_cache_failed',
       message: localVideo.cacheResult.message || '视频本地缓存失败，无法进入统一媒体入库。',
+      diagnostic: 'diagnostic' in localVideo
+        ? localVideo.diagnostic
+        : videoDeliveryDiagnostic('local-original', { code: localVideo.cacheResult.error }, localStartedAt),
     };
   }
 
@@ -177,7 +186,8 @@ async function ingestTaskMediaFromProviderInner(task: MediaIngestTask, options: 
       local_video_path: null,
       file_size: localVideo.fileSize,
       error: 'local_mp4_probe_failed',
-      message: error instanceof Error ? error.message : 'MP4 文件不可读，已停止写入稳定下载地址。',
+      message: 'MP4 文件不可读，已停止写入稳定下载地址。',
+      diagnostic: videoDeliveryDiagnostic('local-original', error, localStartedAt),
     };
   }
 
@@ -207,25 +217,40 @@ async function ingestTaskMediaFromProviderInner(task: MediaIngestTask, options: 
     };
   }
 
-  const uploadResult = await uploadPublicVideoFile({
-    filePath: localVideo.absolutePath,
-    fileName: `seedance-video-${task.id}.mp4`,
-    mimeType: VIDEO_MIME_TYPE,
-    size: localVideo.fileSize,
-  });
+  const uploadStartedAt = Date.now();
+  let uploadResult: PublicUploadResult;
+  try {
+    uploadResult = await uploadPublicVideoFile({
+      filePath: localVideo.absolutePath,
+      fileName: `seedance-video-${task.id}.mp4`,
+      mimeType: VIDEO_MIME_TYPE,
+      size: localVideo.fileSize,
+    }, { checkExisting: (options.saveFence?.attempt ?? 0) > 1, signal: videoSaveSignal() });
+  } catch (error) {
+    return {
+      success: false, error: 'video_object_upload_failed', message: '原片已保存，分发上传失败。',
+      diagnostic: videoDeliveryDiagnostic('object-upload', error, uploadStartedAt),
+    };
+  }
   const cachedAt = new Date();
   const usableForVideo = uploadResultIsUsableForVideo(uploadResult, allowLocalPublic);
 
-  await assertVideoSaveOwnership(task);
-  await commitVideoSaveTask(task, {
+  const recordStartedAt = Date.now();
+  try {
+    await commitVideoSaveTask(task, {
       public_video_url: usableForVideo ? uploadResult.publicUrl : null,
       public_video_storage_provider: uploadResult.storageProvider,
       public_video_storage_key: uploadResult.storageKey || null,
       public_video_file_size: uploadResult.size || localVideo.fileSize,
       public_video_cached_at: cachedAt,
       local_video_path: localVideo.localPath,
-  });
-
+    });
+  } catch (error) {
+    return {
+      success: false, error: 'video_delivery_record_failed', message: '原片已保存，分发状态待核对。',
+      diagnostic: videoDeliveryDiagnostic('record-delivery', error, recordStartedAt),
+    };
+  }
 
   if (!usableForVideo) {
     const message = uploadResult.warning || '视频已落到备用存储，但该地址不是稳定 CDN 下载地址。';
