@@ -1,11 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '画布按项目成员邀请协作',
+  title: '原片下载与稳定分发修复',
   outline: [
-    '所有者可以邀请或撤回指定项目成员',
-    '受邀成员可按权限编辑文字或把画布复制到自己的项目',
-    '同一节点发生冲突时保留本机草稿'
+    '视频原片保存后即可从资产页下载',
+    '加速分发失败后可以接续原片'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

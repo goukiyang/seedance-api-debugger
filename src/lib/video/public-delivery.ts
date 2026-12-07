@@ -132,7 +132,7 @@ function uploadResultIsUsableForVideo(result: PublicUploadResult, allowLocalPubl
 export async function ensurePublicVideoDeliveryFromProvider(
   task: ProviderVideoDeliveryTask | VideoTask,
   options: VideoSaveOptions = {},
-): Promise<PublicVideoDeliveryResult> {
+) {
   return ingestTaskMediaFromProvider(task, options);
 }
 

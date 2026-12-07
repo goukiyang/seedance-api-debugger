@@ -186,6 +186,7 @@ type AssetLibraryItem = {
     subtitle: string;
   } | null;
   downloadable: boolean;
+  localDownloadReady?: boolean;
   movable: boolean;
   deliveryStage?: VideoDeliveryStage | null;
   stableDownloadReady?: boolean;
@@ -1399,7 +1400,7 @@ function AssetsPageContent() {
       const latest = items.find(item => item.id === current.id);
       if (!latest) return current;
       return { ...current, downloadUrl: latest.downloadUrl, downloadable: latest.downloadable,
-        stableDownloadReady: latest.stableDownloadReady, deliveryStage: latest.deliveryStage,
+        stableDownloadReady: latest.stableDownloadReady, localDownloadReady: latest.localDownloadReady, deliveryStage: latest.deliveryStage,
         deliveryCompletedAt: latest.deliveryCompletedAt };
     });
   }, [items]);
@@ -1702,13 +1703,14 @@ function AssetsPageContent() {
     setError('');
     setMessage('');
     try {
-      const response = await fetch(`/api/video/download/${taskId}`, {
+      const response = await fetch(`/api/video/download/${encodeURIComponent(taskId)}?delivery=stable`, {
         method: 'POST',
         cache: 'no-store',
       });
       const data = await response.json().catch(() => ({}));
       if (response.status === 202) {
         setMessage(data.message || '视频已生成，正在准备稳定下载文件。');
+        void reloadItems();
         return;
       }
       if (!response.ok || data.success === false) {
@@ -1732,13 +1734,13 @@ function AssetsPageContent() {
     await downloadTaskIds(downloadableTaskIds);
   };
 
-  const downloadSingleVideo = (item: AssetLibraryItem) => {
+  const downloadSingleVideo = (item: AssetLibraryItem, fromSite = false) => {
     if (!item.taskId) {
       setError('当前资产缺少可下载的视频任务');
       return;
     }
     const anchor = document.createElement('a');
-    anchor.href = `/api/video/download/${item.taskId}`;
+    anchor.href = `/api/video/download/${encodeURIComponent(item.taskId)}${fromSite ? "?source=local" : ""}`;
     anchor.download = `seedance-${item.taskId}.mp4`;
     anchor.rel = 'noopener';
     document.body.appendChild(anchor);
@@ -2008,8 +2010,14 @@ function AssetsPageContent() {
           {preparingDownloadTaskId === activeItem.taskId ? '提交中...' : activeItem.deliveryStage?.key === 'failed' ? '重试稳定下载' : '准备稳定下载'}
         </button>
       )}
-      {activeItem.downloadable && (!isFastPathAssetVideo(activeItem) || activeItem.stableDownloadReady) && (
-        <button type="button" onClick={() => { if (activeItem.taskId) void downloadTaskIds([activeItem.taskId]); }}>下载视频</button>
+      {activeItem.downloadable && activeItem.taskId && (
+        <button type="button" onClick={() => {
+          if (activeItem.localDownloadReady || activeItem.stableDownloadReady) downloadSingleVideo(activeItem);
+          else if (activeItem.taskId) void downloadTaskIds([activeItem.taskId]);
+        }}>{activeItem.localDownloadReady && !activeItem.stableDownloadReady ? '下载原片' : '下载视频'}</button>
+      )}
+      {activeItem.localDownloadReady && activeItem.stableDownloadReady && (
+        <button type="button" onClick={() => downloadSingleVideo(activeItem, true)}>从本站下载原片</button>
       )}
     </div>
   </> : null;
@@ -2502,19 +2510,19 @@ function AssetsPageContent() {
                             </AssetToolbarPanel>
                           </div>
                         )}
-                        {shouldShowDeliveryStage(item) && item.deliveryStage?.key === 'ready' && item.taskId && (
+                        {shouldShowDeliveryStage(item) && item.downloadable && item.taskId && (
                           <button
                             type="button"
                             className="asset-card-download-action"
                             data-tooltip={deliveryStatsTooltip(item)}
-                            aria-label={`${shortText(assetDisplayTitle(item), '视频', 24)} 下载；${deliveryStatsTooltip(item).replace(/\n/g, '；')}`}
+                            aria-label={`${shortText(assetDisplayTitle(item), '视频', 24)} ${item.localDownloadReady && !item.stableDownloadReady ? '下载原片' : '下载'}；${deliveryStatsTooltip(item).replace(/\n/g, '；')}`}
                             onClick={(event) => {
                               event.stopPropagation();
                               downloadSingleVideo(item);
                             }}
                           >
                             <Download size={12} aria-hidden="true" />
-                            <span>下载</span>
+                            <span>{item.localDownloadReady && !item.stableDownloadReady ? '下载原片' : '下载'}</span>
                           </button>
                         )}
                       </div>}

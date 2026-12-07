@@ -1,3 +1,4 @@
+import { savedVideoOriginal } from './saved-original';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { isVideoDeliveryFastPathTask } from './delivery-policy';
@@ -83,6 +84,7 @@ export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOp
       local_status: true,
       provider_task_id: true,
       result_video_url: true,
+      local_video_path: true,
     },
   });
   if (!task) {
@@ -91,7 +93,8 @@ export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOp
   if (!isVideoDeliveryFastPathTask(task)) {
     return { queued: false, skippedReason: 'not_fast_path_task' as const };
   }
-  if (task.local_status !== 'succeeded' || !task.result_video_url && !task.public_video_url) {
+  if (task.local_status !== 'succeeded'
+    || !task.result_video_url && !task.public_video_url && !await savedVideoOriginal(task.local_video_path)) {
     return { queued: false, skippedReason: 'original_not_ready' as const };
   }
 
@@ -258,5 +261,5 @@ export function videoDeliveryProjection(task: { local_status?: string | null; de
   return { delivery_status: task.delivery_status || null, delivery_attempts: task.delivery_attempts || 0,
     delivery_error: task.delivery_error || null,
     delivery_retryable: task.local_status === 'succeeded' && task.delivery_status === VIDEO_DELIVERY_STATUS_FAILED
-      && Boolean(task.result_video_url) && !task.public_video_url };
+      && Boolean(task.result_video_url || task.local_video_path) && !task.public_video_url };
 }

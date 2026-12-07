@@ -1,5 +1,4 @@
 import { createReadStream } from 'fs';
-import { stat } from 'fs/promises';
 import { Readable } from 'stream';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -10,7 +9,7 @@ import { cacheTaskVideoToLocal } from '@/lib/video/local-cache';
 import { enqueueVideoDeliveryJob, videoDeliveryProjection } from '@/lib/video/delivery-queue';
 import { isVideoDeliveryFastPathTask } from '@/lib/video/delivery-policy';
 import { startTaskLocalization } from '@/lib/video/task-localization-runner';
-import { localPublicVideoPath } from '@/lib/video/thumbnail';
+import { savedVideoOriginal } from '@/lib/video/saved-original';
 import { VIDEO_SAVE_TOTAL_TIMEOUT_MS } from '@/lib/video/save-lock';
 import { signPublicVideoDownload } from '@/lib/video/public-delivery';
 import { observeVideoTaskDownload, recordVideoTaskTake } from '@/lib/works/recommendation-events';
@@ -110,7 +109,7 @@ export async function GET(
     if (task.source_type === 'customer_api') return webApiVideoResponse(request, task.id, downloadFileName(task.id));
     const source = task.local_video_path || task.public_video_url, stamp = task.public_video_cached_at || task.delivery_completed_at;
     const revision = source && stamp ? workVideoSourceRevision(source, stamp, task.public_video_file_size) : null;
-    if (task.public_video_url) {
+    if (task.public_video_url && request.nextUrl.searchParams.get('source') !== 'local') {
       if (revision && request.method === 'GET' && !request.headers.has('range'))
         void recordVideoTaskTake(user, task.id, revision, false).catch(() => console.warn('[works] video download intent deferred'));
       const attachmentUrl = await signPublicVideoDownload(task, downloadHeaders(taskId)['Content-Disposition']).catch(() => null);
@@ -119,21 +118,13 @@ export async function GET(
       return NextResponse.redirect(task.public_video_url, 302);
     }
 
-    const absolutePath = localPublicVideoPath(task.local_video_path);
-    if (absolutePath) {
-      let info;
-      try {
-        info = await stat(absolutePath);
-      } catch {
-        info = null;
-      }
-      if (info?.isFile() && info.size > 0) {
-        const response = new NextResponse(nodeStreamToWebReadable(createReadStream(absolutePath)), {
-          status: 200,
-          headers: downloadHeaders(taskId, info.size),
-        });
-        return revision ? observeVideoTaskDownload(request, response, user, task.id, revision) : response;
-      }
+    const original = await savedVideoOriginal(task.local_video_path);
+    if (original) {
+      const response = new NextResponse(nodeStreamToWebReadable(createReadStream(original.path)), {
+        status: 200,
+        headers: downloadHeaders(taskId, original.bytes),
+      });
+      return revision ? observeVideoTaskDownload(request, response, user, task.id, revision) : response;
     }
 
     return NextResponse.json(
@@ -224,13 +215,22 @@ export async function POST(
         ...videoDeliveryProjection(current || task) }, { status: 202 });
     }
 
-    if (isVideoDeliveryFastPathTask(task) && !task.local_video_path) {
+    const wantsStableDelivery = request.nextUrl.searchParams.get('delivery') === 'stable';
+    if (isVideoDeliveryFastPathTask(task) && (wantsStableDelivery || !task.local_video_path)) {
       const enqueueResult = await enqueueVideoDeliveryJob(task.id, {
         priority: 20,
         force: true,
         payload: { source: 'download_route' },
       });
       const current = await prisma.videoTask.findUnique({ where: { id: task.id } });
+      if (wantsStableDelivery && current?.public_video_url) {
+        return NextResponse.json({ success: true, message: '稳定下载已就绪', stable_download_ready: true,
+          ...videoDeliveryProjection(current) });
+      }
+      if (wantsStableDelivery && !enqueueResult.queued) {
+        return NextResponse.json({ success: false, message: '当前原片无法安排稳定分发，请核对原任务。',
+          delivery_skipped_reason: enqueueResult.skippedReason }, { status: 409 });
+      }
       return NextResponse.json(
         {
           success: false,

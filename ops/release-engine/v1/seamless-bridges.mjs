@@ -316,10 +316,6 @@ export default {
     "previous": null,
     "current": "187a814ce5fd31995029018f54f6afe0e12b8e248c12c56c7cc361c7246aa957"
   },
-  "src/app/api/assets/library/route.ts": {
-    "previous": "3fc4f0856abac655b4ae16508cab8fa5bd0af2dfe146ec62a6c6485fab1a4463",
-    "current": "6f5752270193fefb4b9388c18b642dc489b59d7cd07ab47eb3bcd30b561a27a7"
-  },
   "src/app/api/content-reactions/media/route.ts": {
     "previous": "5a957d5240a043edac99b2cf192a428d5f29d281173cf897af50b4c96400807b",
     "current": "83210404d4f668153293a22441664024e85b9265afc354121065392cbd6763de"
@@ -449,10 +445,6 @@ export default {
     "previous": "899c9293d8ffd7a8dc5fbf5778df29c8df25b5b8a6026cce65784eb8125f034f",
     "current": "6101f08f816e79d6fcc4af245c36a92a9abd39830392526a6361df6c8609e246"
   },
-  "src/app/api/video/download/[id]/route.ts": {
-    "previous": "69aaa56abf8b7d65c08a205970916549113d8a0d010476bc9ddd10e9088f95b5",
-    "current": "e005f445661bd4f1b904193cc95b0285662bdcfceadea7ba11afbc832979213d"
-  },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
     "current": "58e6093258825a4174fb27c57f4eecc5febeb65b41aeecbf9f1ff4714a513efe"
@@ -545,10 +537,6 @@ export default {
     "previous": "26983d545134f71ae82f5ded7ba8e3eb9c06cedd903ee47ac0a3864f43e6b2f0",
     "current": "d704ee9e0efb8cbd2e2d73327caadc7a2c5d7bb16dc0d682a5b61e2023dd8ff7"
   },
-  "src/lib/video/bulk-download.ts": {
-    "previous": "f9671cf22d9c51b7df208ad31105a62a04bceecc92bfd3823193aa1874220ad4",
-    "current": "b835c8f33a50e41590ab4bc4929d4a2510d5e92323bc204f1283e0af00e0dc51"
-  },
   "src/lib/video/delivery-status.ts": {
     "previous": "fe116e2630c90317aad6b8e9eaad0f7f88a96dfa629f54b8798565144613fff7",
     "current": "a4969e40ff0779452ef884884fcb07d4122a4c149f230100d667218247b755cf"
@@ -564,14 +552,6 @@ export default {
   "src/lib/video/local-cache.ts": {
     "previous": "2fd94f34ed3b45a2594ba22e69e36a9cca659a0d32ac36ebab964a11c3dfa126",
     "current": "ce13b18acf6ca3f30d3eeb0b179f63424009cedbebf1f858b7b1788298058018"
-  },
-  "src/lib/video/media-ingest.ts": {
-    "previous": "f819a780702b31d9694775a8c18bc0b184ec275a6664dfda014677da16461916",
-    "current": "6e45462d09c965aaebb4f850e7ee12bd5436cc30bb2b7ae405e057db90f198d7"
-  },
-  "src/lib/video/public-delivery.ts": {
-    "previous": "5816966f1d8c025e880e2876cf2513c3acd7ed88ef32c8179d42a840fc3ee9fc",
-    "current": "87d3c628d40dfa04d3be5aa13089b471ff7f8e6d7a8be7ac2aa05679db45ec0b"
   },
   "src/lib/video/save-lock.ts": {
     "previous": "0a84283f3ef47d7efe96978937b242e972b2c376b3b376dd5d5c37173c16516c",
@@ -804,5 +784,51 @@ export default {
   "src/lib/feishu/credit-callback.ts": {
     "previous": "76ca619cfc70127c88b6dbff505ceaa437c34e02310dfd16f4dd82fcac0d4d89",
     "current": "3ddfb6f7565bd435587559f092b57a01eee60cb905765c72a9601a3b13688255"
+  },
+  // 0.156.2: same queue, lease, schema and download authorization. The library adds a local-file
+  // capability; both versions read the same published source fields and accept the same R2 key prefix.
+  "src/app/api/assets/library/route.ts": {
+    "previous": "6f5752270193fefb4b9388c18b642dc489b59d7cd07ab47eb3bcd30b561a27a7",
+    "current": "306903d78511443cac58f0ecc750219ef206916a35e60a5837470c286aadc9df"
+  },
+  "src/app/api/video/download/[id]/route.ts": {
+    "previous": "e005f445661bd4f1b904193cc95b0285662bdcfceadea7ba11afbc832979213d",
+    "current": "1de11b4d4c3c0cfddb40ded47ec468f2b0cc067891b0f297b90696cf1c0711e6"
+  },
+  "src/lib/assets/public-storage.ts": {
+    "previous": "925729b28d57523fdb3f64d099c44a6c7eab0ceecd0a5aac366ac316679cc150",
+    "current": "13a604ccf78d23e973825107cd3f41963939aba9c0922e2502e556e3112e463e"
+  },
+  "src/lib/video/bulk-download.ts": {
+    "previous": "b835c8f33a50e41590ab4bc4929d4a2510d5e92323bc204f1283e0af00e0dc51",
+    "current": "a820ec0f49349710ef81a5ae4c21a07ad75a1f02d6290b145b57cd13c4dff119"
+  },
+  "src/lib/video/delivery-diagnostic.ts": {
+    "previous": null,
+    "current": "c26c6a228866d629759fde74f40f75242740b686002fbe1b9dfda2bf75033a75"
+  },
+  "src/lib/video/delivery-queue.ts": {
+    "previous": "0185792d6c9d8e8e822f22974686a8556e1a673d24669e765b4615fe35e867e5",
+    "current": "4c227ada289366f1280b4e25f4f82face0dcbb918761e374d0bdb46b7eef8315"
+  },
+  "src/lib/video/delivery-worker.ts": {
+    "previous": "37de42b99cb51de2d3a7d6ac3fac0f86ec4aa32715f54f0c99187173fa4be521",
+    "current": "932ba58ff9f6027ec9b73c44035b379199e288a12ff6bffcdea22d56ad6a07d5"
+  },
+  "src/lib/video/media-ingest.ts": {
+    "previous": "6e45462d09c965aaebb4f850e7ee12bd5436cc30bb2b7ae405e057db90f198d7",
+    "current": "024ffab4bf1eb828ca229e4cad5675ce57eb08b9e007e3638cb617e97e9c9bfd"
+  },
+  "src/lib/video/public-delivery.ts": {
+    "previous": "87d3c628d40dfa04d3be5aa13089b471ff7f8e6d7a8be7ac2aa05679db45ec0b",
+    "current": "ca9c795d21884f0310a40d597a6c6108a64333c34338ee41c1f7490f1ddc7d6f"
+  },
+  "src/lib/video/r2-video-original.ts": {
+    "previous": null,
+    "current": "42edf4260228efb0066461fd4f363869c6ac0e464f5c993d98fe7f3c52aff08b"
+  },
+  "src/lib/video/saved-original.ts": {
+    "previous": null,
+    "current": "2320a6fa5f1912387a6dbd14c0992ffaa28856e5318a3c9f705161f56c77dc45"
   },
 };
