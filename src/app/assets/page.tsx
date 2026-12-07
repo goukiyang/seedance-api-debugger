@@ -1698,13 +1698,14 @@ function AssetsPageContent() {
     setError('');
     setMessage('');
     try {
-      const response = await fetch(`/api/video/download/${taskId}`, {
+      const response = await fetch(`/api/video/download/${encodeURIComponent(taskId)}?delivery=stable`, {
         method: 'POST',
         cache: 'no-store',
       });
       const data = await response.json().catch(() => ({}));
       if (response.status === 202) {
         setMessage(data.message || '视频已生成，正在准备稳定下载文件。');
+        void reloadItems();
         return;
       }
       if (!response.ok || data.success === false) {

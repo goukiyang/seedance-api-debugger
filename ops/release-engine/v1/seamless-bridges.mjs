@@ -796,7 +796,7 @@ export default {
   },
   "src/app/api/video/download/[id]/route.ts": {
     "previous": "e005f445661bd4f1b904193cc95b0285662bdcfceadea7ba11afbc832979213d",
-    "current": "fea927996657fdda5d10534124b7a6525fc43afa86b848323f653a3275675d36"
+    "current": "1de11b4d4c3c0cfddb40ded47ec468f2b0cc067891b0f297b90696cf1c0711e6"
   },
   "src/lib/assets/public-storage.ts": {
     "previous": "925729b28d57523fdb3f64d099c44a6c7eab0ceecd0a5aac366ac316679cc150",
@@ -809,6 +809,10 @@ export default {
   "src/lib/video/delivery-diagnostic.ts": {
     "previous": null,
     "current": "c26c6a228866d629759fde74f40f75242740b686002fbe1b9dfda2bf75033a75"
+  },
+  "src/lib/video/delivery-queue.ts": {
+    "previous": "0185792d6c9d8e8e822f22974686a8556e1a673d24669e765b4615fe35e867e5",
+    "current": "4c227ada289366f1280b4e25f4f82face0dcbb918761e374d0bdb46b7eef8315"
   },
   "src/lib/video/delivery-worker.ts": {
     "previous": "37de42b99cb51de2d3a7d6ac3fac0f86ec4aa32715f54f0c99187173fa4be521",

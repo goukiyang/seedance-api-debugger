@@ -215,13 +215,22 @@ export async function POST(
         ...videoDeliveryProjection(current || task) }, { status: 202 });
     }
 
-    if (isVideoDeliveryFastPathTask(task) && !task.local_video_path) {
+    const wantsStableDelivery = request.nextUrl.searchParams.get('delivery') === 'stable';
+    if (isVideoDeliveryFastPathTask(task) && (wantsStableDelivery || !task.local_video_path)) {
       const enqueueResult = await enqueueVideoDeliveryJob(task.id, {
         priority: 20,
         force: true,
         payload: { source: 'download_route' },
       });
       const current = await prisma.videoTask.findUnique({ where: { id: task.id } });
+      if (wantsStableDelivery && current?.public_video_url) {
+        return NextResponse.json({ success: true, message: '稳定下载已就绪', stable_download_ready: true,
+          ...videoDeliveryProjection(current) });
+      }
+      if (wantsStableDelivery && !enqueueResult.queued) {
+        return NextResponse.json({ success: false, message: '当前原片无法安排稳定分发，请核对原任务。',
+          delivery_skipped_reason: enqueueResult.skippedReason }, { status: 409 });
+      }
       return NextResponse.json(
         {
           success: false,
