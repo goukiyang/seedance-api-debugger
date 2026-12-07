@@ -92,7 +92,7 @@ export async function updateGptCovers(userId: string, scope: string, body: Recor
     const old = parseCover((await tx.userPreference.findUnique({ where }))?.value_json);
     if (old?.change === change) return { cover: old };
     if ((old?.revision || '') !== base || body.automatic === true && old && old.mode !== 'auto') return { conflict: true, cover: old };
-    if (old?.mode === mode && old.data === picture.data) return { cover: old };
+    if (old && old.mode === mode && old.data === picture.data) return { cover: old };
     const totals = await tx.$queryRaw<Array<{ bytes: bigint | number }>>`
       SELECT COALESCE(SUM(CAST(json_extract(value_json, '$.bytes') AS INTEGER)),0) AS bytes
       FROM "UserPreference" WHERE user_id = ${userId} AND substr(key,1,${COVER_PREFIX.length}) = ${COVER_PREFIX}
