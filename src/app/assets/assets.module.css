@@ -4,6 +4,8 @@
 
 .apiImageBadges:global(.asset-card-top-right-badges) {
   flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
 }
 
