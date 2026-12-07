@@ -514,16 +514,16 @@ export default {
     "current": "2f3f266198339cdd3e786af3ed2fecbf18a7474af6b674a24ed63a48db528005"
   },
   "src/lib/customer-api/tasks.ts": {
-    "previous": "cce504cabd049091d2f4a290a1d3197299b20883fd5ef4c232fa264b3bbd6adf",
-    "current": "28cf0e2bcb25ad1bb1a3c2701547eb5298a8bff39760b0ec105f535e2220b2c3"
+    "previous": "28cf0e2bcb25ad1bb1a3c2701547eb5298a8bff39760b0ec105f535e2220b2c3",
+    "current": "546f5ed77a7a772d24394a88c16d7f32886ca20a0893194edc4c014a6d292795"
   },
   "src/lib/customer-api/uploads.ts": {
     "previous": "407c44838964e62a352c2de0be0a1e4016be7f3f9fb076ccd38f7f17325accd6",
     "current": "e453906c562117b175f5b950c68a82391e73bd554db5fb331a2a35d540262ba0"
   },
   "src/lib/customer-api/usage.ts": {
-    "previous": "87d91ab5c38ce3f1727a4216a955d09aa5b969d46249a27a7a8ff78ec9d6da76",
-    "current": "e7222ead53f0ae4f53bb6dafc89a22e97fe2b8aa33803d5d87b2431b23acf76c"
+    "previous": "e7222ead53f0ae4f53bb6dafc89a22e97fe2b8aa33803d5d87b2431b23acf76c",
+    "current": "213a5aed5da9d514eeb19de146e7f265787bc1ff3b098ad13c5a9d04f257f0c6"
   },
   "src/lib/projects/permissions.ts": {
     "previous": "5d5fada44fa95eba9b93865ff4206387e680a2c31adb1edae0019bcf813a1470",
@@ -626,12 +626,12 @@ export default {
     "current": "826ee8e26fc28dddcff1836caaac18834441b9792cedd771fc03f6f5e0c29fe4"
   },
   "src/lib/customer-api/image-contracts.ts": {
-    "previous": null,
-    "current": "82a6b62bb3ad0021abf9a8459e0ec7cd71098f1b74ca19dc82e2ef0e0e65d6e8"
+    "previous": "82a6b62bb3ad0021abf9a8459e0ec7cd71098f1b74ca19dc82e2ef0e0e65d6e8",
+    "current": "04284745413d436a45f5fd8960fef68ee223f9f2caab58fb89272e08ffa3efff"
   },
   "src/lib/customer-api/images.ts": {
-    "previous": "5774ff0bc1df4d12e33bd9db92af91ba7b97c57c24e06ba565ace91d00a2c629",
-    "current": "9e642e0508e6bdeb5eeda25484cc5ec8198e249cab1da08140217a22b4a18955"
+    "previous": "9e642e0508e6bdeb5eeda25484cc5ec8198e249cab1da08140217a22b4a18955",
+    "current": "dc1425d391c2d79924e9335c82e4461ac986e5dd673a702c9527ac3d4d823196"
   },
   "src/lib/image-studio/billing-quote-service.ts": {
     "previous": "ffddc4021e4dd5f1a4abce1769cefc5aa0a127e0e2174ea2c04feb514fbc6fcb",
