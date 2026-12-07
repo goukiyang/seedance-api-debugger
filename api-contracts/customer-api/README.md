@@ -101,11 +101,11 @@ W08 未开始。发布前必须增量应用新表，备份现有数据库和私�
 
 回退先关闭新受理，保留新表、原请求、账本、凭据引用和私有原件，并保留本版可完成 API 在途任务的查询/结算/媒体消费者。旧消费者不识别客户私有媒体及冻结上游配置，不能直接回旧程序继续处理新 API 任务。未取得具体生产确认、许可/售价/容量条件或隔离安全证据前不得对外开放。
 
-## 图片 API（独立图片 Key）
+## 图片 API
 
-站内生图型号以同一套 `/api/v1` 协议开放，使用**独立的图片 Key**（明文前缀 `sd2_img_`）。图片 Key 与视频 Key（`sd2_live_`）分别申请、分别领取、分别吊销，互不通用：拿视频 Key 调 `/api/v1/images/*` 或拿图片 Key 调视频接口都返回 `403 KEY_PRODUCT_MISMATCH`。
+站内成员每个账号使用一把 API Key。图片和视频分别申请审批，在新产品通过后直接使用账号现有的 Key。历史 `sd2_img_` 和 `sd2_live_` 前缀都可保留。请求的产品尚未获批时，服务会拒绝调用。外部客户 Key 继续仅用于视频。
 
-- 开通：本期只开放给有站内生图权限的成员。在「个人页 → API 使用权限 → 图片 API」申请，审批通过后本人领取，明文只显示一次。
+- 开通：有站内生图权限的成员可以在「个人页 → API 使用权限 → 图片 API」申请。获批后首次领取 Key 的明文只显示一次，已有 Key 的成员直接使用原凭证。
 - 价格：与网页生图同一套价格、同一个积分账户。报价、冻结、成功扣点、失败退款、按实际计费补扣/退回全部沿用站内账本，不另设 API 价目。
 - 型号与规格：以 `GET /api/v1/images/models` 为准，每个型号返回可选质量、分辨率、比例、最多张数（8）和参考图上限。只列出当前通道和计费都已就绪的型号；通道一律走该型号的站内默认路由。
 - 参考图：先用上面的 `/api/v1/assets/uploads` 流程上传（图片 Key 同样带 `assets:write`），把得到的 `asset.id` 放进 `reference_assets`。
@@ -128,7 +128,7 @@ W08 未开始。发布前必须增量应用新表，备份现有数据库和私�
 
 ```bash
 export SD2_API_BASE='https://管理员提供的域名'
-# 在终端安全设置 SD2_API_KEY（图片 Key，sd2_img_ 开头）。
+# 在终端安全设置已获得图片 API 权限的账号 Key。
 python3 image_client.py --list-models
 python3 image_client.py --state ./image-request.json --model gpt-image-2 --prompt '一只橘猫坐在窗台' \
   --count 2 --max-cost-points 20 --output-dir ./images
@@ -138,6 +138,6 @@ python3 image_client.py --state ./image-request.json --model gpt-image-2 --promp
 
 ## 站内成员的 API 资产文件夹
 
-同一账号的现有图片或视频 Key 都能管理该账号的 API 文件夹。`GET /api/v1/assets/folders` 列出文件夹，`POST` 同一路径用 `{name}` 和 `Idempotency-Key` 新建，`PATCH /api/v1/assets/folders/{id}` 用 `{name}` 重命名。文件夹按账号隔离，站内项目和图集仍在网页管理。
+用账号的 API Key 管理本人 API 文件夹。`GET /api/v1/assets/folders` 列出文件夹，`POST` 同一路径用 `{name}` 和 `Idempotency-Key` 新建，`PATCH /api/v1/assets/folders/{id}` 用 `{name}` 重命名。文件夹按账号隔离，站内项目和图集仍在网页管理。
 
 生图和视频提交均可在请求体顶层附上 `folder_id`，报价流程照常。用原请求号重试须保留原 `folder_id`。资产管理可选「按 API 文件夹」查看。未指定文件夹的 API 产物仍显示 `API` 标签。

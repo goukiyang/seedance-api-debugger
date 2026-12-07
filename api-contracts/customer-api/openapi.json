@@ -3,7 +3,7 @@
   "info": {
     "title": "Customer Video & Image API",
     "version": "1.0.0",
-    "description": "Candidate disabled by default. Release and business terms require separate approval. Bearer-only; no wildcard CORS or remote URL imports. Video and image use separate keys (sd2_live_ / sd2_img_); a key of one product gets 403 KEY_PRODUCT_MISMATCH on the other."
+    "description": "Authenticate with a Bearer key. Internal members use one account key for each approved API product. The key prefix identifies the issued credential, while the account's active approvals determine image and video access. External customer keys remain video-only. No wildcard CORS or remote URL imports."
   },
   "servers": [
     {

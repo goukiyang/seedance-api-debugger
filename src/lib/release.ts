@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'Agent 可直接读取 API 接入协议',
+  title: '站内账号共用一把 API Key',
   outline: [
-    '现有 Key 可读取 OpenAPI 协议',
-    '协议提供正确的服务地址和付费请求格式'
+    '图片和视频分别审批，通过后沿用账号的 Key',
+    '个人页统一领取和吊销 Key'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

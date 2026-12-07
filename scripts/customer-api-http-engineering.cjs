@@ -310,6 +310,7 @@ async function main() {
   assert.equal((await apiAdminSnapshot(team.customer.id)).customer.has_bound_key, true);
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: true } });
   const stranger = await issue(outside.customer, 'stranger');
+  assert.equal((await read(await call('GET', 'images/models', stranger))).body.error.code, 'KEY_PRODUCT_MISMATCH');
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: false } });
   assert.equal((await call('POST', 'video/quotes', stranger, { input: {
     model: 'seedance-2.5-ip', duration: 5, resolution: '720p', prompt: 'fixture',

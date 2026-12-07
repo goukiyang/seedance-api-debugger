@@ -77,7 +77,7 @@ async function main() {
   }
   const read = async response => ({ code: response.status, body: await response.json() });
 
-  phase = 'separate image approval and key';
+  phase = 'image approval and account key';
   await assert.rejects(() => requestMemberApi(outsider.id, 'image'), { code: 'IMAGE_ACCESS_REQUIRED' },
     'The image API follows the web image permission');
   await requestMemberApi(member.id, 'image');
@@ -116,10 +116,31 @@ async function main() {
   assert.equal(mismatch.code, 403);
   assert.equal(mismatch.body.error.code, 'KEY_PRODUCT_MISMATCH');
   const forged = await read(await call('GET', 'images/models', 'sd2_live_' + 'A'.repeat(43)));
-  assert.equal(forged.code, 403, 'A video-shaped token is refused before any lookup on image routes');
+  assert.equal(forged.code, 403, 'An unknown video-shaped token is refused on image routes');
   const context = await authenticateCustomerApi(new Request('https://site.fixture.invalid/api/v1/images/models',
     { headers: { authorization: 'Bearer ' + key } }), 'models:read', ['image']);
   assert.equal(context.product, 'image');
+
+  phase = 'video approval uses the same account key';
+  await requestMemberApi(member.id, 'video');
+  const videoApproval = await prisma.approvalRecord.findFirstOrThrow({ where: { requester_user_id: member.id, status: 'pending' } });
+  await prisma.$transaction(tx => decideApproval(tx, { approvalId: videoApproval.id, approverUserId: admin.id, action: 'approve' }));
+  await assert.rejects(() => claimMemberApiKey(member.id, 'video'), { code: 'KEY_ALREADY_BOUND' });
+  status = await memberApiStatus(member.id);
+  assert.equal(status.accountKey.id, claimed.key.id);
+  assert.equal(status.products.video.key.id, claimed.key.id);
+  const videoRead = await read(await call('GET', 'video/requests/original-video-fixture', key));
+  assert.equal(videoRead.code, 404);
+  assert.equal(videoRead.body.status, 'not_found');
+  const videoContext = await authenticateCustomerApi(new Request('https://site.fixture.invalid/api/v1/video/quotes',
+    { headers: { authorization: 'Bearer ' + key } }), 'video:write');
+  assert.equal(videoContext.product, 'video');
+  assert.equal(videoContext.key.id, claimed.key.id);
+  assert.deepEqual(JSON.parse(videoContext.key.models_json), ['seedance-2.5-ip']);
+  const { recheckApiContext } = require('../src/lib/customer-api/auth');
+  await prisma.approvalRecord.update({ where: { id: videoApproval.id }, data: { effect_status: 'pending' } });
+  await assert.rejects(() => prisma.$transaction(tx => recheckApiContext(tx, videoContext, 'video:write')), { code: 'KEY_PRODUCT_MISMATCH' });
+  await prisma.approvalRecord.update({ where: { id: videoApproval.id }, data: { effect_status: 'applied' } });
 
   phase = 'models';
   const models = await read(await call('GET', 'images/models', key));
@@ -275,8 +296,19 @@ async function main() {
   await revokeMemberApiKey(member.id, claimed.key.id);
   assert.equal((await call('GET', 'openapi.json', key)).status, 401);
   assert.equal((await call('GET', 'images/tasks/' + submitted.body.id, key)).status, 401);
+  assert.equal((await call('GET', 'video/requests/original-video-fixture', key)).status, 401);
   assert.equal(await prisma.imageStudioTask.count({ where: { batch_id: receipt.batch_id, status: { not: 'cancelled' } } }), 2,
     'Revoking a key does not cancel accepted work');
+
+  phase = 'simultaneous claims across products';
+  const claims = await Promise.allSettled([claimMemberApiKey(member.id, 'video'), claimMemberApiKey(member.id, 'image')]);
+  assert.equal(claims.filter(claim => claim.status === 'fulfilled').length, 1);
+  assert.deepEqual(claims.filter(claim => claim.status === 'rejected').map(claim => claim.reason.code), ['KEY_ALREADY_BOUND']);
+  assert.equal(await prisma.apiKey.count({ where: { customer_id: receipt.customer_id, active: true } }), 1);
+  const replacement = claims.find(claim => claim.status === 'fulfilled').value;
+  const historical = await read(await call('GET', 'images/requests/' + requestId, replacement.token));
+  assert.equal(historical.code, 200);
+  assert.equal(historical.body.id, submitted.body.id);
 
   phase = 'asset provenance';
   const { generationOrigins } = require('../src/lib/assets/generation-origin');

@@ -446,8 +446,8 @@ export default {
     "current": "62bee13d05dfe4a7d9b644dbd384a5a6de0bfdd499f4c7f53696da8288ecaa4f"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "899c9293d8ffd7a8dc5fbf5778df29c8df25b5b8a6026cce65784eb8125f034f",
-    "current": "6101f08f816e79d6fcc4af245c36a92a9abd39830392526a6361df6c8609e246"
+    "previous": "6101f08f816e79d6fcc4af245c36a92a9abd39830392526a6361df6c8609e246",
+    "current": "1c0e8d60104040b7676bd3e5fc20f1ca2a38b290a05ee094677f850a34366f4d"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
@@ -478,20 +478,20 @@ export default {
     "current": "a743b347a2275a8a10770a9e2f8277b397b14408638784999afdbb9ac379220d"
   },
   "src/lib/customer-api/admin.ts": {
-    "previous": "c9b7e223c39accb999e5feb4a4a7f24d31f4d201dada06aa91a402b37c91796f",
-    "current": "c7d9241cd049d89562e06557768da8b1c4fd053b96cefcc8411cb346ae89ef00"
+    "previous": "c7d9241cd049d89562e06557768da8b1c4fd053b96cefcc8411cb346ae89ef00",
+    "current": "1d5454b7dc867068c541cec6db379f6fb33d172ed9feeb311f8e1b5599b19834"
   },
   "src/lib/customer-api/admission.ts": {
     "previous": "79bac2484b5aeae68c7fe36c19bd7930228a655d829439ce730a443d8bf8f658",
     "current": "cee540cfacc4759cbe50ebf7ed323f77391750b691ce33dd4cc6e7eb9b3edf1b"
   },
   "src/lib/customer-api/auth.ts": {
-    "previous": "660624c676c555e8a8f62565025ebd98f16f6dae2d638ab1f511e69947432e2a",
-    "current": "3f63f9133d6916467ff37135840ad70cd13f9ed1f13bf64d9690973670bd5d93"
+    "previous": "3f63f9133d6916467ff37135840ad70cd13f9ed1f13bf64d9690973670bd5d93",
+    "current": "9a44ecc5213f5b515c0b5eaf66cb107f0221f91858df6aab3ae1d2f0c0691223"
   },
   "src/lib/customer-api/contracts.ts": {
-    "previous": "6cc6e6779d411d2e60367ff198d3f22f5c8ae3e8b70d8926c7b96fc71edd37ac",
-    "current": "3b58fc48910c0558e9b64f513a31b6ddd94ef984c739beb5aae33fb0eeae4b7b"
+    "previous": "3b58fc48910c0558e9b64f513a31b6ddd94ef984c739beb5aae33fb0eeae4b7b",
+    "current": "fbd678a530bf61617b08e954c9b164e84eabf914e3692eebfbbcfbac7cab3cfe"
   },
   "src/lib/customer-api/file-response.ts": {
     "previous": null,
@@ -502,8 +502,8 @@ export default {
     "current": "4e155d2955e891d60fcc6413c36c10694a6abe8009544e8fe92b9bac9b6aed61"
   },
   "src/lib/customer-api/members.ts": {
-    "previous": "4246c47c23fef8354147aa0737f833eaed5bfa1958c65559544ecb25a55401d5",
-    "current": "f723d38baeeed4d1d223e0bf06ed76c805835d541ccd46b6ef3ad76bed79ac39"
+    "previous": "f723d38baeeed4d1d223e0bf06ed76c805835d541ccd46b6ef3ad76bed79ac39",
+    "current": "5bca993e5872c5167405caba721677702a64525e5c1d33411257086b4a9261a9"
   },
   "src/lib/customer-api/output.ts": {
     "previous": null,
@@ -584,8 +584,8 @@ export default {
     "current": "353bd5c914967faf826516111daa37e380a94450e9edcb30ff4132a1667d23b7"
   },
   "src/lib/customer-api/account-eligibility.ts": {
-    "previous": null,
-    "current": "789d80b3799f6a2f4e68e2de99594cb394666ff693f5f1cb447f5aff100c3109"
+    "previous": "789d80b3799f6a2f4e68e2de99594cb394666ff693f5f1cb447f5aff100c3109",
+    "current": "4c22328a86c66fd387933d7f39b0e2d9a7eda1f2f82e63378d21e8ccb660ffa8"
   },
   "src/lib/feedback/retest-delivery.ts": {
     "previous": "6154e38493f6dbb1c8d8f5a85c9b04cf622fcbe016509561b796c321b62e253e",
@@ -630,8 +630,8 @@ export default {
     "current": "826ee8e26fc28dddcff1836caaac18834441b9792cedd771fc03f6f5e0c29fe4"
   },
   "src/lib/customer-api/image-contracts.ts": {
-    "previous": "82a6b62bb3ad0021abf9a8459e0ec7cd71098f1b74ca19dc82e2ef0e0e65d6e8",
-    "current": "04284745413d436a45f5fd8960fef68ee223f9f2caab58fb89272e08ffa3efff"
+    "previous": "04284745413d436a45f5fd8960fef68ee223f9f2caab58fb89272e08ffa3efff",
+    "current": "6f41b2749b11e7e9d16ab4c4ba26a7680c18383390f8a9604cd04018e3881ac4"
   },
   "src/lib/customer-api/images.ts": {
     "previous": "9e642e0508e6bdeb5eeda25484cc5ec8198e249cab1da08140217a22b4a18955",

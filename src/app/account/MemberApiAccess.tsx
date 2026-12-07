@@ -6,15 +6,15 @@ import { useProductDialog } from '@/components/useProductDialog';
 import styles from './MemberApiAccess.module.css';
 
 type Product = 'video' | 'image';
+type AccountKey = { id: string; prefix: string; expires_at: string };
 type ProductStatus = {
   eligible: boolean;
   status: string;
   decisionReason: string | null;
   canCreate: boolean;
-  key: { id: string; prefix: string; expires_at: string } | null;
 };
 type Renewal = { dueAt: string; status: 'active' | 'expired' | 'offboarded'; canRenew: boolean };
-type Snapshot = { available: number; products: Record<Product, ProductStatus>; renewal?: Renewal };
+type Snapshot = { available: number; accountKey: AccountKey | null; products: Record<Product, ProductStatus>; renewal?: Renewal };
 type Action = 'apply' | 'claim' | 'revoke';
 
 const endpoint = '/api/me/api-access';
@@ -25,24 +25,20 @@ const PRODUCTS: Array<{ id: Product; name: string; path: string; noun: string }>
 const RUNNING: Record<Action, string> = { apply: '申请中…', claim: '领取中…', revoke: '吊销中…' };
 
 type Tone = 'muted' | 'warning' | 'success' | 'danger';
-/** One label and at most one next step per product (account UX decision 2026-12-04). */
-function rowState(item: ProductStatus, renewal?: Renewal): { label: string; tone: Tone; action: Action | null; actionLabel?: string } {
-  const expired = item.key && new Date(item.key.expires_at).getTime() <= Date.now();
+function rowState(item: ProductStatus, keyReady: boolean, renewal?: Renewal): { label: string; tone: Tone; action: 'apply' | null; actionLabel?: string } {
   if (item.status === 'pending') return { label: '审批中', tone: 'warning', action: null };
   if (item.status === 'rejected') return { label: '未通过', tone: 'danger', action: 'apply', actionLabel: '重新申请' };
   if (item.status !== 'approved') return { label: '未开通', tone: 'muted', action: 'apply', actionLabel: '申请开通' };
   if (renewal?.status === 'offboarded') return { label: '已停用', tone: 'muted', action: null };
   if (renewal?.status === 'expired') return { label: '待续约', tone: 'warning', action: null };
-  if (expired) return { label: '已过期', tone: 'muted', action: item.canCreate ? 'claim' : null, actionLabel: '领取新 Key' };
-  if (item.key) return { label: item.canCreate ? '使用中' : '暂停新建', tone: item.canCreate ? 'success' : 'warning', action: 'revoke', actionLabel: '吊销' };
   if (!item.canCreate) return { label: '暂停新建', tone: 'warning', action: null };
-  return { label: '可领取', tone: 'success', action: 'claim', actionLabel: '领取 Key' };
+  return { label: keyReady ? '使用中' : '已通过', tone: 'success', action: null };
 }
 
 export default function MemberApiAccess({ actorId }: { actorId: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [secret, setSecret] = useState<{ product: Product; token: string } | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Product, string>>>({});
   const [busy, setBusy] = useState<{ product: Product; action: Action } | null>(null);
@@ -78,7 +74,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
     running.current.add(product);
     setBusy({ product, action });
     setErrors(current => ({ ...current, [product]: '' }));
-    if (action === 'revoke' && secret?.product === product) setSecret(null);
+    if (action === 'revoke') setSecret(null);
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -89,7 +85,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
       if (!active.current || isClientSessionBlocked()) return;
       if (!response.ok || data.actor_id !== actorId) throw new Error(data.error?.message || '请重新打开个人页核对。');
       if (action === 'claim') {
-        setSecret({ product, token: data.token });
+        setSecret(data.token);
         setCopied('');
         await load();
       } else if (data.products) setSnapshot(data);
@@ -104,11 +100,10 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
     }
   }
 
-  async function revoke(product: (typeof PRODUCTS)[number], key: ProductStatus['key']) {
-    if (!key) return;
-    const ok = await confirm(`${key.prefix}… 会立即失效，正在用它的程序会调用失败。已受理的${product.noun}任务会继续完成。吊销后可以重新领取。`,
-      { title: `吊销${product.name} Key？`, confirmLabel: '吊销', danger: true });
-    if (ok) void update(product.id, 'revoke', key.id);
+  async function revoke(key: AccountKey) {
+    const ok = await confirm(`${key.prefix}… 会立即失效。已受理的图片和视频任务会继续处理。吊销后可以重新领取。`,
+      { title: '吊销 API Key？', confirmLabel: '吊销', danger: true });
+    if (ok) void update('video', 'revoke', key.id);
   }
 
   async function renew(renewal: Renewal) {
@@ -148,6 +143,11 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const rows = snapshot ? PRODUCTS.filter(product => snapshot.products[product.id].eligible) : [];
   const renewal = snapshot?.renewal;
+  const key = snapshot?.accountKey;
+  const expired = Boolean(key && new Date(key.expires_at).getTime() <= Date.now());
+  const keyReady = Boolean(key && !expired);
+  const claimProduct = rows.find(product => snapshot?.products[product.id].canCreate);
+  const shownSecret = secret && !isClientSessionBlocked() ? secret : '';
 
   return <section className="card">
     <div className={styles.header}>
@@ -168,39 +168,50 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
     {!snapshot && loadFailed && <p className={styles.note}>暂时读不到 API 状态 <button type="button" className={styles.textButton} onClick={() => void load()}>重试</button></p>}
     {rows.map(product => {
       const item = snapshot!.products[product.id];
-      const state = rowState(item, renewal);
-      const pending = busy?.product === product.id;
-      const shownSecret = secret?.product === product.id && !isClientSessionBlocked() ? secret.token : '';
-      const expired = item.key && new Date(item.key.expires_at).getTime() <= Date.now();
+      const state = rowState(item, keyReady, renewal);
+      const pending = busy?.product === product.id && busy.action === 'apply';
       return <div key={product.id} className={styles.product}>
         <div className={styles.row}>
           <span className={styles.name}>{product.name}</span>
           <span className={`${styles.tag} ${styles[state.tone]}`}>{state.label}</span>
-          {state.action && <button type="button" className={`btn ${state.action === 'revoke' ? 'btn-secondary' : 'btn-primary'} ${styles.action}`}
-            disabled={pending} onClick={() => state.action === 'revoke' ? void revoke(product, item.key) : void update(product.id, state.action!)}>
-            {pending && busy ? RUNNING[busy.action] : state.actionLabel}
+          {state.action && <button type="button" className={`btn btn-primary ${styles.action}`}
+            disabled={pending} onClick={() => void update(product.id, 'apply')}>
+            {pending ? RUNNING.apply : state.actionLabel}
           </button>}
         </div>
         {item.status === 'rejected' && item.decisionReason && <p className={styles.note}>原因：{item.decisionReason}</p>}
-        {item.status === 'approved' && item.key && <p className={styles.note}>
-          Key <code>{item.key.prefix}…</code> · {expired ? '已于' : '有效期至'} {new Date(item.key.expires_at).toLocaleDateString('zh-CN')}{expired ? ' 过期' : ''}
-        </p>}
         {item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
         {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>
           接口地址 <code>{origin}{product.path}</code> · <a className="link" href={`${endpoint}?contract=1`}>接入协议</a>
         </p>}
-        {shownSecret && <div className={styles.secret}>
-          <p className={styles.note}>只显示这一次，离开页面后只剩前缀。</p>
-          <div className={styles.secretRow}>
-            <input ref={secretInput} className={`input ${styles.secretInput}`} aria-label={`新${product.name} Key`} readOnly value={shownSecret} />
-            <button type="button" className="btn btn-primary" onClick={() => copySecret(shownSecret)}>{copied === '已复制' ? '已复制' : '复制'}</button>
-          </div>
-          {copied && copied !== '已复制' && <p className={styles.note} role="status">{copied}</p>}
-          <button type="button" className={styles.textButton} onClick={() => setSecret(null)}>收起</button>
-        </div>}
-        {errors[product.id] && <p className={styles.error} role="status">{errors[product.id]}</p>}
       </div>;
     })}
+    {(key || claimProduct) && <div className={styles.product}>
+      <div className={styles.row}>
+        <span className={styles.name}>API Key</span>
+        {key && <span className={styles.note}>
+          <code>{key.prefix}…</code> · {expired ? '已过期' : '有效期至'} {new Date(key.expires_at).toLocaleDateString('zh-CN')}
+        </span>}
+        {!keyReady && claimProduct && <button type="button" className={`btn btn-primary ${styles.action}`}
+          disabled={Boolean(busy)} onClick={() => void update(claimProduct.id, 'claim')}>
+          {busy?.action === 'claim' ? RUNNING.claim : expired ? '领取新 Key' : '领取 Key'}
+        </button>}
+        {key && keyReady && (!renewal || renewal.status === 'active') &&
+          <button type="button" className={`btn btn-secondary ${styles.action}`} disabled={Boolean(busy)} onClick={() => void revoke(key)}>
+            {busy?.action === 'revoke' ? RUNNING.revoke : '吊销'}
+          </button>}
+      </div>
+      {shownSecret && <div className={styles.secret}>
+        <p className={styles.note}>只显示这一次，离开页面后只剩前缀。</p>
+        <div className={styles.secretRow}>
+          <input ref={secretInput} className={`input ${styles.secretInput}`} aria-label="新 API Key" readOnly value={shownSecret} />
+          <button type="button" className="btn btn-primary" onClick={() => copySecret(shownSecret)}>{copied === '已复制' ? '已复制' : '复制'}</button>
+        </div>
+        {copied && copied !== '已复制' && <p className={styles.note} role="status">{copied}</p>}
+        <button type="button" className={styles.textButton} onClick={() => setSecret(null)}>收起</button>
+      </div>}
+    </div>}
+    {Object.entries(errors).map(([product, message]) => message && <p key={product} className={styles.error} role="status">{message}</p>)}
     {productDialog}
   </section>;
 }

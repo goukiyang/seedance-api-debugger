@@ -9,10 +9,7 @@ import { defaultImageResolution, supportsStudioFourToOne } from '@/lib/image-gen
 import { IMAGE_25_QUALITY_MODEL, isImage25Quality } from '@/lib/image-studio/quality-routing';
 import { getPricingImageChannelOptions } from '@/lib/pricing/image';
 import { CustomerApiError, digest, stringList, type ApiContext } from './auth';
-
-/** A member image key follows every model the site publishes for new requests, at web prices. */
-export const ALL_IMAGE_MODELS = '*';
-export const MEMBER_IMAGE_MODELS = [ALL_IMAGE_MODELS];
+import { ALL_IMAGE_MODELS } from './account-eligibility';
 export const IMAGE_API_MAX_COUNT = 8;
 
 export type ApiImageInput = {

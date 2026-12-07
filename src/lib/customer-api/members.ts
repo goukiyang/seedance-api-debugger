@@ -1,14 +1,13 @@
 import { prisma } from '@/lib/prisma';
 import { readCreditSummary } from '@/lib/credits/policy';
 import { queueMemberApiApproval, queueMemberApiSubmissionReceipt } from '@/lib/approvals/feishu-notifications';
-import { PUBLIC_IP_MODEL } from './contracts';
-import { isInternalApiAccount } from './account-eligibility';
+import { isInternalApiAccount, memberApiModels } from './account-eligibility';
 import { apiProductScopes, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
-import { MEMBER_IMAGE_MODELS } from './image-contracts';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, projectMemberApiRenewal, readMemberApiRenewal } from './member-api-renewal';
 
 const boundKeyFields = { id: true, prefix: true, expires_at: true } as const;
+type BoundKey = { id: string; prefix: string; expires_at: Date };
 
 async function activeMember(tx: ApiTx, userId: string) {
   const user = await tx.user.findUnique({ where: { id: userId } });
@@ -32,15 +31,15 @@ async function requireMemberApiAccount(tx: ApiTx, userId: string) {
   return customer;
 }
 
-async function productStatus(userId: string, product: ApiProduct, eligible: boolean, customer: { read_enabled: boolean; keys: Array<{ id: string; prefix: string; expires_at: Date; product: string }> } | null) {
+async function productStatus(userId: string, product: ApiProduct, eligible: boolean, readEnabled: boolean, key: BoundKey | null) {
   const approval = await memberApiApproval(prisma, userId, product);
-  const key = customer?.keys.find(item => item.product === product) || null;
+  const approved = approval?.status === 'approved' && approval.effect_status === 'applied';
   return {
     eligible,
     status: approval?.status || 'unrequested',
     decisionReason: approval?.decision_reason || null,
-    key: key ? { id: key.id, prefix: key.prefix, expires_at: key.expires_at } : null,
-    canCreate: approval?.status === 'approved' && approval.effect_status === 'applied' && !!customer?.read_enabled,
+    key: approved ? key : null,
+    canCreate: eligible && approved && readEnabled,
   };
 }
 
@@ -49,16 +48,24 @@ export async function memberApiStatus(userId: string) {
   const user = await activeMember(prisma, userId);
   const [credits, customer, currentRenewal] = await Promise.all([
     readCreditSummary(prisma, userId),
-    prisma.apiCustomer.findUnique({ where: { user_id: userId }, include: { keys: { where: { active: true }, select: { ...boundKeyFields, product: true } } } }),
+    prisma.apiCustomer.findUnique({ where: { user_id: userId }, include: { keys: {
+      where: { active: true }, select: boundKeyFields, orderBy: [{ last_used_at: 'desc' }, { created_at: 'asc' }, { id: 'asc' }],
+    } } }),
     readMemberApiRenewal(prisma, userId),
   ]);
-  const [video, image] = await Promise.all([productStatus(userId, 'video', true, customer), productStatus(userId, 'image', canUseCompanyTemplates(user), customer)]);
+  const now = new Date();
+  const accountKey = customer?.keys.find(key => key.expires_at > now) ?? customer?.keys[0] ?? null;
+  const readEnabled = customer?.read_enabled ?? false;
+  const [video, image] = await Promise.all([
+    productStatus(userId, 'video', true, readEnabled, accountKey),
+    productStatus(userId, 'image', canUseCompanyTemplates(user), readEnabled, accountKey),
+  ]);
   const renewal = projectMemberApiRenewal(currentRenewal);
   if (renewal && renewal.status !== 'active') {
     video.canCreate = false;
     image.canCreate = false;
   }
-  return { ...video, available: credits.available, products: { video, image }, ...(renewal ? { renewal } : {}) };
+  return { ...video, accountKey, available: credits.available, products: { video, image }, ...(renewal ? { renewal } : {}) };
 }
 
 export async function requestMemberApi(userId: string, product: ApiProduct = 'video') {
@@ -124,17 +131,17 @@ export function claimMemberApiKey(userId: string, product: ApiProduct = 'video')
     }
     const customer = await requireMemberApiAccount(tx, userId);
     // An expired key can no longer call anything; claiming a new one retires it instead of asking for a revoke first.
-    await tx.apiKey.updateMany({ where: { customer_id: customer.id, product, active: true, expires_at: { lte: new Date() } }, data: { active: false } });
-    if (await tx.apiKey.findFirst({ where: { customer_id: customer.id, product, active: true }, select: { id: true } })) {
+    await tx.apiKey.updateMany({ where: { customer_id: customer.id, active: true, expires_at: { lte: new Date() } }, data: { active: false } });
+    if (await tx.apiKey.findFirst({ where: { customer_id: customer.id, active: true }, select: { id: true } })) {
       throw new CustomerApiError('KEY_ALREADY_BOUND', '账号已绑定 Key，请在个人页核对。', 409);
     }
     const secret = newApiKey(product);
     const expiresAt = new Date(Math.min(user.expires_at?.getTime() ?? Infinity, Date.now() + 365 * 86_400_000));
     const key = await tx.apiKey.create({ data: {
-      customer_id: customer.id, name: product === 'image' ? '成员图片 API Key' : '成员 API Key', product,
+      customer_id: customer.id, name: '成员 API Key', product,
       agent_id: product === 'image' ? 'member-image-api' : 'member-api', digest: secret.digest, prefix: secret.prefix,
       expires_at: expiresAt, scopes_json: JSON.stringify(apiProductScopes(product)),
-      models_json: JSON.stringify(product === 'image' ? MEMBER_IMAGE_MODELS : [PUBLIC_IP_MODEL]), requests_per_minute: 30,
+      models_json: JSON.stringify(memberApiModels(product)), requests_per_minute: 30,
     }, select: boundKeyFields });
     await tx.operationLog.create({ data: {
       operator_id: userId, action: 'customer_api_member_issue_key', target_type: 'ApiKey', target_id: key.id,

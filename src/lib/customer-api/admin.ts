@@ -20,7 +20,7 @@ export async function apiAdminSnapshot(id?: string, cursor?: string, keyCursor?:
     id: 'global', enabled: false, license_confirmed: false, concurrency_limit: null, storage_limit_bytes: null, max_output_bytes: null, revision: 0 };
   if (id) {
     const customer = await prisma.apiCustomer.findUnique({ where: { id }, include: {
-      rates: true, user: { select: { account_type: true } }, _count: { select: { keys: { where: { active: true, product: 'video' } } } }, keys: {
+      rates: true, user: { select: { account_type: true } }, _count: { select: { keys: { where: { active: true } } } }, keys: {
         where: keyCursor ? { id: { lt: keyCursor } } : {}, select: keySelect, orderBy: { id: 'desc' }, take: 51 },
     } });
     if (!customer) throw new CustomerApiError('CUSTOMER_NOT_FOUND', '客户不存在。', 404);

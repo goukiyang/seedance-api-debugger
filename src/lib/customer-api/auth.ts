@@ -3,10 +3,11 @@ import { NextResponse } from 'next/server';
 import type { Prisma, User } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
-import { isInternalApiAccount } from './account-eligibility';
+import { isInternalApiAccount, memberApiModels } from './account-eligibility';
+import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, MemberApiRenewalError } from './member-api-renewal';
 
-/** Each product has its own key (token prefix), scopes and member approval; keys never cross products. */
+/** Token prefixes identify issued credentials. Internal product access follows the account's approvals. */
 export const API_PRODUCTS = ['video', 'image'] as const;
 export type ApiProduct = typeof API_PRODUCTS[number];
 export const API_SCOPES = ['models:read', 'assets:write', 'video:write', 'video:read', 'content:read', 'usage:read'] as const;
@@ -92,14 +93,28 @@ export function newApiKey(product: ApiProduct = 'video') {
 async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope, products: readonly ApiProduct[]) {
   const key = await tx.apiKey.findUnique({ where: { id: keyId }, include: { customer: { include: { user: true } } } });
   if (!key || !key.active || key.expires_at.getTime() <= Date.now() || !isApiProduct(key.product)) throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
-  if (!products.includes(key.product)) throw productMismatch(products);
-  if (!stringList(key.scopes_json).includes(scope)) throw new CustomerApiError('SCOPE_DENIED', 'Key 没有此操作权限。', 403);
   const customer = key.customer;
   const owner = customer.user;
-  if (!customer.read_enabled || !await apiOwnerCanRead(tx, owner, key.product)) {
-    throw new CustomerApiError('CUSTOMER_BLOCKED', '客户访问已停用。', 403);
+  const issuedProduct = key.product;
+  const internal = isInternalApiAccount(owner);
+  if (!internal && !products.includes(issuedProduct)) throw productMismatch(products);
+  if (!customer.read_enabled) throw new CustomerApiError('CUSTOMER_BLOCKED', '客户访问已停用。', 403);
+  if (internal) await assertMemberApiRenewal(tx, owner.id);
+  const requestedProducts = products.includes(issuedProduct)
+    ? [issuedProduct, ...products.filter(product => product !== issuedProduct)] : products;
+  let product: ApiProduct | undefined;
+  for (const requested of requestedProducts) {
+    if (requested !== issuedProduct && !internal) continue;
+    if (requested === 'image' && (scope === 'image:write' || requested !== issuedProduct) && !canUseCompanyTemplates(owner)) continue;
+    if (await apiOwnerCanRead(tx, owner, requested)) { product = requested; break; }
   }
-  if (owner.account_type === 'internal') await assertMemberApiRenewal(tx, owner.id);
+  if (!product) {
+    if (!products.includes(issuedProduct)) throw productMismatch(products);
+    throw new CustomerApiError('CUSTOMER_BLOCKED', '此账号的 API 权限未开放或已停用。', 403);
+  }
+  const issuedScope = product !== issuedProduct && scope.startsWith(product + ':')
+    ? issuedProduct + scope.slice(product.length) : scope;
+  if (!stringList(key.scopes_json).includes(issuedScope)) throw new CustomerApiError('SCOPE_DENIED', 'Key 没有此操作权限。', 403);
   const project = await tx.project.findUnique({ where: { id: customer.project_id } });
   const card = await tx.videoCard.findUnique({ where: { id: customer.video_card_id } });
   if (!project || project.owner_user_id !== owner.id || project.type !== 'personal' || project.visibility !== 'private'
@@ -112,11 +127,12 @@ async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope, products: 
     account_type: owner.account_type === 'external' ? 'external' : 'internal',
     user_profile: owner.user_profile, feature_profile_id: owner.feature_profile_id, status: 'active', expires_at: owner.expires_at,
   };
-  return { key, customer, user, product: key.product as ApiProduct };
+  const productKey = product === issuedProduct ? key : { ...key, models_json: JSON.stringify(memberApiModels(product)) };
+  return { key: productKey, customer, user, product };
 }
 
 function productMismatch(products: readonly ApiProduct[]) {
-  return new CustomerApiError('KEY_PRODUCT_MISMATCH', `此接口需要${products.map(p => API_PRODUCT_LABELS[p]).join('或')} API Key；视频与图片 Key 不能互用。`, 403);
+  return new CustomerApiError('KEY_PRODUCT_MISMATCH', `此账号尚未开通${products.map(p => API_PRODUCT_LABELS[p]).join('或')} API。`, 403);
 }
 
 export type ApiContext = Awaited<ReturnType<typeof loadContext>>;
@@ -127,16 +143,18 @@ export async function recheckApiContext(tx: ApiTx, context: ApiContext, scope: A
   return fresh;
 }
 
-/** `products` lists the key kinds this endpoint serves; shared endpoints (uploads, usage) accept both. */
+/** `products` lists the endpoint's accepted grants; shared endpoints accept either grant. */
 export async function authenticateCustomerApi(request: Request, scope: ApiScope, products: readonly ApiProduct[] = ['video']) {
   const url = new URL(request.url);
   if (['key', 'api_key', 'token', 'access_token'].some(k => url.searchParams.has(k))) throw new CustomerApiError('HEADER_REQUIRED', 'Key 仅允许放在 Authorization 请求头。', 400);
   const bearer = request.headers.get('authorization') || '';
   const presented = API_PRODUCTS.find(product => new RegExp(`^Bearer ${TOKEN_PREFIX[product]}[A-Za-z0-9_-]{43}$`).test(bearer));
   if (!presented) throw new CustomerApiError('INVALID_KEY', '需要有效的 Bearer Key。', 401);
-  if (!products.includes(presented)) throw productMismatch(products);
   const key = await prisma.apiKey.findUnique({ where: { digest: digest(bearer.slice(7)) }, select: { id: true } });
-  if (!key) throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
+  if (!key) {
+    if (!products.includes(presented)) throw productMismatch(products);
+    throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
+  }
   return prisma.$transaction(async tx => {
     // Acquire the SQLite writer before reading the window; all processes share this limit.
     await tx.apiKey.update({ where: { id: key.id }, data: { window_count: { increment: 0 } } });

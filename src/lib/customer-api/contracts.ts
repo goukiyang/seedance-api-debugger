@@ -3,8 +3,9 @@ import { volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-m
 import { seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
 import { exceedsGenerationPromptLimit } from '@/lib/prompt/limits';
 import { CustomerApiError, digest, stringList, type ApiContext } from './auth';
+import { PUBLIC_IP_MODEL } from './account-eligibility';
 
-export const PUBLIC_IP_MODEL = 'seedance-2.5-ip';
+export { PUBLIC_IP_MODEL } from './account-eligibility';
 export const INTERNAL_IP_MODEL = SEEDANCE_2_5_IP_MODEL_ID;
 export const API_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
 const MODES = ['all_in_one_reference', 'first_last_frame', 'smart_multi_frame'];
