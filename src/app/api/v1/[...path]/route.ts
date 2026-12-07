@@ -30,8 +30,8 @@ async function handle(request: NextRequest, { params }: { params: { path: string
     if (route === 'openapi.json' && method === 'GET') {
       await authenticateCustomerApi(request, 'models:read', BOTH);
       const publicBase = resolveSitePublicBaseUrl();
-      const url = publicBase ? new URL('/api/v1', publicBase).toString() : '/api/v1';
-      return apiJson({ ...contract, servers: [{ url }] });
+      const origin = publicBase ? new URL(publicBase).origin : '';
+      return apiJson({ ...contract, servers: [{ url: `${origin}/api/v1` }] });
     }
     if (route === 'models' && method === 'GET') return apiJson({ models: await availableApiModels(await authenticateCustomerApi(request, 'models:read')) });
     if (route === 'usage' && method === 'GET') {
