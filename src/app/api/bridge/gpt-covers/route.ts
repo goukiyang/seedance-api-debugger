@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import { getBridgeUser, isAllowedShellOrigin } from '@/lib/bridge/panel-token';
 import { DirectoryError } from '@/lib/bridge/gpt-directory';
 import { readGptCovers, updateGptCovers } from '@/lib/bridge/gpt-covers';
 
 export const dynamic = 'force-dynamic';
-const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' };
+const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization, X-SD2-Cover-Device' };
 const limit = 155 * 1024;
 
 async function handle(request: NextRequest, write: boolean) {
@@ -16,8 +17,11 @@ async function handle(request: NextRequest, write: boolean) {
     const query = request.nextUrl.searchParams;
     const scope = query.get('scope') || '';
     if (!/^[a-f0-9]{64}$/.test(scope)) throw new DirectoryError('无法确认 GPT 工作区');
+    const secret = request.headers.get('x-sd2-cover-device') || '';
+    if (!/^[a-f0-9]{64}$/.test(secret)) throw new DirectoryError('请先为这台设备授权当前封面库', 403);
+    const deviceHash = createHash('sha256').update(secret).digest('hex');
     if (!write) {
-      const payload = await readGptCovers(user.id, scope, query.getAll('id'), query.getAll('revision'));
+      const payload = await readGptCovers(user.id, scope, query.getAll('id'), query.getAll('revision'), deviceHash);
       return NextResponse.json({ ok: true, userId: user.id, scope, ...payload }, { headers });
     }
     const origin = request.headers.get('origin');
@@ -38,7 +42,7 @@ async function handle(request: NextRequest, write: boolean) {
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
     catch { throw new DirectoryError('封面请求无效'); }
     if (!body || Array.isArray(body) || typeof body !== 'object') throw new DirectoryError('封面请求无效');
-    return NextResponse.json({ ok: true, userId: user.id, scope, ...await updateGptCovers(user.id, scope, body) }, { headers });
+    return NextResponse.json({ ok: true, userId: user.id, scope, ...await updateGptCovers(user.id, scope, body, deviceHash) }, { headers });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof DirectoryError ? error.message : '封面暂未同步，请稍后重试' },
       { status: error instanceof DirectoryError ? error.status : 503, headers });
