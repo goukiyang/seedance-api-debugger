@@ -2,6 +2,21 @@
   max-block-size: min(360px, 60vh);
 }
 
+.apiImageBadges:global(.asset-card-top-right-badges) {
+  flex-direction: row;
+  align-items: center;
+}
+
+:global(.asset-card.selection-mode) .apiImageBadges,
+:global(.asset-card.selected) .apiImageBadges {
+  right: 36px;
+  max-width: calc(100% - 44px);
+}
+
+.apiImageBadge:global(.asset-card-badge) {
+  background: oklch(0.15 0.012 245 / 0.92);
+}
+
 :global(.asset-library-page) .cardMedia.cardMediaImage > img,
 :global(.asset-library-page) .cardMedia.cardMediaImage > video,
 :global(.asset-library-page) .cardMedia.cardMediaVideo img,

@@ -784,9 +784,10 @@ export default {
     "previous": null,
     "current": "c76fad97cf791aeaf84b659d52dc577103d179018e0cffa7963e4c86fa7b9fd2"
   },
+  // An authorized asset's proven origin can now include its catalog model. No new state is written.
   "src/lib/assets/generation-origin.ts": {
-    "previous": "158c6acd7d00d7d68a21d3c10d0a4e574d0853765eb25d06b7c7e05602d7e776",
-    "current": "6cc24559636281aabe8cee6807bb48460aec626bbd27e62f486c436e632fa0db"
+    "previous": "6cc24559636281aabe8cee6807bb48460aec626bbd27e62f486c436e632fa0db",
+    "current": "1ef10a9d1f32a8d3f44b835633af90915e00f4fd82a08e661b6a68d56652ca52"
   },
   "src/lib/customer-api/asset-folders.ts": {
     "previous": null,

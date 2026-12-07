@@ -134,7 +134,7 @@ type AssetLibraryItem = {
   viaApi?: boolean;
   apiFolder?: ApiAssetFolder;
   multiviewGroup?: { workId: string; revision: number; children: AssetLibraryItem[]; roles: string[]; frameCount: number; missing: number; syncing: boolean };
-  generationOrigin?: { kind?: 'template-image' | 'random-person' | 'other-generated' | 'video-generated' | 'multiview-output' | 'unknown'; label: string; templateName?: string; viaApi?: true; apiFolder?: ApiAssetFolder };
+  generationOrigin?: { kind?: 'template-image' | 'random-person' | 'other-generated' | 'video-generated' | 'multiview-output' | 'unknown'; label: string; templateName?: string; viaApi?: true; apiFolder?: ApiAssetFolder; model?: ImageStudioModel };
   id: AssetLibraryItemId;
   kind: 'video' | 'image' | 'audio';
   source: 'video_task' | 'asset' | 'reference_image' | 'multiview_work';
@@ -554,7 +554,12 @@ function formatModelShortLabel(value: string | null) {
   return normalized.length > 18 ? `${normalized.slice(0, 18)}...` : normalized;
 }
 
-function formatAssetSpec(item: Pick<AssetLibraryItem, 'kind' | 'resolution' | 'duration' | 'ratio' | 'fileSize' | 'model'>) {
+function formatAssetSpec(item: Pick<AssetLibraryItem, 'kind' | 'resolution' | 'duration' | 'ratio' | 'fileSize' | 'model' | 'width' | 'height' | 'generationOrigin'>) {
+  if (item.kind === 'image') {
+    const resolution = item.width && item.height ? `${item.width} × ${item.height}` : formatResolution(item.resolution) || item.ratio;
+    const model = formatModelShortLabel(item.generationOrigin?.model ?? item.model);
+    return [model, resolution].filter(Boolean).join(' · ');
+  }
   const parts = [
     formatResolution(item.resolution),
     item.duration ? `${item.duration}s` : null,
@@ -2385,6 +2390,7 @@ function AssetsPageContent() {
                 const pendingTaskHref = submissionPending && !selectionMode && item.taskId
                   ? taskDetailHref(item.taskId, currentAssetReturnTo(item)) : null;
                 const costBadge = !submissionPending && item.referenceQuote ? `¥${usageCnyDisplay(item.referenceQuote.amountCnyMicros)}` : '';
+                const apiImage = item.kind === 'image' && (item.viaApi || item.generationOrigin?.viaApi);
                 const enhanceMenuOpen = enhanceMenuItemId === item.id;
                 const enhanceStateLabel = item.isEnhanceTask ? '超分结果' : '';
                 const newTaskHref = selectionMode ? null : independentTaskHref(item);
@@ -2443,8 +2449,9 @@ function AssetsPageContent() {
                       ) : (
                         <AssetLibraryThumbnail key={`${item.source}:${item.thumbnailUrl || ''}:${item.previewUrl || ''}`} item={item} />
                       )}
-                      {(costBadge || enhanceStateLabel) && (
-                        <span className="asset-card-top-right-badges">
+                      {(apiImage || costBadge || enhanceStateLabel) && (
+                        <span className={apiImage ? `asset-card-top-right-badges ${assetStyles.apiImageBadges}` : 'asset-card-top-right-badges'}>
+                          {apiImage && <span className={`asset-card-badge ${assetStyles.apiImageBadge}`} aria-label="通过 API 生成">API</span>}
                           {costBadge && (
                             <span className="asset-card-badge asset-card-cost-badge" title={item.referenceQuote?.detail || '参考单价尚未设置；不代表免费'}>
                               {costBadge}
@@ -2462,12 +2469,10 @@ function AssetsPageContent() {
                       {contentKey && (item.status === 'succeeded' || item.source !== 'video_task') && <ContentReactions contentKey={contentKey} overlay />}
                     </span>
                     <div className="asset-card-meta">
-                      {item.generationOrigin?.viaApi
-                        ? <span className="badge" title="通过 API 生成">API</span>
-                        : item.generationOrigin && <small>{item.generationOrigin.label}{item.generationOrigin.templateName ? ` · ${item.generationOrigin.templateName}` : ''}</small>}
+                      {!apiImage && item.generationOrigin && <small>{item.generationOrigin.label}{item.generationOrigin.templateName ? ` · ${item.generationOrigin.templateName}` : ''}</small>}
                       {item.source !== 'asset' && <div className="asset-card-title-row">
                         <strong>{shortText(assetDisplayTitle(item), '未命名资产', 34)}</strong>
-                        {item.viaApi && <span className="badge" title="通过 API 生成">API</span>}
+                        {item.viaApi && !apiImage && <span className="badge" title="通过 API 生成">API</span>}
                         {item.canEnhanceVideo && item.taskId && (
                           <div
                             className="asset-card-enhance-shell"

@@ -7,8 +7,9 @@ import { archivedPresetKey } from '@/lib/image-studio/preset-lifecycle';
 import type { SessionUser } from '@/lib/auth/session';
 import { studioOutputTaskWhere, studioTaskHasViewableOutput } from '@/lib/image-studio/dimension-mismatch';
 import { apiFolderAssignmentKey, resolveApiAssetFolders, type ApiAssetFolder } from '@/lib/customer-api/asset-folders';
+import { IMAGE_STUDIO_MODELS, type ImageStudioModel } from '@/lib/image-studio/model-catalog';
 export type GenerationOrigin = { kind: 'template-image' | 'random-person' | 'other-generated' | 'video-generated' | 'multiview-output' | 'unknown';
-  label: string; templateId?: string; templateName?: string; templateAliases?: string[]; viaApi?: true; apiFolder?: ApiAssetFolder };
+  label: string; templateId?: string; templateName?: string; templateAliases?: string[]; viaApi?: true; apiFolder?: ApiAssetFolder; model?: ImageStudioModel };
 export function assetGenerationOrigin(asset: { id: string; metadata_json: string | null }, origins: Map<string, GenerationOrigin>) {
   if (origins.has(asset.id)) return origins.get(asset.id);
   try { const meta = JSON.parse(asset.metadata_json || '{}');
@@ -19,7 +20,7 @@ export function assetGenerationOrigin(asset: { id: string; metadata_json: string
 }
 function readOriginTasks(condition: { asset_id: { in: string[] } } | { id: { in: string[] } }) {
   return prisma.imageStudioTask.findMany({ where: { AND: [studioOutputTaskWhere], deleted_at: null, ...condition },
-    select: { id: true, asset_id: true, owner_id: true, batch_id: true, source_preset_id: true,
+    select: { id: true, asset_id: true, owner_id: true, batch_id: true, model: true, source_preset_id: true,
       module_id: true, snapshot_json: true, status: true, usage_json: true } });
 }
 export async function generationOrigins(user: SessionUser, assets: Array<{ id: string; owner_id: string; metadata_json: string | null }>, bounded = false) {
@@ -90,9 +91,11 @@ export async function generationOrigins(user: SessionUser, assets: Array<{ id: s
     const matches = Array.from(new Map(candidates.filter(task => task.owner_id === asset.owner_id).map(task => [task.id, task])).values());
     if (matches.length !== 1) continue;
     const task = matches[0];
+    const model = task.model as ImageStudioModel;
+    const modelInfo = (user.id === task.owner_id || user.role === 'admin') && IMAGE_STUDIO_MODELS.includes(model) ? { model } : {};
     if (apiOwners.get(task.batch_id) === asset.owner_id) {
       const folder = apiFolders.get(apiFolderAssignmentKey({ ownerId: asset.owner_id, product: 'image', id: task.batch_id }));
-      result.set(asset.id, { kind: 'other-generated', label: 'API', viaApi: true, ...(folder ? { apiFolder: folder } : {}) });
+      result.set(asset.id, { kind: 'other-generated', label: 'API', viaApi: true, ...modelInfo, ...(folder ? { apiFolder: folder } : {}) });
       continue;
     }
     const snapshot = snapshots.get(task.id);
@@ -100,7 +103,7 @@ export async function generationOrigins(user: SessionUser, assets: Array<{ id: s
     if ('avatar' in snapshot) {
       if (!snapshot.avatar || typeof snapshot.avatar !== 'object' || Array.isArray(snapshot.avatar)) continue;
       const layout = snapshot.avatarLayout;
-      result.set(asset.id, { kind: 'random-person', label: `随机人物${layout === 'contact-sheet-9' ? ' · 九宫格' : layout === 'contact-sheet' ? ' · 四宫格' : ''}` }); continue;
+      result.set(asset.id, { kind: 'random-person', label: `随机人物${layout === 'contact-sheet-9' ? ' · 九宫格' : layout === 'contact-sheet' ? ' · 四宫格' : ''}`, ...modelInfo }); continue;
     }
     const workspaceRow = task.module_id ? moduleById.get(task.module_id) : undefined;
     const workspace = workspaceRow?.owner_id === task.owner_id ? workspaceRow : undefined;
@@ -108,13 +111,13 @@ export async function generationOrigins(user: SessionUser, assets: Array<{ id: s
       || workspace?.source_preset_id;
     if (presetId) {
       const preset = presetById.get(presetId);
-      result.set(asset.id, { kind: 'template-image', label: '模板生图',
+      result.set(asset.id, { kind: 'template-image', label: '模板生图', ...modelInfo,
         ...(preset && canViewStudioPreset(user, preset) ? { templateId: preset.id, templateName: preset.name,
           ...(workspace?.source_preset_id === preset.id ? { templateAliases: [workspace.id] } : {}) }
           : workspace ? { templateId: workspace.id, templateName: workspace.name } : {}) });
     } else if (task.module_id) {
-      result.set(asset.id, { kind: 'template-image', label: '模板生图', ...(workspace ? { templateId: workspace.id, templateName: workspace.name } : {}) });
-    } else result.set(asset.id, { kind: 'other-generated', label: '其他生成' });
+      result.set(asset.id, { kind: 'template-image', label: '模板生图', ...modelInfo, ...(workspace ? { templateId: workspace.id, templateName: workspace.name } : {}) });
+    } else result.set(asset.id, { kind: 'other-generated', label: '其他生成', ...modelInfo });
   }
   return result;
 }
