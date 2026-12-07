@@ -1,4 +1,3 @@
-import { prisma } from '@/lib/prisma';
 import { exceedsGenerationPromptLimit } from '@/lib/prompt/limits';
 import {
   IMAGE_STUDIO_MODEL_LABELS, IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS, IMAGE_STUDIO_NEW_REQUEST_MODELS,
@@ -7,8 +6,8 @@ import {
 import { STUDIO_RATIOS } from '@/lib/image-studio/ratios';
 import { MAX_REFERENCE_IMAGES } from '@/lib/image-studio/limits';
 import { defaultImageResolution, supportsStudioFourToOne } from '@/lib/image-generation/resolution';
-import { resolveImageGenerationRequestChannel } from '@/lib/integrations/image-generation-defaults';
-import { getImageGenerationSettingsForModel, isImageGenerationApiReady } from '@/lib/integrations/image-generation';
+import { IMAGE_25_QUALITY_MODEL, isImage25Quality } from '@/lib/image-studio/quality-routing';
+import { getPricingImageChannelOptions } from '@/lib/pricing/image';
 import { CustomerApiError, digest, stringList, type ApiContext } from './auth';
 
 /** A member image key follows every model the site publishes for new requests, at web prices. */
@@ -40,16 +39,23 @@ export function imageModelCapabilities(model: ImageStudioModel) {
   };
 }
 
-/** Listing is advisory: the quote is the authority on route, price and readiness at that moment. */
+/** Use the web menu's readiness; admission still quotes each concrete specification. */
 export async function availableImageModels(context: ApiContext) {
-  const models = IMAGE_STUDIO_NEW_REQUEST_MODELS.filter(model => keyAllows(context, model));
-  const ready = await Promise.all(models.map(async model => {
-    try {
-      const channel = await resolveImageGenerationRequestChannel(model, undefined, prisma, defaultImageStudioQuality(model));
-      return isImageGenerationApiReady(await getImageGenerationSettingsForModel(model, prisma, channel || 'original'));
-    } catch { return false; }
-  }));
-  return models.filter((_, index) => ready[index]).map(imageModelCapabilities);
+  const options = await getPricingImageChannelOptions();
+  const channels = new Map(options.items.map(channel => [channel.id, channel]));
+  return IMAGE_STUDIO_NEW_REQUEST_MODELS.filter(model => keyAllows(context, model)).flatMap(model => {
+    const capabilities = imageModelCapabilities(model);
+    if (model !== IMAGE_25_QUALITY_MODEL) return channels.get('original')?.models[model]?.ready ? [capabilities] : [];
+
+    const routes = options.defaultRoutes?.qualityRoutes?.[IMAGE_25_QUALITY_MODEL];
+    const qualities = capabilities.qualities.filter(quality => {
+      const channel = isImage25Quality(quality) ? routes?.[quality] : undefined;
+      return channel !== undefined && channels.get(channel)?.models[model]?.ready === true;
+    });
+    if (!qualities.length) return [];
+    const defaultQuality = qualities.includes(capabilities.default_quality) ? capabilities.default_quality : undefined;
+    return [{ ...capabilities, qualities, default_quality: defaultQuality }];
+  });
 }
 
 export function normalizeImageInput(value: unknown): ApiImageInput {

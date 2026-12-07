@@ -73,6 +73,10 @@ function headless(context: ApiContext, requestId: string, onAccepted: (tx: Prism
 function siteFailure(error: unknown): never {
   if (error instanceof CustomerApiError) throw error;
   if (error instanceof Error && error.message.startsWith('点数不足')) throw new CustomerApiError('INSUFFICIENT_BALANCE', '该账号的可用积分不足。', 402);
+  if (error instanceof ImageGenerationChannelError
+    && ['image_channel_model_not_enabled', 'image_channel_not_available', 'image_channel_not_ready'].includes(error.code)) {
+    throw new CustomerApiError('MODEL_UNAVAILABLE', error.message, 409);
+  }
   const status = error instanceof StudioError ? error.status : error instanceof ImageGenerationChannelError ? error.status : studioBusinessErrorStatus(error);
   if (!status) throw error;
   const message = error instanceof Error ? error.message : '本次尚未受理。';
@@ -91,10 +95,14 @@ export async function createImageQuote(context: ApiContext, body: Record<string,
   const assets = await referenceAssets(prisma, fresh, input.reference_assets);
   const settings = await getImageStudioSettings();
   const requestId = `apiq-${randomUUID()}`;
-  const studio = await studioBody(fresh, input, requestId, assets.map(a => a.assetId), settings.revision);
+  let studio: Awaited<ReturnType<typeof studioBody>>;
   let quote: Awaited<ReturnType<typeof prepareImageBillingQuote>>;
-  try { quote = await prepareImageBillingQuote(fresh.user.id, studio, undefined, undefined, undefined, 0, undefined, headless(fresh, requestId)); }
-  catch (error) { siteFailure(error); }
+  try {
+    studio = await studioBody(fresh, input, requestId, assets.map(a => a.assetId), settings.revision);
+    quote = await prepareImageBillingQuote(fresh.user.id, studio, undefined, undefined, undefined, 0, undefined, headless(fresh, requestId));
+  } catch (error) {
+    siteFailure(error);
+  }
   if (quote.estimatedCredits > maxCost) throw new CustomerApiError('COST_CEILING', '报价超过本次费用上限。', 409);
   const pricing: StoredPricing = { billingQuoteId: quote.billingQuoteId, billingMode: quote.billingMode, unitCredits: quote.unitCredits,
     estimatedCredits: quote.estimatedCredits, revision: settings.revision, pricingRevision: quote.pricingRevision,
@@ -184,11 +192,15 @@ export async function projectImageRequest(context: ApiContext, receipt: ApiImage
     const raw = publicImageTaskStatus(task.status);
     const status = raw === 'canceled' ? 'cancelled' : raw;
     const ready = studioTaskHasViewableOutput(task) && task.status === 'succeeded';
+    const reviewRequired = status === 'uncertain';
     return { index, status: ['queued', 'running', 'succeeded', 'failed', 'cancelled'].includes(status) ? status : 'running',
       content_url: ready ? `/api/v1/images/tasks/${receipt.id}/images/${index}/content` : null,
-      error: status === 'failed' ? task.error || '生成失败' : null };
+      review_required: reviewRequired,
+      error: reviewRequired ? '图片结果待核对，请保留原请求号。'
+        : status === 'failed' ? task.error || '生成失败' : null };
   });
   const done = images.every(image => TERMINAL.has(image.status));
+  const reviewRequired = !done && images.every(image => image.review_required || TERMINAL.has(image.status));
   const succeeded = images.filter(image => image.status === 'succeeded').length;
   const status = !done ? images.some(image => image.status === 'running') ? 'running' : 'queued'
     : succeeded === images.length ? 'succeeded' : succeeded ? 'partially_succeeded' : images.every(image => image.status === 'cancelled') ? 'cancelled' : 'failed';
@@ -199,7 +211,8 @@ export async function projectImageRequest(context: ApiContext, receipt: ApiImage
   return { id: receipt.id, request_id: receipt.request_id, agent_id: receipt.agent_id, status, images,
     ...(folder ? { folder_id: folder.id } : {}),
     fee_status: settled ? charged > 0 ? 'charged' : 'refunded' : 'reserved', reserved_points: receipt.reserved_points,
-    charged_points: settled ? charged : null, retry_after_seconds: done ? null : 5, resubmit_allowed: false,
+    charged_points: settled ? charged : null, retry_after_seconds: done || reviewRequired ? null : 5,
+    review_required: reviewRequired, resubmit_allowed: false,
     created_at: receipt.created_at.toISOString(),
     completed_at: done ? new Date(Math.max(...tasks.map(t => (t.finished_at ?? t.updated_at).getTime()))).toISOString() : null };
 }

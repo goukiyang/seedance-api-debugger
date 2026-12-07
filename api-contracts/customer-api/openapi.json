@@ -3258,6 +3258,11 @@
             "type": "number",
             "nullable": true
           },
+          "settlement_source": {
+            "type": "string",
+            "enum": ["archived_test_receipt"],
+            "description": "The original charge is recorded in an archived acceptance receipt instead of this account ledger."
+          },
           "content_url": {
             "type": "string",
             "nullable": true
@@ -3541,6 +3546,10 @@
                   "type": "string",
                   "nullable": true
                 },
+                "review_required": {
+                  "type": "boolean",
+                  "description": "This image is awaiting reconciliation. Keep the original request."
+                },
                 "error": {
                   "type": "string",
                   "nullable": true
@@ -3566,6 +3575,10 @@
           "retry_after_seconds": {
             "type": "integer",
             "nullable": true
+          },
+          "review_required": {
+            "type": "boolean",
+            "description": "No image is actively processing, and at least one image needs reconciliation. Stop automatic polling and keep the original request."
           },
           "resubmit_allowed": {
             "type": "boolean"

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { readCreditSummary } from '@/lib/credits/policy';
 import { budgetPeriod } from './contracts';
 import type { ApiTx } from './auth';
+import { archivedApiVideoCharge, readArchivedApiVideoCharges } from './tasks';
 
 type Client = ApiTx | typeof prisma;
 export async function reservationUsage(client: Client, customerId: string, day: string, month: string) {
@@ -11,12 +12,14 @@ export async function reservationUsage(client: Client, customerId: string, day: 
       CASE WHEN s.type = 'task_failed_refund' THEN 0 WHEN s.type = 'task_success_deduct' THEN ABS(s.amount) ELSE r.reserved_points END ELSE 0 END), 0) AS day_points,
       COALESCE(SUM(CASE WHEN r.customer_id = ${customerId} AND r.month_key = ${month} THEN
       CASE WHEN s.type = 'task_failed_refund' THEN 0 WHEN s.type = 'task_success_deduct' THEN ABS(s.amount) ELSE r.reserved_points END ELSE 0 END), 0) AS month_points,
-      COALESCE(SUM(CASE WHEN r.customer_id = ${customerId} AND s.type IS NULL THEN 1 ELSE 0 END), 0) AS active,
-      COALESCE(SUM(CASE WHEN s.type IS NULL AND EXISTS (
+      COALESCE(SUM(CASE WHEN r.customer_id = ${customerId} AND s.type IS NULL
+        AND (${archivedApiVideoCharge}) IS NULL THEN 1 ELSE 0 END), 0) AS active,
+      COALESCE(SUM(CASE WHEN s.type IS NULL AND (${archivedApiVideoCharge}) IS NULL AND EXISTS (
         SELECT 1 FROM ApiCustomer c JOIN User u ON u.id = c.user_id
         WHERE c.id = r.customer_id AND u.account_type = 'external'
       ) THEN 1 ELSE 0 END), 0) AS global_active
-    FROM ApiRequest r LEFT JOIN CreditLedger s ON s.related_task_id = r.task_id
+    FROM ApiRequest r JOIN VideoTask t ON t.id = r.task_id
+    LEFT JOIN CreditLedger s ON s.related_task_id = r.task_id
       AND s.type IN ('task_success_deduct', 'task_failed_refund')`);
   return { day: Number(rows[0].day_points), month: Number(rows[0].month_points), active: Number(rows[0].active), globalActive: Number(rows[0].global_active) };
 }
@@ -45,21 +48,30 @@ export async function publicUsage(context: { customer: ApiCustomer; user: { id: 
     orderBy: { id: 'desc' }, take: 51, include: { task: { select: { local_status: true, delivery_status: true,
       delivery_attempts: true, provider_task_id: true, error_code: true } } } });
   const settlements = await prisma.creditLedger.findMany({ where: { related_task_id: { in: records.map(r => r.task_id) }, type: { in: ['task_success_deduct', 'task_failed_refund'] } }, select: { related_task_id: true, type: true, amount: true } });
+  const settledTaskIds = new Set(settlements.map(ledger => ledger.related_task_id));
+  const archivedCharges = await readArchivedApiVideoCharges(records
+    .filter(record => record.task.local_status === 'succeeded' && !settledTaskIds.has(record.task_id)).map(record => record.id));
   return { balance_points: account?.balance ?? 0, frozen_points: creditSummary?.frozen_credits ?? account?.frozen_credits ?? 0,
     available_points: creditSummary?.available ?? Math.max(0, (account?.balance ?? 0) - (account?.frozen_credits ?? 0)), timezone: context.customer.timezone,
     day: period.day, month: period.month, day_used_points: usage.day, month_used_points: usage.month,
     day_remaining_points: internal || context.customer.daily_points == null ? null : Math.max(0, context.customer.daily_points - usage.day),
     month_remaining_points: internal || context.customer.monthly_points == null ? null : Math.max(0, context.customer.monthly_points - usage.month),
     active_requests: usage.active, storage_bytes: String(await storageUsage(prisma, context.customer.id)),
-    records: records.slice(0, 50).map(r => { const s = settlements.find(l => l.related_task_id === r.task_id); return {
+    records: records.slice(0, 50).map(r => {
+      const s = settlements.find(l => l.related_task_id === r.task_id);
+      const archivedCharge = archivedCharges.get(r.id);
+      return {
       id: r.id, request_id: r.request_id, agent_id: r.agent_id, key_id: r.key_id,
       status: r.task.local_status === 'submitted' && !r.task.provider_task_id ? 'submission_unconfirmed' : r.task.local_status,
       delivery_status: r.task.delivery_status,
       review_required: r.task.local_status === 'submitted' && !r.task.provider_task_id
         && (r.task.error_code === 'IP_SUBMISSION_UNCONFIRMED' || Date.now() - r.created_at.getTime() >= 5 * 60_000)
         || r.task.delivery_status === 'failed' && (r.task.delivery_attempts ?? 0) >= 6,
-      reserved_points: r.reserved_points, charged_points: s?.type === 'task_success_deduct' ? Math.abs(s.amount) : 0,
-      fee_status: s ? s.type === 'task_success_deduct' ? 'charged' : 'refunded' : 'reserved', created_at: r.created_at.toISOString() }; }),
+      reserved_points: r.reserved_points,
+      charged_points: s?.type === 'task_success_deduct' ? Math.abs(s.amount) : archivedCharge ?? 0,
+      fee_status: s ? s.type === 'task_success_deduct' ? 'charged' : 'refunded' : archivedCharge !== undefined ? 'charged' : 'reserved',
+      ...(archivedCharge !== undefined ? { settlement_source: 'archived_test_receipt' } : {}),
+      created_at: r.created_at.toISOString() }; }),
     next_cursor: records.length > 50 ? records[49].id : null,
     image_records: await imageUsageRecords(context.customer.id, context.user.id, agentId) };
 }

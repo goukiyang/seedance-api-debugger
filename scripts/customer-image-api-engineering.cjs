@@ -176,6 +176,35 @@ async function main() {
   const usage = await read(await call('GET', 'usage', key));
   assert.equal(usage.body.image_records[0].request_id, requestId);
 
+  phase = 'provider reconciliation on the original request';
+  await prisma.imageStudioTask.update({ where: { id: tasks[0].id }, data: { status: 'sr_rate_uncertain' } });
+  const mixed = await read(await call('GET', 'images/requests/' + requestId, key));
+  assert.equal(mixed.body.images.filter(image => image.review_required).length, 1);
+  assert.equal(mixed.body.review_required, false, 'Keep polling for the other active image');
+  assert.equal(mixed.body.retry_after_seconds, 5);
+  await prisma.imageStudioTask.update({ where: { id: tasks[1].id }, data: { status: 'rate_uncertain' } });
+  const review = await read(await call('GET', 'images/tasks/' + submitted.body.id, key));
+  assert.equal(review.body.id, submitted.body.id);
+  assert.equal(review.body.review_required, true);
+  assert.equal(review.body.retry_after_seconds, null);
+  assert.equal(review.body.resubmit_allowed, false);
+  assert.equal(review.body.fee_status, 'reserved');
+  assert.equal(review.body.charged_points, null);
+  assert.ok(review.body.images.every(image => image.review_required && image.content_url === null));
+  assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } }), 2);
+  assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_failed_refund' } }), 0);
+
+  phase = 'disabled route has a quote rejection';
+  const { IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY } = require('../src/lib/integrations/image-generation-defaults');
+  await prisma.platformSetting.create({ data: {
+    key: IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY,
+    value_json: JSON.stringify({ version: 1, revision: 1, models: { 'gpt-image-2': 'fluxport' } }),
+  } });
+  const unavailable = await read(await call('POST', 'images/quotes', key, { input, max_cost_points: 100 }));
+  assert.equal(unavailable.code, 409, JSON.stringify(unavailable));
+  assert.equal(unavailable.body.error.code, 'MODEL_UNAVAILABLE');
+  await prisma.platformSetting.delete({ where: { key: IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY } });
+
   phase = 'revocation';
   await revokeMemberApiKey(member.id, claimed.key.id);
   assert.equal((await call('GET', 'images/tasks/' + submitted.body.id, key)).status, 401);

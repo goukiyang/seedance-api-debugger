@@ -30,6 +30,8 @@ python3 client.py --state ./request.json --file ./reference.png --mime image/png
 
 创建真实视频还须显式传入 `X-Paid-Generation-Intent: user_authorized_real_provider` 和 `X-Paid-Generation-Reason: customer_authorized_video_generation`。仅在客户已授权实际扣费时发送；未声明会返回 `PAID_GENERATION_AUTH_REQUIRED`。查询、上传和报价不收费，也无需此声明。
 
+历史验收原单的查单和用量可返回 `settlement_source=archived_test_receipt`，表示 `charged_points` 源于原实扣回执。查阅该记录不会产生新的账户账目或占用活动任务额度。
+
 提交超时先 `GET /api/v1/video/requests/:requestId`，只查原号。404 仅表示当前未找到，不证明请求不会迟到，不允许据此换号重发。`submission_unconfirmed` 表示可能已受理，保留原号及冻结费用，不自动退款或重发。原提交未明确结束时，不更换报价或请求号。明确拒绝回执给出 retry=`same_request` 或 `new_quote` 时，修正原因后沿同一原请求号和标准化输入继续。只有后一种需要新报价。
 
 任务 `status`、`delivery_status`、`fee_status` 是三个独立事实。上游生成成功不等于本站文件已保存；仅 `delivery_status=ready` 才有下载地址、字节数及 SHA-256。查询返回 `retry_after_seconds`，未完成通常 10 秒。429 响应同时带 `Retry-After: 60`，应遵守较长等待时间。`review_required=true` 时停止自动轮询。`delivery_status=failed` 且 `delivery_retryable=true` 可用 `POST /api/v1/video/tasks/:id/recover-delivery` 请求一次原成品恢复，费用仍看 `fee_status`。
@@ -119,7 +121,7 @@ W08 未开始。发布前必须增量应用新表，备份现有数据库和私�
 
 `billing_mode=actual` 的型号按实际用量结算：受理时按报价冻结，完成后以 `charged_points` 为准，多退少补都在站内账本里完成。报价是一次性的：一份报价只能受理一个原请求号，换号需要重新报价。提交真实生成同样须带 `X-Paid-Generation-Intent: user_authorized_real_provider` 与 `X-Paid-Generation-Reason: customer_authorized_image_generation`。
 
-任务状态：`queued / running / succeeded / partially_succeeded / failed / cancelled`。每张图有自己的 `status` 与 `content_url`，部分成功时只对成功的图扣点。提交超时只查 `GET /api/v1/images/requests/{原请求号}`，不换号重发。
+任务状态：`queued / running / succeeded / partially_succeeded / failed / cancelled`。每张图有自己的 `status`、`content_url` 与 `review_required`。单张待核对时仍可继续等待同批正在处理的图片。任务级 `review_required=true` 时停止自动轮询，保留同一请求号按需查询。是否已结算看 `fee_status`，部分成功时只对成功的图扣点。提交超时也只查 `GET /api/v1/images/requests/{原请求号}`，不换号重发。
 
 完整可恢复示例：[image_client.py](image_client.py)（仅 Python 标准库，运行即可能产生真实费用）。
 

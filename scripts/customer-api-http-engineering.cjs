@@ -390,6 +390,31 @@ async function main() {
   signed.searchParams.delete('signature');
   assert.equal((await providerMedia.GET(new Request(signed), { params: { id: assetId } })).status, 404);
 
+  phase = 'archived charge uses the original record and no active slot';
+  const activeBeforeArchive = (await read(await call('GET', 'usage', winner.key))).body.active_requests;
+  const archivedTask = await prisma.videoTask.create({ data: {
+    provider: 'volcengine', model: 'seedance-2.5-ip', generation_mode: 'text_to_video', prompt: 'Archived fixture',
+    user_id: member.id, source_type: 'customer_api', source_request_id: 'archived-fixture',
+    source_metadata_json: JSON.stringify({ archived_api_test_receipt: true }),
+    local_status: 'succeeded', delivery_status: 'succeeded', actual_cost: 2.7, completed_at: new Date(),
+  } });
+  const archivedReceipt = await prisma.apiRequest.create({ data: {
+    customer_id: receipt.customer_id, key_id: receipt.key_id, agent_id: receipt.agent_id,
+    task_id: archivedTask.id, request_id: 'archived-fixture', quote_id: receipt.quote_id, credential_id: receipt.credential_id,
+    fingerprint: 'archived-fixture', reserved_points: 2.7, output_reserved_bytes: 0n,
+    day_key: receipt.day_key, month_key: receipt.month_key, timezone: receipt.timezone,
+  } });
+  const archivedByRequest = await read(await call('GET', 'video/requests/' + archivedReceipt.request_id, winner.key));
+  assert.equal(archivedByRequest.body.charged_points, 2.7);
+  assert.equal(archivedByRequest.body.fee_status, 'charged');
+  assert.equal(archivedByRequest.body.settlement_source, 'archived_test_receipt');
+  const usageWithArchive = await read(await call('GET', 'usage', winner.key));
+  assert.equal(usageWithArchive.body.active_requests, activeBeforeArchive);
+  assert.equal(usageWithArchive.body.records.find(record => record.id === archivedReceipt.id).charged_points, 2.7);
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: archivedTask.id } }), 0);
+  await prisma.apiRequest.delete({ where: { id: archivedReceipt.id } });
+  await prisma.videoTask.delete({ where: { id: archivedTask.id } });
+
   phase = 'original replay and private delivery';
   const replay = await read(await call('POST', 'video/tasks', winner.key, winner.body, winner.id));
   assert.equal(replay.body.id, accepted.id);

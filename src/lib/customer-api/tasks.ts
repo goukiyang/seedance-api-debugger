@@ -1,9 +1,29 @@
-import type { ApiRequest } from '@prisma/client';
+import { Prisma, type ApiRequest } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isTaskHiddenFromRegularUsers, USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { CustomerApiError, recheckApiContext, type ApiContext, type ApiTx } from './auth';
 import { apiOutputFile } from './output';
 import { apiFolderAssignmentKey, resolveApiAssetFolders } from './asset-folders';
+
+// The original acceptance charge was recorded outside this database.
+export const archivedApiVideoCharge = Prisma.sql`CASE WHEN t.local_status = 'succeeded'
+  AND t.source_type = 'customer_api' AND t.source_request_id = r.request_id
+  AND t.user_id = (SELECT user_id FROM ApiCustomer WHERE id = r.customer_id)
+  AND t.actual_cost > 0 AND t.frozen_cost IS NULL AND t.credit_freeze_snapshot IS NULL
+  AND json_type(CASE WHEN json_valid(t.source_metadata_json) THEN t.source_metadata_json END,
+    '$.archived_api_test_receipt') = 'true'
+  THEN t.actual_cost END`;
+
+export async function readArchivedApiVideoCharges(receiptIds: string[]) {
+  if (!receiptIds.length) return new Map<string, number>();
+  const rows = await prisma.$queryRaw<Array<{ id: string; points: number | null }>>(Prisma.sql`
+    SELECT r.id, ${archivedApiVideoCharge} AS points
+    FROM ApiRequest r JOIN VideoTask t ON t.id = r.task_id
+    WHERE r.id IN (${Prisma.join(receiptIds)})`);
+  const charges = new Map<string, number>();
+  for (const row of rows) if (row.points !== null) charges.set(row.id, row.points);
+  return charges;
+}
 
 export async function ownApiTask(context: ApiContext, id: string) {
   const receipt = await prisma.apiRequest.findFirst({ where: { id, customer_id: context.customer.id } });
@@ -20,6 +40,8 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
   }
   const settlement = await prisma.creditLedger.findFirst({ where: { related_task_id: task.id, user_id: context.user.id,
     type: { in: ['task_success_deduct', 'task_failed_refund'] } }, select: { type: true, amount: true } });
+  const archivedCharge = !settlement && task.local_status === 'succeeded'
+    ? (await readArchivedApiVideoCharges([receipt.id])).get(receipt.id) : undefined;
   const ready = task.local_status === 'succeeded' ? await apiOutputFile(task.id).catch(() => null) : null;
   const status = ['succeeded', 'failed', 'cancelled', 'canceled'].includes(task.local_status)
     ? task.local_status === 'canceled' ? 'cancelled' : task.local_status
@@ -34,8 +56,10 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
     ...(folder ? { folder_id: folder.id } : {}),
     delivery_status: ready ? 'ready' : deliveryFailed ? 'failed' : status === 'succeeded' ? 'pending' : 'not_ready',
     delivery_retryable: deliveryFailed && !receipt.delivery_recovery_used && Boolean(task.result_video_url),
-    fee_status: settlement ? settlement.type === 'task_success_deduct' ? 'charged' : 'refunded' : 'reserved',
-    reserved_points: receipt.reserved_points, charged_points: settlement ? settlement.type === 'task_success_deduct' ? Math.abs(settlement.amount) : 0 : null,
+    fee_status: settlement ? settlement.type === 'task_success_deduct' ? 'charged' : 'refunded' : archivedCharge !== undefined ? 'charged' : 'reserved',
+    reserved_points: receipt.reserved_points,
+    charged_points: settlement ? settlement.type === 'task_success_deduct' ? Math.abs(settlement.amount) : 0 : archivedCharge ?? null,
+    ...(archivedCharge !== undefined ? { settlement_source: 'archived_test_receipt' } : {}),
     content_url: ready ? `/api/v1/video/tasks/${receipt.id}/content` : null,
     content_bytes: ready?.bytes ?? null, content_sha256: ready?.sha256 ?? null,
     retry_after_seconds: ready || deliveryFailed || submissionNeedsReview || ['failed', 'cancelled'].includes(status) ? null : 10,

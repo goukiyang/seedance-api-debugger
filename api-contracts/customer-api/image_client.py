@@ -163,7 +163,7 @@ def main():
             raise
         state['task_id'] = task['id']
         save()
-        if task['completed_at']:
+        if task['completed_at'] or task.get('review_required'):
             args.output_dir.mkdir(parents=True, exist_ok=True)
             saved = 0
             for image in task['images']:
@@ -184,6 +184,9 @@ def main():
                 print('Downloaded:', target)
             print(f"Task {task['status']}: {saved}/{len(task['images'])} images; fee {task['fee_status']}"
                   + (f", charged {task['charged_points']} points" if task['charged_points'] is not None else ''))
+            if task.get('review_required'):
+                print('The provider result needs review. Keep this state to query the same request.')
+                return 2
             return 0 if saved else 1
         time.sleep(max(5, task.get('retry_after_seconds') or 5))
     raise SystemExit('Polling stopped after 30 minutes; request and fees are not cancelled. Run with the same state to query again.')
