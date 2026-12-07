@@ -2,7 +2,7 @@
 // It loads TypeScript sources, so it runs itself under the same runtime as the .ts tests when started with plain node.
 if (!process.env.SD2_IMAGE_API_TEST_CHILD) {
   const { status } = require('node:child_process').spawnSync(process.execPath,
-    ['--require', './scripts/server-runtime.cjs', '--import', 'tsx', __filename, ...process.argv.slice(2)],
+    ['--require', './scripts/server-runtime.cjs', '--import', 'tsx', __filename],
     { stdio: 'inherit', env: { ...process.env, SD2_IMAGE_API_TEST_CHILD: '1' } });
   process.exit(status ?? 1);
 }
@@ -205,15 +205,23 @@ async function main() {
   assert.equal(unavailable.body.error.code, 'MODEL_UNAVAILABLE');
   await prisma.platformSetting.delete({ where: { key: IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY } });
 
-  // The upload path needs a real private data mount on Linux.
-  if (process.argv.includes('--private-reference')) {
+  // Use a separate runtime prepared by the existing root-owned pricing fixture bootstrap.
+  if (process.env.SD2_IMAGE_API_REFERENCE_FIXTURE) {
     phase = 'private upload reference';
-    const runtime = fs.mkdtempSync(path.join(root, '.image-api-reference-'));
+    const runtime = fs.realpathSync(process.env.SD2_IMAGE_API_REFERENCE_FIXTURE);
+    assert.ok(runtime.startsWith(path.join(fs.realpathSync(root), '.role-tests') + path.sep));
+    const fixture = JSON.parse(fs.readFileSync(path.join(runtime, 'g19-bootstrap.json'), 'utf8'));
+    assert.equal(fixture.candidateRoot, fs.realpathSync(root));
+    assert.equal(fixture.fixtureRoot, runtime);
     try {
-      fs.mkdirSync(path.join(runtime, 'storage', 'verified-uploads'), { recursive: true, mode: 0o700 });
-      fs.mkdirSync(path.join(runtime, 'public', 'uploads'), { recursive: true });
-      for (const entry of ['scripts', 'prisma']) fs.symlinkSync(path.join(root, entry), path.join(runtime, entry));
       process.chdir(runtime);
+      const { capturePricingWorkerCapability, renewPricingWorkerCapability } = require('../src/lib/pricing/runtime');
+      await renewPricingWorkerCapability(prisma, capturePricingWorkerCapability(fixture.source));
+      const { privateCredentialVersion } = require('../src/lib/security/private-prompt-send.server');
+      const policy = JSON.parse(fs.readFileSync(policyFile, 'utf8'));
+      policy.destinations = [{ endpoint: 'https://fixture.invalid/v1/images/edits', provider: 'ai_media_vip',
+        credentialVersion: privateCredentialVersion('ai_media_vip', 'synthetic-not-a-credential'), models: ['gpt-image-2'] }];
+      write(policyFile, policy);
       const png = await require('sharp')({ create: { width: 1024, height: 1024, channels: 3, background: 'red' } }).png().toBuffer();
       const upload = await read(await call('POST', 'assets/uploads', key, { request_id: 'fixture-private-reference-upload',
         sha256: createHash('sha256').update(png).digest('hex'), size_bytes: png.length, mime_type: 'image/png', file_name: 'reference.png' }));
@@ -232,13 +240,13 @@ async function main() {
       const accepted = await read(await call('POST', 'images/tasks', key, { quote_id: refQuote.body.id, input: refQuote.body.input }, refRequest));
       assert.equal(accepted.code, 202, JSON.stringify(accepted));
       const { processStudioTask } = require('../src/lib/image-studio/worker');
-      await processStudioTask(async ({ images }) => {
+      assert.equal(await processStudioTask(async ({ images }) => {
         assert.equal(images.length, 1);
         const pixels = await require('sharp')(images[0].bytes).raw().toBuffer();
         assert.deepEqual(pixels.subarray(0, 3), Buffer.from([255, 0, 0]));
         const generated = await require('sharp')({ create: { width: 1024, height: 1024, channels: 3, background: 'blue' } }).png().toBuffer();
         return { images: [generated.toString('base64')], usage: null };
-      });
+      }), true, 'The isolated worker must claim the accepted task');
       const result = await read(await call('GET', 'images/requests/' + refRequest, key));
       assert.equal(result.body.status, 'succeeded', JSON.stringify(result));
       assert.equal(result.body.charged_points, 3);
@@ -248,7 +256,6 @@ async function main() {
       console.log('PASS private reference upload through the actual image API and worker, single settlement, result download and owner check.');
     } finally {
       process.chdir(root);
-      fs.rmSync(runtime, { recursive: true, force: true });
     }
   }
 
