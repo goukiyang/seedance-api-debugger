@@ -446,8 +446,8 @@ export default {
     "current": "62bee13d05dfe4a7d9b644dbd384a5a6de0bfdd499f4c7f53696da8288ecaa4f"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "899c9293d8ffd7a8dc5fbf5778df29c8df25b5b8a6026cce65784eb8125f034f",
-    "current": "6101f08f816e79d6fcc4af245c36a92a9abd39830392526a6361df6c8609e246"
+    "previous": "6101f08f816e79d6fcc4af245c36a92a9abd39830392526a6361df6c8609e246",
+    "current": "1c0e8d60104040b7676bd3e5fc20f1ca2a38b290a05ee094677f850a34366f4d"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
