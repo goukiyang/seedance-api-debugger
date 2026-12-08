@@ -148,18 +148,37 @@ function brightestGreen(r: number, g: number, b: number) {
 
 function isPurple(r: number, g: number, b: number) { return b > r + 25 && r > g + 15; }
 
-function surfaceSamples(src: Buffer, indices: Int32Array, plateDistance: Uint16Array, greenDistance: Uint16Array, scale: number) {
+function smoothstep(value: number) {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+}
+
+function surfaceMatch(r: number, g: number, b: number, red: number, green: number, blue: number, border: number) {
+  // Match a tinted edge in all three channels. Purple ringing still
+  // belongs to the box face when its hue agrees with the sampled surface.
+  const dg = 250 - green, db = 40 - blue;
+  const mix = Math.max(0, Math.min(1, ((red - r) * red + (g - green) * dg + (b - blue) * db)
+    / (red * red + dg * dg + db * db)));
+  const mismatch = Math.max(Math.abs(r - red * (1 - mix)), Math.abs(g - green - dg * mix),
+    Math.abs(b - blue - db * mix));
+  const tolerance = isPurple(red, green, blue) && isPurple(r, g, b) ? 56 : 36 + 20 * border;
+  return 1 - smoothstep((mismatch - tolerance) / 18);
+}
+
+function surfaceSamples(src: Buffer, indices: Int32Array, plateDistance: Uint16Array, greenDistance: Uint16Array, scale: number, cleanupRadius: number) {
   const ring: number[] = [];
   let nearPurple = 0, nearSamples = 0;
   const histogram = new Int32Array(216);
+  const sampleStart = Math.max(11 * scale, cleanupRadius + 2 * scale);
+  const sampleEnd = Math.max(32 * scale, sampleStart + 16 * scale);
   for (let i = 0; i < indices.length; i++) {
-    if (plateDistance[i] > 32 * scale || greenDistance[i] <= 8 * scale) continue;
+    if (plateDistance[i] > sampleEnd || greenDistance[i] <= 8 * scale) continue;
     const j = indices[i], r = src[j], g = src[j + 1], b = src[j + 2];
     if (plateDistance[i] <= 18 * scale) {
       nearPurple += Number(isPurple(r, g, b));
       nearSamples++;
     }
-    if (greenDistance[i] > 11 * scale) {
+    if (plateDistance[i] > sampleStart && greenDistance[i] > 11 * scale) {
       ring.push(i);
       histogram[Math.floor(r / 48) * 36 + Math.floor(g / 48) * 6 + Math.floor(b / 48)]++;
     }
@@ -244,7 +263,11 @@ async function paintPlate(src: Buffer, result: Buffer, key: Uint8Array, labels: 
   if (!Number.isFinite(fitted.area) || fitted.width < 4 || fitted.height < 4) return false;
   const plateDistance = distances(width, height, i => labels[indices[i] / 4] === plate.id);
   const greenDistance = distances(width, height, i => key[indices[i] / 4] > 12);
-  const samples = surfaceSamples(src, indices, plateDistance, greenDistance, scale);
+  // Keep the original fixture margin at native scale. Larger model images
+  // have proportionally wider shadow and resampling halos.
+  const cleanupRadius = 9 + 17 * (scale - 1);
+  const cleanupFeather = 5 * scale;
+  const samples = surfaceSamples(src, indices, plateDistance, greenDistance, scale, cleanupRadius);
   if (!samples.length) return false;
 
   const radius = Math.round(25 * scale);
@@ -260,7 +283,10 @@ async function paintPlate(src: Buffer, result: Buffer, key: Uint8Array, labels: 
     }).sort();
     const median = sampleValues[Math.floor(sampleValues.length / 2)];
     smooth(values, width, height, radius);
-    return values.map((value, i) => weights[i] < 0.001 ? median : value / weights[i]);
+    return values.map((value, i) => {
+      const weight = weights[i];
+      return weight > 0 ? median + (value / weight - median) * smoothstep(weight / 0.025) : median;
+    });
   });
   const ink = samples.reduce((sum, i) => sum + src[indices[i] + 1], 0) / samples.length > 120 ? purpleInk : whiteInk;
   const art = await getLogo(fitted.width / fitted.height > 2 ? 'lockup' : 'symbol');
@@ -273,31 +299,38 @@ async function paintPlate(src: Buffer, result: Buffer, key: Uint8Array, labels: 
   const artX = fitted.left + (fitted.width - art.width * fit) / 2;
   const artY = fitted.top + (fitted.height - art.height * fit) / 2;
 
-  const rim = new Float32Array(indices.length);
-  for (let i = 0; i < indices.length; i++) {
-    const j = indices[i];
-    if (plateDistance[i] <= 9 * scale && src[j + 1] > src[j] * 0.86 && src[j + 2] < 150 && src[j] > 150) rim[i] = 1;
-  }
-  const softenedRim = smooth(rim.slice(), width, height, Math.max(1, Math.round(scale)));
   for (let i = 0; i < indices.length; i++) {
     const distance = plateDistance[i];
-    if (distance > 9 * scale) continue;
+    if (distance >= cleanupRadius) continue;
     const j = indices[i], x = i % width, y = Math.floor(i / width);
     const green = key[j / 4] / 255;
-    const blend = Math.max(distance <= 4 * scale ? Math.min(1, green * 3) : 0, rim[i] * softenedRim[i]);
+    const greenMatte = distance <= 4 * scale ? Math.min(1, green * 3) : 0;
+    const u = x * fitted.cos + y * fitted.sin - fitted.left;
+    const v = -x * fitted.sin + y * fitted.cos - fitted.top;
+    const edgeDistance = Math.min(Math.abs(u), Math.abs(u - fitted.width), Math.abs(v), Math.abs(v - fitted.height));
+    // Use a wider tolerance for dark fringes along the fitted plate
+    // perimeter. Other edges, including occlusions, use the default tolerance.
+    const border = 1 - smoothstep((edgeDistance - 4 * scale) / (3 * scale));
+    const surfaceMatte = (1 - smoothstep((distance - cleanupRadius + cleanupFeather) / cleanupFeather))
+      * surfaceMatch(src[j], src[j + 1], src[j + 2], backdrop[0][i], backdrop[1][i], backdrop[2][i], border);
+    const blend = Math.max(greenMatte, surfaceMatte);
     if (blend > 0) {
+      // Shadow cleanup can extend onto the surface. Ink stays in the
+      // confidently green part of the plate, away from mixed foreground edges.
+      const inkMatte = greenMatte * smoothstep((green - 0.73) / 0.25);
       let cover = 0;
-      for (const dx of [-1 / 3, 0, 1 / 3]) for (const dy of [-1 / 3, 0, 1 / 3]) {
-        const u = (x + dx) * fitted.cos + (y + dy) * fitted.sin;
-        const v = -(x + dx) * fitted.sin + (y + dy) * fitted.cos;
-        cover += opacity(stamp, (u - artX) * 2, (v - artY) * 2) / 9;
+      if (inkMatte > 0) {
+        for (const dx of [-1 / 3, 0, 1 / 3]) for (const dy of [-1 / 3, 0, 1 / 3]) {
+          const u = (x + dx) * fitted.cos + (y + dy) * fitted.sin;
+          const v = -(x + dx) * fitted.sin + (y + dy) * fitted.cos;
+          cover += opacity(stamp, (u - artX) * 2, (v - artY) * 2) * inkMatte / 9;
+        }
       }
       for (let channel = 0; channel < 3; channel++) {
-        const paint = backdrop[channel][i] * (1 - cover) + ink[channel] * cover;
-        result[j + channel] = Math.round(result[j + channel] * (1 - blend) + paint * blend);
+        result[j + channel] = Math.round(result[j + channel] * (1 - blend) + backdrop[channel][i] * (blend - cover) + ink[channel] * cover);
       }
     }
-    if (distance <= 7 * scale) result[j + 1] = Math.min(result[j + 1], Math.max(result[j], result[j + 2]) + 4);
+    if (green > 0 && distance <= 7 * scale) result[j + 1] = Math.min(result[j + 1], Math.max(result[j], result[j + 2]) + 4);
   }
   return true;
 }
