@@ -1,3 +1,4 @@
+import { greenPlatePrompt } from './green-plate-settings';
 import { resolveUiTaskSource } from '@/lib/ui-design/task-source';
 import { headlessFingerprint, resolveCustomerApiStudioSource, type StudioHeadlessSource } from './headless-source';
 import { releaseWorkerKey } from './process-provenance';
@@ -718,7 +719,9 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
           : sharedDefinition?.context ?? workspace?.context ?? ''),
     } : null;
     const effectiveTemplatePrompt = currentText ? currentText.prompt : restored ? restored.templatePrompt : sharedDefinition?.templatePrompt;
+    const greenPlate = sharedDefinition?.greenPlate;
     if (sharedDefinition || restored || currentText?.prompt !== undefined) input.prompt = [effectiveTemplatePrompt, personalPrompt].filter(Boolean).join('\n\n本次个人要求：\n');
+    if (greenPlate) input.prompt = [input.prompt, greenPlatePrompt].filter(Boolean).join('\n\n');
     const reproduceFromTaskId = restored?.source.id || (sharedUse ? undefined : input.reproduceFromTaskId || (!input.draft ? workspace?.reproduce_task_id : undefined));
     const contextMode = input.taskSettings?.mode ?? sharedDefinition?.reproduction?.taskSettings?.mode ?? 'historical';
     if (input.taskSettings?.mode === 'historical' && !input.taskSettings.sourceTaskId && !reproduceFromTaskId && !sharedDefinition?.reproduction) {
@@ -1268,6 +1271,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     const snapshot = JSON.stringify({
       version: 1,
       personalPrompt,
+      ...(greenPlate ? { greenPlate } : {}),
       ...(uiSource ? { uiDesign: { version: 1, requestId: uiSource.job.id, workspaceId: uiSource.job.workspaceId, frameId: uiSource.job.frameId, runId: uiSource.job.runId, inputHash: uiSource.job.inputHash, references: uiSource.job.references } } : {}),
       ...(apiSource ? { customerApi: apiSource.snapshot } : {}),
       ...(characterLabPlanId ? { characterLab: { version: 1, planId: characterLabPlanId,

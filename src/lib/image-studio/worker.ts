@@ -15,7 +15,7 @@ import type { ImageStudioTask } from '@prisma/client';
 import { beginStudioRequest, recordStudioResponse, createStudioBase64Delivery, createStudioDelivery, readStudioDelivery, downloadStudioDelivery,
   discardStudioDelivery, studioDeliveryCanRetry, studioDeliveryStatus, cleanupStudioDeliveries, updateStudioDelivery, type StudioDelivery,
   createStudioAsyncReceipt, readStudioAsyncReceipt, updateStudioAsyncReceipt, readStudioRequestReceipt, resetStudioAsyncDelivery, setStudioUnsentRequestState, type StudioAsyncReceipt } from './delivery';
-import { prepareStudioOutput } from './output';
+import { prepareStudioTaskDelivery } from './output';
 import { imageBillingScope } from './billing-scope';
 import { parseImageBillingContract } from './billing-contract';
 import { imageBillingReady } from './billing-readiness';
@@ -160,7 +160,7 @@ async function executeStudioTask(task: ImageStudioTask, generate: typeof request
       async value => { observedValidation = value; if (delivery) await updateStudioDelivery(delivery, { validation: value }); });
     stage = 'save'; await assertLease();
     if (delivery) await updateStudioDelivery(delivery, { phase: 'save', validation });
-    const preparedAsset = await prepareStudioOutput(png, task, validation, assertLease);
+    const preparedAsset = await prepareStudioTaskDelivery(original, png, task, validation, assertLease, taskSignal);
     stage = 'settle'; await assertLease();
     const deliveryStatus = await studioDeliveryStatus(task);
     const finished = await finishStudioTask(task, 'succeeded', { preparedAsset,
@@ -460,7 +460,7 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
       async value => { observedValidation = value; if (delivery) await updateStudioDelivery(delivery, { validation: value }); });
     stage = 'save'; await assertLease();
     if (delivery) await updateStudioDelivery(delivery, { phase: 'save', validation });
-    const preparedAsset = await prepareStudioOutput(png, task, validation, assertLease);
+    const preparedAsset = await prepareStudioTaskDelivery(original, png, task, validation, assertLease, taskSignal);
     stage = 'settle'; await assertLease();
     const deliveryStatus = await studioDeliveryStatus(task);
     const finished = await finishStudioTask(task, 'succeeded', { preparedAsset,

@@ -1,3 +1,4 @@
+import { readStudioGreenPlateRecipe, saveStudioGreenPlateRecipe, StudioGreenPlateConfigurationError, type StudioGreenPlateRecipe } from './green-plate-settings';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseStudioCurrentInputs } from './current-inputs';
 import type { ImageStudioPreset, Prisma } from '@prisma/client';
@@ -73,6 +74,7 @@ export type SharedStudioDefinition = {
   // Server-only execution input. Public definitions never expose source skills.
   skills?: SkillSnapshot[];
   reproduction?: SharedStudioReproduction;
+  greenPlate?: StudioGreenPlateRecipe;
 };
 export const studioBindingKey = (moduleId: string) => `studio_shared_binding_v1:${moduleId}`;
 export const studioPublisherKey = (presetId: string) => `studio_shared_publisher_v1:${presetId}`;
@@ -128,6 +130,7 @@ function sharedRatio(value: unknown) {
 }
 function normalizeSharedError(error: unknown) {
   if (error instanceof StudioAssetProtectionError) return new StudioSharingError('参考图片权限暂时无法确认', 503, 'read-unavailable');
+  if (error instanceof StudioGreenPlateConfigurationError) return new StudioSharingError(error.message, 409, 'dependency-invalid');
   if (error instanceof StudioFixedReferenceError || error instanceof StudioReferencePolicyError || error instanceof StudioStyleError) {
     if (![400, 403, 404, 409].includes(error.status)) return new StudioSharingError('暂时无法读取模板依赖，请稍后重试', 503, 'read-unavailable');
     return new StudioSharingError(error.message, error.status, 'dependency-invalid');
@@ -240,7 +243,8 @@ async function resolveSharedStudioDefinitionInternal(user: ImageStudioIdentity, 
         styles.groups.map(group => [group.id, group.revision])]) };
     const defaults = { ...root.definition.generationDefaults, ...copy.parameters };
     const contentIntent = generationIntent(presetId, [root.definition.generationIntent || root.definition.intent, copy.parameters, styles.groups, styles.references]);
-    const definition = { ...root.definition, intent, generationIntent: contentIntent, name: storedSource.name, groupName: storedSource.group_name || '未分组',
+    const { greenPlate: _rootGreenPlate, ...rootDefinition } = root.definition;
+    const definition = { ...rootDefinition, intent, generationIntent: contentIntent, name: storedSource.name, groupName: storedSource.group_name || '未分组',
       generationDefaults: defaults, sourceRevision: storedSource.updated_at.toISOString(), styleGroupIds: copy.styleGroupIds,
       styleGroups: styles.groups, styleReferences: styles.references };
     transferPrivateOrigins(root.definition, definition, ['prompt', 'templatePrompt', 'context']);
@@ -342,14 +346,16 @@ async function resolveSharedStudioDefinitionData(actor: ImageStudioIdentity, sou
   const sourceRevision = source.updated_at.toISOString();
   const context = reproduction?.moduleContext ?? source.context;
   const generationAssets = Array.from(new Set([...templateReferenceIds, ...fixedReferences.map(ref => ref.assetId), ...styles.references.map(ref => ref.assetId)])).sort();
+  const greenPlate = await readStudioGreenPlateRecipe(client, source.owner_id, source.id);
   const contentIntent = generationIntent(presetId, { ownerId: source.owner_id, prompt: source.prompt, context, generationDefaults,
-    templateReferenceIds, fixedReferences, styleGroupIds, styles: styles.groups, ...(skills.length ? { skills } : {}), reproduction,
+    templateReferenceIds, fixedReferences, styleGroupIds, styles: styles.groups, ...(skills.length ? { skills } : {}), reproduction, ...(greenPlate ? { greenPlate } : {}),
     assets: generationAssets.map(id => { const asset = byId.get(id)!;
       return [asset.id, asset.owner_id, asset.status, asset.type, asset.hash, asset.original_url, asset.width, asset.height]; }) });
   const definition: SharedStudioDefinition = { intent, generationIntent: contentIntent, sourceOwnerId: source.owner_id, sourceRevision, name: source.name,
     groupName: source.group_name || '未分组', bannerAssetId: source.banner_asset_id, prompt: source.prompt, templatePrompt: source.prompt,
     context, generationDefaults, templateReferenceIds, referencePolicy, fixedReferences, styleGroupIds, styleGroups: styles.groups,
-    styleReferences: styles.references, ...(skills.length ? { skills } : {}), ...(reproduction ? { reproduction } : {}) };
+    styleReferences: styles.references, ...(skills.length ? { skills } : {}), ...(reproduction ? { reproduction } : {}),
+    ...(greenPlate ? { greenPlate } : {}) };
   transferPrivateOrigins(source, definition, ['prompt', 'context']);
   transferPrivateFieldOrigin(source, 'prompt', definition, 'templatePrompt');
   if (reproduction) transferPrivateFieldOrigin(reproduction, 'moduleContext', definition, 'context');
@@ -1167,6 +1173,13 @@ export async function publishSharedStudioModule(user: ImageStudioIdentity, modul
       const scope = input.scope === 'creator' ? 'creator' : actor.role === 'admin' ? 'admin' : 'creator';
       if (input.scope === 'admin' && actor.role !== 'admin') throw new StudioSharingError('没有管理员模板保存权限', 403);
       await tx.imageStudioPreset.create({ data: writePrivateStudioDefinition('image-preset', { id: presetId, owner_id: actor.id, scope, ...data }, base) });
+    }
+    if (has(input, 'greenPlate')) {
+      try { await saveStudioGreenPlateRecipe(tx, actor.id, presetId, input.greenPlate); }
+      catch (error) {
+        if (error instanceof StudioGreenPlateConfigurationError) throw new StudioSharingError(error.message, 400);
+        throw error;
+      }
     }
     await setStudioPresetFixedReferences(actor.id, presetId, fixedReferences, tx);
     await setStudioPresetReferencePolicy(actor.id, presetId, referencePolicy, templateIds, tx);
