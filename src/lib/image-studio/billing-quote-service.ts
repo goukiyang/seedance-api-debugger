@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import {
   getImageGenerationSettingsForModel,
   captureImageGenerationChannel,
+  assertImageModelAccess,
   isMuskImageGenerationChannel,
   resolveImageGenerationChannelSnapshot,
   type ImageGenerationResolvedSettings,
@@ -186,6 +187,7 @@ async function prepareImageBillingQuoteOnce(owner: string, body: Record<string, 
   const requestedChannelId = imageChannel?.channelId
     || (typeof body.channelId === 'string' && body.channelId !== 'original' ? body.channelId : undefined);
   const settings = (await withImagePricing(await resolveQuoteSettings(base.model, imageChannel, requestedChannelId), base.model, prisma, base)).settings;
+  await assertImageModelAccess(settings, base.model);
   const quoteSpecifications = { quality: String(task.quality),
     resolution: typeof taskSnapshot.resolution === 'string' ? taskSnapshot.resolution : undefined,
     ratio: typeof taskSnapshot.aspectRatio === 'string' ? taskSnapshot.aspectRatio : undefined };

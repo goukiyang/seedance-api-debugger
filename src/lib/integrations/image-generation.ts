@@ -7,6 +7,7 @@ import { imageBillingScope } from '@/lib/image-studio/billing-scope';
 import { parsePrivateCredentials, stringifyPrivateCredentials } from '@/lib/security/private-credentials.server';
 import { isPrivatePromptError } from '@/lib/security/private-prompts.server';
 import { privateCredentialFetch } from '@/lib/security/private-prompt-send.server';
+import { fluxPortImageModelAccess } from './fluxport-image-models';
 import { createHash, randomUUID } from 'node:crypto';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { imageOutputSize, normalizeImageResolution, assertImageResolutionSupported, isGeminiImageModel, isValidImageDimension, supportsStudioFourToOne } from '@/lib/image-generation/resolution';
@@ -1882,6 +1883,28 @@ export async function getManagedImageGenerationChannels(
   return managed;
 }
 
+export async function assertImageModelAccess(
+  settings: ImageGenerationResolvedSettings, model: string, confirmingDefault = false,
+) {
+  const access = await fluxPortImageModelAccess(settings.base_url, settings.api_key,
+    settings.modelCapabilities[model as ImageStudioModel]?.upstreamModel || model);
+  if (access === 'missing') {
+    throw new ImageGenerationChannelError('此供应商 Key 未开通该图片型号，尚未受理', 409, 'image_channel_model_not_enabled');
+  }
+  if (confirmingDefault && access === 'unverified') {
+    throw new ImageGenerationChannelError('暂时无法核对供应商 Key 的型号权限，原线路设置已保留', 409, 'image_channel_access_unverified');
+  }
+}
+
+export async function assertImageDefaultPriced(client: Prisma.TransactionClient, model: ImageStudioModel, channelId: string) {
+  const { getPricingImageChannelOptions } = await import('@/lib/pricing/image');
+  const options = await getPricingImageChannelOptions(client);
+  const target = options.items.find(item => item.id === channelId)?.models[model];
+  if (!target?.ready) {
+    throw new ImageGenerationChannelError(target?.disabledReason || '请先确认此线路的型号、规格和费率', 409, 'image_channel_not_ready');
+  }
+}
+
 export async function setImageGenerationModelDefaultRoute(
   model: ImageStudioModel,
   channelId: ImageGenerationChannelId | null,
@@ -1900,6 +1923,8 @@ export async function setImageGenerationModelDefaultRoute(
       throw new ImageGenerationChannelError('原接口是未设置时的兼容路由，不能作为默认供应商保存', 400, 'image_generation_default_invalid_channel');
     }
   }
+  const candidate = channelId ? await getImageGenerationSettingsForModel(model, prisma, channelId) : null;
+  if (candidate) await assertImageModelAccess(candidate, model, true);
 
   return prisma.$transaction(async tx => {
     const row = await tx.platformSetting.findUnique({ where: { key: IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY } });
@@ -1919,6 +1944,14 @@ export async function setImageGenerationModelDefaultRoute(
       }
     }
 
+    if (channelId && candidate) {
+      const latest = await getImageGenerationSettingsForModel(model, tx, channelId);
+      if (candidate.configRevision !== latest.configRevision || candidate.api_key !== latest.api_key
+        || candidate.base_url !== latest.base_url || candidate.modelCapabilities[model]?.upstreamModel !== latest.modelCapabilities[model]?.upstreamModel) {
+        throw new ImageGenerationChannelError('供应商设置已变化，请保留输入重新读取', 409, 'image_channel_revision_conflict');
+      }
+      await assertImageDefaultPriced(tx, model, channelId);
+    }
     const models = { ...current.models };
     if (channelId === null) delete models[model];
     else models[model] = channelId;
@@ -2192,6 +2225,9 @@ export async function saveImageApiGroupForm(input: Record<string, unknown>, acto
   if (prior) return prior;
   const before = await imageApiGroupSource(await getImageGenerationChannels(), group, id, prisma);
   if (before.deleted) throw new ImageGenerationChannelError('供应商已归档，本次保存不会恢复它', 409, 'image_channel_archived');
+  if (before.sourceRevision !== input.expectedSourceRevision) {
+    throw new ImageGenerationChannelError('供应商配置已变化，输入已保留，请重新读取核对', 409, 'image_channel_revision_conflict');
+  }
   const shared = patchImageApiGroupSettings(imageApiGroupSettings({ ...before.settings, ...before.retainedSettings }), input.settings);
   if (id === 'fluxport' && shared.provider !== 'fluxport' || id !== 'fluxport' && shared.provider === 'fluxport') {
     throw new ImageGenerationChannelError('FluxPort 使用固定供应商身份，请选择对应供应商，不合并其他通道');
@@ -2220,6 +2256,20 @@ export async function saveImageApiGroupForm(input: Record<string, unknown>, acto
     if (patch.baseUrl !== undefined && patch.baseUrl !== null && typeof patch.baseUrl !== 'string') throw new ImageGenerationChannelError('型号地址格式无效');
     if (typeof patch.baseUrl === 'string' && patch.baseUrl.trim()) validatedBases[model] = await validateManagedBaseUrl(patch.baseUrl);
   }
+  const inheritedKey = before.settings.inherited_api_key !== undefined ? before.settings.inherited_api_key : before.settings.api_key;
+  const groupKey = input.clearApiKey === true ? null : key || inheritedKey;
+  const permittedDefaults = new Set<ImageStudioModel>();
+  if (enabled) await Promise.all(models.map(async model => {
+    const current = before.settings.modelCapabilities[model];
+    const patch = isRecord(modelPatch[model]) ? modelPatch[model] : {};
+    if (!(patch.enabled ?? current?.enabled)) return;
+    const modelKey = patch.clearApiKey ? null : imageApiGroupKey(patch.apiKey ?? '') || before.settings.modelApiKeys?.[model];
+    const modelBase = validatedBases[model] || (patch.baseUrl === undefined ? current?.baseUrl : null) || baseUrl;
+    const alias = (typeof patch.upstreamModel === 'string' ? patch.upstreamModel.trim()
+      : patch.upstreamModel === null ? null : current?.upstreamModel) || model;
+    const access = await fluxPortImageModelAccess(modelBase, modelKey || groupKey || null, alias);
+    if (access === 'available' || access === 'not_applicable') permittedDefaults.add(model);
+  }));
   try {
     return await retrySqliteBusy(() => prisma.$transaction(async tx => {
       const existing = await replay(tx);
@@ -2285,14 +2335,21 @@ export async function saveImageApiGroupForm(input: Record<string, unknown>, acto
       if (index < 0) registry.channels.push(record); else registry.channels[index] = record;
       await writePrivateChannelVersion(tx, version, actorId);
       await swapSimpleModelSetting(tx, IMAGE_GENERATION_CHANNEL_REGISTRY_SETTING_KEY, registryRow?.value_json, JSON.stringify(registry), actorId);
+      let defaultModels: ImageStudioModel[] = [];
+      if (permittedDefaults.size) {
+        const { getPricingImageChannelOptions } = await import('@/lib/pricing/image');
+        const options = await getPricingImageChannelOptions(tx);
+        const priced = options.items.find(item => item.id === source.copyId);
+        defaultModels = models.filter(model => permittedDefaults.has(model) && priced?.models[model]?.ready);
+      }
       const defaultRoutes = { ...defaults, revision: defaults.revision + 1,
-        models: { ...defaults.models, ...Object.fromEntries(models.map(model => [model, source.copyId])) } };
+        models: { ...defaults.models, ...Object.fromEntries(defaultModels.map(model => [model, source.copyId])) } };
       await swapSimpleModelSetting(tx, IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY, defaultRow?.value_json,
         serializeImageGenerationDefaultRoutes(defaultRoutes), actorId);
       const savedSettings = await hydrateActualBilling(managedSettingsFromVersion(version), tx);
       const receipt: ImageApiGroupSaveReceipt = { mutationId, group, providerId: id, channelId: source.copyId,
         enabled, apiKeyConfigured: Boolean(apiKey), defaultRoutes, savedAt: new Date().toISOString(),
-        affectedModels: models.filter(model => defaultRoutes.models[model] === source.copyId),
+        affectedModels: defaultModels,
         modelStatuses: imageApiGroupModelStatuses(savedSettings, group) };
       await tx.operationLog.create({ data: { id: imageApiGroupReceiptId(actorId, mutationId), operator_id: actorId,
         action: 'image_generation_group_api_save', target_type: 'PlatformSetting', target_id: source.copyId,
@@ -2399,6 +2456,7 @@ export async function saveImageModelApiForm(input: Record<string, unknown>, acto
   const before = await getImageGenerationSettingsForModel(model, prisma, id);
   if (before.base_url) await validateManagedBaseUrl(before.base_url);
   if (before.modelCapabilities[model]?.baseUrl) await validateManagedBaseUrl(before.modelCapabilities[model]!.baseUrl);
+  await assertImageModelAccess({ ...before, api_key: key || before.api_key }, model, true);
   try {
     return await prisma.$transaction(async tx => {
       const existing = await replay(tx);
@@ -2450,6 +2508,7 @@ export async function saveImageModelApiForm(input: Record<string, unknown>, acto
         savedSettings = managedSettingsFromVersion(version);
       }
       savedSettings = await hydrateActualBilling(savedSettings, tx);
+      await assertImageDefaultPriced(tx, model, id);
       const defaultRoutes = { ...defaults, revision: defaults.revision + 1, models: { ...defaults.models, [model]: id } };
       await swapSimpleModelSetting(tx, IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY, defaultRow?.value_json,
         serializeImageGenerationDefaultRoutes(defaultRoutes), actorId);

@@ -11,7 +11,7 @@ import { getPricingImageChannelOptions } from '@/lib/pricing/image';
 import { IMAGE_25_QUALITY_MODEL, isImage25Quality, type Image25Quality } from '@/lib/image-studio/quality-routing';
 import { getImageGenerationDefaultRoutes, parseImageGenerationDefaultRoutes, serializeImageGenerationDefaultRoutes,
   IMAGE_GENERATION_MODEL_DEFAULTS_SETTING_KEY } from './image-generation-defaults';
-import { getManagedImageGenerationChannels, getImageGenerationSettingsForModel,
+import { assertImageDefaultPriced, assertImageModelAccess, getManagedImageGenerationChannels, getImageGenerationSettingsForModel,
   prepareImageQualityChannelUpdate, persistImageQualityChannelUpdate, IMAGE_GENERATION_CHANNEL_REGISTRY_SETTING_KEY,
   ImageGenerationChannelError } from './image-generation';
 import { validateStudioProviderApiBaseUrl } from '@/lib/image-studio/provider';
@@ -86,6 +86,10 @@ export async function saveImageQualityRoute(actorId: string, input: Record<strin
       ...(api.maxReferences !== undefined ? { maxReferences: Number(api.maxReferences) } : {}),
       ...(api.resolutions ? { resolutions: api.resolutions as string[] } : {}) };
   }
+  const candidate = await getImageGenerationSettingsForModel(IMAGE_25_QUALITY_MODEL, prisma, channelId);
+  if (candidate.configRevision !== input.expectedConfigRevision) fail('API 已被修改，请保留草稿重新读取');
+  await assertImageModelAccess({ ...candidate, base_url: patch?.baseUrl || candidate.base_url,
+    api_key: patch?.apiKey || candidate.api_key }, IMAGE_25_QUALITY_MODEL, true);
   return prisma.$transaction(async tx => {
     await actor(actorId, tx, true); await assertPricingImageConsumerReady(tx);
     const replay = await readImageQualityOperation(actorId, id, tx);
@@ -106,6 +110,9 @@ export async function saveImageQualityRoute(actorId: string, input: Record<strin
     const capability = configured.modelCapabilities[IMAGE_25_QUALITY_MODEL];
     if (capability?.qualities && !capability.qualities.includes(quality)) fail('该 API 未配置此质量档位，未自动更改参数');
     if (quality === 'medium' && capability?.maxReferences != null && capability.maxReferences > 7) fail('中等档参考总数不能超过7，请先修改该档 API 设置');
+    if (routes.qualityRoutes?.[IMAGE_25_QUALITY_MODEL]?.[quality] !== channelId) {
+      await assertImageDefaultPriced(tx, IMAGE_25_QUALITY_MODEL, channelId);
+    }
     const next = { ...routes, revision: routes.revision + 1, qualityRoutes: { ...routes.qualityRoutes,
       [IMAGE_25_QUALITY_MODEL]: { ...routes.qualityRoutes?.[IMAGE_25_QUALITY_MODEL], [quality]: channelId } } };
     await swapRoutes(tx, row?.value_json, serializeImageGenerationDefaultRoutes(next), actorId);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createImageGeneration, normalizeImageGenerationApiSettings } from '../src/lib/integrations/image-generation';
+import { fluxPortImageModelAccess } from '../src/lib/integrations/fluxport-image-models';
 
 async function main() {
   const settings = normalizeImageGenerationApiSettings({
@@ -18,6 +19,10 @@ async function main() {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (url, init) => {
     calls.push({ url: String(url), init: init || {} });
+    if (String(url) === 'https://api.uselg.top/v1/models') {
+      return (init?.headers as Record<string, string>).Authorization === 'Bearer medium-fixture'
+        ? Response.json({ data: [{ id: 'gpt-image-2' }] }) : new Response(null, { status: 503 });
+    }
     return Response.json({ data: [{ b64_json: 'aW1hZ2U=' }, { b64_json: 'aW1hZ2Uy' }] });
   }) as typeof fetch;
   try {
@@ -40,6 +45,16 @@ async function main() {
     const bananaBody = JSON.parse(String(calls[0].init.body));
     assert.equal(bananaBody.model, 'gemini-3.1-flash-image-preview');
     assert.equal(bananaBody.n, 2);
+
+    calls.length = 0;
+    assert.equal(await fluxPortImageModelAccess('https://api.uselg.top', 'medium-fixture', 'gpt-image-2.5-sunburst'), 'missing');
+    assert.equal(await fluxPortImageModelAccess('https://api.uselg.top/v1', 'medium-fixture', 'gpt-image-2'), 'available');
+    assert.equal(await fluxPortImageModelAccess('https://api.uselg.top', 'other-fixture', 'gpt-image-2'), 'unverified');
+    assert.equal(await fluxPortImageModelAccess('https://another.example', 'medium-fixture', 'gpt-image-2'), 'not_applicable');
+    assert.deepEqual(calls.map(call => [call.url, call.init.method, call.init.redirect]), [
+      ['https://api.uselg.top/v1/models', 'GET', 'error'],
+      ['https://api.uselg.top/v1/models', 'GET', 'error'],
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }

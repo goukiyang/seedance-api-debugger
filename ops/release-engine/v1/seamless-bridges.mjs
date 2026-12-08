@@ -1,5 +1,17 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/lib/integrations/fluxport-image-models.ts": {
+    "previous": null,
+    "current": "dc116b7e7c1403ef135f9e4ea5dca62d8ae3097870742063f216d691b0986b42"
+  },
+  "src/lib/integrations/image-quality-routing.ts": {
+    "previous": "98942638fd415d3c1f807e4759f9bdd7c029e11fc622881cce4b0eb4524fcec5",
+    "current": "9325b850c919df0c566316f018ba0c86a73d519e972fa175d586e2c0911d80d0"
+  },
+  "src/lib/integrations/image-generation.ts": {
+    "previous": "75aa1ebc505aa4110ed94c3d95245b0dd0306ed2a9992ce049f770e93629829f",
+    "current": "61b418962b29a516e9b5bb0fdb852c7fa60e000db99cc44f76eeca9d03c2585e"
+  },
   "src/app/api/image-studio/tasks/route.ts": {
     "previous": "e4d9a75e310668878a910dbe01d5c13561dc1ed9f49f6de3ea229fbf156d619b",
     "current": "bac154c4101b51fab7902d2d750d2d6fe23dd0d5248dad9bace0c87befb43226"
@@ -638,8 +650,8 @@ export default {
     "current": "dc1425d391c2d79924e9335c82e4461ac986e5dd673a702c9527ac3d4d823196"
   },
   "src/lib/image-studio/billing-quote-service.ts": {
-    "previous": "ffddc4021e4dd5f1a4abce1769cefc5aa0a127e0e2174ea2c04feb514fbc6fcb",
-    "current": "a6c4c4f097443d1965a7cb0329b5a770eeb8fc73ada70c7d511fbf98952135df"
+    "previous": "a6c4c4f097443d1965a7cb0329b5a770eeb8fc73ada70c7d511fbf98952135df",
+    "current": "aab6e17a8af22bd38fb945f2c06fb145ffd4b90327ef55e858e840f98eed402a"
   },
   "src/lib/image-studio/headless-source.ts": {
     "previous": null,

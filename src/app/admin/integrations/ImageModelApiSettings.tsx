@@ -35,8 +35,8 @@ function forgetOperation(operation: PendingSave) {
 
 function receiptModelStatuses(receipt: ImageApiGroupSaveReceipt) {
   const models = imageApiGroupModels(receipt.group), statuses = receipt.modelStatuses;
-  if (!Array.isArray(receipt.affectedModels) || receipt.affectedModels.length !== models.length
-    || new Set(receipt.affectedModels).size !== models.length || !receipt.affectedModels.every(model => models.includes(model))
+  if (!Array.isArray(receipt.affectedModels) || new Set(receipt.affectedModels).size !== receipt.affectedModels.length
+    || !receipt.affectedModels.every(model => models.includes(model) && receipt.defaultRoutes.models[model] === receipt.channelId)
     || !statuses || !models.every(model => {
       const value = statuses[model];
       return value && typeof value.enabled === 'boolean' && typeof value.ready === 'boolean'
@@ -200,8 +200,9 @@ export default function ImageModelApiSettings({ accountId, onDraftChange, onSave
       if (current[id] && JSON.stringify(current[id]) !== JSON.stringify(operation.draft)) return current;
       const next = { ...current }; delete next[id]; return next;
     });
-    setForms(current => current?.map(form => form.group === operation.group ? { ...form, defaultProviderId: operation.providerId,
-      defaultChannelIds: Object.fromEntries(imageApiGroupModels(operation.group).map(model => [model, receipt.channelId])),
+    setForms(current => current?.map(form => form.group === operation.group ? { ...form,
+      defaultProviderId: models.every(model => receipt.defaultRoutes.models[model] === receipt.channelId) ? operation.providerId : null,
+      defaultChannelIds: { ...form.defaultChannelIds, ...Object.fromEntries((receipt.affectedModels ?? []).map(model => [model, receipt.channelId])) },
       providers: form.providers.map(provider => provider.id === operation.providerId ? { ...provider, channelId: receipt.channelId,
         enabled: receipt.enabled, apiKeyConfigured: receipt.apiKeyConfigured, groupConfigured: true,
         models: statuses ? { ...provider.models, ...statuses } : Object.fromEntries(models.flatMap(model => {
@@ -213,7 +214,7 @@ export default function ImageModelApiSettings({ accountId, onDraftChange, onSave
     setDefaults(receipt.defaultRoutes); setPending(null); setNeedsRead(true);
     if (operation.editor) setEditor(current => current?.group === operation.group && current.providerId === operation.providerId ? null : current);
     setMessage(current => ({ ...current, [operation.group]: `${receipt.enabled ? '已保存并启用本组' : '已保存但未启用'}。`
-      + `本组 ${models.length} 个型号未来新任务默认已保存，不改变模板选择的型号和已提交任务。`
+      + `${receipt.affectedModels?.length ?? 0} 个就绪型号已设为默认供应商，其他型号保留原设置。`
       + readinessMessage + '连通性与实际出图未验证，未发送生成请求。' }));
   }
   async function runSave(operation: PendingSave, request: () => Promise<Response>) {
@@ -332,7 +333,7 @@ export default function ImageModelApiSettings({ accountId, onDraftChange, onSave
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 12 }}><input type="checkbox" checked={draft?.enabled === true} disabled={!provider || provider.deleted} onChange={event => { if (provider && draft) changeDraft(group, provider.id, { ...draft, enabled: event.target.checked }); }} /><span>启用本组，保存后生效；不改变型号开关</span></label>
             {provider && <p className="text-gray text-sm">{provider.groupConfigured || form?.defaultProviderId === provider.id ? provider.enabled ? '已保存状态：启用' : '已保存状态：停用，可编辑并保存' : '尚未保存本组配置；启用须明确勾选'}。{overrides > 0 ? `${overrides} 个型号的独立地址或 Key 会保留。` : '各型号保留自己的协议、规格及点数。'}</p>}
             {provider && draft && form && <>
-              <p className="text-gray text-sm">保存影响本组 {imageApiGroupModels(group).length} 个型号未来新任务的默认供应商，不改变模板选择的型号、另一组和已提交任务。</p>
+              <p className="text-gray text-sm">保存后，就绪型号的后续新任务使用所选供应商。</p>
               <ImageApiGroupModelStatuses group={group} provider={provider} draft={draft} stale={needsRead}
                 showDraft={provider.id !== form.defaultProviderId || JSON.stringify(draft) !== JSON.stringify(baseDraft(form, provider))} />
             </>}

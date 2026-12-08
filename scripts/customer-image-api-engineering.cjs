@@ -294,6 +294,36 @@ async function main() {
     }
   }
 
+  phase = 'supplier key lacks the selected model';
+  const imageIntegration = await prisma.platformSetting.findUniqueOrThrow({
+    where: { key: integration.IMAGE_GENERATION_API_SETTING_KEY },
+  });
+  const fetchFixture = global.fetch;
+  await prisma.platformSetting.update({
+    where: { id: imageIntegration.id },
+    data: { value_json: JSON.stringify({ ...JSON.parse(imageIntegration.value_json), base_url: 'https://api.uselg.top' }) },
+  });
+  global.fetch = async (url, options) => {
+    assert.equal(String(url), 'https://api.uselg.top/v1/models');
+    assert.equal(options.method ?? 'GET', 'GET');
+    return Response.json({ data: [{ id: 'gpt-image-2.5-flare' }] });
+  };
+  try {
+    const taskCount = await prisma.imageStudioTask.count();
+    const rejected = await read(await call('POST', 'images/quotes', key, { input, max_cost_points: 100 }));
+    assert.equal(rejected.code, 409, JSON.stringify(rejected));
+    assert.equal(rejected.body.error.code, 'MODEL_UNAVAILABLE');
+    assert.equal(await prisma.imageStudioTask.count(), taskCount);
+    const { getImageGenerationDefaultRoutes } = require('../src/lib/integrations/image-generation-defaults');
+    const defaults = await getImageGenerationDefaultRoutes();
+    await assert.rejects(() => integration.setImageGenerationModelDefaultRoute('gpt-image-2', 'shared', defaults.revision, admin.id),
+      { code: 'image_channel_model_not_enabled' });
+    assert.deepEqual(await getImageGenerationDefaultRoutes(), defaults);
+  } finally {
+    global.fetch = fetchFixture;
+    await prisma.platformSetting.update({ where: { id: imageIntegration.id }, data: { value_json: imageIntegration.value_json } });
+  }
+
   phase = 'revocation';
   await revokeMemberApiKey(member.id, claimed.key.id);
   assert.equal((await call('GET', 'openapi.json', key)).status, 401);

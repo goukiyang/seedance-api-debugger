@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '站内账号共用一把 API Key',
+  title: '生图线路与 Key 权限核对',
   outline: [
-    '图片和视频分别审批，通过后沿用账号的 Key',
-    '个人页统一领取和吊销 Key'
+    '新报价按供应商 Key 的型号权限校验',
+    '后台只为就绪型号切换默认线路'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
