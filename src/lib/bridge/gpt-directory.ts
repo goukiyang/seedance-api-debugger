@@ -39,8 +39,8 @@ function decode(raw?: string): Directory {
   if (data.schema !== 1 || !Array.isArray(data.projects) || !Array.isArray(data.conversations)) throw new DirectoryError('目录暂时无法读取', 503);
   return data;
 }
-export async function readDirectory(userId: string, scope: string, revision: string) {
-  const row = await prisma.userPreference.findUnique({ where: { user_id_key: { user_id: userId, key: keyFor(scope) } }, select: { value_json: true } });
+export async function readDirectory(userId: string, scope: string, revision: string, db: Pick<typeof prisma, 'userPreference'> = prisma) {
+  const row = await db.userPreference.findUnique({ where: { user_id_key: { user_id: userId, key: keyFor(scope) } }, select: { value_json: true } });
   const directory = decode(row?.value_json);
   return { userId, scope, revision: directory.revision, unchanged: revision === directory.revision, ...(revision === directory.revision ? {} : { directory }) };
 }

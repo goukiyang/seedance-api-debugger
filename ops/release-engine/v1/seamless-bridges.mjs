@@ -201,14 +201,22 @@ export default {
     "previous": null,
     "current": "d97523bd3fcad6809fa086762b9570099cb9379eb813f188ebe2ee054fc8730b"
   },
+  "src/app/api/bridge/gpt-covers/route.ts": {
+    "previous": null,
+    "current": "9a0b684445d004ef5b80e4844085f2dc5644d4e98868770ab3c249473dd837d5"
+  },
+  "src/lib/bridge/gpt-covers.ts": {
+    "previous": null,
+    "current": "8ca21c80f27dc4015eaeeb3691c244d22949557569ed1322543b34ba86ec2a83"
+  },
   // New account-private UserPreference namespace; no schema or existing writer protocol changes.
   "src/app/api/bridge/gpt-directory/route.ts": {
     "previous": null,
     "current": "1c5623be0f898e10320644b8608f41783b6c2c898cdc6371a045871d077534d5"
   },
   "src/lib/bridge/gpt-directory.ts": {
-    "previous": null,
-    "current": "497e86488f2ee7410316eeb5526fac69c2b3241ad72671bc4de3c97da69460c7"
+    "previous": "497e86488f2ee7410316eeb5526fac69c2b3241ad72671bc4de3c97da69460c7",
+    "current": "c4775bb23c457c6a175f10c34ce9ba6c47bc82638fbec8826ff3e959cfb1ed73"
   },
   // Owner-only lookup for an existing work; sharing writes keep their existing endpoints and contracts.
   "src/app/api/assets/library/share/route.ts": {
@@ -217,12 +225,12 @@ export default {
   },
   // Read-only account-filtered logical storage accounting.
   "src/app/api/bridge/storage-usage/route.ts": {
-    "previous": null,
-    "current": "cf473257c8bbe4073029460651c3521215c2ce456d926007d832144e237e3e93"
+    "previous": "cf473257c8bbe4073029460651c3521215c2ce456d926007d832144e237e3e93",
+    "current": "84efcde3ad6a51e7a5ee7ca75ca73ebd44083c640b5ed9215190657d4953bcf7"
   },
   "src/lib/bridge/storage-usage.ts": {
-    "previous": "783b956ce8f1d7ef59bf3aa6c4b92fc83ec7e287d60843bbb56987c5ffa82e74",
-    "current": "c628e1dd7abd604fadf10a513a2c883cfefd975985b4d32da71cb70a2626d105"
+    "previous": "c628e1dd7abd604fadf10a513a2c883cfefd975985b4d32da71cb70a2626d105",
+    "current": "b456b4edb2ed7a5e03a66397fa706ea39de21d4664aa105a4112b3cd2033e0c2"
   },
   "src/app/api/image-studio/gallery/tags/route.ts": {
     "previous": null,
