@@ -130,7 +130,7 @@ W08 未开始。发布前必须增量应用新表，备份现有数据库和私�
 export SD2_API_BASE='https://管理员提供的域名'
 # 在终端安全设置已获得图片 API 权限的账号 Key。
 python3 image_client.py --list-models
-python3 image_client.py --state ./image-request.json --model gpt-image-2 --prompt '一只橘猫坐在窗台' \
+python3 image_client.py --state ./image-request.json --model gemini-3-pro-image-preview --prompt '一只橘猫坐在窗台' \
   --count 2 --max-cost-points 20 --output-dir ./images
 ```
 
