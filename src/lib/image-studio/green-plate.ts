@@ -1,11 +1,11 @@
 import sharp from 'sharp';
+import { brandBlack, brandPurple, restoreStudioBrandColors } from './brand-color';
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 type Point = { x: number; y: number };
 type Plane = { width: number; height: number; pixels: Uint8Array };
 type Plate = Box & { id: number };
 const maxPixels = 40_000_000;
-const purpleInk = [112, 34, 205];
 const whiteInk = [255, 255, 255];
 
 function openMask(key: Uint8Array, width: number, height: number, radius: number) {
@@ -288,8 +288,10 @@ async function paintPlate(src: Buffer, result: Buffer, key: Uint8Array, labels: 
       return weight > 0 ? median + (value / weight - median) * smoothstep(weight / 0.025) : median;
     });
   });
-  const ink = samples.reduce((sum, i) => sum + src[indices[i] + 1], 0) / samples.length > 120 ? purpleInk : whiteInk;
-  const art = await getLogo(fitted.width / fitted.height > 2 ? 'lockup' : 'symbol');
+  const kind = fitted.width / fitted.height > 2 ? 'lockup' : 'symbol';
+  const isYellowSurface = samples.reduce((sum, i) => sum + src[indices[i] + 1], 0) / samples.length > 120;
+  const ink = isYellowSurface ? (kind === 'lockup' ? brandBlack : brandPurple) : whiteInk;
+  const art = await getLogo(kind);
   const fit = Math.min(fitted.width * 0.94 / art.width, fitted.height * 0.90 / art.height);
   const artWidth = Math.max(1, Math.round(art.width * fit * 2));
   const artHeight = Math.max(1, Math.round(art.height * fit * 2));
@@ -340,11 +342,14 @@ export async function replaceStudioGreenPlates(input: Buffer, loadLogos: () => P
     .toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width, height } = info;
   const scale = Math.max(1, Math.min(3, Math.min(width, height) / 1254));
+  const recolored = restoreStudioBrandColors(src);
   const key = new Uint8Array(width * height);
   for (let i = 0; i < key.length; i++) key[i] = brightestGreen(src[i * 4], src[i * 4 + 1], src[i * 4 + 2]);
-  if (!key.some(value => value > 127)) return { bytes: input, plates: 0 };
+  const encode = (pixels: Buffer) => sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  const withoutPlate = async () => ({ bytes: recolored ? await encode(src) : input, plates: 0 });
+  if (!key.some(value => value > 127)) return withoutPlate();
   const { labels, plates } = findPlates(openMask(key, width, height, Math.round(2 * scale)), width, height);
-  if (!plates.length) return { bytes: input, plates: 0 };
+  if (!plates.length) return withoutPlate();
 
   const result = Buffer.from(src);
   let logos: ReturnType<typeof loadLogos> | undefined;
@@ -352,6 +357,6 @@ export async function replaceStudioGreenPlates(input: Buffer, loadLogos: () => P
   const getLogo = (kind: 'symbol' | 'lockup') => art[kind] ??= (logos ??= loadLogos()).then(bytes => logoMask(bytes[kind], kind));
   let count = 0;
   for (const plate of plates) if (await paintPlate(src, result, key, labels, width, height, plate, scale, getLogo)) count++;
-  if (!count) return { bytes: input, plates: 0 };
-  return { bytes: await sharp(result, { raw: { width, height, channels: 4 } }).png().toBuffer(), plates: count };
+  if (!count) return withoutPlate();
+  return { bytes: await encode(result), plates: count };
 }

@@ -58,12 +58,15 @@ export async function prepareStudioTaskDelivery(original: Buffer, png: Buffer,
   if (!format || recipe.version !== 1 || !/^[a-zA-Z0-9-]{1,120}$/.test(task.id)) {
     throw new StudioImageDeliveryError('green_plate_snapshot_invalid', original.length);
   }
-  const { replaceStudioGreenPlates } = await import('./green-plate');
-  const edited = await replaceStudioGreenPlates(png, async () => {
+  const archiveOriginal = async () => {
     await assertLease();
     const digest = createHash('sha256').update(original).digest('hex');
     const file = path.join(process.cwd(), 'storage', 'studio-billing', task.id, `green-plate-original-${digest}.${format.extension}`);
     await publishFile(file, original, 0o600);
+  };
+  const { replaceStudioGreenPlates } = await import('./green-plate');
+  const edited = await replaceStudioGreenPlates(png, async () => {
+    await archiveOriginal();
     await assertLease();
     const [symbol, lockup] = await Promise.all([recipe.symbol, recipe.lockup].map(async asset => {
       if (!asset.original_url.startsWith('/uploads/assets/')) throw new StudioImageDeliveryError('green_plate_logo_unavailable', 0);
@@ -75,10 +78,11 @@ export async function prepareStudioTaskDelivery(original: Buffer, png: Buffer,
     }));
     return { symbol, lockup };
   });
-  if (!edited.plates) {
+  if (edited.bytes === png) {
     const originalValidation = { ...validation, storedFormat: validation.originalFormat };
     return prepareStudioOutput(original, task, originalValidation, assertLease, validation.originalFormat);
   }
   if (edited.bytes.length > MAX_STUDIO_GENERATED_BYTES) throw new StudioImageDeliveryError('green_plate_output_size_limit', edited.bytes.length);
+  if (!edited.plates) await archiveOriginal();
   return prepareStudioOutput(edited.bytes, task, validation, assertLease);
 }

@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import { restoreStudioBrandColors } from '../src/lib/image-studio/brand-color';
 import { prepareStudioTaskDelivery } from '../src/lib/image-studio/output';
 import { replaceStudioGreenPlates } from '../src/lib/image-studio/green-plate';
 
@@ -24,6 +25,9 @@ async function main() {
   const result = await replaceStudioGreenPlates(input, async () => ({ symbol, lockup }));
   assert.equal(result.plates, 8);
   const after = await rgba(result.bytes);
+  const graded = Buffer.from(before.data);
+  assert(restoreStudioBrandColors(graded));
+  assert(restoreStudioBrandColors(reference.data));
 
   const nearPlate = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
@@ -37,17 +41,22 @@ async function main() {
       }
     }
   }
+  const inks = ['7502fd', '1a1917', 'ffffff'].map(hex => ({ color: Buffer.from(hex, 'hex'), count: 0 }));
   let outsideChanges = 0, leftoverGreen = 0, referenceError = 0, compared = 0;
   for (let i = 0; i < nearPlate.length; i++) {
     const j = i * 4;
-    if (!nearPlate[i]) outsideChanges += Number(!before.data.subarray(j, j + 4).equals(after.data.subarray(j, j + 4)));
+    if (!nearPlate[i]) outsideChanges += Number(!graded.subarray(j, j + 4).equals(after.data.subarray(j, j + 4)));
     if (nearPlate[i]) {
       for (let channel = 0; channel < 3; channel++) referenceError += Math.abs(reference.data[j + channel] - after.data[j + channel]);
       compared += 3;
+      if (before.data[j + 1] - Math.max(before.data[j], before.data[j + 2]) > 75) {
+        for (const ink of inks) ink.count += Number(after.data.subarray(j, j + 3).equals(ink.color));
+      }
     }
     leftoverGreen += Number(after.data[j + 1] - Math.max(after.data[j], after.data[j + 2]) > 75);
   }
   assert.equal(outsideChanges, 0);
+  assert(inks.every(ink => ink.count > 100), 'The fixture contains the exact purple, black, and white inks');
   assert.equal(leftoverGreen, 0, 'The fixture has no green placeholder pixels after replacement');
   const meanReferenceError = referenceError / compared;
   assert(meanReferenceError < 24, `Mean RGB error near plates: ${meanReferenceError}`);
@@ -66,12 +75,16 @@ async function main() {
       { input: { create: { width: 145, height: 88, channels: 3, background: '#7022cd' } }, left: 58, top: 51 },
       { input: { create: { width: 113, height: 56, channels: 3, background: '#00ff00' } }, left: 74, top: 67 },
       { input: { create: { width: 29, height: 35, channels: 3, background: '#bf3030' } }, left: 112, top: 88 },
+      { input: { create: { width: 40, height: 40, channels: 3, background: '#eaa92f' } }, left: 10, top: 10 },
     ]).png().toBuffer();
   const rebuilt = await replaceStudioGreenPlates(purpleBox, async () => ({ symbol, lockup }));
   const synthetic = (await rgba(rebuilt.bytes)).data;
   const syntheticPixel = (x: number, y: number) => Array.from(synthetic.subarray((y * 260 + x) * 4, (y * 260 + x) * 4 + 3));
   assert.equal(rebuilt.plates, 1);
-  assert.deepEqual(syntheticPixel(76, 69), [112, 34, 205], 'Close purple face wins over the larger yellow wall');
+  assert.deepEqual(syntheticPixel(76, 69), [117, 2, 253], 'Close purple face wins over the larger yellow wall');
+  assert.deepEqual(syntheticPixel(6, 6), [253, 241, 3]);
+  assert.deepEqual(syntheticPixel(62, 58), [117, 2, 253]);
+  assert.deepEqual(syntheticPixel(26, 26), [234, 169, 47], 'Orange-yellow fabric is preserved during grading');
   assert.deepEqual(syntheticPixel(128, 101), [191, 48, 48], 'Foreground occlusion stays in front of the logo');
 
   const scratch = await mkdtemp(path.join(tmpdir(), 'sd2-green-plate-'));
@@ -97,12 +110,21 @@ async function main() {
 
     const disabled = await prepareStudioTaskDelivery(input, input, { ...task, id: 'old', snapshot_json: 'null' }, validation, lease);
     assert.equal(disabled.hash, sha(input));
-    const noPlate = await replaceStudioGreenPlates(expected, async () => { throw new Error('No-plate result must not load logos'); });
+    const noPlate = await replaceStudioGreenPlates(expected, async () => { throw new Error('A scene without plates must not load logos'); });
     assert.equal(noPlate.plates, 0);
-    assert.strictEqual(noPlate.bytes, expected);
-    const originalJpeg = await sharp(expected).jpeg().toBuffer();
-    const unedited = await prepareStudioTaskDelivery(originalJpeg, expected, { ...task, id: 'jpeg' },
-      { ...validation, originalFormat: 'jpeg' }, lease);
+    assert.deepEqual((await rgba(noPlate.bytes)).data, reference.data);
+    const colorOnly = await prepareStudioTaskDelivery(expected, expected, {
+      ...task, id: 'color-only',
+    }, validation, lease);
+    assert.equal(colorOnly.hash, sha(noPlate.bytes));
+    assert.deepEqual(await readFile(path.join('storage/studio-billing/color-only', `green-plate-original-${sha(expected)}.png`)), expected);
+
+    const raincoat = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#eaa92f' } }).png().toBuffer();
+    const preserved = await replaceStudioGreenPlates(raincoat, async () => { throw new Error('No-plate result must not load logos'); });
+    assert.strictEqual(preserved.bytes, raincoat);
+    const originalJpeg = await sharp(raincoat).jpeg().toBuffer();
+    const unedited = await prepareStudioTaskDelivery(originalJpeg, raincoat, { ...task, id: 'jpeg' },
+      { width: 80, height: 80, originalFormat: 'jpeg', storedFormat: 'png' }, lease);
     assert.equal(unedited.mime_type, 'image/jpeg');
     assert.equal(unedited.hash, sha(originalJpeg));
   } finally {
@@ -111,7 +133,7 @@ async function main() {
   }
 
   await writeFile(output, result.bytes, { flag: 'wx' });
-  console.log(JSON.stringify({ plates: result.plates, outsideChanges, meanReferenceError, originalBytesPreserved: true, noPlateBytePassthrough: true, output }));
+  console.log(JSON.stringify({ plates: result.plates, outsideChanges, meanReferenceError, originalBytesPreserved: true, colorOnlyOriginalPreserved: true, uneditedBytePassthrough: true, output }));
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
