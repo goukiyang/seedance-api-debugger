@@ -33,8 +33,8 @@ export default {
     "current": "23c1b11f741233a86c1f4bebfa846e5b1ae8d440844e5c9346c283e332fefbb3"
   },
   "src/lib/image-studio/shared-contract.ts": {
-    "previous": "9623480972bd0183713f9914144426b7218a26d2a3c4fc41d7facfb816ee3719",
-    "current": "802603ec21fc8d0ada88468440ada0a26930484e4fc89bfb3ebfc2a73d25c0ca"
+    "previous": "802603ec21fc8d0ada88468440ada0a26930484e4fc89bfb3ebfc2a73d25c0ca",
+    "current": "992972f6b52c7a5b06f4c5d10e405a837f4568a8de63ce6f4b96d6813b136be6"
   },
   // 0.153.1 sessions (audit A6/A7). Tokens minted by either version verify on the other: same HMAC over the same
   // configured SESSION_SECRET, and the v2 nonce keeps the 32-character shape the old reader checks. Only password
@@ -273,8 +273,8 @@ export default {
     "current": "c795b8f6c3370cf1402d78989a6f1d66757f9f1c2a9c7887f4e210dd3fe2317a"
   },
   "src/lib/image-studio/tasks.ts": {
-    "previous": "837c5418a27ff7760b450a0b387208377460608c73cf001f12885f3fcba48c91",
-    "current": "34a4448e5ad45a5da539469c8e88e1f0246c68ade21f0491ffa65084a1b016ea"
+    "previous": "34a4448e5ad45a5da539469c8e88e1f0246c68ade21f0491ffa65084a1b016ea",
+    "current": "d01edbad6a9a877dd8ebc56b7231a8c205102ab0d4d2a6e15468e635a0e6fa5a"
   },
   "src/lib/security/private-prompts.server.ts": {
     "previous": "ae549459c929465abbe7afdebc302a19f81a0ab2af2e8569f76c382db755d246",
@@ -381,8 +381,8 @@ export default {
     "current": "83a8ce910f302275e75d885b7b8e3810dae788f6306f8ff2c962596aac108a4d"
   },
   "src/lib/image-studio/worker.ts": {
-    "previous": "0e32e1aae79b1db6c7d95eeca471c084084dc110c47b817b71d1bb929ec87fbc",
-    "current": "f40fb506718ab355fd12bb8f5974f346709e9385643968a9f5e7dc3f9610ac99"
+    "previous": "f40fb506718ab355fd12bb8f5974f346709e9385643968a9f5e7dc3f9610ac99",
+    "current": "994124391b5313a4812937f7e7a0550e91c3a119a9da29f0ca8377a9cbba49dc"
   },
   "src/lib/media/authorized-image-response.ts": {
     "previous": "3cf24e0755b54a5f9945af1808c258ff50c20d2903da4e24ad2635641b805cec",
@@ -854,5 +854,25 @@ export default {
   "src/lib/video/saved-original.ts": {
     "previous": null,
     "current": "2320a6fa5f1912387a6dbd14c0992ffaa28856e5318a3c9f705161f56c77dc45"
+  },
+  "src/lib/image-studio/brand-color.ts": {
+    "previous": null,
+    "current": "1c8f45cb056fa4842ec68e387d2227c2dc03bd132843669a915b22a94b791b79"
+  },
+  "src/lib/image-studio/green-plate-settings.ts": {
+    "previous": null,
+    "current": "b087f8f87950194d0e81744bcfd805e5fa464b5b8d22a8752f27e8705d7a0fb6"
+  },
+  "src/lib/image-studio/green-plate.ts": {
+    "previous": null,
+    "current": "0ab1cf67ece06dd85802e3491c2a26195b78c16f0b3c9dab99748fe4454523de"
+  },
+  "src/lib/image-studio/output.ts": {
+    "previous": "6af38e085dbd0a85680d9025cd9328095b54c3f5919d6ebe067d2358637d4895",
+    "current": "1ac4a90e44333e9ffde1600b6d51c5d05cfb4639d2fb4d33f12782ea4a3a77f2"
+  },
+  "src/lib/image-studio/shared-lifecycle-audit.ts": {
+    "previous": "21350363032f46abf49d1232a5ed34fa576d8847c6ba374c78eb30941cb05a54",
+    "current": "868fa777a612ff2d4e5edba3fed9468f251dda63dab0110c961d9b9d1f9aced0"
   },
 };
