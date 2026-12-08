@@ -206,6 +206,10 @@ async function main() {
     resolveImageGenerationRequestChannel: async () => 'original', getImageGenerationSettingsForModel: async () => api,
     captureImageGenerationChannel: async () => channel, resolveImageGenerationChannelSnapshot: async () => api,
     withImagePricing: async (value: unknown) => ({ settings: value, quote: null }), imageBillingScope: () => 'synthetic-scope',
+    assertImageModelAccess: async (channel: typeof api, model: string) => {
+      assert.equal(channel, api);
+      assert.equal(model, settings.model);
+    },
     isMuskImageGenerationChannel: () => false, imageBillingReady: async () => ({ ready: false }),
     isStudioImageGenerationProvider: () => true, isImageGenerationApiReady: () => true,
     resolveStudioStyleReferences: async (_actor: unknown, ids: string[]) => {
