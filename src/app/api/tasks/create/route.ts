@@ -723,11 +723,9 @@ export async function POST(request: NextRequest) {
   const expectedActor = request.headers.get('x-app-session-user');
   if (expectedActor && expectedActor !== user.id) return NextResponse.json({ error: '账号已变化，请重新确认当前账号；原输入保留，尚未生成', code: 'pricing_actor_changed' }, { status: 409 });
   try {
-    // Codex API 绑定用户由后台管理员显式配置，允许内部普通服务账号
-    // 复用普通生成链路；普通邮箱网页登录仍继续走外部账号收口规则。
-    const isCodexInternalServiceUser = requestSource.source_type === 'codex_api'
-      && user.account_type === 'internal';
-    if (!isCodexInternalServiceUser) {
+    // Trusted API callers have their own authorization. Browser sessions still use the feature guard.
+    const isAuthorizedInternalApi = user.account_type === 'internal' && (api || requestSource.source_type === 'codex_api');
+    if (!isAuthorizedInternalApi) {
       assertFeatureAllowed(user, 'standard_generate', '外部账号无权使用普通生成，请使用 IP 生成。');
     }
   } catch (error) {
