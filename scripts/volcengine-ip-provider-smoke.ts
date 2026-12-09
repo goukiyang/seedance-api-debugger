@@ -164,10 +164,10 @@ async function main() {
   const manyImages = {
     model: SEEDANCE_2_5_IP_MODEL_ID,
     prompt: '保持图片1、图片11、图片30的对应关系',
-    generation_mode: 'all_in_one_reference' as const,
+    generation_mode: 'all_in_one_reference',
     reference_image_urls: references,
     duration: 4,
-  };
+  } satisfies Parameters<typeof createVolcengineIpVideoTask>[0];
   await createVolcengineIpVideoTask(manyImages, options);
   const fullBody = JSON.parse(String(captured[5].init.body));
   assert.equal(fullBody.content[0].text, manyImages.prompt);
