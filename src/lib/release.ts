@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '视频 API 支持 Seedance 2.0',
+  title: '参考图上限随视频模型显示',
   outline: [
-    '已获批的站内成员可用原 Key 调用普通 Seedance 2.0',
-    '生成沿用网页费率和额度，产物归到本人资产'
+    '模型菜单显示各线路全能参考的图片上限',
+    '火山 IP 2.5 回填人物图片时，使用 30 张参考图上限'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

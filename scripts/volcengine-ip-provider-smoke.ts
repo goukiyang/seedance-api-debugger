@@ -159,6 +159,25 @@ async function main() {
   assert.deepEqual(ip25CreateBody.content.slice(1).map((item: { type: string; role: string }) => [item.type, item.role]), [
     ['image_url', 'reference_image'], ['video_url', 'reference_video'], ['audio_url', 'reference_audio'],
   ]);
+  const references = Array.from({ length: 30 }, (_, index) => `https://static.example.com/reference-${index + 1}.jpg`);
+  references[10] = 'asset://asset-20261209000000-fixture';
+  const manyImages = {
+    model: SEEDANCE_2_5_IP_MODEL_ID,
+    prompt: '保持图片1、图片11、图片30的对应关系',
+    generation_mode: 'all_in_one_reference',
+    reference_image_urls: references,
+    duration: 4,
+  } satisfies Parameters<typeof createVolcengineIpVideoTask>[0];
+  await createVolcengineIpVideoTask(manyImages, options);
+  const fullBody = JSON.parse(String(captured[5].init.body));
+  assert.equal(fullBody.content[0].text, manyImages.prompt);
+  assert.deepEqual(fullBody.content.slice(1), references.map(url => ({
+    type: 'image_url', image_url: { url }, role: 'reference_image',
+  })));
+  await assert.rejects(createVolcengineIpVideoTask({
+    ...manyImages, reference_image_urls: [...references, 'https://static.example.com/extra.jpg'],
+  }, options), /参考图数量超过当前模型上限 30/);
+  assert.equal(captured.length, 6, '31 张应在调用供应商前拒绝');
 
   console.log('volcengine-ip-provider smoke passed');
 }

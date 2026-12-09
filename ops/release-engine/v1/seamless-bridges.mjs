@@ -859,4 +859,8 @@ export default {
     "previous": null,
     "current": "fa65106ddbb88dc45f7043bedec20ae24103afa5ea2b09a53d8b773a7cb8cd04"
   },
+  "src/lib/avatar-random/handoff.ts": {
+    "previous": "3f1e0cb75ca1bcd3a3282e5bd36b1a8fea4acbf4038b75b30205935d273e979e",
+    "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
+  },
 };
