@@ -69,6 +69,13 @@ try {
     assert.ok(bytes.includes(before), 'Reference media recovery source must allow main issuance');
     changes[referenceModePath] = bytes.replace(before, 'export const PROVIDER_REFERENCE_MEDIA_ISSUANCE_ENABLED = false;') + '\n';
   }
+  const worksModePath = 'src/lib/works/build-mode.ts';
+  if (git(['ls-tree', '--name-only', source, '--', worksModePath]) === worksModePath) {
+    const bytes = read(worksModePath);
+    const before = 'export const WORKS_PLAZA_RANKING_ENABLED = true;';
+    assert.equal(bytes, before, 'Works ranking recovery source must match the active main');
+    changes[worksModePath] = before.replace('true', 'false') + '\n';
+  }
   for (const [file, bytes] of Object.entries(changes)) {
     const blob = git(['hash-object', '-w', '--stdin'], { input: bytes });
     git(['update-index', '--add', '--cacheinfo', `100644,${blob},${file}`], { env });

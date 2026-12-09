@@ -3136,8 +3136,10 @@
         "properties": {
           "model": {
             "type": "string",
+            "description": "Use a model from GET /models. seedance-2.0 is available to approved internal members.",
             "enum": [
-              "seedance-2.5-ip"
+              "seedance-2.5-ip",
+              "seedance-2.0"
             ]
           },
           "prompt": {

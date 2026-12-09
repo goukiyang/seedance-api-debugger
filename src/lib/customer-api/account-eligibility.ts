@@ -1,6 +1,7 @@
 import type { ApiProduct } from './auth';
 
 export const PUBLIC_IP_MODEL = 'seedance-2.5-ip';
+export const PUBLIC_STANDARD_MODEL = 'seedance-2.0';
 export const ALL_IMAGE_MODELS = '*';
 
 export function memberApiModels(product: ApiProduct) {

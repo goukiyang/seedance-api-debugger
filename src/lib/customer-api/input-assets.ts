@@ -9,7 +9,7 @@ import { validateSeedanceReferenceMediaPreflight } from '@/lib/provider/referenc
 import { canReadStudioAsset } from '@/lib/image-studio/protected-assets';
 import { apiOwnerCanRead, CustomerApiError, digest, type ApiContext, type ApiTx } from './auth';
 import { privateMediaPath } from './private-media';
-import { INTERNAL_IP_MODEL, type ApiVideoInput } from './contracts';
+import { internalApiVideoModel, type ApiVideoInput } from './contracts';
 
 export type ApiInputAssets = { records: Array<{ public: ApiAsset; source: Asset }>; versions: Array<{ id: string; version: string }> };
 export async function resolveApiInputAssets(tx: ApiTx | typeof prisma, context: ApiContext, input: ApiVideoInput): Promise<ApiInputAssets> {
@@ -30,7 +30,7 @@ export async function resolveApiInputAssets(tx: ApiTx | typeof prisma, context: 
       if (!source.width || !source.height || source.width * source.height > PROVIDER_REFERENCE_IMAGE_MAX_PIXELS) {
         throw new CustomerApiError('IMAGE_DIMENSIONS', '参考图尺寸不可用或超过生成线路上限。', 400);
       }
-      const issue = validateSeedanceReferenceMediaPreflight({ model: INTERNAL_IP_MODEL, images: [{ width: source.width, height: source.height }] });
+      const issue = validateSeedanceReferenceMediaPreflight({ model: internalApiVideoModel(input.model), images: [{ width: source.width, height: source.height }] });
       if (issue) throw new CustomerApiError(issue.code, issue.message, 400);
     }
     records.push({ public: row, source });

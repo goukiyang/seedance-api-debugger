@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '加强发布保护',
+  title: '视频 API 支持 Seedance 2.0',
   outline: [
-    '切换版本前检查启动所需文件',
-    '发布失败或后台定时任务长时间停止时通知管理员'
+    '已获批的站内成员可用原 Key 调用普通 Seedance 2.0',
+    '生成沿用网页费率和额度，产物归到本人资产'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

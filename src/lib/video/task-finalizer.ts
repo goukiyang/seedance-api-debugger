@@ -414,8 +414,8 @@ async function cacheAndMaybeThumbnail(
   let taskForThumbnail = task;
 
   if (options.cacheOnSuccess && task.local_status === 'succeeded' && (task.result_video_url || task.local_video_path)) {
-    const trackIpDelivery = task.provider === 'volcengine_ark' && !task.public_video_url;
-    if (trackIpDelivery) {
+    const trackDelivery = !task.public_video_url && (task.provider === 'volcengine_ark' || task.source_type === 'customer_api');
+    if (trackDelivery) {
       const claimed = await prisma.videoTask.updateMany({ where: {
         id: task.id,
         public_video_url: null,
@@ -474,7 +474,7 @@ async function cacheAndMaybeThumbnail(
         status: cacheResult.status,
       });
     }
-    if (trackIpDelivery) {
+    if (trackDelivery) {
       const ready = task.source_type === 'customer_api' ? cacheResult?.success === true : publicDeliveryResult?.success === true;
       await prisma.videoTask.update({ where: { id: task.id }, data: {
         delivery_status: ready ? 'succeeded' : 'failed',
@@ -483,7 +483,7 @@ async function cacheAndMaybeThumbnail(
       } });
     }
     } catch (error) {
-      if (trackIpDelivery) {
+      if (trackDelivery) {
         await prisma.videoTask.update({ where: { id: task.id }, data: {
           delivery_status: 'failed', delivery_error: '视频保存遇到问题，可重试保存，不会重新生成或再次扣点。',
         } });

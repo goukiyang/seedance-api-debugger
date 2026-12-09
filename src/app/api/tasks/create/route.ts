@@ -2,7 +2,8 @@ import { authorizeLocalReferenceVideos, authorizedReferenceVideoFile, planRefere
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { videoReferenceImageInputs } from '@/lib/character-assets/video-reference.server';
 import { NextRequest, NextResponse } from 'next/server';
-import { CUSTOMER_API_REQUEST_PREFIX } from '@/lib/customer-api/auth';
+import { CUSTOMER_API_REQUEST_PREFIX, CustomerApiError } from '@/lib/customer-api/auth';
+import { consumeOrdinaryApiVideo, type CustomerVideoSource } from '@/lib/customer-api/ordinary-create.server';
 import { freezeWorkMethodUse } from '@/lib/works/method-reference';
 import { freezeVideoRetry, dispatchFrozenVideoRetry, SafeVideoPending, SafeVideoPreparationFailed, retainVideoPendingDiagnostic } from '@/lib/generation-retry/video';
 import { readRetry, finishRetry } from '@/lib/generation-retry/store';
@@ -51,7 +52,7 @@ import { prisma } from '@/lib/prisma';
 import { inheritUsageAttribution, recordUsageAttribution } from '@/lib/admin/usage-attribution';
 import { getSessionUser, errorJson } from '@/lib/auth/api-helpers';
 import { quoteVideoPricing, requireVideoPricingRevision, assertVideoPricingAcceptance, publicVideoPricing, videoPricingError, logVideoPricingFailure, type VideoPricingQuote } from '@/lib/pricing/video';
-import { resolveVideoPricingContext, verifyVideoPricingCredential, videoPricingRequiresContext, videoPricingBusinessFingerprint, assertVideoPricingFinalReferences, normalizedVideoPricingReferenceScope, type VideoPricingContext } from '@/lib/pricing/video-context';
+import { resolveVideoPricingContext, issueVideoPricingCredential, verifyVideoPricingCredential, videoPricingRequiresContext, videoPricingBusinessFingerprint, assertVideoPricingFinalReferences, normalizedVideoPricingReferenceScope, type VideoPricingContext } from '@/lib/pricing/video-context';
 import { addAssetToWorkspace, getOrCreateWorkspace } from '@/lib/assets/workspace';
 import { validatePromptReferences, renderPromptWithAssets } from '@/lib/assets/collection';
 import { createTaskSnapshot } from '@/lib/assets/snapshot';
@@ -690,9 +691,13 @@ function buildReferenceMediaFailureSummary(input: {
 export async function POST(request: NextRequest) {
   let user: SessionUser;
   let editPilotSettings: unknown;
-  let requestSource: GenerationRequestSource = webRequestSource(request);
+  const api = consumeOrdinaryApiVideo(request);
+  let requestSource: GenerationRequestSource | CustomerVideoSource = webRequestSource(request);
 
-  if (hasCodexApiAuthSignal(request)) {
+  if (api) {
+    user = api.admission.context.user;
+    requestSource = api.source;
+  } else if (hasCodexApiAuthSignal(request)) {
     try {
       const codexContext = await authenticateCodexVideoApi(request);
       user = codexContext.user;
@@ -742,7 +747,7 @@ export async function POST(request: NextRequest) {
   } | null = null;
   let receivedBody = await request.json();
   if (!receivedBody || typeof receivedBody !== 'object' || Array.isArray(receivedBody)) return errorJson('视频输入无效', 400);
-  if (typeof receivedBody.idempotency_key === 'string' && receivedBody.idempotency_key.trim().startsWith(CUSTOMER_API_REQUEST_PREFIX)) {
+  if (!api && typeof receivedBody.idempotency_key === 'string' && receivedBody.idempotency_key.trim().startsWith(CUSTOMER_API_REQUEST_PREFIX)) {
     return errorJson('此请求号由客户 API 使用。', 400);
   }
   try { videoReferenceImageInputs({ ...receivedBody, provider: 'seedance', entry: 'ordinary' }); }
@@ -1532,17 +1537,25 @@ export async function POST(request: NextRequest) {
   let priceQuote: VideoPricingQuote;
   let pricingContext: VideoPricingContext;
   let requireScopeCredential = false;
+  let pricingCredential = body.pricing_quote_token;
   try {
     pricingContext = await resolveVideoPricingContext(user, { ...body, project_id: project.id, video_card_id: videoCardId,
       provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, draft: draftRequested });
     priceQuote = await quoteVideoPricing({ provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, context: pricingContext });
     requireVideoPricingRevision(priceQuote, body.pricing_revision);
+    if (api && (api.admission.priceQuote.charge?.ruleId !== priceQuote.charge?.ruleId
+      || api.admission.priceQuote.pricing.estimatedCost !== priceQuote.pricing.estimatedCost)) {
+      throw new CustomerApiError('QUOTE_CHANGED', '网页报价已变化，请重新报价。', 409);
+    }
     requireScopeCredential = videoExtensionRequested || Boolean(groupRefs.length || multiviewAction || multiviewGeneration?.settingsBinding)
       || Boolean(body.pricing_quote_token) || await videoPricingRequiresContext(selectedModel, priceQuote.identity.channelId);
-    if (requireScopeCredential) verifyVideoPricingCredential(body.pricing_quote_token, pricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
+    if (requireScopeCredential) {
+      if (api) pricingCredential = issueVideoPricingCredential(pricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
+      verifyVideoPricingCredential(pricingCredential, pricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
+    }
   } catch (error) {
     logVideoPricingFailure('acceptance', error);
-    if (error instanceof VideoPromptGroupError) throw error;
+    if (error instanceof VideoPromptGroupError || error instanceof CustomerApiError) throw error;
     const failure = videoPricingError(error);
     return NextResponse.json({ error: failure?.message || '报价暂不可用，原参数和素材已保留', code: failure?.code || 'pricing_unavailable' }, { status: failure?.status || 503 });
   }
@@ -1557,7 +1570,7 @@ export async function POST(request: NextRequest) {
   }, { status: 409 });
 
   // --- Workspace + Reference Image Preparation ---
-  const tabId = canvasInputs?.scope.workspace_key || (multiviewAction ? `multiview-action-${multiviewAction.action.runId}` : studioHandoff ? `template-studio-${studioHandoff.runId}`
+  const tabId = api ? 'customer-api' : canvasInputs?.scope.workspace_key || (multiviewAction ? `multiview-action-${multiviewAction.action.runId}` : studioHandoff ? `template-studio-${studioHandoff.runId}`
     : multiviewGeneration ? multiviewGeneration.workspaceTabId
       : request.headers.get('x-tab-id') || 'default');
   const bodySourceRequestId = typeof body.source_request_id === 'string' && body.source_request_id.trim()
@@ -1873,7 +1886,7 @@ export async function POST(request: NextRequest) {
     ? requestedReferenceImageIds
     : requestedReferenceImageUrls.length > 0
       ? []
-      : body.canvas_references !== undefined || studioHandoff || multiviewAction || requestSource.source_type === 'codex_api'
+      : api || body.canvas_references !== undefined || studioHandoff || multiviewAction || requestSource.source_type === 'codex_api'
         ? []
         : workspaceReferenceImageIds;
   if (generationReferenceImageIds.length > 9) {
@@ -1894,13 +1907,19 @@ export async function POST(request: NextRequest) {
   let prepareErrors: string[];
   let prepSummary: { total: number; publicUrl: number; r2Uploaded: number; skipped: number; hasLocalPath: boolean };
   try {
-    ({ preparedImages, prepareErrors, summary: prepSummary } = await prepareReferenceImages(
-      workspaceId,
-      canvasInputs ? [] : generationReferenceImageIds,
-      canvasInputs ? canvasInputs.orderedImageUrls : requestedReferenceImageUrls,
-      user.id,
-      Boolean(studioHandoff || canvasInputs || multiviewAction),
-    ));
+    if (api) {
+      preparedImages = api.admission.preparedImages;
+      prepareErrors = [];
+      prepSummary = { total: preparedImages.length, publicUrl: preparedImages.length, r2Uploaded: 0, skipped: 0, hasLocalPath: false };
+    } else {
+      ({ preparedImages, prepareErrors, summary: prepSummary } = await prepareReferenceImages(
+        workspaceId,
+        canvasInputs ? [] : generationReferenceImageIds,
+        canvasInputs ? canvasInputs.orderedImageUrls : requestedReferenceImageUrls,
+        user.id,
+        Boolean(studioHandoff || canvasInputs || multiviewAction),
+      ));
+    }
   } catch (error) {
     console.error('[TasksCreate] Reference image preparation failed:', error);
     return NextResponse.json(
@@ -2071,7 +2090,7 @@ export async function POST(request: NextRequest) {
   const requestCallbackUrl = typeof body.callback_url === 'string' && body.callback_url.trim()
     ? body.callback_url.trim()
     : null;
-  const isFastPathDelivery = isVideoDeliveryFastPathTask({
+  const isFastPathDelivery = !api && isVideoDeliveryFastPathTask({
     provider: requestedProvider,
     generation_mode: generationMode,
   });
@@ -2343,6 +2362,7 @@ export async function POST(request: NextRequest) {
   };
   try {
     const result = await prisma.$transaction(async (tx) => {
+      await api?.admission.beforeCreate(tx);
       await resolveCanvasReferenceInputs(user, body, tx, { target: 'video' });
       await assertMultiviewRequestFence(tx, user.id, idempotencyKey, requestClaim);
       await assertProjectActiveInTransaction(tx, user, project.id);
@@ -2359,7 +2379,7 @@ export async function POST(request: NextRequest) {
       if (requireScopeCredential) {
         const freshPricingContext = await resolveVideoPricingContext(user, { ...body, project_id: project.id, video_card_id: videoCardId,
           provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, draft: draftRequested }, 'create', tx);
-        verifyVideoPricingCredential(body.pricing_quote_token, freshPricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
+        verifyVideoPricingCredential(pricingCredential, freshPricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
       }
       if (multiviewGeneration && multiviewRecipe && multiviewSystemReference) {
         const resolved = trustedMultiviewRetry
@@ -2655,6 +2675,7 @@ export async function POST(request: NextRequest) {
       await bindCanvasVideoBatchTask(tx, canvasAdmission, task.id, estimatedCost);
       if (multiviewGeneration) await registerMultiviewWorkIntent(tx, { ownerId: user.id, taskId: task.id,
         projectId: project.id, videoCardId });
+      await api?.admission.bindTask(tx, task.id);
       return task;
     });
 
@@ -2662,6 +2683,7 @@ export async function POST(request: NextRequest) {
     committedTaskId = taskId;
     createdTask = result;
   } catch (err) {
+    if (err instanceof CustomerApiError) throw err;
     if (err instanceof VideoFeishuError) return NextResponse.json({ error: videoFeishuErrorText(err.code), code: `video_feishu_${err.code}` }, { status: err.status });
     if (err instanceof CanvasVideoBatchError) {
       if (canvasAdmission && err.code === 'canvas_video_batch_child_accepted') {
@@ -2890,7 +2912,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    startTaskLocalization(taskId, requestedProvider === H3_VIDEO_PROVIDER
+    startTaskLocalization(taskId, api ? { generateThumbnail: false } : requestedProvider === H3_VIDEO_PROVIDER
       ? { initialDelayMs: 4000, intervalMs: 4000, maxRuntimeMs: 15 * 60 * 1000 }
       : isFastPathDelivery
         ? { cacheOnSuccess: false, generateThumbnail: false, enqueueDeliveryOnSuccess: true }

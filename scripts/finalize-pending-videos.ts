@@ -198,7 +198,7 @@ async function main() {
             provider_task_id: { not: null },
             local_status: 'succeeded',
             AND: [{ OR: [
-              { provider: { not: 'volcengine_ark' } },
+              { provider: { not: 'volcengine_ark' }, source_type: { not: 'customer_api' } },
               { delivery_attempts: null },
               { delivery_attempts: { lt: 6 } },
             ] }],

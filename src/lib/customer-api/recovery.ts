@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { resolveSitePublicBaseUrl } from '@/lib/assets/site-url';
-import { getVolcengineIpTaskStatus } from '@/lib/provider/volcengine-ip';
+import { getVolcengineIpTaskStatus, VOLCENGINE_IP_VIDEO_PROVIDER } from '@/lib/provider/volcengine-ip';
 import { startTaskLocalization } from '@/lib/video/task-localization-runner';
 import { apiProviderOptions } from './admission';
 import { CustomerApiError } from './auth';
@@ -40,9 +40,9 @@ async function reconcileProviderId(taskId: string, providerId: unknown, actorId?
     throw new CustomerApiError('INVALID_CALLBACK', '任务回执号无效。');
   }
   const task = await prisma.videoTask.findUnique({ where: { id: taskId }, select: {
-    id: true, source_type: true, provider_task_id: true, provider_client_request_id: true, local_status: true,
+    id: true, source_type: true, provider: true, provider_task_id: true, provider_client_request_id: true, local_status: true,
   } });
-  if (task?.source_type !== 'customer_api' || task.provider_client_request_id !== taskId) {
+  if (task?.source_type !== 'customer_api' || task.provider !== VOLCENGINE_IP_VIDEO_PROVIDER || task.provider_client_request_id !== taskId) {
     throw new CustomerApiError('NOT_FOUND', '任务不存在。', 404);
   }
   if (task.provider_task_id === providerId) return;

@@ -47,7 +47,7 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
     ? task.local_status === 'canceled' ? 'cancelled' : task.local_status
     : !task.provider_task_id ? 'submission_unconfirmed' : task.local_status === 'running' ? 'running' : 'submitted';
   const submissionNeedsReview = status === 'submission_unconfirmed' &&
-    (task.error_code === 'IP_SUBMISSION_UNCONFIRMED' || Date.now() - task.created_at.getTime() >= 5 * 60_000);
+    (task.error_code === 'IP_SUBMISSION_UNCONFIRMED' || task.local_status === 'submission_unknown' || Date.now() - task.created_at.getTime() >= 5 * 60_000);
   const deliveryFailed = status === 'succeeded' && !ready &&
     (task.delivery_status === 'succeeded' || (task.delivery_attempts ?? 0) >= 6 && task.delivery_status !== 'running');
   const folderRef = { ownerId: context.user.id, product: 'video' as const, id: task.id };

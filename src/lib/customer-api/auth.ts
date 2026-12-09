@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import type { Prisma, User } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
-import { isInternalApiAccount, memberApiModels } from './account-eligibility';
+import { isInternalApiAccount, memberApiModels, PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, MemberApiRenewalError } from './member-api-renewal';
 
@@ -168,9 +168,18 @@ export async function authenticateCustomerApi(request: Request, scope: ApiScope,
   });
 }
 
+export function apiModelAllowed(context: ApiContext, model: string) {
+  const models = stringList(context.key.models_json);
+  if (model === PUBLIC_STANDARD_MODEL) {
+    // The same approved member video Key can use ordinary generation without reissuing older keys.
+    return context.product === 'video' && context.user.account_type === 'internal' && models.includes(PUBLIC_IP_MODEL);
+  }
+  return models.includes(model)
+    && (context.user.account_type !== 'external' || stringList(context.customer.models_json).includes(model));
+}
+
 export function assertModel(context: ApiContext, model: string) {
-  if (!stringList(context.key.models_json).includes(model)
-    || (context.user.account_type === 'external' && !stringList(context.customer.models_json).includes(model))) {
+  if (!apiModelAllowed(context, model)) {
     throw new CustomerApiError('MODEL_DENIED', '该型号未开放给此 Key。', 403);
   }
 }

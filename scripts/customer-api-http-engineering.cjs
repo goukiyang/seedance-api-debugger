@@ -15,6 +15,7 @@ const write = (file, value) => fs.writeFileSync(file, Buffer.isBuffer(value) ? v
 Object.assign(process.env, {
   NODE_ENV: 'test', DATABASE_URL: 'file:' + path.join(fixture, 'fixture.db'),
   SITE_PUBLIC_BASE_URL: 'https://site.fixture.invalid', SESSION_SECRET: randomBytes(48).toString('hex'),
+  SEEDANCE_API_KEY: 'synthetic-standard-key', SEEDANCE_BASE_URL: 'https://seedance.fixture.invalid',
   VOLCENGINE_IP_API_KEY: 'synthetic-upstream-key', VOLCENGINE_IP_BASE_URL: 'https://ark.fixture.invalid/api/v3',
   VOLCENGINE_IP_MODEL: 'doubao-seedance-2-5-260628', PRIVATE_PROMPTS_POLICY_FILE: policyFile,
   PRIVATE_PROMPTS_FIXTURE_ROOT: fixture, PRIVATE_PROMPTS_READ_ONLY: '0',
@@ -45,6 +46,8 @@ let phase = 'isolated database and media';
 let creates = 0;
 let loseSubmissionResponse = false;
 let acceptedInput;
+let standardCreates = 0;
+let standardPayload;
 let providerStatus = 'succeeded';
 const feishuMessages = [];
 let storageFixture;
@@ -73,6 +76,17 @@ async function main() {
     }
     if (url.hostname === 'media.fixture.invalid') {
       return new Response(mp4, { headers: { 'content-type': 'video/mp4', 'content-length': String(mp4.length) } });
+    }
+    if (url.hostname === 'seedance.fixture.invalid') {
+      if (url.pathname === '/call' && init.method === 'POST') {
+        standardCreates++;
+        standardPayload = JSON.parse(init.body);
+        return Response.json({ id: 'fixture-standard-' + standardCreates,
+          echoed_reference: standardPayload.content.find(entry => entry.type === 'image_url')?.image_url.url });
+      }
+      assert.equal(url.pathname, '/getResult');
+      return Response.json({ id: JSON.parse(init.body).id, status: 'succeeded',
+        content: { video_url: 'https://media.fixture.invalid/original.mp4' } });
     }
     assert.equal(url.hostname, 'ark.fixture.invalid', 'External transport is forbidden');
     if (init.method === 'POST') {
@@ -158,10 +172,11 @@ async function main() {
     return { token: key.token, id: key.key_id };
   }
   async function call(method, route, key, body, id, additionalHeaders = {}) {
-    const headers = { authorization: 'Bearer ' + key.token, ...additionalHeaders };
+    const headers = { authorization: 'Bearer ' + key.token };
     if (body && !Buffer.isBuffer(body)) headers['content-type'] = 'application/json';
     if (id) Object.assign(headers, { 'idempotency-key': id, 'x-paid-generation-intent': 'user_authorized_real_provider',
       'x-paid-generation-reason': 'customer_authorized_video_generation' });
+    Object.assign(headers, additionalHeaders);
     const request = new NextRequest('https://site.fixture.invalid/api/v1/' + route,
       { method, headers, body: Buffer.isBuffer(body) ? body : body && JSON.stringify(body) });
     return api[method](request, { params: { path: route.split('?')[0].split('/') } });
@@ -170,11 +185,15 @@ async function main() {
   await prisma.apiConfiguration.create({ data: { id: 'global', enabled: true, license_confirmed: true,
     concurrency_limit: 8, storage_limit_bytes: 40_000_000n, max_output_bytes: 2_000_000n } });
   const webPriceInput = { provider: 'volcengine_ip', model: 'doubao-seedance-2-5-260628', resolution: '720p', duration: 5 };
-  async function setWebPrice(amount) {
+  const standardWebPriceInput = { provider: 'seedance', model: 'dreamina-seedance-2-0-260128', resolution: '720p',
+    duration: 5, referenceVideo: 'none', pricingPurpose: 'standard' };
+  async function setWebPrice(amount, input = webPriceInput) {
     const snapshot = await getAdminPricingSnapshot(admin, prisma);
-    const row = snapshot.rows.find(rule => rule.identity.channelId === 'volcengine_ark'
-      && rule.identity.modelId === webPriceInput.model && rule.identity.specifications.resolution === '720p');
-    assert.ok(row, 'The same website IP pricing row is available');
+    const row = snapshot.rows.find(rule => rule.identity.channelId === (input.provider === 'seedance' ? 'seedance' : 'volcengine_ark')
+      && rule.identity.modelId === input.model && rule.identity.specifications.resolution === input.resolution
+      && (!input.referenceVideo || rule.identity.specifications.referenceVideo === input.referenceVideo
+        && rule.identity.specifications.pricingPurpose === input.pricingPurpose));
+    assert.ok(row, 'The same website pricing row is available');
     const action = { kind: 'save', changes: { standards: { site_base_cny: '1.0' }, rows: [{
       id: row.id, mode: 'follow', pricingEnabled: true,
       base: { currency: 'CNY', amount, unit: 'second', source: { type: 'admin_defined', reference: 'isolated fixture', note: '' } },
@@ -542,6 +561,59 @@ async function main() {
   ]);
   assert.equal(allocations.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, 1);
+
+  phase = 'ordinary member video quote, submission and private delivery';
+  await setWebPrice('0.4', standardWebPriceInput);
+  await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: { increment: 10 } } });
+  await prisma.apiKey.update({ where: { id: replacement.key.id }, data: { window_start: new Date(Date.now() - 61_000) } });
+  const memberModels = (await read(await call('GET', 'models', replacement))).body.models;
+  assert.deepEqual(memberModels.map(model => model.id), ['seedance-2.5-ip', 'seedance-2.0']);
+  assert.ok(memberModels[1].resolutions.includes('720p'));
+  assert.equal(memberModels[1].durations.at(-1), 15);
+  const externalModels = (await read(await call('GET', 'models', stranger))).body.models;
+  assert.deepEqual(externalModels.map(model => model.id), ['seedance-2.5-ip']);
+  const standardInput = { ...input, model: 'seedance-2.0' };
+  const standardQuoteBody = { input: standardInput, max_cost_points: 10 };
+  const outsideStandard = await read(await call('POST', 'video/quotes', stranger, standardQuoteBody));
+  assert.equal(outsideStandard.body.error.code, 'MODEL_DENIED');
+  const quoteStandard = await read(await call('POST', 'video/quotes', replacement, standardQuoteBody));
+  assert.equal(quoteStandard.code, 200, JSON.stringify(quoteStandard));
+  const ordinaryPrice = await quoteVideoPricing(standardWebPriceInput);
+  assert.equal(quoteStandard.body.points, ordinaryPrice.pricing.estimatedCost);
+  const ordinaryBody = { quote_id: quoteStandard.body.id, input: quoteStandard.body.input, folder_id: folder.body.id };
+  const disallowed = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-not-authorized', { 'x-paid-generation-intent': '' }));
+  assert.equal(disallowed.body.error.code, 'PAID_GENERATION_AUTH_REQUIRED');
+  assert.equal(standardCreates, 0);
+  const ordinary = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-fixture-original'));
+  assert.equal(ordinary.code, 202, JSON.stringify(ordinary));
+  assert.equal(ordinary.body.folder_id, folder.body.id);
+  const ordinaryReceipt = await prisma.apiRequest.findUniqueOrThrow({ where: { id: ordinary.body.id } });
+  const ordinaryTask = await prisma.videoTask.findUniqueOrThrow({ where: { id: ordinaryReceipt.task_id } });
+  assert.equal(ordinaryTask.user_id, member.id);
+  assert.equal(ordinaryTask.owner_user_id, member.id);
+  assert.equal(ordinaryTask.billing_account_id, member.id);
+  assert.equal(ordinaryTask.source_type, 'customer_api');
+  assert.equal(ordinaryTask.model, standardWebPriceInput.model);
+  assert.equal(ordinaryTask.provider_task_id, 'fixture-standard-1');
+  assert.equal(standardPayload.model, standardWebPriceInput.model);
+  const standardReference = standardPayload.content.find(entry => entry.type === 'image_url').image_url.url;
+  assert.ok(ordinaryTask.raw_create_response?.includes('?[redacted]'));
+  assert.ok(!ordinaryTask.raw_create_response.includes(new URL(standardReference).searchParams.get('signature')));
+  const ordinaryImage = await providerMedia.GET(new Request(standardReference), { params: { id: assetId } });
+  assert.deepEqual(Buffer.from(await ordinaryImage.arrayBuffer()), image);
+  const ordinaryReplay = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-fixture-original'));
+  assert.equal(ordinaryReplay.body.id, ordinary.body.id);
+  assert.equal(standardCreates, 1);
+  await finalizeVideoTaskStatus(ordinaryTask.id, { cacheOnSuccess: true, generateThumbnail: false });
+  const ordinaryReady = await read(await call('GET', 'video/requests/ordinary-fixture-original', replacement));
+  assert.equal(ordinaryReady.body.delivery_status, 'ready', JSON.stringify(ordinaryReady));
+  assert.equal(ordinaryReady.body.charged_points, ordinaryPrice.pricing.estimatedCost);
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: ordinaryTask.id, user_id: member.id, type: 'task_success_deduct' } }), 1);
+  assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: ordinaryTask.id } })).public_video_url, null);
+  const ordinaryFile = await call('GET', 'video/tasks/' + ordinary.body.id + '/content', replacement);
+  assert.equal(ordinaryFile.status, 200);
+  assert.deepEqual(Buffer.from(await ordinaryFile.arrayBuffer()), mp4);
+  assert.equal((await call('GET', 'video/tasks/' + ordinary.body.id + '/content', stranger)).status, 404);
 
   phase = 'Feishu rejection writeback';
   Object.assign(process.env, { FEISHU_FEEDBACK_RECIPIENT_USER_ID: admin.id,

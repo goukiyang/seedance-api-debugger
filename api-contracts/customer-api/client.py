@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--file', type=Path)
     parser.add_argument('--mime', default='image/png')
     parser.add_argument('--prompt', required=True)
+    parser.add_argument('--model', choices=('seedance-2.5-ip', 'seedance-2.0'), default='seedance-2.5-ip')
     parser.add_argument('--duration', required=True, type=int)
     parser.add_argument('--resolution', required=True)
     parser.add_argument('--max-cost-points', required=True, type=float)
@@ -80,6 +81,8 @@ def main():
     intent = {'prompt': args.prompt, 'duration': args.duration, 'resolution': args.resolution,
               'max_cost_points': args.max_cost_points, 'file_sha256': sha256(args.file) if args.file else None,
               'mime': args.mime if args.file else None}
+    if args.model != 'seedance-2.5-ip':
+        intent['model'] = args.model
     state = json.loads(args.state.read_text()) if args.state.exists() else {
         'base': base, 'intent': intent, 'request_id': str(uuid.uuid4()), 'upload_request_id': str(uuid.uuid4())}
     if state['base'] != base or state['intent'] != intent:
@@ -106,7 +109,7 @@ def main():
             state['asset_id'] = upload['asset']['id']
             save()
         if not state.get('quote_id'):
-            video_input = {'model': 'seedance-2.5-ip', 'prompt': args.prompt, 'duration': args.duration,
+            video_input = {'model': args.model, 'prompt': args.prompt, 'duration': args.duration,
                            'resolution': args.resolution, 'image_assets': [state['asset_id']] if state.get('asset_id') else []}
             quote = call('POST', '/api/v1/video/quotes', {'input': video_input, 'max_cost_points': args.max_cost_points})
             state.update(quote_id=quote['id'], input=quote['input'], quoted_points=quote['points'])

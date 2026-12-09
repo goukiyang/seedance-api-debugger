@@ -4,19 +4,21 @@ import { fixedPricingCredits } from '@/lib/pricing/math';
 import { creditCents } from '@/lib/credits/precision';
 import { assertVideoPricingAcceptance, quoteVideoPricing, videoPricingError, videoPricingIdentity, type VideoPricingQuote } from '@/lib/pricing/video';
 import { SITE_UPLOAD_MAX_SIZE_BY_KIND } from '@/lib/assets/site-upload';
+import { isApiKeyConfigured } from '@/lib/provider/jimeng';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady, type VolcengineIpApiSettings } from '@/lib/integrations/volcengine-ip';
 import { apiJson, assertModel, assertNewAdmission, CUSTOMER_API_REQUEST_PREFIX, CustomerApiError, digest, recheckApiContext, type ApiContext, type ApiTx } from './auth';
 import { recordApiFolderAssignment, requireApiFolder } from './asset-folders';
-import { budgetPeriod, inputHash, INTERNAL_IP_MODEL, normalizeVideoInput, publicModels, type ApiVideoInput } from './contracts';
+import { budgetPeriod, inputHash, INTERNAL_IP_MODEL, internalApiVideoModel, normalizeVideoInput, publicModels, PUBLIC_STANDARD_MODEL, type ApiVideoInput } from './contracts';
 import { reservationUsage, storageUsage } from './usage';
 import { resolveApiInputAssets, materializeApiInput, type ApiInputAssets } from './input-assets';
 import { ADMINISTERED_PRIVATE_ORIGIN, openPrivatePrompt, sealPrivatePrompt } from '@/lib/security/private-prompts.server';
 
-export type IpApiAdmission = {
-  context: ApiContext; fingerprint: string; priceQuote: VideoPricingQuote; providerSettings: VolcengineIpApiSettings;
+export type CustomerVideoAdmission = {
+  context: ApiContext; fingerprint: string; priceQuote: VideoPricingQuote;
   preparedImages: Array<{ name: string; originalUrl: string; sourceType: 'upload'; order: number; width?: number | null; height?: number | null }>;
   beforeCreate(tx: ApiTx): Promise<void>; bindTask(tx: ApiTx, taskId: string): Promise<void>;
 };
+export type IpApiAdmission = CustomerVideoAdmission & { providerSettings: VolcengineIpApiSettings };
 
 function quotePrice(input: ApiVideoInput, cnyPerSecond: number, pointsPerCny: number, revision: string): VideoPricingQuote {
   const amount = fixedPricingCredits(String(cnyPerSecond), String(pointsPerCny), String(input.duration));
@@ -29,9 +31,13 @@ function quotePrice(input: ApiVideoInput, cnyPerSecond: number, pointsPerCny: nu
       pricingRuleId: 'customer-api', pricingRuleVersion: 1, pricingPolicyRevision: revision } };
 }
 
-async function memberVideoPrice(resolution: string, duration: number, tx: ApiTx | typeof prisma = prisma) {
+async function memberVideoPrice(model: string, resolution: string, duration: number, hasReferenceVideo: boolean,
+  tx: ApiTx | typeof prisma = prisma) {
   try {
-    return await quoteVideoPricing({ provider: 'volcengine_ip', model: INTERNAL_IP_MODEL, resolution, duration }, tx);
+    return await quoteVideoPricing(model === PUBLIC_STANDARD_MODEL
+      ? { provider: 'seedance', model: internalApiVideoModel(model), resolution, duration,
+          referenceVideo: hasReferenceVideo ? 'present' : 'none', pricingPurpose: 'standard' }
+      : { provider: 'volcengine_ip', model: INTERNAL_IP_MODEL, resolution, duration }, tx);
   } catch (error) {
     const problem = videoPricingError(error);
     if (!problem) throw error;
@@ -43,19 +49,22 @@ export async function availableApiModels(context: ApiContext) {
   const models = publicModels(context);
   if (!models.length) return [];
   if (context.user.account_type === 'internal') {
-    if (!isVolcengineIpApiReady(await getVolcengineIpApiSettings())) return [];
-    const [model] = models;
-    const priced = await Promise.all(model.resolutions.map(async resolution => {
-      try {
-        await memberVideoPrice(resolution, model.durations[0]);
-        return resolution;
-      } catch (error) {
-        if (error instanceof CustomerApiError && error.code === 'PRICE_REQUIRED') return null;
-        throw error;
-      }
+    const ipReady = isVolcengineIpApiReady(await getVolcengineIpApiSettings());
+    const available = await Promise.all(models.map(async model => {
+      if (model.id === PUBLIC_STANDARD_MODEL ? !isApiKeyConfigured() : !ipReady) return null;
+      const priced = await Promise.all(model.resolutions.map(async resolution => {
+        try {
+          await memberVideoPrice(model.id, resolution, model.durations[0], false);
+          return resolution;
+        } catch (error) {
+          if (error instanceof CustomerApiError && error.code === 'PRICE_REQUIRED') return null;
+          throw error;
+        }
+      }));
+      const resolutions = priced.filter((resolution): resolution is string => resolution !== null);
+      return resolutions.length ? { ...model, resolutions } : null;
     }));
-    const resolutions = priced.filter((resolution): resolution is string => resolution !== null);
-    return resolutions.length ? [{ ...model, resolutions }] : [];
+    return available.filter(model => model !== null);
   }
   if (!context.customer.create_enabled || !context.customer.license_confirmed) return [];
   const [global, provider, rates] = await Promise.all([
@@ -75,16 +84,17 @@ export async function createApiQuote(context: ApiContext, body: Record<string, u
   const input = normalizeVideoInput(body.input);
   const maxCost = body.max_cost_points;
   if (typeof maxCost !== 'number' || !Number.isFinite(maxCost) || maxCost <= 0 || maxCost > 10_000_000) throw new CustomerApiError('COST_CEILING_REQUIRED', '需要明确的 max_cost_points。');
-  if (!isVolcengineIpApiReady(await getVolcengineIpApiSettings())) throw new CustomerApiError('PROVIDER_UNAVAILABLE', '生成服务暂未就绪。', 503);
+  const providerReady = input.model === PUBLIC_STANDARD_MODEL ? isApiKeyConfigured() : isVolcengineIpApiReady(await getVolcengineIpApiSettings());
   return prisma.$transaction(async tx => {
     const fresh = await recheckApiContext(tx, context, 'video:write');
     await assertNewAdmission(tx, fresh); assertModel(fresh, input.model);
+    if (!providerReady) throw new CustomerApiError('PROVIDER_UNAVAILABLE', '生成服务暂未就绪。', 503);
     const assets = await resolveApiInputAssets(tx, fresh, input);
     const external = fresh.user.account_type === 'external';
     const rate = external ? await tx.apiRate.findUnique({ where: { customer_id_model_resolution: { customer_id: fresh.customer.id, model: input.model, resolution: input.resolution } } }) : null;
     if (external && (!rate?.enabled || rate.cny_per_second <= 0)) throw new CustomerApiError('PRICE_REQUIRED', '此规格尚未配置有效客户售价。', 503);
     const price = rate ? quotePrice(input, rate.cny_per_second, fresh.customer.points_per_cny!, `${fresh.customer.revision}:${rate.id}:${rate.revision}`)
-      : await memberVideoPrice(input.resolution, input.duration, tx);
+      : await memberVideoPrice(input.model, input.resolution, input.duration, input.video_assets.length > 0, tx);
     if (price.pricing.estimatedCost > maxCost || (external && price.pricing.estimatedCost > fresh.customer.max_task_points!)) {
       throw new CustomerApiError('COST_CEILING', '报价超过本次费用上限。', 409);
     }
@@ -139,14 +149,16 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
   if (folderId) await requireApiFolder(prisma, context, folderId);
   const quote = await prisma.apiQuote.findFirst({ where: { id: quoteId, customer_id: context.customer.id } });
   if (!quote) throw new CustomerApiError('QUOTE_NOT_FOUND', '报价不存在。', 404);
-  const providerSettings = await getVolcengineIpApiSettings();
-  if (!isVolcengineIpApiReady(providerSettings)) throw new CustomerApiError('PROVIDER_UNAVAILABLE', '生成服务暂未就绪。', 503);
   const assets = await validateQuote(prisma, context, quote, input);
+  const providerSettings = input.model === PUBLIC_STANDARD_MODEL ? null : await getVolcengineIpApiSettings();
+  if (providerSettings ? !isVolcengineIpApiReady(providerSettings) : !isApiKeyConfigured()) {
+    throw new CustomerApiError('PROVIDER_UNAVAILABLE', '生成服务暂未就绪。', 503);
+  }
   const materialized = await materializeApiInput(context, input, assets);
   const priceQuote = JSON.parse(quote.pricing_json) as VideoPricingQuote;
   let outputReserved = BigInt(0);
   let period = budgetPeriod(context.customer.timezone);
-  const admission: IpApiAdmission = { context, fingerprint, priceQuote, providerSettings, preparedImages: materialized.images,
+  const admission: CustomerVideoAdmission = { context, fingerprint, priceQuote, preparedImages: materialized.images,
     async beforeCreate(tx) {
       // Acquire the SQLite writer before checking the original request and live admission.
       const locked = await tx.apiCustomer.updateMany({ where: { id: context.customer.id }, data: { revision: { increment: 0 } } });
@@ -172,7 +184,10 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
         || await storageUsage(tx) + outputReserved > global.storage_limit_bytes!) throw new CustomerApiError('STORAGE_LIMIT', '媒体存储额度不足。', 429);
     },
     async bindTask(tx, taskId) {
-      const configuration = JSON.stringify({ apiKey: providerSettings.api_key, baseUrl: providerSettings.base_url, model: INTERNAL_IP_MODEL });
+      // Ordinary tasks query through their normal provider. The shared receipt still has a required credential relation.
+      const configuration = JSON.stringify(providerSettings
+        ? { apiKey: providerSettings.api_key, baseUrl: providerSettings.base_url, model: INTERNAL_IP_MODEL }
+        : { provider: 'seedance', model: internalApiVideoModel(input.model) });
       const credentialDigest = digest(configuration);
       const credential = await tx.apiProviderCredential.findUnique({ where: { digest: credentialDigest } })
         || await tx.apiProviderCredential.create({ data: { digest: credentialDigest,
@@ -184,9 +199,13 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
       if (folderId) await recordApiFolderAssignment(tx, { ownerId: context.user.id, product: 'video', id: taskId }, folderId);
       await tx.apiRequestRejection.deleteMany({ where: { customer_id: context.customer.id, request_id: requestId } });
     } };
-  return { original: null, fingerprint, admission, body: { ...materialized.body, model: INTERNAL_IP_MODEL,
+  const body = { ...materialized.body, model: internalApiVideoModel(input.model),
     project_id: context.customer.project_id, video_card_id: context.customer.video_card_id,
-    idempotency_key: CUSTOMER_API_REQUEST_PREFIX + requestId, max_estimated_cost: quote.max_cost_points, pricing_revision: priceQuote.revision } };
+    idempotency_key: CUSTOMER_API_REQUEST_PREFIX + requestId,
+    max_estimated_cost: providerSettings ? quote.max_cost_points : quote.points, pricing_revision: priceQuote.revision };
+  return providerSettings
+    ? { original: null, kind: 'ip' as const, fingerprint, body, admission: { ...admission, providerSettings } }
+    : { original: null, kind: 'ordinary' as const, fingerprint, body, admission };
 }
 
 async function validateQuote(tx: ApiTx | typeof prisma, context: ApiContext, quote: ApiQuote, input: ApiVideoInput): Promise<ApiInputAssets> {

@@ -1,6 +1,9 @@
 const escapedReferenceMediaQuery = /\\\/api\\\/provider\\\/reference-media\?[^\s"'<>\\]*/gi;
 const referenceMediaQuery = /\/api\/provider\/reference-media\?[^\s"'<>\\]*/gi;
 
+const customerMediaQuery = /(\/api\/internal\/customer-media\/[a-z0-9_-]+)\?[^\s"'<>\\]*/gi;
+const escapedCustomerMediaQuery = /(\\\/api\\\/internal\\\/customer-media\\\/[a-z0-9_-]+)\?[^\s"'<>\\]*/gi;
+
 export type ProviderReferenceMediaRedactor = <T>(value: T) => T;
 
 function redactValue<T>(value: T, redactString: (value: string) => string): T {
@@ -21,7 +24,9 @@ function redactValue<T>(value: T, redactString: (value: string) => string): T {
 
 function redactReferenceMediaUri(value: string) {
   return value.replace(escapedReferenceMediaQuery, '/api/provider/reference-media?[redacted]')
-    .replace(referenceMediaQuery, '/api/provider/reference-media?[redacted]');
+    .replace(referenceMediaQuery, '/api/provider/reference-media?[redacted]')
+    .replace(escapedCustomerMediaQuery, '$1?[redacted]')
+    .replace(customerMediaQuery, '$1?[redacted]');
 }
 
 export function sanitizeProviderReferenceMedia<T>(value: T): T {

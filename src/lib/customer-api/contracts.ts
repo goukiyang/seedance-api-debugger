@@ -1,14 +1,24 @@
-import { SEEDANCE_2_5_IP_MODEL_ID, isSeedanceVideoDuration, seedanceVideoDurationOptions } from '@/lib/provider/seedance-models';
+import { SEEDANCE_2_0_MODEL_ID, SEEDANCE_2_5_IP_MODEL_ID, isSeedanceVideoDuration, seedanceVideoDurationOptions } from '@/lib/provider/seedance-models';
 import { volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 import { seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
+import { RESOLUTION_OPTIONS } from '@/types';
 import { exceedsGenerationPromptLimit } from '@/lib/prompt/limits';
-import { CustomerApiError, digest, stringList, type ApiContext } from './auth';
-import { PUBLIC_IP_MODEL } from './account-eligibility';
+import { apiModelAllowed, CustomerApiError, digest, type ApiContext } from './auth';
+import { PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
 
-export { PUBLIC_IP_MODEL } from './account-eligibility';
+export { PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
 export const INTERNAL_IP_MODEL = SEEDANCE_2_5_IP_MODEL_ID;
 export const API_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
 const MODES = ['all_in_one_reference', 'first_last_frame', 'smart_multi_frame'];
+const VIDEO_MODELS = [PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL] as const;
+
+export function internalApiVideoModel(model: string) {
+  return model === PUBLIC_STANDARD_MODEL ? SEEDANCE_2_0_MODEL_ID : INTERNAL_IP_MODEL;
+}
+
+function videoResolutions(model: string): readonly string[] {
+  return model === PUBLIC_STANDARD_MODEL ? RESOLUTION_OPTIONS : volcengineIpModelResolutions(INTERNAL_IP_MODEL);
+}
 
 export type ApiVideoInput = {
   model: string; prompt: string; duration: number; resolution: string; ratio: string; generation_mode: string;
@@ -23,21 +33,23 @@ export function normalizeVideoInput(value: unknown): ApiVideoInput {
   const allowed = ['model', 'prompt', 'duration', 'resolution', 'ratio', 'generation_mode', 'seed', 'generate_audio', 'watermark',
     'image_assets', 'video_assets', 'audio_assets', 'first_frame_asset', 'last_frame_asset', 'frame_assets'];
   if (Object.keys(v).some(k => !allowed.includes(k))) throw new CustomerApiError('UNKNOWN_FIELD', 'input 包含不支持的字段；请仅使用协议中的参数。');
-  if (v.model !== PUBLIC_IP_MODEL || typeof v.prompt !== 'string' || !v.prompt.trim() || Boolean(exceedsGenerationPromptLimit(v.prompt))) throw new CustomerApiError('INVALID_INPUT', '型号或提示词无效。');
+  const model = VIDEO_MODELS.find(id => id === v.model);
+  if (!model || typeof v.prompt !== 'string' || !v.prompt.trim() || Boolean(exceedsGenerationPromptLimit(v.prompt))) throw new CustomerApiError('INVALID_INPUT', '型号或提示词无效。');
+  const internalModel = internalApiVideoModel(model);
   const duration = v.duration, resolution = v.resolution, ratio = v.ratio ?? '16:9', mode = v.generation_mode ?? 'all_in_one_reference';
-  if (typeof duration !== 'number' || !isSeedanceVideoDuration(duration, INTERNAL_IP_MODEL)
-    || typeof resolution !== 'string' || !volcengineIpModelResolutions(INTERNAL_IP_MODEL).includes(resolution)
+  if (typeof duration !== 'number' || !isSeedanceVideoDuration(duration, internalModel)
+    || typeof resolution !== 'string' || !videoResolutions(model).includes(resolution)
     || typeof ratio !== 'string' || !API_RATIOS.includes(ratio) || typeof mode !== 'string' || !MODES.includes(mode)) throw new CustomerApiError('INVALID_SPECIFICATION', '时长、分辨率、比例或模式不受支持。');
   const seed = v.seed ?? -1;
   if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < -1 || seed > 2147483647) throw new CustomerApiError('INVALID_SEED', 'seed 无效。');
   for (const k of ['generate_audio', 'watermark']) if (v[k] !== undefined && typeof v[k] !== 'boolean') throw new CustomerApiError('INVALID_INPUT', `${k} 必须是布尔值。`);
   const asset = (raw: unknown) => { if (typeof raw !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(raw)) throw new CustomerApiError('INVALID_ASSET', '素材编号无效。'); return raw; };
   const list = (key: string) => { if (v[key] === undefined) return []; if (!Array.isArray(v[key]) || v[key].length > 30) throw new CustomerApiError('INVALID_ASSET', '素材列表无效。'); return (v[key] as unknown[]).map(asset); };
-  const input: ApiVideoInput = { model: PUBLIC_IP_MODEL, prompt: v.prompt.trim(), duration, resolution, ratio, generation_mode: mode,
+  const input: ApiVideoInput = { model, prompt: v.prompt.trim(), duration, resolution, ratio, generation_mode: mode,
     seed, generate_audio: v.generate_audio !== false, watermark: v.watermark === true,
     image_assets: list('image_assets'), video_assets: list('video_assets'), audio_assets: list('audio_assets'), frame_assets: list('frame_assets'),
     first_frame_asset: v.first_frame_asset == null ? null : asset(v.first_frame_asset), last_frame_asset: v.last_frame_asset == null ? null : asset(v.last_frame_asset) };
-  const caps = seedanceReferenceMediaCapabilities(INTERNAL_IP_MODEL);
+  const caps = seedanceReferenceMediaCapabilities(internalModel);
   const images = [...input.image_assets, ...input.frame_assets, ...[input.first_frame_asset, input.last_frame_asset].filter(Boolean)];
   if (images.length > caps.imageLimit || input.video_assets.length > caps.videoLimit || input.audio_assets.length > caps.audioLimit) throw new CustomerApiError('REFERENCE_LIMIT', '素材数量超过型号限制。');
   if (mode !== 'all_in_one_reference' && (input.video_assets.length || input.audio_assets.length)
@@ -50,10 +62,12 @@ export function normalizeVideoInput(value: unknown): ApiVideoInput {
 
 export function inputHash(input: ApiVideoInput) { return digest(JSON.stringify(input)); }
 export function publicModels(context: ApiContext) {
-  if (!stringList(context.key.models_json).includes(PUBLIC_IP_MODEL)
-    || (context.user.account_type === 'external' && !stringList(context.customer.models_json).includes(PUBLIC_IP_MODEL))) return [];
-  return [{ id: PUBLIC_IP_MODEL, durations: seedanceVideoDurationOptions(INTERNAL_IP_MODEL), resolutions: volcengineIpModelResolutions(INTERNAL_IP_MODEL),
-    ratios: API_RATIOS, generation_modes: MODES, reference_media: seedanceReferenceMediaCapabilities(INTERNAL_IP_MODEL), first_frame_ratio: 'adaptive' }];
+  return VIDEO_MODELS.filter(model => apiModelAllowed(context, model)).map(model => {
+    const internalModel = internalApiVideoModel(model);
+    return { id: model, durations: seedanceVideoDurationOptions(internalModel), resolutions: videoResolutions(model),
+      ratios: API_RATIOS, generation_modes: MODES, reference_media: seedanceReferenceMediaCapabilities(internalModel),
+      first_frame_ratio: model === PUBLIC_IP_MODEL ? 'adaptive' : 'requested' };
+  });
 }
 
 export function budgetPeriod(timezone: string, now = new Date()) {
