@@ -5,9 +5,11 @@ import { prisma } from '@/lib/prisma';
 import { StudioError } from '@/lib/image-studio/tasks';
 import { attachAssetToSiteReferenceImage } from '@/lib/assets/reference-import';
 import { normalizeAssets, normalizeRecipe } from '@/lib/template-studio/validation';
+import { seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
+import { SEEDANCE_2_5_IP_MODEL_ID } from '@/lib/provider/seedance-models';
 import { avatarKey, readAvatar } from './store';
 import { studioOutputTaskWhere, studioTaskHasViewableOutput } from '@/lib/image-studio/dimension-mismatch';
-export type AvatarReturnTarget = { kind: 'workspace' | 'video-draft' | 'image-module'; id: string; revision?: number; slotKey?: string | null; capacity: number; currentAssetIds: string[]; sourceSignature: string; imageLimit?: number; role?: 'first_frame' | 'last_frame' | 'reference_image' };
+export type AvatarReturnTarget = { kind: 'workspace' | 'video-draft' | 'image-module'; id: string; revision?: number; slotKey?: string | null; capacity: number; currentAssetIds: string[]; sourceSignature: string; imageLimit?: number; videoModel?: string; role?: 'first_frame' | 'last_frame' | 'reference_image' };
 type Ticket = { id: string; target: AvatarReturnTarget; fingerprint: string; expiresAt: string; assetId?: string; applied?: boolean; claimToken?: string };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 async function destination(user: SessionUser, target: AvatarReturnTarget, tx: Prisma.TransactionClient | typeof prisma = prisma) {
@@ -27,11 +29,22 @@ async function destination(user: SessionUser, target: AvatarReturnTarget, tx: Pr
   const assets = JSON.parse(draft.assets_json) as Array<{assetId:string}>;
   return { fingerprint: hash([draft.revision,draft.assets_json,draft.template_snapshot_json]), assetIds: assets.map(a=>a.assetId), imageCount: 0, draft };
 }
-export async function createAvatarTicket(user: SessionUser, input: AvatarReturnTarget) {
-  if (!input || !['workspace','video-draft','image-module'].includes(input.kind) || typeof input.id !== 'string' || input.id.length > 100 || !Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 12 || !Array.isArray(input.currentAssetIds) || input.currentAssetIds.length > 80 || input.currentAssetIds.some(id=>typeof id!=='string'||id.length>100) || typeof input.sourceSignature !== 'string' || input.sourceSignature.length > 200000) throw new StudioError('返回目标无效');
+export function normalizeAvatarReturnTarget(input: AvatarReturnTarget): AvatarReturnTarget {
+  const ipReferenceLimit = input?.kind === 'workspace' && input.role === 'reference_image' && input.videoModel === SEEDANCE_2_5_IP_MODEL_ID
+    ? seedanceReferenceMediaCapabilities(input.videoModel).imageLimit
+    : undefined;
+  if (!input || !['workspace','video-draft','image-module'].includes(input.kind) || typeof input.id !== 'string' || input.id.length > 100 || !Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > (ipReferenceLimit ?? 12) || !Array.isArray(input.currentAssetIds) || input.currentAssetIds.length > 80 || input.currentAssetIds.some(id=>typeof id!=='string'||id.length>100) || typeof input.sourceSignature !== 'string' || input.sourceSignature.length > 200000) throw new StudioError('返回目标无效');
   if (input.slotKey !== undefined && input.slotKey !== null && (typeof input.slotKey!=='string'||input.slotKey.length>48)) throw new StudioError('目标槽位无效');
   if (input.role && !['first_frame','last_frame','reference_image'].includes(input.role)) throw new StudioError('目标用途无效');
-  const target: AvatarReturnTarget = { ...input, sourceSignature: hash(input.sourceSignature), imageLimit: Number.isInteger(input.imageLimit) ? Math.max(1,Math.min(10,input.imageLimit!)) : 10 };
+  if (input.videoModel !== undefined && (typeof input.videoModel !== 'string' || input.videoModel.length > 100)) throw new StudioError('目标模型无效');
+  const maxImages = ipReferenceLimit ?? 10;
+  const imageLimit = typeof input.imageLimit === 'number' && Number.isInteger(input.imageLimit)
+    ? Math.max(1, Math.min(maxImages, input.imageLimit))
+    : maxImages;
+  return { ...input, sourceSignature: hash(input.sourceSignature), imageLimit };
+}
+export async function createAvatarTicket(user: SessionUser, input: AvatarReturnTarget) {
+  const target = normalizeAvatarReturnTarget(input);
   const state = await destination(user,target);
   if (hash(state.assetIds.slice().sort()) !== hash(input.currentAssetIds.slice().sort())) throw new StudioError('原任务素材尚未保存或已变化，请重新打开素材窗口',409);
   const ticket: Ticket = { id: randomUUID(), target, fingerprint: state.fingerprint, expiresAt: new Date(Date.now()+86400000).toISOString() };

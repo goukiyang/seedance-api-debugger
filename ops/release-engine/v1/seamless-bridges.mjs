@@ -129,6 +129,10 @@ export default {
     "previous": "485c244dd8281abded8dac45f30f49d06a436975308f7d56b5b8ad973a0934b9",
     "current": "8a07bd7368786324b0e582fb41b0e800860e8ee23661660667f3d31b5f670cbe"
   },
+  "src/lib/avatar-random/handoff.ts": {
+    "previous": "3f1e0cb75ca1bcd3a3282e5bd36b1a8fea4acbf4038b75b30205935d273e979e",
+    "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
+  },
   "src/lib/navigation/task-reuse-client.ts": {
     "previous": "34e750bd4cd466e20373874edcc26b7028e75c7ce859912a36e3b060ccfd6006",
     "current": "c6b913e7538547939bba8164fdd8fb2a6c10b121c21e4f6e6cb613312b2c1157"

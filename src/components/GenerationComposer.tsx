@@ -3042,6 +3042,7 @@ export function GenerationComposer({
           providerStatus={providerStatus}
           modelLabel={modelLabel}
           modelOptions={videoModelChoices ? videoModelChoices.map(option => ({ ...option,
+            detail: `全能参考 ${seedanceReferenceMediaCapabilities(option.model).imageLimit} 张图 · ${option.detail}`,
             disabled: option.disabled || option.surface !== videoSurface && Boolean(modeSwitchBlocker),
             disabledReason: option.disabledReason || (option.surface !== videoSurface ? modeSwitchBlocker || undefined : undefined) }))
             : modelOptions}
@@ -3126,7 +3127,20 @@ export function GenerationComposer({
         currentCount={workspace.assets.length}
         currentAssetIds={workspace.assets.map((asset) => asset.assetId)}
         currentReferenceImageIds={currentReferenceImageIds}
-        avatarTarget={workspace.workspace ? { kind: 'workspace', id: workspace.workspace.id, currentAssetIds: workspace.assets.map(a=>a.assetId), capacity: Math.max(0,(generationMode==='first_last_frame'?2:seedanceReferenceMediaCapabilities(selectedModel).imageLimit)-Math.max(imageReferenceAssets.length, orderedReferenceInputs.length)), imageLimit: generationMode==='first_last_frame'?2:seedanceReferenceMediaCapabilities(selectedModel).imageLimit, sourceSignature: JSON.stringify([workspace.workspace.id,generationMode,selectedModel,prompt,workspace.assets.map(a=>[a.assetId,a.role,a.referenceImageId])]), role: generationMode==='first_last_frame'?(workspace.assets.some(a=>a.role==='first_frame')?'last_frame':'first_frame'):'reference_image' } : undefined}
+        avatarTarget={workspace.workspace ? {
+          kind: 'workspace',
+          id: workspace.workspace.id,
+          currentAssetIds: workspace.assets.map(asset => asset.assetId),
+          capacity: Math.max(0, (generationMode === 'first_last_frame' ? 2 : seedanceReferenceMediaCapabilities(selectedModel).imageLimit)
+            - Math.max(imageReferenceAssets.length, orderedReferenceInputs.length)),
+          imageLimit: generationMode === 'first_last_frame' ? 2 : seedanceReferenceMediaCapabilities(selectedModel).imageLimit,
+          videoModel: selectedModel,
+          sourceSignature: JSON.stringify([workspace.workspace.id, generationMode, selectedModel, prompt,
+            workspace.assets.map(asset => [asset.assetId, asset.role, asset.referenceImageId])]),
+          role: generationMode === 'first_last_frame'
+            ? (workspace.assets.some(asset => asset.role === 'first_frame') ? 'last_frame' : 'first_frame')
+            : 'reference_image',
+        } : undefined}
         onAvatarApplied={async () => {
           const result = await refreshWorkspaceForParent();
           if (!result.applied) throw new Error(result.error || '参考区已变化，图片已保留，请在当前参考区重新读取。');

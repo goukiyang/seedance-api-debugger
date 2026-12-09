@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '加强发布保护',
+  title: '参考图上限随视频模型显示',
   outline: [
-    '切换版本前检查启动所需文件',
-    '发布失败或后台定时任务长时间停止时通知管理员'
+    '选模型时可查看全能参考的图片上限',
+    '火山 IP 2.5 回填人物图片时，使用 30 张参考图上限'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

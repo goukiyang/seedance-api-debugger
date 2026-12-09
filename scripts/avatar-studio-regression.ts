@@ -6,6 +6,8 @@ import { avatarLayout, avatarOutputCount, compileContactSheet, withAvatarLayout 
 import { emptyRules, type AvatarCandidate, type AvatarConstraints, type AvatarPlan } from '../src/lib/avatar-random/types';
 import { avatarKey, avatarPlanKey, avatarRecordKey, avatarReadKeys } from '../src/lib/avatar-random/storage-keys';
 import { avatarCellRect, containImageSize } from '../src/lib/avatar-random/sheet-geometry';
+import { normalizeAvatarReturnTarget, type AvatarReturnTarget } from '../src/lib/avatar-random/handoff';
+import { SEEDANCE_2_0_MODEL_ID, SEEDANCE_2_5_IP_MODEL_ID, SEEDANCE_2_5_MODEL_ID } from '../src/lib/provider/seedance-models';
 
 const description = '30岁，短发';
 const valid = { summary:'希望是30岁的短发人物',soft:{},clarifications:[],explicit: { age: { value: 30, evidence: '30岁' } }, details: [], scopes: [], background: '', unrecognized: [], conflicts: [] };
@@ -23,6 +25,18 @@ function memory() {
 }
 async function main() {
   let cases = 0;
+  const target: AvatarReturnTarget = { kind: 'workspace', role: 'reference_image', id: 'fixture', currentAssetIds: [], sourceSignature: 'fixture', capacity: 30, imageLimit: 30, videoModel: SEEDANCE_2_5_IP_MODEL_ID };
+  assert.equal(normalizeAvatarReturnTarget(target).imageLimit, 30);
+  assert.equal(normalizeAvatarReturnTarget({ ...target, currentAssetIds: Array.from({ length: 29 }, (_, i) => `image-${i}`), capacity: 1 }).imageLimit, 30);
+  assert.throws(() => normalizeAvatarReturnTarget({ ...target, capacity: 31 }), /目标无效/);
+  for (const videoModel of [undefined, SEEDANCE_2_0_MODEL_ID, SEEDANCE_2_5_MODEL_ID]) {
+    assert.throws(() => normalizeAvatarReturnTarget({ ...target, videoModel }), /目标无效/);
+    assert.equal(normalizeAvatarReturnTarget({ ...target, videoModel, capacity: 9, imageLimit: 9 }).imageLimit, 9);
+  }
+  assert.equal(normalizeAvatarReturnTarget({ ...target, role: 'last_frame', capacity: 1, imageLimit: 2 }).imageLimit, 2);
+  assert.throws(() => normalizeAvatarReturnTarget({ ...target, role: 'last_frame' }), /目标无效/);
+  assert.equal(normalizeAvatarReturnTarget({ ...target, kind: 'image-module', capacity: 10 }).imageLimit, 10);
+  cases++;
   assert.equal(validateDescriptionConstraints(decodeDescriptionOutput('```json\n'+JSON.stringify(valid)+'\n```'), description).explicit.age.value, '30'); cases++;
   const customScope=validateDescriptionConstraints({...valid,scopes:['unsupported']},description);assert.deepEqual(customScope.scopes,['unsupported']);cases++;
   for (const value of [ { ...valid, extra: true }, { ...valid, explicit: { age: { value: 30, evidence: '' } } }, { ...valid, background: '海边' }, { ...valid, explicit: { age: { value: 100, evidence: '30岁' } } } ]) { assert.throws(() => validateDescriptionConstraints(value, description)); cases++; }
