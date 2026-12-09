@@ -20,6 +20,7 @@ export const TIMERS = ['sd2-backup', 'sd2-credit-delivery', 'sd2-feedback-delive
 export const SITES = ['/etc/nginx/sites-available/sd2.youdooart.com', '/etc/nginx/sites-available/sd2-server.youdoodesign.com'];
 const PRIVATE = '/etc/video-api-debugger/private-prompts';
 const CONTROLS = ['pricing-writer-v1', 'usage-role-writer-v1', 'multiview-works-v1'];
+const controlFile = name => PROJECT + '/controls/' + name + '/allowed.json';
 const CLEAN = { PATH: '/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' };
 export const nativeCall = (bin, args, options = {}) => execFileSync(bin, args, { encoding: 'utf8',
   timeout: 30000, maxBuffer: 64 * 1024 * 1024, env: CLEAN, ...options }).trim();
@@ -267,6 +268,67 @@ export function remapStartupRelease(previous, target, retiredSourceFiles = []) {
   return { ...previous, root: target.root, source: target.source, version: target.version, build: target.build, sourceSha256 };
 }
 
+function readStartupControls() {
+  return Object.fromEntries(CONTROLS.map(name => [name, rootBytes(controlFile(name)).toString('base64')]));
+}
+
+export function readStartupDependencyInventory() {
+  const controls = readStartupControls();
+  const [{ source: main }, { source: guard }] = JSON.parse(Buffer.from(controls['pricing-writer-v1'], 'base64')).releases;
+  const files = new Set();
+  for (const name of CONTROLS.filter(name => name !== 'pricing-writer-v1')) {
+    const entries = JSON.parse(Buffer.from(controls[name], 'base64')).releases;
+    assert.deepEqual(entries.map(entry => entry.source), [main, guard], 'Startup control versions differ: ' + name);
+    for (const entry of entries) for (const file of Object.keys(entry.sourceSha256)) files.add(file);
+  }
+  return { schema: 'sd2-startup-dependencies.v1', main, guard, files: [...files].sort() };
+}
+
+function assertSharedSourcePackage(file, kind, entry, inventory) {
+  const manifest = json(path.dirname(file) + '/' + kind + '-source.json');
+  assert.equal(manifest.schema, 'sd2-seamless-source-manifest.v1', 'Build from the shared package-seamless entry');
+  assert.equal(manifest.kind, kind);
+  assert.deepEqual(manifest.startupDependencies, inventory, 'Live startup dependencies changed; prepare a fresh source package');
+  assert.deepEqual(manifest.files, entry.sourceFiles);
+}
+
+export function buildStartupControls(plan, planSha256) {
+  return Object.fromEntries(CONTROLS.map(name => {
+    const old = JSON.parse(Buffer.from(plan.controls[name], 'base64'));
+    const updates = { ...old, runId: plan.runId };
+    if (name === 'pricing-writer-v1') {
+      return [name, { ...updates, at: new Date(plan.createdAt).toISOString(), releases: [plan.main, plan.guard] }];
+    }
+    const [main, guard] = old.releases;
+    assert.equal(main.source, plan.previous.releases[0].source, 'Startup control source differs: ' + name);
+    const releases = [remapStartupRelease(main, plan.main, plan.admission.retiredSourceFiles),
+      remapStartupRelease(guard, plan.guard, plan.admission.retiredSourceFiles)];
+    if (Object.hasOwn(old, 'manifestSha256')) updates.manifestSha256 = planSha256;
+    return [name, { ...updates, releases }];
+  }));
+}
+
+export function preflightStartupControls(plan, planSha256, read = rootBytes, checkReadable = checkStartupReadable) {
+  const controls = buildStartupControls(plan, planSha256);
+  for (const name of CONTROLS) {
+    assert.deepEqual(read(controlFile(name)), Buffer.from(plan.controls[name], 'base64'), 'Startup control changed: ' + name);
+  }
+  for (const [index, target] of [plan.main, plan.guard].entries()) {
+    const files = [...new Set(Object.values(controls).flatMap(({ releases }) =>
+      Object.keys(releases[index].sourceSha256 ?? releases[index].sourceFiles)))];
+    checkReadable(target.root, files, plan.previous.serviceUid);
+  }
+}
+
+function checkStartupReadable(root, files, uid) {
+  nativeCall('/usr/sbin/runuser', ['-u', 'gouki', '--', '/usr/bin/node', '-e', `
+    const fs = require('node:fs');
+    const { root, files, uid } = JSON.parse(fs.readFileSync(0, 'utf8'));
+    if (process.getuid() !== uid) throw new Error('Startup service identity differs');
+    for (const file of files) fs.accessSync(root + '/' + file, fs.constants.R_OK);
+  `], { input: JSON.stringify({ root, files, uid }) });
+}
+
 function mainEntryFromCapsule(file) {
   if (path.basename(file) === 'main-build-success.json') return readCurrentBuildEvidence(file);
   const capsule = json(file), original = capsule.originalReceipt;
@@ -323,6 +385,11 @@ export function prepareSeamlessPlan(capsuleFile) {
   assert.equal(previous.schema, 'pricing-writer-start-allowlist.v1'); assert.equal(previous.releases.length, 2);
   for (const e of previous.releases) verifyFixedProgramEntry(e);
   const guard = readCompatibleGuardEvidence(capsuleFile, main, previous.releases[1]), old = previous.releases[0];
+  if (path.basename(capsuleFile) === 'main-build-success.json') {
+    const inventory = readStartupDependencyInventory();
+    assertSharedSourcePackage(capsuleFile, 'main', main, inventory);
+    if (guard.source !== previous.releases[1].source) assertSharedSourcePackage(capsuleFile, 'guard', guard, inventory);
+  }
   const admission = assertSeamlessCompatible(previous, main, guard, f => fs.readFileSync(f), bridges, guard);
   if (referenceMediaChecksFor(old, main).length) {
     const evidenceStage = path.dirname(capsuleFile);
@@ -342,7 +409,7 @@ export function prepareSeamlessPlan(capsuleFile) {
   }));
   const sites = SITES.map(file => ({ file, bytesBase64: rootBytes(file).toString('base64') }));
   for (const s of sites) assert.ok(renderRoute(Buffer.from(s.bytesBase64, 'base64').toString(), 3302).includes(':3302;'));
-  const controls = Object.fromEntries(CONTROLS.map(name => [name, rootBytes(PROJECT + '/controls/' + name + '/allowed.json').toString('base64')]));
+  const controls = readStartupControls();
   const privateFiles = Object.fromEntries(['policy-active.json', 'consumers-active.json', 'backup-proof.json'].map(n => [PRIVATE + '/' + n, privateDataBytes(PRIVATE + '/' + n, previous.serviceUid).toString('base64')]));
   const db = PROJECT + '/var-lib/dev.db', s = fs.lstatSync(db); assert.ok(s.isFile()); assert.equal(fs.realpathSync(db), db);
   requirePreparedStagedSchema(admission, main, db);
@@ -507,6 +574,7 @@ export function createNativeSeamlessDriver(planFile) {
   }
   return { plan: p, save, json, rootBytes, writeExclusive,
     async preflight() {
+      preflightStartupControls(p, digest(rootBytes(planFile)));
       nativeCall('/usr/sbin/iptables', ['-w', '5', '-t', 'nat', '-S', 'OUTPUT']);
       assert.ok(Date.now() - p.createdAt < 30 * 60 * 1000, 'Prepare a fresh delivery plan');
       assert.equal(digest(rootBytes(p.capsuleFile)), p.capsuleSha256); mainEntryFromCapsule(p.capsuleFile);
@@ -570,17 +638,8 @@ export function createNativeSeamlessDriver(planFile) {
       assertOriginalUnitsStopped(); await targetReady('image'); await targetReady('main');
       verifyFixedProgramEntry(p.main); verifyFixedProgramEntry(p.guard);
       assert.deepEqual(privateRead(PRIVATE + '/policy-active.json'), bytes(p.privateFiles[PRIVATE + '/policy-active.json']));
-      for (const name of CONTROLS) {
-        const file = PROJECT + '/controls/' + name + '/allowed.json', old = JSON.parse(bytes(p.controls[name]));
-        const current = rootBytes(file); let next;
-        if (name === 'pricing-writer-v1') next = { ...old, runId: p.runId, at: new Date(p.createdAt).toISOString(), releases: [p.main, p.guard] };
-        else {
-          const e = old.releases[0];
-          assert.equal(e.source, p.previous.releases[0].source);
-          next = { ...old, runId: p.runId, ...(Object.hasOwn(old, 'manifestSha256') ? { manifestSha256: digest(rootBytes(planFile)) } : {}),
-            releases: [remapStartupRelease(e, p.main, p.admission.retiredSourceFiles),
-              remapStartupRelease(old.releases[1], p.guard, p.admission.retiredSourceFiles)] };
-        }
+      for (const [name, next] of Object.entries(buildStartupControls(p, digest(rootBytes(planFile))))) {
+        const file = controlFile(name), current = rootBytes(file);
         const wanted = Buffer.from(JSON.stringify(next) + '\n');
         assert.ok(current.equals(bytes(p.controls[name])) || current.equals(wanted), 'Independent startup-control change');
         replace(file, current, wanted);

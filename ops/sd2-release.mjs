@@ -56,6 +56,21 @@ export async function sd2ReleaseCli(argv = process.argv.slice(2)) {
     module.verifyInstalledEngine(install);
     return forward(path.join(install.engine.root, 'release-entry.mjs'), [command, args[1]]);
   }
+  if (command === 'startup-dependencies' && args.length === 0) {
+    const { readStartupDependencyInventory } = await import('./release-engine/v1/seamless-web.mjs');
+    console.log(JSON.stringify(readStartupDependencyInventory())); return;
+  }
+  if (command === 'package-seamless' && args.length === 1) {
+    const { packageSeamlessCandidates } = await import('./release-engine/v1/package-candidates.mjs');
+    console.log(JSON.stringify(await packageSeamlessCandidates(JSON.parse(fs.readFileSync(args[0], 'utf8'))))); return;
+  }
+  if (command === 'install-watchdog' && args.length === 1) {
+    const module = await import('./release-engine/v1/release-entry.mjs');
+    const install = module.validateEngineInstall(rootJson(args[0]));
+    module.verifyInstalledEngine(install);
+    const { installSeamlessWatchdog } = await import(pathToFileURL(path.join(install.engine.root, 'seamless-watchdog.mjs')));
+    console.log(JSON.stringify(installSeamlessWatchdog(install.engine.root))); return;
+  }
   if (['release', 'resume-release', 'status-release'].includes(command) && args.length === 1) {
     const plan = rootJson(args[0], 64 * 1024 * 1024);
     assert.equal(plan.schema, 'sd2-seamless-plan.v1');
@@ -93,7 +108,7 @@ export async function sd2ReleaseCli(argv = process.argv.slice(2)) {
   const counts = { start: 2, status: 1, inspect: 1, resume: 2, 'continue-failed': 3 };
   if (Object.hasOwn(counts, command) && args.length === counts[command]) return forward(installedEntry(args[0], ['status', 'inspect'].includes(command)), [command, ...args]);
   if (command === 'run' && args.length >= 2 && args.length <= 4) return forward(installedEntry(args[0]), [command, ...args]);
-  throw new Error('Default delivery: policy | prepare-seamless INSTALL.json MAIN-IMMUTABLE-SUCCESS.json | release PLAN.json | resume-release PLAN.json | status-release PLAN.json. Build/inspect: new-identity | package CONTEXT.json REQUEST.json | plan-install INSTALL.json | install-engine INSTALL.json | start BATCH.json WINDOW.json | status BATCH.json | inspect BATCH.json | resume BATCH.json WINDOW.json | continue-failed BATCH.json WINDOW.json FAILURE.json | run BATCH.json WINDOW.json [PHASE [APPROVAL.json]] (cold switch disabled).');
+  throw new Error('Default delivery: policy | startup-dependencies | package-seamless REQUEST.json | install-watchdog INSTALL.json | prepare-seamless INSTALL.json MAIN-BUILD-SUCCESS.json | release PLAN.json | resume-release PLAN.json | status-release PLAN.json. Build/inspect: new-identity | package CONTEXT.json REQUEST.json | plan-install INSTALL.json | install-engine INSTALL.json | start BATCH.json WINDOW.json | status BATCH.json | inspect BATCH.json | resume BATCH.json WINDOW.json | continue-failed BATCH.json WINDOW.json FAILURE.json | run BATCH.json WINDOW.json [PHASE [APPROVAL.json]] (cold switch disabled).');
 }
 
 export async function forwardSeamless(entry, args) {

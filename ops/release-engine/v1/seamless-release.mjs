@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { ENGINE_VERSION } from './engine-version.mjs';
 import { digest, SEAMLESS_CONTROL } from './seamless-policy.mjs';
 import { createNativeSeamlessDriver, prepareSeamlessPlan, rootBytes, writeExclusive, processIdentity } from './seamless-web.mjs';
+import { assertSeamlessWatchReady, registerSeamlessWatch, releaseWatchAlert } from './seamless-watchdog.mjs';
 
 export const SEAMLESS_STEPS = Object.freeze(['preflight', 'prepare', 'cutToCandidate', 'drainOriginal',
   'publishCanonical', 'startCanonical', 'cutToCanonical', 'retireCandidate']);
@@ -60,15 +61,19 @@ export function prepareSeamless(capsuleFile) { assertInstalledSelf(); return pre
 export function seamlessStatus(planFile) {
   assertInstalledSelf(); const plan = JSON.parse(rootBytes(planFile));
   const file = plan.stage + '/seamless-state.json';
-  return fs.existsSync(file) ? JSON.parse(rootBytes(file)) : { schema: 'sd2-seamless-state.v1', runId: plan.runId, status: 'prepared', completed: [] };
+  const state = fs.existsSync(file) ? JSON.parse(rootBytes(file)) : { schema: 'sd2-seamless-state.v1', runId: plan.runId, status: 'prepared', completed: [] };
+  const alert = releaseWatchAlert(plan.stage);
+  return alert ? { ...state, alert } : state;
 }
 export async function releaseSeamless(planFile, { resume = false } = {}) {
   assertInstalledSelf(); const driver = createNativeSeamlessDriver(planFile), p = driver.plan;
+  assertSeamlessWatchReady();
   const gid = fs.statSync('/data/video-api-debugger/controls/pricing-writer-v1/writer-start-guard.mjs').gid;
   if (!fs.existsSync(SEAMLESS_CONTROL)) { fs.mkdirSync(SEAMLESS_CONTROL, { mode: 0o750 }); fs.chownSync(SEAMLESS_CONTROL, 0, gid); }
   const activeFile = SEAMLESS_CONTROL + '/active.json', lockFile = SEAMLESS_CONTROL + '/controller.json';
   const reference = { runId: p.runId, planFile, planSha256: digest(rootBytes(planFile)) };
-  if (fs.existsSync(activeFile)) assert.deepEqual(JSON.parse(rootBytes(activeFile)), reference, 'Another delivery is still active');
+  const activeExists = fs.existsSync(activeFile);
+  if (activeExists) assert.deepEqual(JSON.parse(rootBytes(activeFile)), reference, 'Another delivery is still active');
   else writeExclusive(activeFile, JSON.stringify(reference) + '\n');
   if (fs.existsSync(lockFile)) {
     assert.equal(resume, true, 'Use resume-release for an interrupted controller');
@@ -89,6 +94,11 @@ export async function releaseSeamless(planFile, { resume = false } = {}) {
       const d = fs.openSync(p.stage, 'r'); try { fs.fsyncSync(d); } finally { fs.closeSync(d); }
     } };
   try {
+    try { registerSeamlessWatch(reference); }
+    catch (error) {
+      if (!activeExists && !store.read()) fs.unlinkSync(activeFile);
+      throw error;
+    }
     const state = await runSeamlessDelivery(driver, store);
     if (state.status === 'complete' || state.completed.length === 0 && state.activeStep === 'preflight') {
       assert.deepEqual(JSON.parse(rootBytes(activeFile)), reference); fs.unlinkSync(activeFile);

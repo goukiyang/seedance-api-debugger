@@ -8,7 +8,9 @@ import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { runSeamlessDelivery, SEAMLESS_STEPS } from './seamless-release.mjs';
-import { classifySynchronousRows, renderRoute, renderShadowUnit, renderRetainedStaticLocation, readCurrentBuildEvidence, RUNTIME_ROWS_READER, findOldRootProcesses, processIdentity } from './seamless-web.mjs';
+import { classifySynchronousRows, renderRoute, renderShadowUnit, renderRetainedStaticLocation, readCurrentBuildEvidence, RUNTIME_ROWS_READER, findOldRootProcesses, processIdentity, preflightStartupControls } from './seamless-web.mjs';
+import { checkSeamlessWatch } from './seamless-watchdog.mjs';
+import { packageSeamlessCandidates } from './package-candidates.mjs';
 import { privateDataBytes, verifyShadowStart } from './seamless-shadow-start.mjs';
 import { assertSeamlessCompatible, CUSTOMER_API_MIGRATION, IMAGE_API_MIGRATION, digest } from './seamless-policy.mjs';
 import bridges from './seamless-bridges.mjs';
@@ -25,6 +27,97 @@ const root = process.argv[4] || path.resolve(path.dirname(new URL(import.meta.ur
 const a = 'a'.repeat(40), b = 'b'.repeat(40), runId = '12345678-1234-4234-8234-123456789abc';
 if (process.platform === 'linux' && process.getuid() === 0) check('actual systemd PID1 is a valid worker parent identity', () => assert.equal(processIdentity(1).pid, 1));
 const plan = { runId, main: { source: b, root: '/data/video-api-debugger/managed-releases/' + b } };
+{
+  const file = 'docs/materials/startup-summary.json';
+  const sourceSha256 = { [file]: digest('startup input') };
+  const main = { source: b, root: '/main', sourceFiles: sourceSha256 };
+  const guard = { source: 'c'.repeat(40), root: '/guard', sourceFiles: sourceSha256 };
+  const previous = { serviceUid: 123, releases: [{ source: a, sourceSha256 }, { source: 'd'.repeat(40), sourceSha256 }] };
+  const encoded = Buffer.from(JSON.stringify(previous)).toString('base64');
+  const controls = Object.fromEntries(['pricing-writer-v1', 'usage-role-writer-v1', 'multiview-works-v1'].map(name => [name, encoded]));
+  const releasePlan = { runId, main, guard, previous, controls, createdAt: 0, admission: {} };
+  const read = () => Buffer.from(encoded, 'base64');
+  const checked = [];
+  preflightStartupControls(releasePlan, digest('plan'), read, (root, files, uid) => checked.push([root, files, uid]));
+  assert.deepEqual(checked, [['/main', [file], 123], ['/guard', [file], 123]]);
+  for (const kind of ['main', 'guard', 'unreadable']) {
+    const p = kind === 'unreadable' ? releasePlan : { ...releasePlan, [kind]: { ...releasePlan[kind], sourceFiles: {} } };
+    let state, stops = 0;
+    const driver = { plan: p, publicHealthy: async () => true,
+      preflight: () => preflightStartupControls(p, digest('plan'), read, () => {
+        assert.equal(kind, 'unreadable', 'Missing files must be rejected before the service read');
+        throw new Error('Service account could not read startup input');
+      }),
+      drainOriginal: () => { stops++; } };
+    const result = await runSeamlessDelivery(driver, { read: () => state, write: v => { state = v; } });
+    assert.equal(result.status, 'failed'); assert.equal(result.activeStep, 'preflight'); assert.equal(stops, 0);
+    assert.match(result.error, kind === 'unreadable' ? /Service account could not read/ : /Startup reader missing/);
+  }
+  checks.push('missing startup reader in main or guard, or unreadable by the service, fails preflight before any stop or cutover');
+}
+
+{
+  let state, sent = [], recorded;
+  const p = { runId, timers: { 'sd2-video-delivery': 'active', 'sd2-backup': 'inactive' } };
+  const driver = { plan: p, publicHealthy: async () => true };
+  for (const step of SEAMLESS_STEPS) driver[step] = async () => {
+    if (step === 'publishCanonical') throw new Error('handoff failed after drain');
+  };
+  const result = await runSeamlessDelivery(driver, { read: () => state, write: v => { state = v; } });
+  assert.ok(result.completed.includes('drainOriginal'));
+  assert.equal(result.publicHealthy, true);
+  const pause = { 'sd2-video-delivery': { ActiveState: 'inactive', InactiveEnterTimestampMonotonic: '1000000' } };
+  const watch = (status, monotonicNow, prior = null) => checkSeamlessWatch({
+    plan: p, state: status, prior, timers: pause, now: 10000, monotonicNow,
+    write: value => { recorded = value; }, send: async alert => { sent.push(alert); },
+  });
+  await watch(result, 2000);
+  assert.equal(sent.length, 1); assert.equal(recorded.key, 'release-failed'); assert.equal(recorded.severity, 'critical');
+  await watch(result, 2000, recorded); assert.equal(sent.length, 1);
+  sent = [];
+  const interrupted = { ...result, status: 'running' };
+  await watch(interrupted, 900999); assert.equal(sent.length, 0);
+  await watch(interrupted, 901000);
+  assert.equal(sent.length, 1); assert.equal(recorded.key, 'timer-stalled');
+  assert.deepEqual(recorded.stalled, ['sd2-video-delivery']);
+  checks.push('post-drain release failure alerts with healthy HTTP; a stranded timer alerts at 15 minutes without restarting it');
+}
+
+{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sd2-startup-package-'));
+  try {
+    const repo = path.join(root, 'repo');
+    const git = (...args) => {
+      const result = spawnSync('git', ['-C', repo, '-c', 'user.name=SD2 Engineering',
+        '-c', 'user.email=engineering@example.invalid', ...args], { encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr); return result.stdout.trim();
+    };
+    fs.mkdirSync(repo); git('init', '-q');
+    const required = 'docs/materials/startup-summary.json', privateFile = 'docs/materials/private.json';
+    fs.mkdirSync(path.join(repo, 'docs/materials'), { recursive: true });
+    for (const file of [required, privateFile, 'package-lock.json', ...Array.from({ length: 21 }, (_, i) => 'file-' + i)]) {
+      fs.writeFileSync(path.join(repo, file), '{}\n');
+    }
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'video-api-debugger', version: '0.0.0' }));
+    git('add', '.'); git('commit', '-qm', 'guard');
+    const guardSource = git('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(repo, 'file-0'), 'main\n');
+    git('commit', '-qam', 'main');
+    const mainSource = git('rev-parse', 'HEAD');
+    const startupDependencies = { schema: 'sd2-startup-dependencies.v1', main: guardSource, guard: guardSource, files: [required] };
+    const result = await packageSeamlessCandidates({ repoRoot: repo, outputRoot: path.join(root, 'output'),
+      mainSource, guardSource, startupDependencies });
+    for (const receipt of Object.values(result)) {
+      const manifest = JSON.parse(fs.readFileSync(receipt.sourceManifest, 'utf8'));
+      assert.deepEqual(manifest.startupDependencies, startupDependencies);
+      assert.equal(manifest.files[required], digest('{}\n'));
+      assert.equal(manifest.files[privateFile], undefined);
+    }
+    checks.push('shared source packaging retains referenced materials for both candidates and still excludes other private material');
+  } finally {
+    fs.rmSync(root, { recursive: true });
+  }
+}
 check('whole old-root process scan catches extra writers and never treats unreadable processes as zero', () => {
   const io = { readdirSync: () => ['100', '101', '102', 'self'], realpathSync: file => {
     if (file.includes('/102/')) throw Object.assign(new Error('gone'), { code: 'ENOENT' });

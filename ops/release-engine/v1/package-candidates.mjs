@@ -65,7 +65,7 @@ function excludedPath(file) {
 function emptyPlaceholder(entry) {
   return entry.bytes === 0 && ['.gitkeep', '.keep', '.placeholder'].includes(path.posix.basename(entry.file));
 }
-function sourceTree(repo, source) {
+function sourceTree(repo, source, startupPaths = new Set()) {
   assert.match(source, SHA, 'source must be a full lowercase 40-character committed object');
   assert.equal(gitText(repo, ['cat-file', '-t', source]), 'commit', 'source must be a commit, not a tag/tree/blob');
   assert.equal(gitText(repo, ['rev-parse', `${source}^{commit}`]), source, 'source object changed');
@@ -84,15 +84,17 @@ function sourceTree(repo, source) {
     assert.ok(Number.isSafeInteger(entry.bytes) && entry.bytes >= 0, 'invalid source object size');
     // Explicit release-package exclusions: these historical tracked paths are
     // replaced by protected runtime bindings, never read, uploaded or deleted here.
+    const startupMaterial = startupPaths.has(file) && file.startsWith('docs/materials/')
+      && !excludedPath(file.slice('docs/materials/'.length));
     if (file.split('/')[0].startsWith('.env') || /^public\/(?:uploads|videos)(?:\/|$)/.test(file)
-      || /^docs\/materials(?:\/|$)/.test(file)) {
+      || /^docs\/materials(?:\/|$)/.test(file) && !startupMaterial) {
       exclusions.push({ ...entry, reason: file.split('/')[0].startsWith('.env')
         ? 'approved-root-environment-exclusion' : /^docs\/materials(?:\/|$)/.test(file)
           ? 'approved-private-materials-exclusion' : 'approved-root-user-media-exclusion' });
       continue;
     }
     assert.ok(entry.bytes <= MAX_FILE_BYTES, 'source file exceeds package budget');
-    const reason = excludedPath(file);
+    const reason = startupMaterial ? null : excludedPath(file);
     if (reason) {
       assert.ok(emptyPlaceholder(entry), 'tracked runtime, private data, credentials or database content must not be packaged');
       exclusions.push({ ...entry, reason: `empty-placeholder:${reason}` });
@@ -103,6 +105,7 @@ function sourceTree(repo, source) {
     assert.ok(files.size <= 50000 && totalBytes <= MAX_SOURCE_BYTES, 'source tree exceeds package budget');
   }
   assert.ok(files.size > 20 && files.has('package.json') && files.has('package-lock.json'), 'incomplete project source tree');
+  for (const file of startupPaths) assert.ok(files.has(file), 'Startup dependency missing from committed source: ' + file);
   const argumentsBytes = [...files.keys()].reduce((total, file) => total + Buffer.byteLength(file) + 1, 0);
   assert.ok(argumentsBytes <= 512 * 1024, 'source path arguments exceed the supported local git archive budget');
   return { source, tree, files, exclusions: exclusions.sort((a, b) => a.file.localeCompare(b.file)), totalBytes };
@@ -189,7 +192,7 @@ class SourceArchiveVerifier extends Transform {
           continue;
         }
         const expected = this.source.files.get(file);
-        assert.ok(expected && !excludedPath(file), 'archive contains a path outside the committed source selection');
+        assert.ok(expected, 'archive contains a path outside the committed source selection');
         assert.equal(size, expected.bytes, 'archive file length differs from commit');
         assert.ok(file !== 'package.json' || size <= 1024 * 1024, 'package metadata exceeds budget');
         this.entry = { file, expected, remaining: size, size, chunks: [], sha256: createHash('sha256'),
@@ -233,7 +236,7 @@ function privateJson(file, value) {
 async function hashFile(file) {
   const digest = createHash('sha256'); for await (const bytes of fs.createReadStream(file)) digest.update(bytes); return digest.digest('hex');
 }
-async function archiveCandidate(repo, output, kind, source) {
+async function archiveCandidate(repo, output, kind, source, startupDependencies) {
   const destination = path.join(output, kind);
   fs.mkdirSync(destination, { mode: 0o700 });
   const archive = path.join(destination, 'source.tar.gz'), sourceManifest = path.join(destination, 'source-manifest.json');
@@ -255,13 +258,13 @@ async function archiveCandidate(repo, output, kind, source) {
   fs.chmodSync(archive, 0o600);
   const packageInfo = JSON.parse(verifier.packageBytes.toString('utf8'));
   assert.equal(packageInfo.name, 'video-api-debugger', 'commit is not the video-api-debugger application');
-  assert.equal(packageInfo.version, EXPECTED_VERSIONS[kind], 'candidate version differs from the approved release pair');
+  if (!startupDependencies) assert.equal(packageInfo.version, EXPECTED_VERSIONS[kind], 'candidate version differs from the approved release pair');
   const files = Object.fromEntries(Object.entries(verifier.files).sort(([a], [b]) => a.localeCompare(b)));
   const fileDetails = Object.fromEntries([...source.files].sort(([a], [b]) => a.localeCompare(b))
     .map(([file, entry]) => [file, { gitBlob: entry.gitBlob, mode: entry.mode, bytes: entry.bytes }]));
   const archiveSha256 = await hashFile(archive);
-  const manifest = { schema: 'rate-impl2-source-manifest.v1', project: 'video-api-debugger', kind,
-    baselineSource: BASELINE_SOURCE,
+  const manifest = { schema: startupDependencies ? 'sd2-seamless-source-manifest.v1' : 'rate-impl2-source-manifest.v1', project: 'video-api-debugger', kind,
+    ...(startupDependencies ? { startupDependencies } : { baselineSource: BASELINE_SOURCE }),
     source: source.source, tree: source.tree, version: packageInfo.version, archiveSha256, files,
     fileDetails, fileCount: Object.keys(files).length, totalSourceBytes: source.totalBytes,
     exclusions: source.exclusions, coverage: 'all regular committed source blobs except the explicitly listed approved root environment/user-media/private-materials paths and empty runtime/private placeholders',
@@ -271,6 +274,30 @@ async function archiveCandidate(repo, output, kind, source) {
   privateJson(sourceManifest, manifest);
   return { source: source.source, tree: source.tree, version: packageInfo.version, archive, sourceManifest, archiveSha256,
     manifestSha256: await hashFile(sourceManifest), fileCount: manifest.fileCount, exclusions: source.exclusions };
+}
+
+export async function packageSeamlessCandidates({ repoRoot, outputRoot, mainSource, guardSource, startupDependencies }) {
+  assert.equal(startupDependencies.schema, 'sd2-startup-dependencies.v1');
+  assert.match(startupDependencies.main, SHA); assert.match(startupDependencies.guard, SHA); assert.match(mainSource, SHA);
+  assert.ok(Array.isArray(startupDependencies.files) && startupDependencies.files.length > 0);
+  const startupPaths = new Set(startupDependencies.files.map(file => safePath(file)));
+  assert.equal(startupPaths.size, startupDependencies.files.length);
+  assert.ok(path.isAbsolute(repoRoot) && path.isAbsolute(outputRoot));
+  const repo = fs.realpathSync(repoRoot);
+  assert.equal(fs.realpathSync(gitText(repo, ['rev-parse', '--show-toplevel'])), repo);
+  git(repo, ['merge-base', '--is-ancestor', startupDependencies.main, mainSource]);
+  const sources = { main: sourceTree(repo, mainSource, startupPaths) };
+  if (guardSource) {
+    assert.notEqual(guardSource, mainSource);
+    sources.guard = sourceTree(repo, guardSource, startupPaths);
+  }
+  const output = path.join(fs.realpathSync(path.dirname(outputRoot)), path.basename(outputRoot));
+  fs.mkdirSync(output, { mode: 0o700 });
+  const result = {};
+  for (const [kind, source] of Object.entries(sources)) {
+    result[kind] = await archiveCandidate(repo, output, kind, source, startupDependencies);
+  }
+  return result;
 }
 
 // The remote preparer verifies the same tar/blob contract before extraction.
