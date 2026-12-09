@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '生图线路与 Key 权限核对',
+  title: '加强发布保护',
   outline: [
-    '新报价按供应商 Key 的型号权限校验',
-    '后台只为就绪型号切换默认线路'
+    '切换版本前检查启动所需文件',
+    '发布失败或后台定时任务长时间停止时通知管理员'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
