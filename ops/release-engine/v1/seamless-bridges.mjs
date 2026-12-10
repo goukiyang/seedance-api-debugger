@@ -969,7 +969,7 @@ export default {
   },
   "src/lib/model3d/settings.ts": {
     "previous": "1c293ff210f3c143042e6fa81ee511fb8cbcc84e32e54e245a6a9f3efa76de58",
-    "current": "000617081992a843d5703304d82681f16be7e5f3a26378836225f889b8586d4c"
+    "current": "25261c5e1bae678a72f8bc6536f04929eb9aaaccfb85e15ae525adbc200e9c48"
   },
   "src/lib/model3d/storage.ts": {
     "previous": null,
