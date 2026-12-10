@@ -326,6 +326,9 @@ function checkStartupReadable(root, files, uid) {
     const { root, files, uid } = JSON.parse(fs.readFileSync(0, 'utf8'));
     if (process.getuid() !== uid) throw new Error('Startup service identity differs');
     for (const file of files) fs.accessSync(root + '/' + file, fs.constants.R_OK);
+    // The usage-role and multiview start guards refuse a release marker not owned by the service account.
+    const marker = fs.lstatSync(root + '/.deployed-commit');
+    if (!marker.isFile() || marker.uid !== uid) throw new Error('Release marker owner differs: ' + root);
   `], { input: JSON.stringify({ root, files, uid }) });
 }
 
