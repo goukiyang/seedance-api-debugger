@@ -92,6 +92,7 @@ async function main() {
     const privateTask = await task('seedance');
     const frozen = await retry.freezeVideoRetry(privateTask, { provider: 'seedance', input: { ...input, ...privatePatch }, sensitiveRecipe: true, privateOrigins: [origin] });
     assert.ok(frozen.referenceImageDelivery);
+    for (const text of [guideBytes.toString('base64'), 'reference_image_base64_data', '/api/provider/reference-media?']) assert.equal(JSON.stringify(frozen).includes(text), false);
     const snapshot = await fs.readFile(path.join('storage/generation-retry', privateTask.id, 'video-input.json'), 'utf8');
     for (const text of [guideBytes.toString('base64'), 'reference_image_base64_data', '/api/provider/reference-media?']) assert.equal(snapshot.includes(text), false);
     const guideOwner = await task();
@@ -104,6 +105,12 @@ async function main() {
     assert.equal(logs.join('\n').includes(guideBytes.toString('base64')), false);
     checks.push('private_guide_only_in_private_cache_absent_from_frozen_task_snapshot_public_directory_and_logs');
     const blockedTask = await task();
+    const foreignId = randomUUID();
+    await prisma.user.create({ data: { id: foreignId, name: 'Foreign', username: foreignId, email: foreignId + '@fixture.invalid',
+      password_hash: 'fixture-only', role: 'user', account_type: 'internal' } });
+    await prisma.asset.update({ where: { id: asset.id }, data: { owner_id: foreignId } });
+    await assert.rejects(images.stageReferenceImageDelivery(blockedTask, { ...input, ...privatePatch }, true));
+    await prisma.asset.update({ where: { id: asset.id }, data: { owner_id: id } });
     await prisma.asset.update({ where: { id: asset.id }, data: { status: 'deleted' } });
     await assert.rejects(images.stageReferenceImageDelivery(blockedTask, { ...input, ...privatePatch }, true));
     await prisma.asset.update({ where: { id: asset.id }, data: { status: 'active' } });
