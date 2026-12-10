@@ -1,11 +1,11 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '成员 3D API 开放演练接入',
+  title: '视频卡单处理与退点通知',
   outline: [
-    '在个人页申请 3D API，沿用账号现有 Key',
-    '3D 作品支持私有预览和 GLB 下载',
-    '当前只开放演练，实际收费暂未启用'
+    '长时间没有结果的视频会自动判定失败并退回点数',
+    '退回点数时会通过飞书通知本人',
+    '视频文件已过期的任务不再扣点'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

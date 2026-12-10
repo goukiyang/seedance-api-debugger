@@ -940,12 +940,12 @@ export default {
     "current": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd"
   },
   "package.json": {
-    "previous": "ed2268ac6735e9b8fddbc3c7065508971aa0d9075afa934d242e52eeffaa6d2e",
-    "current": "791034b6c2814523ee8da3fa54a2f07b978d1fc095dc22ef3a21bc230138e478"
+    "previous": "791034b6c2814523ee8da3fa54a2f07b978d1fc095dc22ef3a21bc230138e478",
+    "current": "02eb135aad0f9cf1c5117c8c5dd17f3ef1afc6ccb6e6876e06c4e3f2a503bb6c"
   },
   "package-lock.json": {
-    "previous": "0d2ef1964deb67473de935a288dce48bfeabe3ff4a392201ffa8c104e11f136a",
-    "current": "e16b0759e005daf9dae67adc8b3b78935c34ec284b9f91aa350cf6ddbdb77622"
+    "previous": "e16b0759e005daf9dae67adc8b3b78935c34ec284b9f91aa350cf6ddbdb77622",
+    "current": "497a9263b68ea23f5dc529fcc6a161f38b7743e76df7c92b38cf748a1a41d2fe"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
@@ -1039,4 +1039,8 @@ export default {
     "previous": null,
     "current": "bd7acac06fc261ca5bf0796bea0d7e3a848c210b05567df2d6cdcf6115420ca5"
   },
+  "src/lib/release.ts": {
+    "previous": "99b23583b5b7c5f62b2869f6f8f7554659ee09980f949a1d42a15e795660c287",
+    "current": "79799dfa544d9840f8c4b6fdbb08b5f3e5552b6260357e5ea6976291de423de6"
+  }
 };
