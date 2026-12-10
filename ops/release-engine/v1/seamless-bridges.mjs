@@ -699,8 +699,8 @@ export default {
     "current": null
   },
   "src/lib/works/access.ts": {
-    "previous": "ea628cda22d9c37162b49ee797dd6f17d6d9e5aaf7eb7d5c298dce0f56eeec1a",
-    "current": "9fc77c9ad0beb0bb649697ce4bf70440154e65b4c9c795d18d7b5d4d8b4cc238"
+    "previous": "9fc77c9ad0beb0bb649697ce4bf70440154e65b4c9c795d18d7b5d4d8b4cc238",
+    "current": "8019700fa694c03d6ab93249aabfae860ca3bc8d17b73fcd5c3855aec21d46e4"
   },
   "src/lib/works/build-mode.ts": {
     "previous": null,
@@ -711,8 +711,8 @@ export default {
     "current": "1d94bba440a2f4352a44b8ea377f2ac78fc97350d2dfcae97e4ad0ff209e89b0"
   },
   "src/lib/works/ingestion.ts": {
-    "previous": "2044d3b99f2cf88f8c88afd9919f805eebefa8c683cfea670d5388128516317c",
-    "current": "83fbc3e57b5627c3cfbb9cc3e99444223b7e6c495e7935b309af3b15eaeca213"
+    "previous": "83fbc3e57b5627c3cfbb9cc3e99444223b7e6c495e7935b309af3b15eaeca213",
+    "current": "10048cda959f5cf5072a07b6b2379dfde26b805f7f2f8b573499229fa905a93d"
   },
   "src/lib/works/lifecycle.ts": {
     "previous": "8b7b12e38b6370c338529aad9d89968ce871f5854951096016a7403a1b617ba6",
@@ -723,8 +723,8 @@ export default {
     "current": "e6ea200ec1e5097960259c318e50b51db7bebfba24449c6e4650fa703aaa46d1"
   },
   "src/lib/works/previews.ts": {
-    "previous": "e261868dc30789ece3a7bc21edf2afe4357b9b79f81e8be998458a2b820d6774",
-    "current": "c83b297f62c0de34f8e230de4c98d1c548d5be541a2e5fd922cb33bd5a192dee"
+    "previous": "c83b297f62c0de34f8e230de4c98d1c548d5be541a2e5fd922cb33bd5a192dee",
+    "current": "53e1bc540135497b498208556500234ca8b198bea45e13529998effc4feae256"
   },
   "src/lib/works/project-audience.ts": {
     "previous": null,
@@ -878,5 +878,13 @@ export default {
   "src/app/api/tools/formlab/[action]/route.ts": {
     "previous": null,
     "current": "110e87e7f42b16fd771ecd96ba2efb7d5f230d548b5347c521b5c96145989fc0"
+  },
+  "src/lib/works/media.ts": {
+    "previous": "4ee79f1f728808ee6f9307dd49a8161576713729a38f2c702cd4d2f691862283",
+    "current": "59b37e80ad6b827934af49972e78063869e24559a7893187007f4aca20a7219f"
+  },
+  "src/lib/works/video-source.ts": {
+    "previous": null,
+    "current": "c649c7a782975377ac6674a3dcaaf534b13a3a5c9f78f805793e95fb88f609aa"
   },
 };
