@@ -6,6 +6,7 @@ import json
 import sqlite3
 import re
 import urllib.request
+import urllib.error
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--db', required=True)
@@ -33,7 +34,14 @@ for row in rows:
         key = last['key'] if last else task['provider_client_request_id'] or task['id']
         request = urllib.request.Request(args.gateway + '/getResult', data=json.dumps({'clientRequestId': key}).encode(), headers={'Content-Type': 'application/json'})
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            try:
+                response = urllib.request.urlopen(request, timeout=30)
+            except urllib.error.HTTPError as error_response:
+                if error_response.code != 404:
+                    raise
+                response = error_response
+            with response:
+                http_status = response.status
                 body = response.read().decode()
                 data = json.loads(body) if body.strip() else {}
             provider_id = data.get('id')
@@ -45,10 +53,12 @@ for row in rows:
                 lookup = 'failed'
             elif provider_id:
                 lookup = 'found'
-            elif re.search(r'^(TaskNotFound|RequestNotFound)(\.|$)', code, re.I) or re.search(r'(task|request|record) (does not exist|not found)|no (such )?(task|request|record)( found)?|查无此单|任务不存在|未找到.{0,12}任务', message, re.I):
+            elif re.search(r'^(TaskNotFound|RequestNotFound)(\.|$)', code, re.I) or re.fullmatch(r'(?:(?:task|request|record) (?:does not exist|not found)|no such (?:task|request|record)|no (?:task|request|record) found|查无此单|任务不存在|未找到.{0,12}任务)[.!。！]?', message.strip(), re.I):
                 lookup = 'not_found'
             else:
                 lookup = 'indeterminate'
+            if http_status == 404 and lookup != 'not_found':
+                lookup, provider_id, status = 'query_error', None, None
         except Exception:
             lookup = 'query_error'
     expired = now - start >= 48 * 3600_000

@@ -390,7 +390,7 @@ export default {
   },
   "src/lib/provider/create-diagnostic.ts": {
     "previous": "40faed5e9cddd36c5cb290a3b537f2b74146f27515fd0bfc0b80d0d5cc0f4a38",
-    "current": "db8469a3dcff26b5ddcb8f7860b61fb5c8eb0430cedaa5e2384af0b91d1dcd76"
+    "current": "227fb5fb18a0ce308423b849e1229efc85b54a15146ea6bba2914685da0667ac"
   },
   "src/lib/provider/ip-reference-media-metadata.ts": {
     "previous": "fdfa077871b4d03ad1b24095f69d41761b7e0bfd8a68c344d79563612bad9e27",
@@ -398,7 +398,7 @@ export default {
   },
   "src/lib/provider/jimeng.ts": {
     "previous": "8838121b1ca8e7e1de306451841b1bb00dd8d9fc084682c92875502aa0aac320",
-    "current": "691d7e66b45d1ded04e07072806e401b8a6f8b16b383e2da86027ceda7e02198"
+    "current": "7df5d29ac5ace318527df015e3414ecb2f7ecf8f0f36a5089e17a03d94d26255"
   },
   "src/lib/provider/reference-media-redaction.ts": {
     "previous": "284040507f25703a4138c9959c2d6370e4162c9f7a4852b6c91bf1218135d188",

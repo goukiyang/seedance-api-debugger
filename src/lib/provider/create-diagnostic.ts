@@ -96,6 +96,6 @@ export function providerSubmissionLookup(raw: unknown): SubmissionLookup {
   const code = String(error.code ?? body.code ?? '');
   const message = String(error.message ?? body.message ?? '');
   if (/^(?:TaskNotFound|RequestNotFound)(?:\.|$)/i.test(code)
-    || /(?:task|request|record) (?:does not exist|not found)|no (?:such )?(?:task|request|record)(?: found)?|查无此单|任务不存在|未找到.{0,12}任务/i.test(message)) return 'not_found';
+    || /^(?:(?:task|request|record) (?:does not exist|not found)|no such (?:task|request|record)|no (?:task|request|record) found|查无此单|任务不存在|未找到.{0,12}任务)[.!。！]?$/i.test(message.trim())) return 'not_found';
   return 'indeterminate';
 }

@@ -838,7 +838,7 @@ export async function getVideoTaskStatusByClientRequestId(
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Seedance 原请求查询暂不可用');
   data = redactInlineImageTransport(data) as Record<string, unknown>;
-  if (!response.ok && providerSubmissionLookup(data) !== 'not_found') {
+  if (!response.ok && !(response.status === 404 && providerSubmissionLookup(data) === 'not_found')) {
     throw new Error(`Seedance 按 clientRequestId 查询失败（HTTP ${response.status}）`);
   }
   const providerTaskId = pickString(data, ['id', 'provider_task_id', 'providerTaskId', 'task_id']) || '';

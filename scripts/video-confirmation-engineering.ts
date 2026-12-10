@@ -68,6 +68,10 @@ async function main() {
     assert.equal(await reconcile.reconcileVideoSubmission(old), true);
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } })).refund_amount, 5);
     assert.equal(await reconcile.resolveVideoSubmission(old.id, { reason: 'repeat' }), false);
+    const explicit404 = await task(49);
+    reply = async () => Response.json({ error: { code: 'TaskNotFound' } }, { status: 404 });
+    assert.equal(await reconcile.reconcileVideoSubmission(explicit404), true);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: explicit404.id } })).refund_amount, 5);
     const young = await task(47);
     assert.equal(await reconcile.reconcileVideoSubmission(young), false);
     const outage = await task(49);
@@ -77,9 +81,13 @@ async function main() {
     const briefOutage = await task(47);
     assert.equal(await reconcile.reconcileVideoSubmission(briefOutage), false);
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: briefOutage.id } })).frozen_cost, 5);
-    for (const body of ['', 'not-json', '{}', '{"code":-1,"message":"call api error"}']) {
+    for (const [body, httpStatus] of [
+      ['', 200], ['not-json', 200], ['{}', 200], ['{"code":-1,"message":"call api error"}', 200],
+      ['{"code":-1,"message":"no request permission"}', 200],
+      ['{"code":"TaskNotFound","message":"task not found"}', 503],
+    ] as const) {
       const uncertain = await task(49);
-      reply = async () => new Response(body);
+      reply = async () => new Response(body, { status: httpStatus });
       assert.equal(await reconcile.reconcileVideoSubmission(uncertain), false);
       assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: uncertain.id } })).frozen_cost, 5);
     }
