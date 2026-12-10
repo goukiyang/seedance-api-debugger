@@ -84,7 +84,8 @@ const content = `${customerApiTaskUrl('video', id)}/content`;
 assert.equal(content, contract.servers[0].url + contentPath.replace('{id}', id));
 assert.equal(new URL(content).pathname.split('/').filter(segment => segment === 'v1').length, 1);
 assert.equal(new URL(content).protocol, 'https:');
-assert(Object.values(spec.components.schemas.Task.properties).every((field: { description?: string; $ref?: string }) => field.description || field.$ref));
+assert(Object.values<{ description?: string; $ref?: string }>(spec.components.schemas.Task.properties)
+  .every(field => field.description || field.$ref));
 console.log('PASS video phase/next_action: 11 reachable states, including the two original-request review cases');
 console.log('PASS OpenAPI path + servers[0].url matches the task content link with exactly one /v1');
 console.log('customer-api engineering: pure input/period/price/range and static wiring PASS; no multi-customer, database, provider, browser or billing flow executed');
