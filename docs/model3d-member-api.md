@@ -63,7 +63,7 @@
 
 新增 SQL 仅建 Model3DTask / Model3DVersion 与六索引。`ops/sd2-model3d-migrate.py` 沿现有 check-schema / migrate-schema 接口，有一致性备份、精确 SQL 哈希、部分冲突拒绝和重复执行检查。现有无感引擎已登记 staged migration / 精确源与依赖桥；不允许未知 schema 或依赖改动。迁移前旧图片/视频读取不依赖新表；回退程序不回数据。
 
-当前没有发布或生产迁移授权。需后续通知并先轮换 VIDEO_DELIVERY_CALLBACK_SECRET；Linux 发布检查仍要用真实 Linux 环境，不能用 Mac 模拟 uid/stat/proc 结果代替。对方异常回报丢失 submitted/上游号的缺口见原工单，付费启用前必须闭环。正式换算率、模型目录存储容量、实际回退产物在发布时重新核实。
+当前只准备 0.159.0 发布包，没有发布或生产迁移授权。VIDEO_DELIVERY_CALLBACK_SECRET 已在 0.157.0 轮换，本次不动；Linux 发布检查使用真实 Linux 环境。异常回报保护已交付候选，实际扣款凭证采集仍未闭环，收费保持关闭。正式换算率、模型目录存储容量和实际回退产物在发布时重新核实。
 
 ## 续修：默认演练与实际扣款凭证
 
