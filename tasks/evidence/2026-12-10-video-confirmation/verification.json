@@ -27,7 +27,7 @@
   "real_object_uploads": 0,
   "browser_acceptance": "pending user manual acceptance",
   "source_sha256": {
-    "ops/release-engine/v1/seamless-bridges.mjs": "0611fc720631298c4abc1cef0a0597473f7045a8aecb92c7ce3bb837714e22aa",
+    "ops/release-engine/v1/seamless-bridges.mjs": "ddac3dae58394022da8459f914aeb481417969d7aa8e3a5e8300f2e77464f8c1",
     "ops/release-engine/v1/seamless-release.mjs": "18fba167542c18e80f8acb9bf00b41597291cd795489ac212fa2e53916c843a6",
     "ops/release-engine/v1/seamless-watchdog.mjs": "34a9cd2fa2cb9bcc1884a8595851d98ab38726f3309366eb462d7e2dca620a2a",
     "ops/release-engine/v1/seamless-web.mjs": "ebe029574b005c0cc06f07ae8fffae36737139f3824a74588103e05fac4c107e",
