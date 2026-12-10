@@ -118,7 +118,7 @@ function getStorageConfig(): StorageConfig {
 // TOS 上传
 // ============================================================================
 
-async function uploadToTOS(buffer: Buffer, fileName: string, mimeType: string, referenceKey?: string): Promise<{ publicUrl: string; key: string }> {
+async function uploadToTOS(buffer: Buffer, fileName: string, mimeType: string): Promise<{ publicUrl: string; key: string }> {
   const { TOS_REGION, TOS_BUCKET, TOS_ENDPOINT, TOS_ACCESS_KEY, TOS_SECRET_KEY, TOS_PUBLIC_BASE_URL } = process.env;
 
   const region = TOS_REGION || 'ap-southeast-1';
@@ -136,7 +136,7 @@ async function uploadToTOS(buffer: Buffer, fileName: string, mimeType: string, r
 
   const hash = crypto.createHash('sha256').update(buffer).digest('hex');
   const ext = mimeTypeToExt(mimeType);
-  const key = referenceKey || `seedance-uploads/${hash.slice(0, 8)}-${Date.now()}.${ext}`;
+  const key = `seedance-uploads/${hash.slice(0, 8)}-${Date.now()}.${ext}`;
 
   await client.putObject({
     bucket,
@@ -155,7 +155,7 @@ async function uploadToTOS(buffer: Buffer, fileName: string, mimeType: string, r
 // R2 上传
 // ============================================================================
 
-async function uploadToR2(buffer: Buffer, fileName: string, mimeType: string, referenceKey?: string): Promise<{ publicUrl: string; key: string }> {
+async function uploadToR2(buffer: Buffer, fileName: string, mimeType: string): Promise<{ publicUrl: string; key: string }> {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE_URL } = process.env;
 
   if (!R2_PUBLIC_BASE_URL || !isPubliclyReachableUrl(R2_PUBLIC_BASE_URL)) {
@@ -173,7 +173,7 @@ async function uploadToR2(buffer: Buffer, fileName: string, mimeType: string, re
 
   const hash = crypto.createHash('sha256').update(buffer).digest('hex');
   const ext = mimeTypeToExt(mimeType);
-  const key = referenceKey || `seedance-uploads/${hash.slice(0, 8)}-${Date.now()}.${ext}`;
+  const key = `seedance-uploads/${hash.slice(0, 8)}-${Date.now()}.${ext}`;
 
   await client.send(new PutObjectCommand({
     Bucket: R2_BUCKET,
@@ -563,18 +563,15 @@ export async function uploadPublicVideoFile(
 export async function uploadPublicAsset(
   buffer: Buffer,
   fileName: string,
-  mimeType: string,
-  options: { providerReference?: boolean } = {},
+  mimeType: string
 ): Promise<PublicUploadResult> {
   const config = getStorageConfig();
-  if (options.providerReference && !['r2', 'tos'].includes(config.provider)) throw new Error('参考图对象存储未配置，尚未提交生成');
-  const referenceKey = options.providerReference ? `provider-references/${uuidv4()}.${mimeTypeToExt(mimeType)}` : undefined;
   const size = buffer.length;
 
   switch (config.provider) {
     case 'tos': {
       try {
-        const result = await uploadToTOS(buffer, fileName, mimeType, referenceKey);
+        const result = await uploadToTOS(buffer, fileName, mimeType);
         return {
           publicUrl: result.publicUrl,
           storageProvider: 'tos',
@@ -591,7 +588,7 @@ export async function uploadPublicAsset(
 
     case 'r2': {
       try {
-        const result = await uploadToR2(buffer, fileName, mimeType, referenceKey);
+        const result = await uploadToR2(buffer, fileName, mimeType);
         return {
           publicUrl: result.publicUrl,
           storageProvider: 'r2',

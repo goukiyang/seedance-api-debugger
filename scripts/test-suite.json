@@ -4,7 +4,6 @@
     "scripts/video-confirmation-engineering.ts",
     "scripts/video-result-file-engineering.ts",
     "scripts/video-delivery-timers-engineering.mjs",
-    "scripts/reference-image-url-engineering.cjs",
     "scripts/aimediakit-enhance-video-smoke.ts",
     "scripts/arch03-capacity.ts",
     "scripts/arch03-directory-writers.ts",

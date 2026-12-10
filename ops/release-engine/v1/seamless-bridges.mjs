@@ -824,8 +824,8 @@ export default {
     "current": "d8843ee8d603af3eadb63d17286a96b0fb22e64b7b21de9f4bae68c78cde014e"
   },
   "src/lib/assets/public-storage.ts": {
-    "previous": "13a604ccf78d23e973825107cd3f41963939aba9c0922e2502e556e3112e463e",
-    "current": "ae07b3d3e0f2c4310913118ac2eb2a88a1e63c0635b3c607adcfa0f353ceacae"
+    "previous": "925729b28d57523fdb3f64d099c44a6c7eab0ceecd0a5aac366ac316679cc150",
+    "current": "13a604ccf78d23e973825107cd3f41963939aba9c0922e2502e556e3112e463e"
   },
   "src/lib/video/bulk-download.ts": {
     "previous": "b835c8f33a50e41590ab4bc4929d4a2510d5e92323bc204f1283e0af00e0dc51",
@@ -926,10 +926,6 @@ export default {
   "src/lib/generation-retry/video-reconciliation.ts": {
     "previous": null,
     "current": "f679d592e737daa22c8b1e70fdade8f786ad8d21c13331984cbde6fb3f184b10"
-  },
-  "src/lib/provider/reference-image-transport.ts": {
-    "previous": "a7c621039e31cef13cd8986125c1801d6d82820db6e07a93c64dc1b88f890fdd",
-    "current": "c448f6f069f096bb219b549e5c2927c24bcde1f218cf26f1f649e25d07dedce4"
   },
   "src/lib/video/refund-notice.ts": {
     "previous": null,
