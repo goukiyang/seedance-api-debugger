@@ -6,8 +6,9 @@ import { authenticateCustomerApi } from '../src/lib/customer-api/auth';
 import { requestMemberApi, claimMemberApiKey } from '../src/lib/customer-api/members';
 import { decideApproval } from '../src/lib/approvals';
 import { quoteModel3D, createModel3DTask, expireQueuedModel3DTasks } from '../src/lib/model3d/tasks';
-import { claimModel3D, heartbeatModel3D, completeModel3D, failModel3D } from '../src/lib/model3d/runner';
-import { MODEL3D_SETTINGS, QUEUE_TIMEOUT_MS } from '../src/lib/model3d/contract';
+import { claimModel3D, heartbeatModel3D, completeModel3D, failModel3D, model3dRunnerStatus } from '../src/lib/model3d/runner';
+import { revokeModel3DAccess, model3dAccessList } from '../src/lib/model3d/settings';
+import { MODEL3D_SETTINGS, QUEUE_TIMEOUT_MS, normalizeModel3DInput } from '../src/lib/model3d/contract';
 
 if (!process.env.DATABASE_URL?.includes('model3d-local-closure') || process.env.MODEL3D_DRY_RUN_ONLY !== '1') throw new Error('Dedicated isolated closure database required');
 async function main() {
@@ -41,7 +42,9 @@ async function main() {
   assert.equal((await prisma.model3DTask.findUniqueOrThrow({ where: { id: row.id } })).settled_at, null);
 
   const wrong = await fixture();
-  assert.equal((await completeModel3D({ ...wrong, costEvidence: { source: 'tripo_task_receipt', taskId: 'other-original', receiptId: 'receipt-other', credits: 40 } }, null)).status, 'review_required');
+  assert.equal((await completeModel3D({ ...wrong, costEvidence: { source: 'tripo_balance_delta', taskId: 'other-original', balanceBefore: 1000, balanceAfter: 960, credits: 40 } }, null)).status, 'review_required');
+  const unchanged = await fixture();
+  assert.equal((await completeModel3D({ ...unchanged, tripoCredits: 0, costEvidence: { source: 'tripo_balance_delta', taskId: unchanged.tripoTaskId, balanceBefore: 1000, balanceAfter: 1000, credits: 0 } }, null)).status, 'review_required');
   const accepted = await fixture();
   await heartbeatModel3D({ ...accepted, stage: 'generating' });
   await assert.rejects(() => heartbeatModel3D({ ...accepted, tripoTaskId: 'replacement', stage: 'generating' }), /原号/);
@@ -51,7 +54,7 @@ async function main() {
   assert.equal(retained.tripo_task_id, accepted.tripoTaskId); assert.equal(retained.review_required, true); assert.equal(retained.settled_at, null);
 
   const verified = await fixture();
-  const costEvidence = { source: 'tripo_task_receipt', taskId: verified.tripoTaskId, receiptId: 'synthetic-receipt', credits: 40 };
+  const costEvidence = { source: 'tripo_balance_delta', taskId: verified.tripoTaskId, balanceBefore: 1000, balanceAfter: 960, credits: 40 };
   const json = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [] }], nodes: [] }));
   const padded = Buffer.alloc(Math.ceil(json.length / 4) * 4, 32); json.copy(padded);
   const bytes = Buffer.alloc(20 + padded.length); bytes.write('glTF'); bytes.writeUInt32LE(2, 4); bytes.writeUInt32LE(bytes.length, 8);
@@ -64,11 +67,32 @@ async function main() {
   assert.equal(await prisma.model3DVersion.count({ where: { task_id: verified.taskId } }), 1);
   const ledgers = await prisma.creditLedger.findMany({ where: { related_task_id: verified.taskId, type: 'task_success_deduct' } });
   assert.equal(ledgers.length, 1); assert.deepEqual(JSON.parse(ledgers[0].metadata_json!).costEvidence, costEvidence);
-  await assert.rejects(() => completeModel3D({ ...verified, costEvidence: { ...costEvidence, receiptId: 'changed' } }, file), /原结算/);
+  await assert.rejects(() => completeModel3D({ ...verified, costEvidence: { ...costEvidence, balanceBefore: 1001, balanceAfter: 961 } }, file), /原结算/);
+  // Someone else spending from the same team at the same moment inflates the drop; the member pays at most the quote.
+  const inflated = await fixture();
+  await completeModel3D({ ...inflated, tripoCredits: 90, costEvidence: { source: 'tripo_balance_delta', taskId: inflated.tripoTaskId, balanceBefore: 1000, balanceAfter: 910, credits: 90 } }, file);
+  const capped = await prisma.model3DTask.findUniqueOrThrow({ where: { id: inflated.taskId } });
+  assert.equal(capped.status, 'succeeded'); assert.equal(capped.actual_cost, capped.frozen_cost); assert.equal(capped.refund_amount, 0);
   const dry = await fixture(true);
   await completeModel3D({ ...dry, tripoTaskId: null, tripoCredits: 60, quote: { button: '60' } }, null);
   assert.equal((await prisma.model3DTask.findUniqueOrThrow({ where: { id: dry.taskId } })).actual_cost, 0);
-  console.log(JSON.stringify({ unverified_quote_keeps_freeze: 'PASS', mismatched_receipt_refused: 'PASS', acceptance_id_durable: 'PASS',
+  const p1 = (args: Record<string, unknown>) => normalizeModel3DInput({ tool: 'tripo_text_to_3d', args: { prompt: 'p1', model_type: 'smart_mesh', ai_model: 'P1.0', ...args } });
+  assert.equal(p1({}).args.topology, 'triangle');
+  assert.throws(() => p1({ topology: 'quad' }), /triangle/);
+  assert.equal(normalizeModel3DInput({ tool: 'tripo_text_to_3d', args: { prompt: 'p2', model_type: 'smart_mesh', ai_model: 'P2.0' } }).args.topology, 'quad');
+  assert.equal((await model3dRunnerStatus()).online, true);
+  await assert.rejects(() => revokeModel3DAccess(member.id, { approvalId: approval.id }), /管理员/);
+  assert.equal((await model3dAccessList(admin.id)).length, 1);
+  await revokeModel3DAccess(admin.id, { approvalId: approval.id });
+  await assert.rejects(() => revokeModel3DAccess(admin.id, { approvalId: approval.id }), /已变化/);
+  await assert.rejects(() => authenticateCustomerApi(new Request('http://127.0.0.1/api/v1/3d/models', { headers: { authorization: `Bearer ${key.token}` } }), 'model3d:read', ['model3d']), /未开放|已停用/);
+  assert.equal(await prisma.model3DVersion.count({ where: { task_id: verified.taskId } }), 1);
+  await requestMemberApi(member.id, 'model3d');
+  const again = await prisma.approvalRecord.findFirstOrThrow({ where: { requester_user_id: member.id, type: 'member_3d_api_access' }, orderBy: { created_at: 'desc' } });
+  assert.equal(again.status, 'pending');
+  await prisma.$transaction(tx => decideApproval(tx, { approvalId: again.id, approverUserId: admin.id, action: 'approve', decisionSource: 'web' }));
+  console.log(JSON.stringify({ p1_triangle_only: 'PASS', runner_seen_online: 'PASS', single_3d_revoke: 'PASS', reapply_after_revoke: 'PASS' }));
+  console.log(JSON.stringify({ unverified_quote_keeps_freeze: 'PASS', mismatched_receipt_refused: 'PASS', unchanged_balance_review: 'PASS', inflated_drop_capped_at_quote: 'PASS', acceptance_id_durable: 'PASS',
     verified_receipt_settles_once: 'PASS', receipt_saved_in_ledger: 'PASS', changed_receipt_replay_refused: 'PASS', independent_dry_task_zero: 'PASS', providerCalls: 0 }));
 }
 async function paidAdmissionOnly() {

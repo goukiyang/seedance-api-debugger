@@ -23,9 +23,25 @@ function text(value: unknown, name: string, required = true): string | null {
 function inputSignature(task: Model3DTask, assetId: string, expires: number, token: string) {
   return createHmac('sha256', token).update(JSON.stringify([task.id, task.lease_digest, assetId, expires])).digest('hex');
 }
+export const MODEL3D_RUNNER_SEEN = 'model3d-runner-seen:v1';
+/** Last contact from the runner, for the members' online indicator. Written at most once a minute. */
+async function noteRunnerSeen(runnerId: string | null) {
+  const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
+  const last = row ? JSON.parse(row.value_json) as { runnerId: string; at: string } : null;
+  if (last && last.runnerId === runnerId && Date.now() - Date.parse(last.at) < 60_000) return;
+  const value_json = JSON.stringify({ runnerId, at: new Date().toISOString() });
+  await prisma.platformSetting.upsert({ where: { key: MODEL3D_RUNNER_SEEN }, create: { key: MODEL3D_RUNNER_SEEN, value_json }, update: { value_json } });
+}
+export async function model3dRunnerStatus() {
+  const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
+  const lastSeenAt = row ? (JSON.parse(row.value_json) as { at: string }).at : null;
+  // The runner polls every 15 s and beats every 60 s while busy; three minutes of silence means it is down.
+  return { online: !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000, lastSeenAt };
+}
 export async function claimModel3D(runnerId: unknown, base: string, secret: string) {
   await requireModel3dSchema();
   const id = text(runnerId, 'runnerId')!;
+  await retrySqliteBusy(() => noteRunnerSeen(id));
   await expireQueuedModel3DTasks();
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const now = new Date();
@@ -68,10 +84,10 @@ async function runnerTask(tx: ApiTx, body: Record<string, unknown>, allowComplet
     || !task.lease_until || task.lease_until.getTime() <= Date.now()) throw new CustomerApiError('LEASE_LOST', '租约已失效，请核对原任务。', 409);
   return task;
 }
-export function heartbeatModel3D(body: Record<string, unknown>) {
+export async function heartbeatModel3D(body: Record<string, unknown>) {
   if (!['queued', 'running', 'generating', 'uploading'].includes(String(body.stage))) throw new CustomerApiError('INVALID_STAGE', '执行阶段无效。');
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
-  return retrySqliteBusy(() => prisma.$transaction(async tx => {
+  const result = await retrySqliteBusy(() => prisma.$transaction(async tx => {
     const task = await runnerTask(tx, body);
     if (tripoId && task.tripo_task_id && tripoId !== task.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
     const stages = ['queued', 'running', 'generating', 'uploading'];
@@ -79,8 +95,10 @@ export function heartbeatModel3D(body: Record<string, unknown>) {
     const stage = stages.indexOf(reported) >= stages.indexOf(task.stage) ? reported : task.stage;
     await tx.model3DTask.update({ where: { id: task.id }, data: { stage, status: ['generating', 'uploading'].includes(stage) ? 'generating' : 'running',
       ...(tripoId && { tripo_task_id: tripoId }), lease_until: new Date(Date.now() + LEASE_MS) } });
-    return { ok: true };
+    return { ok: true, runnerId: task.runner_id };
   }));
+  await retrySqliteBusy(() => noteRunnerSeen(result.runnerId));
+  return { ok: true };
 }
 export function failModel3D(body: Record<string, unknown>) {
   if (typeof body.submitted !== 'boolean') throw new CustomerApiError('SUBMISSION_REQUIRED', '需要 submitted 状态。');
@@ -121,15 +139,8 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
     }));
   }
   if (typeof credits !== 'number' || !Number.isFinite(credits) || credits < 0 || (!task.dry_run && !tripoId)) throw new CustomerApiError('COST_REQUIRED', '实际积分或上游任务号不完整。', 409);
-  const actual = sitePoints(credits, task.points_per_credit);
-  if (credits > task.max_tripo_credits || actual > task.frozen_cost) {
-    await prisma.$transaction(async tx => {
-      const current = await runnerTask(tx, body);
-      await tx.model3DTask.update({ where: { id: current.id }, data: { status: 'review_required', review_required: true,
-        tripo_task_id: tripoId, error_code: 'COST_EXCEEDS_RESERVATION', error_message: '实际花费超过原授权，需核对原单。', lease_until: null } });
-    });
-    return { ok: true, status: 'review_required' };
-  }
+  // Charge the smaller of the balance drop and the quote: overcharges are refunded, a larger drop is never billed to the member.
+  const actual = Math.min(sitePoints(Math.min(credits, task.max_tripo_credits), task.points_per_credit), task.frozen_cost);
   if (task.dry_run && file) throw new CustomerApiError('DRY_RUN_FILE', '演练不能上传生成产物。');
   const saved = task.dry_run ? null : await saveModel3DFile(task, file);
   const hash = digest(JSON.stringify([tripoId, credits, task.dry_run, saved?.sha256 || null, costEvidence]));
@@ -153,11 +164,13 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
 }
 function readCostEvidence(value: unknown, taskId: string | null, credits: unknown): Model3DCostEvidence | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const receipt = value as Record<string, unknown>;
-  if (receipt.source !== 'tripo_task_receipt' || !taskId || receipt.taskId !== taskId
-    || typeof receipt.receiptId !== 'string' || !receipt.receiptId.trim() || receipt.receiptId.length > 180
-    || typeof credits !== 'number' || !Number.isFinite(credits) || credits < 0 || receipt.credits !== credits) return null;
-  return { source: 'tripo_task_receipt', taskId, receiptId: receipt.receiptId, credits };
+  const e = value as Record<string, unknown>;
+  const before = e.balanceBefore, after = e.balanceAfter;
+  // A balance that did not drop (or was unreadable) proves nothing; such a task goes to review.
+  if (e.source !== 'tripo_balance_delta' || !taskId || e.taskId !== taskId
+    || typeof before !== 'number' || typeof after !== 'number' || !Number.isFinite(before) || !Number.isFinite(after) || after < 0
+    || typeof credits !== 'number' || credits <= 0 || e.credits !== credits || before - after !== credits) return null;
+  return { source: 'tripo_balance_delta', taskId, balanceBefore: before, balanceAfter: after, credits };
 }
 export async function runnerInput(taskId: string, assetId: string, params: URLSearchParams, secret: string) {
   const expires = Number(params.get('expires')), signature = params.get('signature') || '';

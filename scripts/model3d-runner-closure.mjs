@@ -10,7 +10,7 @@ const home = await fs.mkdtemp(path.join(os.tmpdir(), 'model3d-local-relay-'));
 const cases = ['query_error', 'download_error', 'wait_error', 'interrupted', 'refused', 'input_fetch',
   'quote_only', 'replay_query_error', 'complete_lost', 'dry_success'];
 const jobs = new Map(), reports = new Map(), beats = new Map(), enqueues = new Map();
-const receipt = name => ({ source: 'tripo_task_receipt', taskId: `provider-${name}`, receiptId: `receipt-${name}`, credits: 40 });
+const receipt = name => ({ source: 'tripo_balance_delta', taskId: `provider-${name}`, balanceBefore: 1000, balanceAfter: 960, credits: 40 });
 const accepted = name => ({ submitted: true, taskId: `provider-${name}`, cost: 60, costEvidence: receipt(name) });
 jobs.set('replay_query_error', { id: 'job-replay', sd2TaskId: 'replay_query_error', status: 'done', result: accepted('replay_query_error') });
 const file = path.join(home, 'synthetic.glb'); await fs.writeFile(file, Buffer.alloc(24));
