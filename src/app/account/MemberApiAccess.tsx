@@ -5,7 +5,7 @@ import { isClientSessionBlocked } from '@/lib/auth/client-session-boundary';
 import { useProductDialog } from '@/components/useProductDialog';
 import styles from './MemberApiAccess.module.css';
 
-type Product = 'video' | 'image';
+type Product = 'video' | 'image' | 'model3d';
 type AccountKey = { id: string; prefix: string; expires_at: string };
 type ProductStatus = {
   eligible: boolean;
@@ -21,6 +21,7 @@ const endpoint = '/api/me/api-access';
 const PRODUCTS: Array<{ id: Product; name: string; path: string; noun: string }> = [
   { id: 'video', name: '视频 API', path: '/api/v1', noun: '视频' },
   { id: 'image', name: '图片 API', path: '/api/v1/images', noun: '图片' },
+  { id: 'model3d', name: '3D API', path: '/api/v1/3d', noun: '3D 模型' },
 ];
 const RUNNING: Record<Action, string> = { apply: '申请中…', claim: '领取中…', revoke: '吊销中…' };
 
@@ -36,6 +37,7 @@ function rowState(item: ProductStatus, keyReady: boolean, renewal?: Renewal): { 
 }
 
 export default function MemberApiAccess({ actorId }: { actorId: string }) {
+  const [selectedProduct, setSelectedProduct] = useState<Product>('video');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
@@ -101,7 +103,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   }
 
   async function revoke(key: AccountKey) {
-    const ok = await confirm(`${key.prefix}… 会立即失效。已受理的图片和视频任务会继续处理。吊销后可以重新领取。`,
+    const ok = await confirm(`${key.prefix}… 会立即失效。已受理的生成任务会继续处理。吊销后可以重新领取。`,
       { title: '吊销 API Key？', confirmLabel: '吊销', danger: true });
     if (ok) void update('video', 'revoke', key.id);
   }
@@ -141,7 +143,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   }
 
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  const rows = snapshot ? PRODUCTS.filter(product => snapshot.products[product.id].eligible) : [];
+  const rows = snapshot ? PRODUCTS.filter(product => snapshot.products[product.id]?.eligible) : [];
   const renewal = snapshot?.renewal;
   const key = snapshot?.accountKey;
   const expired = Boolean(key && new Date(key.expires_at).getTime() <= Date.now());
@@ -166,7 +168,12 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
       {PRODUCTS.map(product => <div key={product.id} className={styles.row}><span className={styles.skeleton} /><span className={styles.skeletonTag} /></div>)}
     </div>}
     {!snapshot && loadFailed && <p className={styles.note}>暂时读不到 API 状态 <button type="button" className={styles.textButton} onClick={() => void load()}>重试</button></p>}
-    {rows.map(product => {
+    <div role="tablist" aria-label="API 类型" style={{ display: 'flex', gap: 8, marginBlock: 12, flexWrap: 'wrap' }}>
+      {rows.map(product => <button key={product.id} type="button" role="tab" aria-selected={selectedProduct === product.id}
+        className={selectedProduct === product.id ? 'btn btn-primary' : 'btn btn-secondary'}
+        onClick={() => setSelectedProduct(product.id)}>{product.name}</button>)}
+    </div>
+    {rows.filter(product => product.id === selectedProduct).map(product => {
       const item = snapshot!.products[product.id];
       const state = rowState(item, keyReady, renewal);
       const pending = busy?.product === product.id && busy.action === 'apply';
@@ -179,6 +186,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
             {pending ? RUNNING.apply : state.actionLabel}
           </button>}
         </div>
+        {product.id === 'model3d' && item.status === 'approved' && <p className={styles.note}><a href="/works?medium=model3d" className="link">查看 3D 作品</a></p>}
         {item.status === 'rejected' && item.decisionReason && <p className={styles.note}>原因：{item.decisionReason}</p>}
         {item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
         {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>

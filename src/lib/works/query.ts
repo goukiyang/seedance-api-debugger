@@ -41,7 +41,7 @@ const idValue = (value: string | null) => {
 };
 export function parseWorkQuery(params: URLSearchParams): WorkQuery {
   const medium = params.get('medium') || 'all', scope = params.get('scope') || 'all';
-  if (!['all', 'image', 'video'].includes(medium) || !['all', 'recommended', 'discoveries', 'mine', 'favorites', 'hidden', 'managed'].includes(scope)) throw new WorkError('筛选条件无效');
+  if (!['all', 'image', 'video', 'model3d'].includes(medium) || !['all', 'recommended', 'discoveries', 'mine', 'favorites', 'hidden', 'managed'].includes(scope)) throw new WorkError('筛选条件无效');
   return { medium: medium as WorkQuery['medium'], scope: scope as WorkQuery['scope'], q: (params.get('q') || '').trim().slice(0, 120),
     author: idValue(params.get('author')), project: idValue(params.get('project')), collection: idValue(params.get('collection')) };
 }
@@ -79,6 +79,9 @@ export async function projectWorkCards(user: SessionUser, keys: PageKey[], db: P
       status: { in: ['pending', 'running'] } }, select: { source_id: true } }) : [],
   ]);
   const workById = new Map(works.map(work => [work.id, work])), versionById = new Map(versions.map(version => [version.id, version]));
+  const model3dIds = works.filter(work => work.source_kind === 'model3d_task').map(work => work.source_id);
+  const model3dTasks = model3dIds.length ? await db.model3DTask.findMany({ where: { id: { in: model3dIds } }, select: { id: true, actual_cost: true, tripo_credits: true, dry_run: true } }) : [];
+  const model3dById = new Map(model3dTasks.map(task => [task.id, task]));
   const stateById = new Map(states.map(state => [state.work_id, state])), authorById = new Map(authors.map(author => [author.id, author]));
   const projectById = new Map(projects.map(project => [project.id, project])), countById = new Map(likes.map(row => [row.work_id, row]));
   const preparing = new Set(jobs.map(job => job.source_id));
@@ -102,7 +105,8 @@ export async function projectWorkCards(user: SessionUser, keys: PageKey[], db: P
       excluded: Boolean(key.excluded_recommendation) || !work.discoverable,
     } : undefined;
     const canRecommend = canPreview && work.discoverable && !key.excluded_recommendation && !work.withdrawn_at;
-    return [{ id: work.id, title: work.title, medium: work.medium as WorkCard['medium'], mediaVersion: media.id, revision: work.revision,
+    const model3d = model3dById.get(work.source_id);
+    return [{ ...(model3d ? { model3d: { chargedPoints: model3d.actual_cost, tripoCredits: model3d.tripo_credits, dryRun: model3d.dry_run } } : {}), id: work.id, title: work.title, medium: work.medium as WorkCard['medium'], mediaVersion: media.id, revision: work.revision,
       width: media.width, height: media.height, duration: media.duration, completedAt: work.completed_at.toISOString(),
       author: { id: work.author_id, name: safeName, avatarUrl: author?.avatar_url || null }, provenance: provenance.get(work.id),
       project: key.project_visible && project ? { id: project.id, name: project.name } : null,
@@ -114,7 +118,7 @@ export async function projectWorkCards(user: SessionUser, keys: PageKey[], db: P
       downloadUrl: canDownload ? workMediaUrl(work.id, media.id, 'download') : null,
       previewStatus: hasPreview ? 'ready' : preparing.has(media.id) ? 'preparing'
         : media.preview_status === 'pending' && canPreview ? 'not-prepared' : 'unavailable',
-      reuse, sourceHref: nativePreview ? work.source_kind === 'video_task' ? `/tasks/${encodeURIComponent(work.source_id)}`
+      reuse, sourceHref: nativePreview ? work.source_kind === 'model3d_task' ? `/works?medium=model3d&work=${encodeURIComponent(work.id)}` : work.source_kind === 'video_task' ? `/tasks/${encodeURIComponent(work.source_id)}`
         : work.source_kind === 'multiview_work' && owned ? `/multiview?work=${encodeURIComponent(work.source_id)}`
           : media.asset_id ? `/assets?content=${encodeURIComponent(`asset:${media.asset_id}`)}` : null : null,
       sharing, audience: key.effective_audience || work.audience as WorkAudience, canManage: owned, discoverable: work.discoverable, withdrawn: Boolean(work.withdrawn_at),

@@ -6,7 +6,7 @@ import { assertCanViewProject, getProjectAccess, logProjectAction } from '@/lib/
 import { assertCanViewVideoCard } from '@/lib/video-cards/permissions';
 import { createApprovalRequest, normalizeApprovalType, validateApprovalPayload } from '@/lib/approvals';
 import { projectSelectedMultiviewTask } from '@/lib/video/multiview-task-privacy';
-import { MEMBER_API_APPROVAL } from '@/lib/customer-api/auth';
+import { MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL } from '@/lib/customer-api/auth';
 import { canApproveOwnMemberApiOnWeb } from '@/lib/customer-api/members';
 
 export const dynamic = 'force-dynamic';
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     const where = {
       ...(id ? { id } : {}),
       ...(status ? { status } : {}),
-      ...(type ? { type } : {}),
+      ...(type ? { type: type === MEMBER_API_APPROVAL ? { in: [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL] } : type } : {}),
       ...(user.role === 'admin'
         ? {}
         : {
@@ -54,12 +54,12 @@ export async function GET(request: NextRequest) {
     });
 
     const canApproveOwn = user.role === 'admin' && approvals.some(approval =>
-      approval.type === MEMBER_API_APPROVAL && approval.status === 'pending' && approval.requester_user_id === user.id
+      [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type) && approval.status === 'pending' && approval.requester_user_id === user.id
     ) && await canApproveOwnMemberApiOnWeb(prisma, user.id);
     const items = [];
     for (const approval of approvals) {
       const access = approval.project_id ? await getProjectAccess(user, approval.project_id) : null;
-      const canManage = approval.type === MEMBER_API_APPROVAL
+      const canManage = [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type)
         ? user.role === 'admin' && (approval.requester_user_id !== user.id || (approval.status === 'pending' && canApproveOwn))
         : user.role === 'admin' || access?.canManageProject === true;
       items.push({ ...approval, can_manage: canManage, task: approval.task ? projectSelectedMultiviewTask(approval.task) : null });
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const type = normalizeApprovalType(body.type);
     if (!type) return NextResponse.json({ error: '审批类型无效' }, { status: 400 });
-    if (type === MEMBER_API_APPROVAL) return NextResponse.json({ error: '请到个人页申请 API 使用权限。' }, { status: 400 });
+    if ([MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(type!)) return NextResponse.json({ error: '请到个人页申请 API 使用权限。' }, { status: 400 });
     if (type === 'video_creation_1080p' || type === 'video_delivery_reopen') {
       return NextResponse.json({ error: '请从原创作请求或交付对象申请，不能手填新的批准范围', code: 'creation_approval_source_required' }, { status: 400 });
     }

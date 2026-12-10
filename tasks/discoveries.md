@@ -253,3 +253,7 @@ SEAMLESS01本次标准curl等待阶段1854条采样中有16次在8秒内没有HT
 <!-- /UIUX-ART-API02-AUDIT01 -->
 
 同支线效果补验确认，桌面结果缩略图中心的一部分点击会被浮层空白拦截。图片上部、查看按钮和键盘仍可预览。建议将浮层空白设为鼠标事件透传，保留按钮命中，见[补验记录](todo/2026-11-22-uiux-art-integration-assessment.md#uiux-art-branch-validation)。
+
+## MODEL3D-API01：对方调度来源异常回报丢失受理状态
+
+只读源码确认 sd2-source.mjs 外层异常统一报 submitted=false，丢失已受理 taskId。影响、服务器现有保护与未覆盖窗口见[原工单](todo/2026-12-10-model3d-member-api.md#联调与发布边界)。本轮未花费生成验证，也未修改该目录；付费启用前须由对方修复并演练。
