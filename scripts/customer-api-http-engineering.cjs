@@ -665,6 +665,47 @@ async function main() {
   console.log('PASS safe_retry_worker → private queue completion → authenticated content HTTP 200, exact SHA-256');
   assert.equal((await call('GET', 'video/tasks/' + ordinary.body.id + '/content', stranger)).status, 404);
 
+  phase = 'same private original on the signed-in detail and versions routes';
+  const detailStatus = require('../src/app/api/video/status/[id]/route').GET;
+  const taskVersions = require('../src/app/api/tasks/[id]/versions/route').GET;
+  const play = require('../src/app/api/video/play/[id]/route').GET;
+  const download = require('../src/app/api/video/download/[id]/route').GET;
+  async function memberTaskRead(handler, url, user = member) {
+    const headers = new Headers({ cookie: `session=${await createSession(user.id)}` });
+    const request = new NextRequest('https://site.fixture.invalid' + url, { headers });
+    return requestAsyncStorage.run({ headers, cookies: new RequestCookies(headers) },
+      () => handler(request, { params: { id: ordinaryTask.id } }));
+  }
+  const taskStatusUrl = '/api/video/status/' + ordinaryTask.id;
+  const versionsUrl = '/api/tasks/' + ordinaryTask.id + '/versions';
+  const detail = await read(await memberTaskRead(detailStatus, taskStatusUrl));
+  assert.equal(detail.code, 200, JSON.stringify(detail));
+  assert.equal(detail.body.private_api_delivery.state, 'ready');
+  assert.equal(detail.body.stable_download_ready, true);
+  assert.equal(detail.body.local_video_path, null);
+  const versions = await read(await memberTaskRead(taskVersions, versionsUrl));
+  assert.equal(versions.code, 200, JSON.stringify(versions));
+  assert.equal(versions.body.items.find(item => item.id === ordinaryTask.id).stable_download_ready, true);
+  for (const [handler, url] of [[play, detail.body.play_url], [download, detail.body.download_url]]) {
+    const response = await memberTaskRead(handler, url);
+    assert.equal(response.status, 200);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), ordinaryBytes);
+  }
+  assert.ok([403, 404].includes((await memberTaskRead(detailStatus, taskStatusUrl, outside.user)).status));
+  assert.ok([403, 404].includes((await memberTaskRead(taskVersions, versionsUrl, outside.user)).status));
+  const { apiOutputFile } = require('../src/lib/customer-api/output');
+  fs.unlinkSync((await apiOutputFile(ordinaryTask.id)).file);
+  const missingDetail = await read(await memberTaskRead(detailStatus, taskStatusUrl));
+  const missingVersion = await read(await memberTaskRead(taskVersions, versionsUrl));
+  assert.equal(missingDetail.body.private_api_delivery.state, 'failed');
+  assert.equal(missingDetail.body.stable_download_ready, false);
+  assert.equal(missingDetail.body.download_url, null);
+  const unavailable = missingVersion.body.items.find(item => item.id === ordinaryTask.id);
+  assert.equal(unavailable.stable_download_ready, false);
+  assert.equal(unavailable.play_url, null);
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: ordinaryTask.id, type: 'task_success_deduct' } }), 1);
+  console.log('PASS matching signed-in detail/version readiness, exact playback/download bytes, denied access, and missing original');
+
   phase = 'Feishu rejection writeback';
   Object.assign(process.env, { FEISHU_FEEDBACK_RECIPIENT_USER_ID: admin.id,
     FEISHU_FEEDBACK_IDENTITY_SHA256: recipientIdentity(admin.id, admin.feishu_open_id, 'cli_fixture_approval', 'fixture-tenant') });

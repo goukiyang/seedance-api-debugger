@@ -1,4 +1,5 @@
 'use client';
+import { videoDetailDeliveryPending, type PrivateApiVideoDelivery } from '@/lib/video/delivery-status';
 import { isVideoSubmissionUnconfirmed, pendingVideoNewTaskHref, videoPendingStatusLabel } from '@/components/generate/video-submission-state';
 import SafeRetryStatus from '@/components/generation-retry/SafeRetryStatus';
 import { ProjectSelector } from '@/components/ProjectSelector';
@@ -152,6 +153,7 @@ interface VideoTask {
   created_at: string;
   updated_at: string;
   delivery_status?: string | null;
+  private_api_delivery?: PrivateApiVideoDelivery;
   completed_at: string | null;
 }
 
@@ -895,11 +897,11 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
 
   useEffect(() => {
     if (downloadPhase !== 'preparing' || !task) return;
-    if (task.public_video_url || task.local_video_path) {
+    if (task.private_api_delivery?.state === 'ready' || task.public_video_url || task.local_video_path) {
       setDownloadPhase('ready');
       setDownloadError(null);
       setDownloadProgress('文件已准备好，可下载到设备');
-    } else if (task.delivery_status === 'failed' || ['failed', 'cancelled'].includes(task.local_status)) {
+    } else if (task.private_api_delivery?.state === 'failed' || task.delivery_status === 'failed' || ['failed', 'cancelled'].includes(task.local_status)) {
       setDownloadPhase('failed');
       setDownloadError('文件准备已停止，请刷新任务状态，或重试准备文件');
     }
@@ -1176,26 +1178,17 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     if (task && ['failed', 'cancelled'].includes(task.local_status)) {
       setAutoPoll(false);
     }
-    if (task?.local_status === 'succeeded' && (task.public_video_url || (task.protected_module && task.playable_available && task.play_url))) {
+    if (task?.local_status === 'succeeded' && (task.private_api_delivery?.state === 'ready'
+      || task.public_video_url || (task.protected_module && task.playable_available && task.play_url))) {
       setAutoPoll(false);
     }
   }, [task]);
 
-  useEffect(() => {
-    if (!task) return;
-    const needsPublicDelivery = task.local_status === 'succeeded'
-      && !task.public_video_url
-      && Boolean(task.local_video_path || task.result_video_url)
-      && !task.public_video_storage_provider;
+  const deliveryPending = task !== null && videoDetailDeliveryPending(task);
 
-    if (needsPublicDelivery && publicDeliveryPollStartedAt === null) {
-      setPublicDeliveryPollStartedAt(Date.now());
-      return;
-    }
-    if (!needsPublicDelivery && publicDeliveryPollStartedAt !== null) {
-      setPublicDeliveryPollStartedAt(null);
-    }
-  }, [task, publicDeliveryPollStartedAt]);
+  useEffect(() => {
+    setPublicDeliveryPollStartedAt(deliveryPending ? Date.now() : null);
+  }, [deliveryPending, taskId]);
 
   useEffect(() => {
     if (publicDeliveryPollStartedAt === null) return;
@@ -1325,6 +1318,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
   };
 
   const downloadVideoToLocal = async (sourceTask: VideoTask): Promise<string | null> => {
+    if (sourceTask.private_api_delivery?.state === 'ready') return sourceTask.private_api_delivery.downloadUrl;
     if (sourceTask.public_video_url) {
       setDownloadPhase('ready');
       setDownloadProgress('文件已准备好，可下载到设备');
@@ -1337,7 +1331,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
       setDownloadError(null);
       return sourceTask.local_video_path;
     }
-    if (!sourceTask.result_video_url) {
+    if (!sourceTask.result_video_url && !(sourceTask.source_type === 'customer_api' && sourceTask.local_status === 'succeeded')) {
       const errorMsg = '当前任务没有可用的视频链接';
       setDownloadError(errorMsg);
       setDownloadPhase('failed');
@@ -1363,10 +1357,14 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
 
       if (res.status === 202) {
         setDownloadProgress(data.message || '视频已生成，正在准备稳定下载文件，请稍后重试。');
-        setTask((current) => (
-          current ? { ...current, delivery_status: 'pending' } : current
-        ));
+        if (sourceTask.source_type === 'customer_api') void fetchTask();
+        else setTask((current) => current ? { ...current, delivery_status: 'pending' } : current);
         return null;
+      }
+
+      if (res.ok && data.stable_download_ready && sourceTask.source_type === 'customer_api') {
+        const refreshed = await fetchTask();
+        if (refreshed?.private_api_delivery?.state === 'ready') return refreshed.private_api_delivery.downloadUrl;
       }
 
       if (res.ok && data.success && data.public_video_url) {
@@ -1420,6 +1418,10 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
   };
 
   const taskPlaybackUrl = (sourceTask: VideoTask) => {
+    if (sourceTask.source_type === 'customer_api') {
+      return sourceTask.private_api_delivery?.state === 'ready'
+        ? new URL(sourceTask.private_api_delivery.playUrl, window.location.origin).toString() : '';
+    }
     if (sourceTask.protected_module) {
       return sourceTask.playable_available && sourceTask.play_url
         ? new URL(sourceTask.play_url, window.location.origin).toString() : '';
@@ -1429,6 +1431,9 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
 
   const taskVideoSource = (sourceTask: VideoTask | null) => {
     if (!sourceTask) return '';
+    if (sourceTask.source_type === 'customer_api') {
+      return sourceTask.private_api_delivery?.state === 'ready' ? sourceTask.private_api_delivery.playUrl : '';
+    }
     if (sourceTask.protected_module) return sourceTask.playable_available ? sourceTask.play_url || '' : '';
     if (sourceTask.public_video_url) return sourceTask.public_video_url;
     if (sourceTask.local_video_path) return `/api/video/play/${sourceTask.id}`;
@@ -1506,7 +1511,9 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     try {
       const attachmentPath = `/api/video/download/${encodeURIComponent(task.id)}`;
       let downloadHref = task.local_video_path ? taskPlaybackUrl(task) : '';
-      if (task.protected_module) {
+      if (task.source_type === 'customer_api') {
+        downloadHref = task.private_api_delivery?.state === 'ready' ? task.private_api_delivery.downloadUrl : '';
+      } else if (task.protected_module) {
         downloadHref = taskVideoSource(task) ? task.download_url || task.play_url || '' : '';
       } else if (task.public_video_url) {
         downloadHref = attachmentPath;
@@ -1517,7 +1524,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
           setOpenError('文件尚未准备好。请刷新任务状态后重试下载，不需要重新生成。');
           return;
         }
-        downloadHref = preparedVideoPath.startsWith('http')
+        downloadHref = task.source_type === 'customer_api' ? preparedVideoPath : preparedVideoPath.startsWith('http')
           ? (task.protected_module ? preparedVideoPath : attachmentPath)
           : taskPlaybackUrl({ ...task, local_video_path: preparedVideoPath });
       }
@@ -1680,16 +1687,16 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
   const referenceAudios = parseJsonArray(task.reference_audio_urls);
   const frameImages = parseJsonArray(task.frame_image_urls);
   const videoSrc = getVideoSrc();
-  const hasProtectedPlayback = Boolean(task.protected_module && task.playable_available && task.play_url);
+  const privateApiTask = task.source_type === 'customer_api';
+  const privateApiDeliveryFailed = task.private_api_delivery?.state === 'failed';
+  const hasProtectedPlayback = task.private_api_delivery?.state === 'ready'
+    || Boolean(task.protected_module && task.playable_available && task.play_url);
   const hasPublicVideo = !!task.public_video_url;
   const hasLocalVideo = !!task.local_video_path;
   const hasFallbackVideo = !!(task.local_video_path || task.result_video_url);
   const hasPlayableVideo = !!videoSrc;
-  const isPublicVideoPreparing = task.local_status === 'succeeded'
-    && !hasPublicVideo
-    && hasFallbackVideo
-    && !task.public_video_storage_provider;
-  const isSlowFallbackVideo = task.local_status === 'succeeded'
+  const isVideoPreparing = deliveryPending;
+  const isSlowFallbackVideo = !privateApiTask && task.local_status === 'succeeded'
     && !hasPublicVideo
     && hasFallbackVideo
     && Boolean(task.public_video_storage_provider);
@@ -1744,7 +1751,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
   const enhanceFps = pickNumberValue(taskParams, ['fps']);
   const providerBilling = extractProviderBilling(task);
   const h3RuntimeMeta = extractH3RuntimeMeta(task);
-  const hasResultVideo = task.local_status === 'succeeded' && !!videoSrc && !isPublicVideoPreparing;
+  const hasResultVideo = task.local_status === 'succeeded' && !!videoSrc && !isVideoPreparing;
   const enhanceSourceVideoSrc = taskVideoSource(enhanceSourceTask);
   const showEnhanceCompare = isEnhanceTask && hasResultVideo && Boolean(enhanceSourceVideoSrc);
   const enhanceSourceNotice = isEnhanceTask && hasResultVideo && !enhanceSourceVideoSrc
@@ -1752,7 +1759,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
       ? '正在加载源视频，加载完成后会显示左右对比。'
       : (enhanceSourceLoadError || '源视频不可用，暂时只显示超分结果。')
     : '';
-  const canUseVideoActions = hasPlayableVideo && !isPublicVideoPreparing;
+  const canUseVideoActions = hasPlayableVideo && !isVideoPreparing;
   const isSubmissionUnknown = isVideoSubmissionUnconfirmed(task) || Boolean(task.error_code?.includes('SUBMISSION_UNCONFIRMED') || task.error_code?.includes('SUBMIT_UNCONFIRMED') || task.local_status === 'unknown');
   const newTaskHref = isExternal ? null
     : pendingVideoNewTaskHref({ submission_unconfirmed: isSubmissionUnknown, provider: task.provider,
@@ -1765,7 +1772,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     ? (isEnhanceTask ? '超分失败' : '生成失败')
     : isProcessing
       ? (isEnhanceTask ? '超分处理中' : '生成中')
-      : isPublicVideoPreparing
+      : isVideoPreparing
         ? '视频准备中'
         : hasResultVideo
           ? (isEnhanceTask ? '超分结果' : '生成结果')
@@ -1776,14 +1783,14 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     ? (isEnhanceTask ? '这次没有产出可用增强视频，可以回到源任务重新发起。' : '这次没有产出可用视频，可以复用输入重新生成。')
     : isProcessing
       ? (isEnhanceTask ? '超分任务还在处理中，可以刷新状态或开启自动轮询。' : '任务还在生成中，可以刷新状态或开启自动轮询。')
-      : isPublicVideoPreparing
+      : isVideoPreparing
         ? '生成已完成，正在准备可流畅播放的视频链接。'
         : hasResultVideo
           ? ''
           : '暂时没有可播放链接，可以重新查询结果。';
   const resultStorageText = hasProtectedPlayback ? '视频已就绪' : hasPublicVideo
     ? '对象存储已就绪'
-    : isPublicVideoPreparing
+    : isVideoPreparing
       ? '视频准备中'
       : isSlowFallbackVideo
         ? '慢速备用播放'
@@ -1791,10 +1798,10 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
           ? '本地备用链接'
           : task.result_video_url
           ? '远程备用链接'
-          : '没有视频链接';
+          : privateApiDeliveryFailed ? '原片交付失败' : '没有视频链接';
   const shouldShowRefresh = isSubmissionUnknown || isProcessing
     || (!hasProtectedPlayback && !task.result_video_url)
-    || isPublicVideoPreparing
+    || isVideoPreparing
     || task.local_status === 'failed';
 
   const parameterItems = isEnhanceTask
@@ -2100,9 +2107,9 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
               <div className="task-result-storage-row">
                 <span>{resultStorageText}</span>
                 {hasPublicVideo && <strong>可流畅播放</strong>}
-                {isPublicVideoPreparing && <strong>正在转存</strong>}
+                {isVideoPreparing && <strong>正在转存</strong>}
                 {isSlowFallbackVideo && <strong>对象存储未配置，使用备用链路</strong>}
-                {!hasPublicVideo && !isPublicVideoPreparing && !isSlowFallbackVideo && hasFallbackVideo && <strong>备用链接可用</strong>}
+                {!privateApiTask && !hasPublicVideo && !isVideoPreparing && !isSlowFallbackVideo && hasFallbackVideo && <strong>备用链接可用</strong>}
               </div>
 
               {videoError && (
@@ -2183,10 +2190,10 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
                     {browserDownloading || downloading ? '准备中...' : '下载视频'}
                   </button>
                 )}
-                {isPublicVideoPreparing && (
+                {(!privateApiTask && isVideoPreparing || privateApiDeliveryFailed) && (
                   <button className="btn btn-secondary" onClick={handleDownloadToLocal} disabled={downloading}>
                     <Download size={16} aria-hidden="true" />
-                    {downloading ? '准备中...' : '准备稳定下载'}
+                    {downloading ? '准备中...' : privateApiDeliveryFailed ? '重试准备原片' : '准备稳定下载'}
                   </button>
                 )}
                 {retrySupported && (
