@@ -303,7 +303,7 @@ export async function cacheTaskVideoToLocal(
   if (!isVideoSaveProcess(task.id) && task.local_video_path?.startsWith('/videos/') && !task.local_video_path.includes('..')) {
     const current = await prisma.videoTask.findUnique({ where: { id: task.id } });
     const size = await fileSizeIfExists(path.join(process.cwd(), 'public', task.local_video_path.slice(1)));
-    if (current && current.delivery_status !== 'failed' && videoSaveSource(current) === videoSaveSource(task)
+    if (current && current.source_type !== 'customer_api' && current.delivery_status !== 'failed' && videoSaveSource(current) === videoSaveSource(task)
       && current.local_video_path === task.local_video_path && size) {
       return { success: true, local_video_path: task.local_video_path, file_size: size, already_exists: true,
         result_video_url: task.result_video_url || undefined, result_last_frame_url: task.result_last_frame_url };

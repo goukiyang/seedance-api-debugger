@@ -10,6 +10,8 @@ const watchDir = SEAMLESS_CONTROL + '/watchdog';
 const unit = 'sd2-release-watchdog';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const envFiles = ['/srv/video-api-debugger/app/.env', PROJECT + '/feedback-delivery/.env.feedback'];
+const videoAlertFile = watchDir + '/video-originals.json';
+const videoOriginalWaitMs = 30 * 60_000;
 const timerState = name => Object.fromEntries(nativeCall('/usr/bin/systemctl',
   ['show', name + '.timer', '-p', 'ActiveState', '-p', 'InactiveEnterTimestampMonotonic'])
   .split('\n').map(line => line.split('=')));
@@ -41,9 +43,52 @@ export async function checkSeamlessWatch({ plan, state, prior, timers, now, mono
   return false;
 }
 
+export async function checkMissingVideoOriginals({ now, query, hasLocalOriginal, prior, write, send }) {
+  const cutoff = now - videoOriginalWaitMs;
+  assert.ok(Number.isSafeInteger(cutoff));
+  const rows = query(`SELECT t.id, t.source_type, t.local_video_path
+    FROM VideoTask t LEFT JOIN ApiRequest r ON r.task_id = t.id
+    WHERE t.local_status = 'succeeded' AND t.retention_status IN ('active', 'retained')
+      AND CASE WHEN typeof(COALESCE(t.completed_at, t.updated_at)) IN ('integer', 'real')
+        THEN COALESCE(t.completed_at, t.updated_at)
+        ELSE 1000 * unixepoch(COALESCE(t.completed_at, t.updated_at)) END <= ${cutoff}
+      AND ((t.source_type = 'customer_api' AND COALESCE(r.output_bytes, 0) <= 0)
+        OR (t.source_type <> 'customer_api' AND COALESCE(t.delivery_status, '') <> 'succeeded'
+          AND COALESCE(t.public_video_url, '') = ''))
+    ORDER BY t.id`);
+  const missing = rows.filter(row => row.source_type === 'customer_api' || !hasLocalOriginal(row.local_video_path))
+    .map(row => row.id);
+  const previous = new Set(prior?.notified ?? []);
+  const pending = missing.filter(id => !previous.has(id)).slice(0, 100);
+  if (pending.length) {
+    await send({ key: 'video-original-missing', tasks: pending, missingCount: missing.length });
+    for (const id of pending) previous.add(id);
+  }
+  const notified = missing.filter(id => previous.has(id));
+  if (JSON.stringify(notified) !== JSON.stringify(prior?.notified ?? [])) write({ notified });
+  return { missing: missing.length, newlyNotified: pending.length };
+}
+
+function hasLocalVideoOriginal(localPath) {
+  if (!/^\/videos\/[A-Za-z0-9_-]+\.mp4$/.test(localPath || '')) return false;
+  try {
+    const file = fs.lstatSync(PROJECT + '/var-lib' + localPath);
+    return file.isFile() && file.size > 0;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 function readOptional(file) {
   try { return JSON.parse(rootBytes(file)); }
   catch (error) { if (error.code !== 'ENOENT') throw error; return null; }
+}
+
+function writeWatchRecord(file, value) {
+  const temporary = file + '.' + randomUUID();
+  writeExclusive(temporary, JSON.stringify(value) + '\n');
+  fs.renameSync(temporary, file);
 }
 
 export function releaseWatchAlert(stage) {
@@ -92,11 +137,16 @@ async function sendFeishuAlert(alert) {
     return data;
   }
   const auth = await post('auth/v3/tenant_access_token/internal', { app_id: app, app_secret: secret });
-  const message = 'SD2｜发布需要处理\n' + (alert.key === 'release-failed' ? '发布未完成。' : '原本运行的定时器已停超过 15 分钟。')
-    + '\n发布编号 ' + alert.runId + (alert.inactive.length ? '\n未运行 ' + alert.inactive.join('、') : '');
+  const videoAlarm = alert.key === 'video-original-missing';
+  const message = videoAlarm
+    ? 'SD2｜视频成功后仍缺原片\n生成已成功超过 30 分钟，本次发现 ' + alert.tasks.length
+      + ' 笔待核对（当前共 ' + alert.missingCount + ' 笔）。\n任务号\n' + alert.tasks.join('\n')
+    : 'SD2｜发布需要处理\n' + (alert.key === 'release-failed' ? '发布未完成。' : '原本运行的定时器已停超过 15 分钟。')
+      + '\n发布编号 ' + alert.runId + (alert.inactive.length ? '\n未运行 ' + alert.inactive.join('、') : '');
+  const alertId = videoAlarm ? alert.key + ':' + alert.tasks.join(',') : alert.runId + ':' + alert.key;
   await post('im/v1/messages?receive_id_type=open_id', {
     receive_id: openId, msg_type: 'text', content: JSON.stringify({ text: message }),
-    uuid: createHash('sha256').update(alert.runId + ':' + alert.key).digest('hex').slice(0, 32),
+    uuid: createHash('sha256').update(alertId).digest('hex').slice(0, 32),
   }, auth.tenant_access_token);
 }
 
@@ -119,17 +169,21 @@ async function runWatchdog() {
         plan, state: readOptional(stage + '/seamless-state.json'), prior: readOptional(stage + '/seamless-watchdog.json'),
         timers: Object.fromEntries(TIMERS.filter(timer => plan.timers[timer] === 'active').map(timer => [timer, timerState(timer)])),
         now: Date.now(), monotonicNow: Number(process.hrtime.bigint() / 1_000_000n), send: sendFeishuAlert,
-        write(alert) {
-          const file = stage + '/seamless-watchdog.json', temporary = file + '.' + randomUUID();
-          writeExclusive(temporary, JSON.stringify(alert) + '\n');
-          fs.renameSync(temporary, file);
-        },
+        write: alert => writeWatchRecord(stage + '/seamless-watchdog.json', alert),
       });
       if (done) fs.unlinkSync(registration);
     } catch {
       failed = true;
       console.error('SD2 release watchdog could not check or notify for ' + name.slice(0, -5));
     }
+  }
+  try {
+    await checkMissingVideoOriginals({ now: Date.now(), prior: readOptional(videoAlertFile),
+      query: sql => JSON.parse(nativeCall('/usr/bin/sqlite3', ['-readonly', '-json', PROJECT + '/var-lib/dev.db', sql]) || '[]'),
+      hasLocalOriginal: hasLocalVideoOriginal, write: value => writeWatchRecord(videoAlertFile, value), send: sendFeishuAlert });
+  } catch {
+    failed = true;
+    console.error('SD2 release watchdog could not check or notify for missing video originals');
   }
   if (failed) process.exitCode = 1;
 }

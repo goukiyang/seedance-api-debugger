@@ -135,6 +135,7 @@ async function main() {
     provider: true,
     public_video_url: true,
     delivery_attempts: true,
+    video_delivery_jobs: { select: { id: true } },
     local_status: true,
     local_video_path: true,
     result_video_url: true,
@@ -198,9 +199,12 @@ async function main() {
             provider_task_id: { not: null },
             local_status: 'succeeded',
             AND: [{ OR: [
-              { provider: { not: 'volcengine_ark' }, source_type: { not: 'customer_api' } },
-              { delivery_attempts: null },
-              { delivery_attempts: { lt: 6 } },
+              { source_type: 'customer_api', video_delivery_jobs: { none: {} } },
+              { source_type: { not: 'customer_api' }, OR: [
+                { provider: { not: 'volcengine_ark' } },
+                { delivery_attempts: null },
+                { delivery_attempts: { lt: 6 } },
+              ] },
             ] }],
             OR: [
               { local_video_path: null },

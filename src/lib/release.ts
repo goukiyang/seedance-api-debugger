@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '参考图上限随视频模型显示',
+  title: '客户 API 视频交付修复',
   outline: [
-    '模型菜单显示各线路全能参考的图片上限',
-    '火山 IP 2.5 回填人物图片时，使用 30 张参考图上限'
+    '生成成功后，后台统一保存客户 API 原片',
+    '转存重试用完时明确显示失败，原任务可恢复交付'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

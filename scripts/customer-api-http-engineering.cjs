@@ -122,6 +122,10 @@ async function main() {
   const callback = require('../src/app/api/internal/customer-video/[id]/route');
   const providerMedia = require('../src/app/api/internal/customer-media/[id]/route');
   const { finalizeVideoTaskStatus } = require('../src/lib/video/task-finalizer');
+  const { processVideoDeliveryQueueBatch } = require('../src/lib/video/delivery-worker');
+  const { failVideoDeliveryJob } = require('../src/lib/video/delivery-queue');
+  const { processVideoRetries } = require('../src/lib/generation-retry/video');
+  const { acceptRetry, beginRetry, readRetry } = require('../src/lib/generation-retry/store');
   const { applyMemberDirectoryObservation, readMemberApiRenewal } = require('../src/lib/customer-api/member-api-renewal');
   const runtime = path.join(fixture, 'runtime');
   fs.mkdirSync(runtime, { mode: 0o700 });
@@ -456,6 +460,8 @@ async function main() {
   assert.deepEqual(Buffer.from(await expiredReference.arrayBuffer()), image);
   const finalized = await finalizeVideoTaskStatus(receipt.task_id, { cacheOnSuccess: true, generateThumbnail: false });
   assert.equal(await prisma.creditLedger.count({ where: { related_task_id: receipt.task_id, type: 'task_success_deduct' } }), 1);
+  assert.equal((await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { task_id: receipt.task_id } })).status, 'pending');
+  assert.equal((await processVideoDeliveryQueueBatch({ limit: 1 })).succeeded, 1);
   const expiredRenewal = await readMemberApiRenewal(prisma, member.id);
   await prisma.platformSetting.delete({ where: { id: expiredRenewal.row.id } }); // End the isolated expiry window.
   const ready = await read(await call('GET', 'video/tasks/' + accepted.id, winner.key));
@@ -485,17 +491,27 @@ async function main() {
   assert.equal((await call('GET', 'video/tasks/' + accepted.id + '/content', winner.key)).status, 200);
 
   phase = 'delivery recovery and closing new admissions';
-  await prisma.apiRequest.update({ where: { id: receipt.id }, data: { output_version: 'unavailable-original-fixture' } });
+  await prisma.apiRequest.update({ where: { id: receipt.id }, data: { output_bytes: null, output_version: 'unavailable-original-fixture' } });
+  const fifthClaim = await prisma.videoDeliveryJob.update({ where: { task_id: receipt.task_id },
+    data: { status: 'running', attempts: 5, max_attempts: 5, locked_by: 'fifth-fixture-attempt', locked_at: new Date() } });
+  await failVideoDeliveryJob(fifthClaim, new Error('fixture original save timeout'));
   const failedDelivery = await read(await call('GET', 'video/tasks/' + accepted.id, winner.key));
   assert.equal(failedDelivery.body.delivery_status, 'failed');
+  assert.equal(failedDelivery.body.delivery_retryable, true);
   assert.equal(failedDelivery.body.retry_after_seconds, null);
   const recovery = await read(await call('POST', 'video/tasks/' + accepted.id + '/recover-delivery', winner.key));
   assert.equal(recovery.code, 202, JSON.stringify(recovery));
   assert.equal(recovery.body.delivery_status, 'pending');
-  await finalizeVideoTaskStatus(receipt.task_id, { cacheOnSuccess: true, generateThumbnail: false });
+  const renewed = await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { task_id: receipt.task_id } });
+  assert.equal(renewed.id, fifthClaim.id);
+  assert.equal(renewed.attempts, 5);
+  assert.equal(renewed.max_attempts, 10);
+  assert.equal(JSON.parse(renewed.payload_json).recoveries[0].previousError, 'fixture original save timeout');
+  assert.equal((await processVideoDeliveryQueueBatch({ limit: 1 })).succeeded, 1);
   const recovered = await read(await call('GET', 'video/tasks/' + accepted.id, winner.key));
   assert.equal(recovered.body.delivery_status, 'ready');
   assert.equal(recovered.body.content_sha256, ready.body.content_sha256);
+  console.log('PASS budget 5/5 → failed + delivery_retryable → same job 5/10 → ready');
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_success_deduct' } }), 1);
   assert.equal(creates, 1);
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: false } });
@@ -604,15 +620,32 @@ async function main() {
   const ordinaryReplay = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-fixture-original'));
   assert.equal(ordinaryReplay.body.id, ordinary.body.id);
   assert.equal(standardCreates, 1);
-  await finalizeVideoTaskStatus(ordinaryTask.id, { cacheOnSuccess: true, generateThumbnail: false });
+  if (!await readRetry('video', ordinaryTask.id)) {
+    await beginRetry({ kind: 'video', taskId: ordinaryTask.id, ownerId: member.id,
+      scope: { provider: 'seedance', channel: 'seedance', model: ordinaryTask.model, endpoint: '/call' }, inputHash: 'fixture-accepted' });
+  }
+  await acceptRetry('video', ordinaryTask.id, ordinaryTask.provider_task_id);
+  await processVideoRetries();
+  const ordinaryJob = await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { task_id: ordinaryTask.id } });
+  assert.equal(JSON.parse(ordinaryJob.payload_json).source, 'safe_retry_worker');
+  assert.equal(ordinaryJob.status, 'pending');
+  assert.equal((await processVideoDeliveryQueueBatch({ limit: 1 })).succeeded, 1);
   const ordinaryReady = await read(await call('GET', 'video/requests/ordinary-fixture-original', replacement));
   assert.equal(ordinaryReady.body.delivery_status, 'ready', JSON.stringify(ordinaryReady));
   assert.equal(ordinaryReady.body.charged_points, ordinaryPrice.pricing.estimatedCost);
   assert.equal(await prisma.creditLedger.count({ where: { related_task_id: ordinaryTask.id, user_id: member.id, type: 'task_success_deduct' } }), 1);
-  assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: ordinaryTask.id } })).public_video_url, null);
+  const savedOrdinary = await prisma.videoTask.findUniqueOrThrow({ where: { id: ordinaryTask.id } });
+  assert.equal(savedOrdinary.public_video_url, null);
+  assert.ok(savedOrdinary.local_video_path.startsWith('api-private://'));
+  assert.equal(savedOrdinary.delivery_status, 'succeeded');
+  assert.equal((await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { task_id: ordinaryTask.id } })).status, 'succeeded');
   const ordinaryFile = await call('GET', 'video/tasks/' + ordinary.body.id + '/content', replacement);
   assert.equal(ordinaryFile.status, 200);
-  assert.deepEqual(Buffer.from(await ordinaryFile.arrayBuffer()), mp4);
+  const ordinaryBytes = Buffer.from(await ordinaryFile.arrayBuffer());
+  assert.deepEqual(ordinaryBytes, mp4);
+  assert.equal(ordinaryReady.body.content_sha256, createHash('sha256').update(ordinaryBytes).digest('hex'));
+  assert.equal(standardCreates, 1, 'Delivery must not resubmit the original generation');
+  console.log('PASS safe_retry_worker → private queue completion → authenticated content HTTP 200, exact SHA-256');
   assert.equal((await call('GET', 'video/tasks/' + ordinary.body.id + '/content', stranger)).status, 404);
 
   phase = 'Feishu rejection writeback';

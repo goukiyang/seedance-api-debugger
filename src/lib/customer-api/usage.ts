@@ -4,6 +4,7 @@ import { readCreditSummary } from '@/lib/credits/policy';
 import { budgetPeriod } from './contracts';
 import type { ApiTx } from './auth';
 import { archivedApiVideoCharge, readArchivedApiVideoCharges } from './tasks';
+import { isVideoDeliveryJobExhausted } from '@/lib/video/delivery-queue';
 
 type Client = ApiTx | typeof prisma;
 export async function reservationUsage(client: Client, customerId: string, day: string, month: string) {
@@ -46,7 +47,8 @@ export async function publicUsage(context: { customer: ApiCustomer; user: { id: 
   const account = creditSummary?.account ?? await prisma.creditAccount.findUnique({ where: { user_id: context.user.id } });
   const records = await prisma.apiRequest.findMany({ where: { customer_id: context.customer.id, ...(cursor ? { id: { lt: cursor } } : {}), ...(agentId ? { agent_id: agentId } : {}) },
     orderBy: { id: 'desc' }, take: 51, include: { task: { select: { local_status: true, delivery_status: true,
-      delivery_attempts: true, provider_task_id: true, error_code: true } } } });
+      video_delivery_jobs: { select: { status: true, attempts: true, max_attempts: true }, take: 1 },
+      provider_task_id: true, error_code: true } } } });
   const settlements = await prisma.creditLedger.findMany({ where: { related_task_id: { in: records.map(r => r.task_id) }, type: { in: ['task_success_deduct', 'task_failed_refund'] } }, select: { related_task_id: true, type: true, amount: true } });
   const settledTaskIds = new Set(settlements.map(ledger => ledger.related_task_id));
   const archivedCharges = await readArchivedApiVideoCharges(records
@@ -63,10 +65,10 @@ export async function publicUsage(context: { customer: ApiCustomer; user: { id: 
       return {
       id: r.id, request_id: r.request_id, agent_id: r.agent_id, key_id: r.key_id,
       status: r.task.local_status === 'submitted' && !r.task.provider_task_id ? 'submission_unconfirmed' : r.task.local_status,
-      delivery_status: r.task.delivery_status,
+      delivery_status: r.output_bytes ? 'succeeded' : r.task.video_delivery_jobs[0]?.status ?? r.task.delivery_status,
       review_required: r.task.local_status === 'submitted' && !r.task.provider_task_id
         && (r.task.error_code === 'IP_SUBMISSION_UNCONFIRMED' || Date.now() - r.created_at.getTime() >= 5 * 60_000)
-        || r.task.delivery_status === 'failed' && (r.task.delivery_attempts ?? 0) >= 6,
+        || !r.output_bytes && isVideoDeliveryJobExhausted(r.task.video_delivery_jobs[0]),
       reserved_points: r.reserved_points,
       charged_points: s?.type === 'task_success_deduct' ? Math.abs(s.amount) : archivedCharge ?? 0,
       fee_status: s ? s.type === 'task_success_deduct' ? 'charged' : 'refunded' : archivedCharge !== undefined ? 'charged' : 'reserved',

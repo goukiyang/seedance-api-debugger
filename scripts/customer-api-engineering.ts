@@ -37,12 +37,13 @@ assert.equal(parsePreviewRange('bytes=10-', 10), null);
 const read = (file: string) => fs.readFileSync(file, 'utf8');
 const admission = read('src/lib/customer-api/admission.ts');
 assert(admission.indexOf('if (original) return') < admission.indexOf('const quote = await prisma.apiQuote'));
-assert(admission.includes('await tx.apiRequest.create') && admission.includes('await tx.apiConfiguration.updateMany'));
+assert(admission.includes('await tx.apiRequest.create') && admission.includes('await tx.apiCustomer.updateMany')
+  && admission.includes('await assertNewAdmission(tx, fresh)'));
 const shared = read('src/lib/video/ip-create.ts');
 const transaction = shared.indexOf('const result = await prisma.$transaction');
 assert(shared.indexOf('await apiAdmission.beforeCreate(tx)', transaction) > transaction);
 assert(shared.indexOf('await apiAdmission.bindTask(tx, task.id)', transaction) < shared.indexOf('submissionStarted = true', transaction));
-assert(shared.includes('{ balanceOnly: Boolean(apiAdmission) }'));
+assert(shared.includes("{ balanceOnly: Boolean(apiAdmission && user.account_type === 'external') }"));
 assert(read('src/lib/credits/policy.ts').includes('if (!options.balanceOnly) await ensureDailyQuotaBucket'));
 assert(read('src/lib/video/local-cache.ts').includes('finishPrivateApiOutput'));
 assert(read('src/lib/video/public-delivery.ts').includes("source?.source_type === 'customer_api'"));

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { apiOutputFile } from '@/lib/customer-api/output';
 import {
   claimNextVideoDeliveryJob,
   completeVideoDeliveryJob,
@@ -7,6 +8,7 @@ import {
   type VideoDeliveryJobRecord,
 } from './delivery-queue';
 import { ensurePublicVideoDeliveryFromProvider } from './public-delivery';
+import { cacheTaskVideoToLocal } from './local-cache';
 import { wakeMultiviewWorkForTask } from './multiview-works';
 import { VIDEO_SAVE_TOTAL_TIMEOUT_MS } from './save-lock';
 import { videoDeliveryDiagnostic, type VideoDeliveryDiagnostic } from './delivery-diagnostic';
@@ -36,6 +38,7 @@ async function loadTaskForDelivery(taskId: string) {
       provider: true,
       generation_mode: true,
       local_status: true,
+      source_type: true,
       provider_task_id: true,
       result_video_url: true,
       result_last_frame_url: true,
@@ -70,28 +73,41 @@ export async function processVideoDeliveryJob(job: VideoDeliveryJobRecord) {
     if (!renewal) renewal = renewVideoDeliveryJob(job).then(held => { if (!held) controller.abort(); })
       .catch(() => { controller.abort(); }).finally(() => { renewal = null; });
   }, 20_000);
-  let result: Awaited<ReturnType<typeof ensurePublicVideoDeliveryFromProvider>>;
+  const privateOutput = task.source_type === 'customer_api';
+  const saveOptions = { saveFence: { jobId: job.id, workerId: job.locked_by!, attempt: job.attempts },
+    signal: controller.signal };
+  let details: Parameters<typeof completeVideoDeliveryJob>[1];
   try {
-    result = await ensurePublicVideoDeliveryFromProvider(task, { cacheTimeoutMs: VIDEO_SAVE_TOTAL_TIMEOUT_MS,
-      saveFence: { jobId: job.id, workerId: job.locked_by!, attempt: job.attempts }, signal: controller.signal });
+    if (privateOutput) {
+      const saveStartedAt = Date.now();
+      const result = await cacheTaskVideoToLocal(task, { ...saveOptions, timeoutMs: VIDEO_SAVE_TOTAL_TIMEOUT_MS });
+      const ready = result.success && await apiOutputFile(task.id);
+      if (!ready || ready.url !== result.local_video_path) {
+        const error = new Error(result.error || '客户 API 原片保存未完成');
+        reportDeliveryFailure(job, videoDeliveryDiagnostic('local-original', error, saveStartedAt));
+        throw error;
+      }
+      details = { privateVideoPath: ready.url,
+        source: { provider_task_id: task.provider_task_id, result_video_url: result.result_video_url || task.result_video_url } };
+    } else {
+      const result = await ensurePublicVideoDeliveryFromProvider(task, { ...saveOptions, cacheTimeoutMs: VIDEO_SAVE_TOTAL_TIMEOUT_MS });
+      if (!result.success || !result.public_video_url) {
+        if (result.diagnostic) reportDeliveryFailure(job, result.diagnostic);
+        throw new Error(result.message || result.error || '稳定视频交付未完成');
+      }
+      details = { publicVideoUrl: result.public_video_url,
+        storageProvider: result.storage_provider ?? null, storageKey: result.storage_key ?? null, fileSize: result.file_size ?? null,
+        source: { provider_task_id: task.provider_task_id, result_video_url: result.cacheResult?.result_video_url || task.result_video_url } };
+    }
   } finally { clearInterval(timer); if (renewal) await renewal; }
   if (controller.signal.aborted) throw new Error('VIDEO_SAVE_LEASE_LOST');
-  if (!result.success || !result.public_video_url) {
-    if (result.diagnostic) reportDeliveryFailure(job, result.diagnostic);
-    throw new Error(result.message || result.error || '稳定视频交付未完成');
-  }
 
   const recordStartedAt = Date.now();
-  const completed = await completeVideoDeliveryJob(job, {
-    publicVideoUrl: result.public_video_url,
-    storageProvider: result.storage_provider ?? null,
-    storageKey: result.storage_key ?? null,
-    fileSize: result.file_size ?? null,
-    source: { provider_task_id: task.provider_task_id, result_video_url: result.cacheResult?.result_video_url || task.result_video_url },
-  }).catch((error: unknown) => {
+  const completed = await completeVideoDeliveryJob(job, details).catch((error: unknown) => {
     reportDeliveryFailure(job, videoDeliveryDiagnostic('record-delivery', error, recordStartedAt));
     throw error;
   });
+  if (privateOutput) return completed;
   // This only wakes an existing intent. A work failure must never reverse successful video delivery.
   try { await wakeMultiviewWorkForTask(task.id); }
   catch { console.warn('[video-delivery-worker] multiview work wake deferred to its persistent consumer'); }

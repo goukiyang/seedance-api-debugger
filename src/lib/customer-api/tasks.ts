@@ -4,6 +4,7 @@ import { isTaskHiddenFromRegularUsers, USER_VISIBLE_TASK_RETENTION_STATUSES } fr
 import { CustomerApiError, recheckApiContext, type ApiContext, type ApiTx } from './auth';
 import { apiOutputFile } from './output';
 import { apiFolderAssignmentKey, resolveApiAssetFolders } from './asset-folders';
+import { enqueueVideoDeliveryJob, isVideoDeliveryJobExhausted } from '@/lib/video/delivery-queue';
 
 // The original acceptance charge was recorded outside this database.
 export const archivedApiVideoCharge = Prisma.sql`CASE WHEN t.local_status = 'succeeded'
@@ -33,7 +34,8 @@ export async function ownApiTask(context: ApiContext, id: string) {
 
 export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
   if (receipt.customer_id !== context.customer.id) throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
-  const task = await prisma.videoTask.findUnique({ where: { id: receipt.task_id } });
+  const task = await prisma.videoTask.findUnique({ where: { id: receipt.task_id },
+    include: { video_delivery_jobs: { select: { status: true, attempts: true, max_attempts: true }, take: 1 } } });
   if (!task || task.user_id !== context.user.id || task.source_type !== 'customer_api'
     || (context.user.account_type === 'internal' && isTaskHiddenFromRegularUsers(task))) {
     throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
@@ -49,7 +51,8 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
   const submissionNeedsReview = status === 'submission_unconfirmed' &&
     (task.error_code === 'IP_SUBMISSION_UNCONFIRMED' || task.local_status === 'submission_unknown' || Date.now() - task.created_at.getTime() >= 5 * 60_000);
   const deliveryFailed = status === 'succeeded' && !ready &&
-    (task.delivery_status === 'succeeded' || (task.delivery_attempts ?? 0) >= 6 && task.delivery_status !== 'running');
+    isVideoDeliveryJobExhausted(task.video_delivery_jobs[0]);
+  const missingPublishedOutput = status === 'succeeded' && !ready && task.video_delivery_jobs[0]?.status === 'succeeded';
   const folderRef = { ownerId: context.user.id, product: 'video' as const, id: task.id };
   const folder = (await resolveApiAssetFolders([folderRef])).get(apiFolderAssignmentKey(folderRef));
   return { id: receipt.id, request_id: receipt.request_id, agent_id: receipt.agent_id, status,
@@ -62,8 +65,8 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
     ...(archivedCharge !== undefined ? { settlement_source: 'archived_test_receipt' } : {}),
     content_url: ready ? `/api/v1/video/tasks/${receipt.id}/content` : null,
     content_bytes: ready?.bytes ?? null, content_sha256: ready?.sha256 ?? null,
-    retry_after_seconds: ready || deliveryFailed || submissionNeedsReview || ['failed', 'cancelled'].includes(status) ? null : 10,
-    review_required: submissionNeedsReview || deliveryFailed, resubmit_allowed: false,
+    retry_after_seconds: ready || deliveryFailed || missingPublishedOutput || submissionNeedsReview || ['failed', 'cancelled'].includes(status) ? null : 10,
+    review_required: submissionNeedsReview || deliveryFailed || missingPublishedOutput, resubmit_allowed: false,
     created_at: receipt.created_at.toISOString(), completed_at: task.completed_at?.toISOString() ?? null };
 }
 
@@ -83,12 +86,14 @@ export async function queueApiDeliveryRecovery(receipt: Pick<ApiRequest, 'id' | 
       data: { delivery_recovery_used: true },
     });
     if (!claimed.count) return false;
-    const queued = await tx.videoTask.updateMany({ where: { id: receipt.task_id, source_type: 'customer_api',
+    const target = await tx.videoTask.findFirst({ where: { id: receipt.task_id, source_type: 'customer_api',
       local_status: 'succeeded', result_video_url: { not: null },
-      ...(enforceMemberRetention ? { retention_status: { in: [...USER_VISIBLE_TASK_RETENTION_STATUSES] } } : {}), OR: [
-        { delivery_status: 'succeeded' }, { delivery_status: 'failed', delivery_attempts: { gte: 6 } },
-      ] }, data: { delivery_attempts: 0, delivery_status: 'pending', delivery_started_at: null, delivery_error: null, local_video_path: null } });
-    if (!queued.count) throw new CustomerApiError('DELIVERY_CHANGED', '原任务保存状态已变化，请重新查询。', 409);
+      ...(enforceMemberRetention ? { retention_status: { in: [...USER_VISIBLE_TASK_RETENTION_STATUSES] } } : {}) },
+      select: { id: true, video_delivery_jobs: { select: { status: true, attempts: true, max_attempts: true }, take: 1 } } });
+    if (!target || !isVideoDeliveryJobExhausted(target.video_delivery_jobs[0]))
+      throw new CustomerApiError('DELIVERY_CHANGED', '原任务保存状态已变化，请重新查询。', 409);
+    const queued = await enqueueVideoDeliveryJob(target.id, { force: true, payload: { source: 'customer_api_recovery' } }, tx);
+    if (!queued.queued) throw new CustomerApiError('DELIVERY_CHANGED', '原任务保存状态已变化，请重新查询。', 409);
     return true;
   });
 }

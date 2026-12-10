@@ -15,6 +15,7 @@ import { settleProjectTaskBudget } from '../projects/budget';
 import { cacheTaskVideoToLocal, type LocalVideoCacheResult } from './local-cache';
 import { ensureTaskThumbnail, type EnsureTaskThumbnailResult } from './thumbnail';
 import { ensurePublicVideoDelivery, type PublicVideoDeliveryResult } from './public-delivery';
+import { enqueueVideoDeliveryJob } from './delivery-queue';
 
 const TERMINAL_LOCAL_STATUSES = new Set(['succeeded', 'failed', 'cancelled']);
 const FINAL_PROVIDER_COST_STATUSES = new Set(['official_confirmed', 'reconciled', 'failed_no_charge']);
@@ -413,8 +414,15 @@ async function cacheAndMaybeThumbnail(
   let publicDeliveryResult: PublicVideoDeliveryResult | undefined;
   let taskForThumbnail = task;
 
+  if (task.source_type === 'customer_api') {
+    if (options.cacheOnSuccess && task.local_status === 'succeeded' && task.result_video_url && !task.local_video_path?.startsWith('api-private://')) {
+      await enqueueVideoDeliveryJob(task.id, { priority: 5, payload: { source: 'customer_api_finalizer' } });
+    }
+    return { cacheResult, thumbnailResult, publicDeliveryResult };
+  }
+
   if (options.cacheOnSuccess && task.local_status === 'succeeded' && (task.result_video_url || task.local_video_path)) {
-    const trackDelivery = !task.public_video_url && (task.provider === 'volcengine_ark' || task.source_type === 'customer_api');
+    const trackDelivery = !task.public_video_url && task.provider === 'volcengine_ark';
     if (trackDelivery) {
       const claimed = await prisma.videoTask.updateMany({ where: {
         id: task.id,
@@ -449,7 +457,7 @@ async function cacheAndMaybeThumbnail(
         result_last_frame_url: cacheResult.result_last_frame_url || task.result_last_frame_url,
       };
 
-      if (task.source_type !== 'customer_api') publicDeliveryResult = await ensurePublicVideoDelivery({
+      publicDeliveryResult = await ensurePublicVideoDelivery({
         ...taskForThumbnail,
         public_video_url: task.public_video_url,
         public_video_storage_provider: task.public_video_storage_provider,
@@ -475,7 +483,7 @@ async function cacheAndMaybeThumbnail(
       });
     }
     if (trackDelivery) {
-      const ready = task.source_type === 'customer_api' ? cacheResult?.success === true : publicDeliveryResult?.success === true;
+      const ready = publicDeliveryResult?.success === true;
       await prisma.videoTask.update({ where: { id: task.id }, data: {
         delivery_status: ready ? 'succeeded' : 'failed',
         delivery_completed_at: ready ? new Date() : null,

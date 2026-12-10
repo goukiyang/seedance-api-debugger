@@ -170,15 +170,18 @@ export async function POST(
     if (task.source_type === 'customer_api' && user) {
       try {
         if (await apiOutputFile(task.id)) return NextResponse.json({ success: true, stable_download_ready: true });
-        if (task.local_status !== 'succeeded' || ['pending', 'running'].includes(task.delivery_status || '')) {
+        const job = await prisma.videoDeliveryJob.findUnique({ where: { task_id: task.id }, select: { status: true } });
+        if (task.local_status !== 'succeeded' || job?.status === 'pending' || job?.status === 'running') {
           return NextResponse.json({ success: true, message: '原视频文件正在准备。' }, { status: 202 });
         }
         const receipt = await prisma.apiRequest.findUnique({ where: { task_id: task.id } });
+        if (!job && receipt && (await enqueueVideoDeliveryJob(task.id, { payload: { source: 'private_download' } })).queued) {
+          return NextResponse.json({ success: true, message: '原视频文件正在准备。' }, { status: 202 });
+        }
         if (receipt && await queueApiDeliveryRecovery(receipt, async tx => {
           const current = await tx.videoTask.findUniqueOrThrow({ where: { id: task.id } });
           await assertCanViewTask(user, current, tx);
         })) {
-          startTaskLocalization(task.id);
           return NextResponse.json({ success: true, message: '已安排恢复原视频文件。' }, { status: 202 });
         }
         throw new CustomerApiError('DELIVERY_RECOVERY_UNAVAILABLE', '请联系管理员核对原视频文件。', 409);

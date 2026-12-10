@@ -1,6 +1,7 @@
 import { savedVideoOriginal } from './saved-original';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
+import type { Prisma } from '@prisma/client';
 import { isVideoDeliveryFastPathTask } from './delivery-policy';
 
 export const VIDEO_DELIVERY_STATUS_PENDING = 'pending';
@@ -57,6 +58,10 @@ export function isVideoDeliveryJobTerminal(status: string | null | undefined) {
   return status === VIDEO_DELIVERY_STATUS_SUCCEEDED || status === VIDEO_DELIVERY_STATUS_FAILED;
 }
 
+export function isVideoDeliveryJobExhausted(job?: Pick<VideoDeliveryJobRecord, 'status' | 'attempts' | 'max_attempts'> | null) {
+  return job?.status === VIDEO_DELIVERY_STATUS_FAILED && job.attempts >= job.max_attempts;
+}
+
 export function nextVideoDeliveryRunAfter(attempts: number, from = new Date()) {
   if (attempts <= 0) return from;
   const delaySeconds = Math.min(2 ** Math.max(0, attempts - 1) * 60, 15 * 60);
@@ -72,9 +77,9 @@ function stringifyPayload(payload: Record<string, unknown> | null | undefined) {
   }
 }
 
-export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOptions = {}) {
+export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOptions = {}, tx: Prisma.TransactionClient = prisma) {
   const now = options.now || new Date();
-  const task = await prisma.videoTask.findUnique({
+  const task = await tx.videoTask.findUnique({
     where: { id: taskId },
     select: {
       id: true,
@@ -85,16 +90,19 @@ export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOp
       provider_task_id: true,
       result_video_url: true,
       local_video_path: true,
+      source_type: true,
     },
   });
   if (!task) {
     return { queued: false, skippedReason: 'task_not_found' as const };
   }
-  if (!isVideoDeliveryFastPathTask(task)) {
+  const privateOutput = task.source_type === 'customer_api';
+  if (!privateOutput && !isVideoDeliveryFastPathTask(task)) {
     return { queued: false, skippedReason: 'not_fast_path_task' as const };
   }
   if (task.local_status !== 'succeeded'
-    || !task.result_video_url && !task.public_video_url && !await savedVideoOriginal(task.local_video_path)) {
+    || !task.result_video_url && !task.public_video_url
+      && !(privateOutput ? task.local_video_path?.startsWith('api-private://') : await savedVideoOriginal(task.local_video_path))) {
     return { queued: false, skippedReason: 'original_not_ready' as const };
   }
 
@@ -105,7 +113,6 @@ export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOp
   const priority = options.priority ?? 0;
   const newId = randomUUID();
   // Reads precede the conditional write, avoiding a SQLite deferred-read/write upgrade under concurrent retries.
-  const tx = prisma;
   {
     const existing = await tx.videoDeliveryJob.findUnique({ where: { task_id: taskId } });
     const present = existing || await tx.videoDeliveryJob.upsert({ where: { task_id: taskId }, update: {},
@@ -211,19 +218,24 @@ export async function claimNextVideoDeliveryJob(options: ClaimOptions) {
 }
 
 export async function completeVideoDeliveryJob(job: VideoDeliveryJobRecord, details: {
-  now?: Date; publicVideoUrl: string; storageProvider: string | null; storageKey: string | null; fileSize: number | null;
+  now?: Date;
   source?: { provider_task_id: string | null; result_video_url: string | null };
-}) {
+} & ({ privateVideoPath: string } | {
+  publicVideoUrl: string; storageProvider: string | null; storageKey: string | null; fileSize: number | null;
+})) {
   const now = details.now || new Date();
   return prisma.$transaction(async tx => {
     const changed = await tx.videoDeliveryJob.updateMany({ where: { id: job.id, status: VIDEO_DELIVERY_STATUS_RUNNING,
       locked_at: job.locked_at, locked_by: job.locked_by, attempts: job.attempts },
     data: { status: VIDEO_DELIVERY_STATUS_SUCCEEDED, locked_at: null, locked_by: null, last_error: null, completed_at: now } });
     if (changed.count !== 1) throw new Error('VIDEO_SAVE_LEASE_LOST');
-    const saved = await tx.videoTask.updateMany({ where: { id: job.task_id, local_status: 'succeeded', ...details.source },
-      data: { public_video_url: details.publicVideoUrl, public_video_storage_provider: details.storageProvider,
-        public_video_storage_key: details.storageKey, public_video_file_size: details.fileSize,
-        public_video_cached_at: now, delivery_status: VIDEO_DELIVERY_STATUS_SUCCEEDED,
+    const privateOutput = 'privateVideoPath' in details;
+    const saved = await tx.videoTask.updateMany({ where: { id: job.task_id, local_status: 'succeeded', ...details.source,
+      ...(privateOutput ? { source_type: 'customer_api', local_video_path: details.privateVideoPath, public_video_url: null }
+        : { source_type: { not: 'customer_api' } }) },
+      data: { ...(privateOutput ? {} : { public_video_url: details.publicVideoUrl, public_video_storage_provider: details.storageProvider,
+        public_video_storage_key: details.storageKey, public_video_file_size: details.fileSize, public_video_cached_at: now }),
+        delivery_status: VIDEO_DELIVERY_STATUS_SUCCEEDED,
         delivery_completed_at: now, delivery_attempts: job.attempts, delivery_error: null } });
     if (saved.count !== 1) throw new Error('VIDEO_SAVE_SOURCE_CHANGED');
     return (await tx.videoDeliveryJob.findUnique({ where: { id: job.id } }))!;

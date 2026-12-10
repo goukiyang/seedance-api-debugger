@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { runSeamlessDelivery, SEAMLESS_STEPS } from './seamless-release.mjs';
 import { classifySynchronousRows, renderRoute, renderShadowUnit, renderRetainedStaticLocation, readCurrentBuildEvidence, RUNTIME_ROWS_READER, findOldRootProcesses, processIdentity, preflightStartupControls } from './seamless-web.mjs';
-import { checkSeamlessWatch } from './seamless-watchdog.mjs';
+import { checkMissingVideoOriginals, checkSeamlessWatch } from './seamless-watchdog.mjs';
 import { packageSeamlessCandidates } from './package-candidates.mjs';
 import { privateDataBytes, verifyShadowStart } from './seamless-shadow-start.mjs';
 import { assertSeamlessCompatible, CUSTOMER_API_MIGRATION, IMAGE_API_MIGRATION, digest } from './seamless-policy.mjs';
@@ -81,6 +81,44 @@ const plan = { runId, main: { source: b, root: '/data/video-api-debugger/managed
   assert.equal(sent.length, 1); assert.equal(recorded.key, 'timer-stalled');
   assert.deepEqual(recorded.stalled, ['sd2-video-delivery']);
   checks.push('post-drain release failure alerts with healthy HTTP; a stranded timer alerts at 15 minutes without restarting it');
+}
+
+{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sd2-video-original-alert-'));
+  const now = Date.parse('2026-12-09T17:00:00Z'), boundary = now - 30 * 60_000;
+  const sql = (statement, readonly = false) => {
+    const result = spawnSync('sqlite3', [...(readonly ? ['-readonly'] : []), '-json', root + '/fixture.db', statement], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+    return JSON.parse(result.stdout || '[]');
+  };
+  try {
+    sql(`CREATE TABLE VideoTask (id TEXT PRIMARY KEY,source_type TEXT,local_status TEXT,retention_status TEXT,completed_at,updated_at,delivery_status TEXT,public_video_url TEXT,local_video_path TEXT);
+      CREATE TABLE ApiRequest (task_id TEXT PRIMARY KEY,output_bytes INTEGER);
+      INSERT INTO VideoTask VALUES
+        ('api-missing','customer_api','succeeded','active',${boundary},NULL,'failed',NULL,NULL),
+        ('api-ready','customer_api','succeeded','active',${boundary},NULL,'pending',NULL,NULL),
+        ('too-soon','customer_api','succeeded','active',${boundary + 1},NULL,'failed',NULL,NULL),
+        ('web-missing','web','succeeded','retained','${new Date(boundary).toISOString()}',NULL,'pending',NULL,NULL),
+        ('web-local','web','succeeded','active',${boundary},NULL,'pending',NULL,'/videos/saved.mp4'),
+        ('web-public','web','succeeded','active',${boundary},NULL,NULL,'/videos/public.mp4',NULL),
+        ('web-hidden','web','succeeded','hidden',${boundary},NULL,'pending',NULL,NULL),
+        ('web-not-successful','web','running','active',${boundary},NULL,'pending',NULL,NULL);
+      INSERT INTO ApiRequest VALUES ('api-missing',NULL),('api-ready',640602)`);
+    let prior; const sent = [];
+    const run = () => checkMissingVideoOriginals({ now, prior, query: query => sql(query, true),
+      hasLocalOriginal: file => file === '/videos/saved.mp4', write: value => { prior = value; },
+      send: async alert => { sent.push(alert); } });
+    assert.deepEqual(await run(), { missing: 2, newlyNotified: 2 });
+    assert.deepEqual(sent[0], { key: 'video-original-missing', tasks: ['api-missing', 'web-missing'], missingCount: 2 });
+    assert.deepEqual(await run(), { missing: 2, newlyNotified: 0 });
+    sql("UPDATE ApiRequest SET output_bytes=640602 WHERE task_id='api-missing'; UPDATE VideoTask SET delivery_status='succeeded' WHERE id='web-missing'");
+    assert.deepEqual(await run(), { missing: 0, newlyNotified: 0 });
+    assert.deepEqual(prior.notified, []);
+    assert.equal(sent.length, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  checks.push('successful API or web video still missing its original at 30 minutes alerts once with task IDs; ready and younger tasks are excluded');
 }
 
 {

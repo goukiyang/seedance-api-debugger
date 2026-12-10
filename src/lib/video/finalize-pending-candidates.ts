@@ -7,6 +7,7 @@ export type PendingFinalizeCandidate = {
   provider?: string | null;
   public_video_url?: string | null;
   delivery_attempts?: number | null;
+  video_delivery_jobs?: { id: string }[];
   local_status: string;
   local_video_path: string | null;
   result_video_url: string | null;
@@ -48,7 +49,8 @@ export function isFinalizeCandidate(task: PendingFinalizeCandidate) {
   if (!task.provider_task_id && task.error_code === 'IP_SUBMISSION_UNCONFIRMED') return false;
   if (!task.provider_task_id && task.source_type === 'customer_api' && task.provider_client_request_id !== null) return false;
   if (REFRESH_STATUSES.has(task.local_status)) return true;
-  if ((task.provider === 'volcengine_ark' || task.source_type === 'customer_api') && (task.delivery_attempts || 0) >= 6) return false;
+  if (task.source_type === 'customer_api' && task.video_delivery_jobs?.length) return false;
+  if (task.source_type !== 'customer_api' && task.provider === 'volcengine_ark' && (task.delivery_attempts || 0) >= 6) return false;
   return task.local_status === 'succeeded'
     && (!task.local_video_path || (task.provider === 'volcengine_ark' && task.source_type !== 'customer_api' && !task.public_video_url))
     && Boolean(task.result_video_url || task.local_video_path);
