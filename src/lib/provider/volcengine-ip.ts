@@ -312,9 +312,7 @@ export async function volcengineIpLocalReferenceTransport(input: CreateVideoInpu
       client_request_id: value.client_request_id || value.clientRequestId || '00000000-0000-0000-0000-000000000000' }),
     mimeTypes,
     maxRequestBytes: 64_000_000,
-    encodedSizeDelta: (url, mimeType, fileSize) => 4 * Math.ceil(fileSize / 3)
-      + Buffer.byteLength(JSON.stringify(`data:${mimeType};base64,`)) - Buffer.byteLength(JSON.stringify(url)),
-    requestSizeMessage: '原图编码后的火山请求超过64MB，尚未提交视频生成',
+    requestSizeMessage: '参考图地址的火山请求超过64MB，尚未提交视频生成',
   }, read);
 }
 

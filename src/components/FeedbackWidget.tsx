@@ -325,7 +325,10 @@ export default function FeedbackWidget() {
       if (selected.some(item => !item.imageUrl || !item.assetId)) { setError('有图片上传失败，请移除或重试后再提交'); return; }
       original = { operationId: crypto.randomUUID(), expectedUserId: ownerRef.current, content: contentRef.current,
         imageUrls: selected.map(item => item.imageUrl!), uploadedAssetIds: selected.map(item => item.assetId!),
-        uploadIds: selected.map(item => item.id), pageUrl: window.location.href, pathname: window.location.pathname };
+        uploadIds: selected.map(item => item.id),
+        taskId: document.querySelector<HTMLElement>('[data-feedback-task-id]')?.dataset.feedbackTaskId
+          || window.location.pathname.match(/^\/tasks\/([A-Za-z0-9_-]+)$/)?.[1]
+          || new URLSearchParams(window.location.search).get('task_id') || undefined, pageUrl: window.location.href, pathname: window.location.pathname };
       try {
         localStorage.setItem(feedbackPendingKey(key), JSON.stringify(original));
       } catch { setError('无法保存原提交记录，尚未发送反馈；请恢复浏览器存储后重试。'); return; }

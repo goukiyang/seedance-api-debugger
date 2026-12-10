@@ -53,22 +53,24 @@ async function postFeedbackRequest(request: NextRequest) {
         elements: [{ tag: 'div', text: { tag: 'plain_text', content } }],
       } } });
     }
-    if (!value || value.source !== FEEDBACK_CARD_SOURCE || value.action !== 'ack') throw new FeedbackFlowError('卡片操作无效', 400);
+    if (!value || value.source !== FEEDBACK_CARD_SOURCE || !['ack', 'fixed'].includes(value.action)) throw new FeedbackFlowError('卡片操作无效', 400);
     const result = await feedbackPrisma.$transaction(tx => acknowledgeFeedback(tx, {
       feedbackId: value.feedbackId, nonce: value.nonce, openId: verified.event.operator?.open_id,
-      messageId: verified.context?.open_message_id,
+      messageId: verified.context?.open_message_id, fixed: value.action === 'fixed',
     }), { maxWait: 750, timeout: 1250 });
     // The durable receipt is authoritative even if Feishu cannot refresh the card.
     let card;
     try { if (result.message?.msgType === 'interactive') {
       const saved = JSON.parse(result.message.content);
-      saved.elements = saved.elements.map((element: { tag: string; actions?: Array<{ value?: { source?: string } }> }) => element.tag === 'action'
+      saved.elements = saved.elements.map((element: { tag: string; actions?: Array<{ value?: { source?: string; action?: string } }> }) => element.tag === 'action'
         ? { ...element, actions: element.actions?.filter(action => action.value?.source !== FEEDBACK_CARD_SOURCE) } : element)
         .filter((element: { tag: string; actions?: unknown[] }) => element.tag !== 'action' || element.actions?.length);
-      saved.elements.push({ tag: 'note', elements: [{ tag: 'plain_text', content: '已收到' }] });
+      if (!result.fixed) saved.elements.push({ tag: 'action', actions: [{ tag: 'button', type: 'primary', text: { tag: 'plain_text', content: '已修复' },
+        value: { source: FEEDBACK_CARD_SOURCE, feedbackId: value.feedbackId, nonce: value.nonce, action: 'fixed' } }] });
+      saved.elements.push({ tag: 'note', elements: [{ tag: 'plain_text', content: result.fixed ? '已修复，请反馈人回测' : '已收到' }] });
       card = { type: 'raw', data: saved };
     } } catch { /* Receipt is committed; a card-render failure cannot undo it. */ }
-    return NextResponse.json({ toast: { type: 'success', content: '已收到' }, ...(card ? { card } : {}) });
+    return NextResponse.json({ toast: { type: 'success', content: result.fixed ? '已修复，已创建回测轮次' : '已收到' }, ...(card ? { card } : {}) });
   } catch (error) {
     return NextResponse.json({ toast: { type: 'error', content:
       error instanceof FeedbackFlowError || error instanceof CustomerApiError || error instanceof MemberApiRenewalError

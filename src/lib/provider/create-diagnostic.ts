@@ -23,17 +23,18 @@ const parameterPattern = '(?:content(?:\\[\\d{1,2}\\]|\\.\\d{1,2})(?:\\.(?:image
 export function providerCreateKnownFailure(raw: unknown, responseRequestId?: string | null): ProviderCreateKnownFailure | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const body = raw as Record<string, unknown>;
+  if (!body.id && (typeof body.code === 'number' || typeof body.code === 'string') && Number(body.code) !== 0 && Number.isFinite(Number(body.code))) return { provider_code: String(body.code) };
   if (body.id || !body.error || typeof body.error !== 'object' || Array.isArray(body.error)) return undefined;
   const error = body.error as Record<string, unknown>;
   const code = typeof error.code === 'string' ? error.code.split('.')[0] : '';
-  if (!providerCodeFamilies.has(code)) return undefined;
+  if (!Object.keys(error).length) return undefined;
   const message = typeof error.message === 'string' ? error.message : '';
   const candidateParameter = error.param ?? error.parameter ?? error.field;
   const parameter = typeof candidateParameter === 'string' ? candidateParameter
     : message.match(new RegExp('[`"\'](' + parameterPattern + ')[`"\']'))?.[1];
   const requestId = responseRequestId || body.request_id || body.requestId || body.RequestId;
   return {
-    provider_code: code,
+    provider_code: providerCodeFamilies.has(code) ? code : 'ProviderRejected',
     ...(parameter && new RegExp('^' + parameterPattern + '$').test(parameter) ? { parameter } : {}),
     ...(typeof requestId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{5,127}$/.test(requestId) ? { request_id: requestId } : {}),
     ...(/resource not found|not accessible|(?:failed|unable|cannot|could not)\s+(?:to\s+)?(?:download|fetch|access)/i.test(message)
@@ -47,7 +48,7 @@ export function providerCreateFailureUserMessage(diagnostic: ProviderCreateDiagn
   const reason = error?.reason === 'reference_unavailable'
     ? `生成服务无法读取${error.parameter?.includes('video_url') ? '参考视频' : '参考素材'}`
     : error?.reason === 'invalid_parameter' ? '生成服务未接受本次参数' : null;
-  return reason ? `${reason}；原提交结果和费用仍待核对，原预留保留，请勿重复提交。` : null;
+  return reason ? `${reason}；本次未受理，预留点数已按原来源结算。` : null;
 }
 
 const names = new Set(['Error', 'TypeError', 'AggregateError', 'AbortError', 'TimeoutError', 'DOMException']);

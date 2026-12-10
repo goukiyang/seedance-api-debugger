@@ -47,6 +47,7 @@ function parseImageUrls(value: string | null) {
 }
 
 function statusText(status: string) {
+  if (status === 'resolved') return '已处理';
   if (status === 'reviewed') return '已查看';
   if (status === 'archived') return '已归档';
   return '新反馈';

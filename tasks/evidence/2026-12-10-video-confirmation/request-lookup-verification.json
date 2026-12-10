@@ -1,0 +1,21 @@
+{
+  "endpoint": "https://etc.seedance-api.net/server/api/getResult",
+  "known_accepted_task": "8b395415-51fb-42e2-81e1-3484a0b02b0d",
+  "by_id": {
+    "http": 200,
+    "provider_id_matches": true,
+    "status": "succeeded"
+  },
+  "by_clientRequestId": {
+    "http": 200,
+    "provider_id_matches": true,
+    "status": "succeeded"
+  },
+  "by_client_request_id": {
+    "http": 200,
+    "code": -1,
+    "message": "id and clientRequestId can not be null at the same time"
+  },
+  "missing_task": "HTTP 200 empty body",
+  "credentials_in_evidence": false
+}

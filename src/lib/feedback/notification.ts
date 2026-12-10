@@ -82,7 +82,9 @@ export function feedbackEventId(feedbackId: string, acknowledgment = false) {
 
 function acknowledgmentButton(feedbackId: string, nonce: string | undefined) {
   return nonce ? [{ tag: 'button', type: 'default', text: { tag: 'plain_text', content: '已收到' },
-    value: { source: FEEDBACK_CARD_SOURCE, feedbackId, nonce, action: 'ack' } }] : [];
+    value: { source: FEEDBACK_CARD_SOURCE, feedbackId, nonce, action: 'ack' } },
+    { tag: 'button', type: 'primary', text: { tag: 'plain_text', content: '已修复' },
+      value: { source: FEEDBACK_CARD_SOURCE, feedbackId, nonce, action: 'fixed' } }] : [];
 }
 
 export function safeFeedbackSummary(content: string) {

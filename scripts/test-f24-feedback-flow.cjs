@@ -22,7 +22,7 @@ function fixture() {
   const insert = (map, key, data) => { if (map.has(key)) throw Object.assign(new Error('duplicate synthetic record'), { code: 'P2002' }); map.set(key, clone(data)); return clone(data); };
   const db = {
     user: { findUnique: async ({ where, select: fields }) => select(users.get(where.id), fields) },
-    feedback: { findUnique: async ({ where, select: fields }) => select(feedback.get(where.id), fields),
+    feedback: { updateMany: async ({ where, data }) => { const row = feedback.get(where.id); if (!row || row.status !== where.status) return { count: 0 }; Object.assign(row, data); return { count: 1 }; }, findUnique: async ({ where, select: fields }) => select(feedback.get(where.id), fields),
       update: async ({ where, data }) => { const row = { ...feedback.get(where.id), ...data }; feedback.set(where.id, row); return row; } },
     platformSetting: { findUnique: async ({ where }) => clone(settings.get(where.key)) ?? null,
       create: async ({ data }) => insert(settings, data.key, data),
@@ -55,6 +55,8 @@ function fixture() {
       '@/lib/performance/request-trace': { traceHttpRequest: (_label, _headers, handler) => handler() },
       '@/lib/approvals': { decideApproval: () => { throw new Error('Feedback callback entered approval flow'); } },
       '@/lib/approvals/feishu-notifications': { resolveFeishuApproval: () => { throw new Error('Feedback callback entered approval flow'); } },
+      '@/lib/customer-api/member-api-renewal-delivery': { MEMBER_API_RENEWAL_CARD_ACTION: 'fixture-unrelated-renewal', confirmMemberApiFromCard: () => { throw new Error('Feedback callback entered renewal flow'); } },
+      '@/lib/customer-api/member-api-renewal': { MemberApiRenewalError: class extends Error {} },
       '@/lib/customer-api/auth': { CustomerApiError: class extends Error {} },
       'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
       '@/lib/auth/api-helpers': { getAdminUser: async () => users.get('admin'), errorJson: (error, status) => Response.json({ error }, { status }) },
@@ -147,7 +149,7 @@ test('retest delivery saves send intent and receipt once, without changing repai
   assert.equal(f.sends[0].receive_id, 'synthetic-author');
   assert.equal([...f.notifications.values()][0].status, 'sent');
   assert.equal(f.settings.get(f.flow.feedbackRoundKey('feedback-one', 1)).value_json, original);
-  assert.equal(f.feedback.get('feedback-one').status, 'reviewed');
+  assert.equal(f.feedback.get('feedback-one').status, 'resolved');
 });
 test('retest delivery rejects changed author binding or source, never falls back to another recipient', async () => {
   for (const change of ['binding', 'owner', 'inactive']) {

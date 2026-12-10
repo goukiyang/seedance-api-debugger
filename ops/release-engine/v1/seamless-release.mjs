@@ -93,6 +93,8 @@ export async function releaseSeamless(planFile, { resume = false } = {}) {
       fs.renameSync(temporary, stateFile);
       const d = fs.openSync(p.stage, 'r'); try { fs.fsyncSync(d); } finally { fs.closeSync(d); }
     } };
+  const interrupted = () => { driver.restoreTimers(); process.exit(143); };
+  process.once('SIGTERM', interrupted); process.once('SIGINT', interrupted);
   try {
     try { registerSeamlessWatch(reference); }
     catch (error) {
@@ -104,5 +106,9 @@ export async function releaseSeamless(planFile, { resume = false } = {}) {
       assert.deepEqual(JSON.parse(rootBytes(activeFile)), reference); fs.unlinkSync(activeFile);
     }
     return state;
-  } finally { assert.deepEqual(JSON.parse(rootBytes(lockFile)), owner); fs.unlinkSync(lockFile); }
+  } finally {
+    process.removeListener('SIGTERM', interrupted); process.removeListener('SIGINT', interrupted);
+    try { driver.restoreTimers(); }
+    finally { assert.deepEqual(JSON.parse(rootBytes(lockFile)), owner); fs.unlinkSync(lockFile); }
+  }
 }

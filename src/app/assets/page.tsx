@@ -2583,7 +2583,7 @@ function AssetsPageContent() {
       )}
 
       {activeItem && !previewAccountChanged && !mediaPreviewOpen && (
-        <aside ref={detailDrawerRef} className={`asset-detail-drawer ${assetStyles.detailDrawer} ${activeItem.kind === 'video' ? assetStyles.videoDrawer : ''}`} aria-label="资产详情">
+        <aside data-feedback-task-id={activeItem.taskId || undefined} ref={detailDrawerRef} className={`asset-detail-drawer ${assetStyles.detailDrawer} ${activeItem.kind === 'video' ? assetStyles.videoDrawer : ''}`} aria-label="资产详情">
           <div className="asset-detail-header">
             <div>
               <span>{activeItem.isEnhanceTask ? '超分视频资产' : activeItem.kind === 'video' ? '视频资产' : activeItem.kind === 'audio' ? '音频资产' : '图片资产'}</span>

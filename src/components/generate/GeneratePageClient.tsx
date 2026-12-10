@@ -2832,8 +2832,8 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       setSubmissionProgress(unconfirmed ? { scopeKey: captured.key, taskId: data.task.id } : null);
       await creation.acceptTask(pending.key, data.task.id);
       if (!isCurrent()) return;
-      if (!unconfirmed) sessionStorage.removeItem(activeGenerationRequestStorageKey);
-      setUnconfirmedGenerationRequest(unconfirmed); setResult(unconfirmed ? null : data.task);
+      sessionStorage.removeItem(activeGenerationRequestStorageKey);
+      setUnconfirmedGenerationRequest(false); setResult(data.task);
       setActivePollingTaskIds(current => [data.task!.id, ...current.filter(id => id !== data.task!.id)].slice(0, MAX_ACTIVE_POLLING_TASKS));
       void loadRecentTasksPage(1, 'merge-head');
       setErrorDebug(null); setPolledResult(null);
@@ -2881,10 +2881,10 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       if (!isCurrent()) return;
       const unconfirmed = isVideoSubmissionUnconfirmed(task);
       setSubmissionProgress(unconfirmed && task.id ? { scopeKey: captured.key, taskId: task.id } : null);
-      if (!unconfirmed) sessionStorage.removeItem(requestStorageKey);
-      setUnconfirmedGenerationRequest(unconfirmed);
+      sessionStorage.removeItem(requestStorageKey);
+      setUnconfirmedGenerationRequest(false);
       unconfirmedGenerationParamsRef.current = unconfirmed ? params : null;
-      setResult(unconfirmed ? null : task);
+      setResult(task);
       setGenerationNotice(unconfirmed ? videoSubmissionUnknownMessage(task)!
         : '已恢复原请求的任务，本次没有再次生成。当前输入保留。');
       setPolledResult(null);
@@ -3572,7 +3572,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       )}
 
       {/* ===== 页面主体 ===== */}
-      <main ref={composerMainRef} className="composer-main exp-editor" aria-busy={reuseUiLocked}>
+      <main data-feedback-task-id={polledResult?.id || result?.id || submissionProgress?.taskId || undefined} ref={composerMainRef} className="composer-main exp-editor" aria-busy={reuseUiLocked}>
         {projectReturnTo && (
           <div>
             <Link href={projectReturnTo}>{taskReturnLabel(projectReturnTo)}</Link>

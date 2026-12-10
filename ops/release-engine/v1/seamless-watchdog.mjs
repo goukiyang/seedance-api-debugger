@@ -43,6 +43,23 @@ export async function checkSeamlessWatch({ plan, state, prior, timers, now, mono
   return false;
 }
 
+export async function checkDeliveryTimers({ timers, prior = {}, now, monotonicNow, write, send }) {
+  const observed = {}, notified = {};
+  for (const name of ['sd2-video-delivery', 'sd2-feedback-delivery', 'sd2-credit-delivery']) {
+    const state = timers[name];
+    if (state?.ActiveState === 'active') continue;
+    observed[name] = prior.observed?.[name] ?? now;
+    const since = Number(state?.InactiveEnterTimestampMonotonic) / 1000;
+    const elapsed = since > 0 ? monotonicNow - since : now - observed[name];
+    if (prior.notified?.[name]) notified[name] = prior.notified[name];
+    if (elapsed >= 5 * 60_000 && !notified[name]) {
+      await send({ key: 'delivery-timer-stopped', timer: name });
+      notified[name] = now;
+    }
+  }
+  write({ observed, notified });
+}
+
 export async function checkMissingVideoOriginals({ now, query, hasLocalOriginal, prior, write, send }) {
   const cutoff = now - videoOriginalWaitMs;
   assert.ok(Number.isSafeInteger(cutoff));
@@ -141,9 +158,10 @@ async function sendFeishuAlert(alert) {
   const message = videoAlarm
     ? 'SD2｜视频成功后仍缺原片\n生成已成功超过 30 分钟，本次发现 ' + alert.tasks.length
       + ' 笔待核对（当前共 ' + alert.missingCount + ' 笔）。\n任务号\n' + alert.tasks.join('\n')
+    : alert.key === 'delivery-timer-stopped' ? 'SD2｜后台定时任务已停止超过5分钟\n' + alert.timer
     : 'SD2｜发布需要处理\n' + (alert.key === 'release-failed' ? '发布未完成。' : '原本运行的定时器已停超过 15 分钟。')
       + '\n发布编号 ' + alert.runId + (alert.inactive.length ? '\n未运行 ' + alert.inactive.join('、') : '');
-  const alertId = videoAlarm ? alert.key + ':' + alert.tasks.join(',') : alert.runId + ':' + alert.key;
+  const alertId = alert.key === 'delivery-timer-stopped' ? alert.key + ':' + alert.timer + ':' + Math.floor(Date.now() / 300000) : videoAlarm ? alert.key + ':' + alert.tasks.join(',') : alert.runId + ':' + alert.key;
   await post('im/v1/messages?receive_id_type=open_id', {
     receive_id: openId, msg_type: 'text', content: JSON.stringify({ text: message }),
     uuid: createHash('sha256').update(alertId).digest('hex').slice(0, 32),
@@ -177,6 +195,11 @@ async function runWatchdog() {
       console.error('SD2 release watchdog could not check or notify for ' + name.slice(0, -5));
     }
   }
+  try {
+    await checkDeliveryTimers({ timers: Object.fromEntries(['sd2-video-delivery', 'sd2-feedback-delivery', 'sd2-credit-delivery'].map(name => [name, timerState(name)])),
+      prior: readOptional(watchDir + '/delivery-timers.json') || {}, now: Date.now(), monotonicNow: Number(process.hrtime.bigint() / 1_000_000n),
+      write: value => writeWatchRecord(watchDir + '/delivery-timers.json', value), send: sendFeishuAlert });
+  } catch { failed = true; console.error('SD2 delivery timer watchdog check failed'); }
   try {
     await checkMissingVideoOriginals({ now: Date.now(), prior: readOptional(videoAlertFile),
       query: sql => JSON.parse(nativeCall('/usr/bin/sqlite3', ['-readonly', '-json', PROJECT + '/var-lib/dev.db', sql]) || '[]'),

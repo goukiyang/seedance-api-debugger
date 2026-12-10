@@ -535,11 +535,11 @@ export async function createVideoTask(
       try {
         data = redactReferenceMedia(JSON.parse(responseText));
       } catch {
-        throw createNonJsonProviderError(response, hasInlineImages ? String(redactInlineImageTransport(responseText)) : responseText);
+        throw Object.assign(createNonJsonProviderError(response, hasInlineImages ? String(redactInlineImageTransport(responseText)) : responseText), { providerCreateRejected: response.status >= 400 && response.status < 500 });
       }
     }
     if (hasInlineImages) data = redactInlineImageTransport(data) as Record<string, unknown>;
-    if (!sensitiveRecipe && response.status === 200) providerError = providerCreateKnownFailure(data, redactReferenceMedia(response.headers.get('x-request-id') || response.headers.get('x-tt-logid')));
+    if (!data.id) providerError = providerCreateKnownFailure(data, redactReferenceMedia(response.headers.get('x-request-id') || response.headers.get('x-tt-logid')));
 
     console.log(`[Create] HTTP Status: ${response.status}`);
     console.log(`[Create] Response:`, JSON.stringify(sensitiveRecipe
@@ -548,10 +548,11 @@ export async function createVideoTask(
       : data, null, 2));
 
     phase = 'response_validation';
-    if (!response.ok) {
+    if (!response.ok || providerError) {
       const providerErrorMessage = normalizeProviderErrorMessage(data.error ?? data.message ?? data);
       throw Object.assign(new Error(providerErrorMessage || `Seedance 创建任务失败（HTTP ${response.status}）`),
-        { retryFailure: retryFailure(data, response.status, 'create', response.headers.get('retry-after')) });
+        { providerCreateRejected: Boolean(providerError) || response.status >= 400 && response.status < 500,
+          retryFailure: retryFailure(data, response.status, 'create', response.headers.get('retry-after')) });
     }
 
     // 关键：只解析 id
@@ -592,6 +593,7 @@ export async function createVideoTask(
     if (safeError && typeof safeError === 'object' && error && typeof error === 'object' && 'retryFailure' in error) {
       Object.assign(safeError, { retryFailure: redactReferenceMedia(error.retryFailure) });
     }
+    if (safeError && typeof safeError === 'object' && (error as { providerCreateRejected?: boolean })?.providerCreateRejected) Object.assign(safeError, { providerCreateRejected: true });
     throw safeError;
   }
 }
@@ -817,12 +819,13 @@ export async function getVideoTaskStatus(
 
 export async function getVideoTaskStatusByClientRequestId(
   clientRequestId: string,
+  signal?: AbortSignal,
 ): Promise<ProviderStatusResponse> {
   const endpoint = `${SEEDANCE_BASE_URL}/getResult`;
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clientRequestId }),
+    body: JSON.stringify({ clientRequestId }), signal,
   });
   const responseText = sanitizeProviderReferenceMedia(await response.text());
   let data: Record<string, unknown> = {};
@@ -833,11 +836,12 @@ export async function getVideoTaskStatusByClientRequestId(
       throw new Error(`Seedance 查询返回非 JSON 响应：${String(redactInlineImageTransport(responseText)).slice(0, 200)}`);
     }
   }
+  if (!data || typeof data !== 'object' || Array.isArray(data) || data.error || data.code !== undefined && Number(data.code) !== 0) throw new Error('Seedance 原请求查询暂不可用');
   data = redactInlineImageTransport(data) as Record<string, unknown>;
   if (!response.ok) {
     throw new Error(`Seedance 按 clientRequestId 查询失败（HTTP ${response.status}）`);
   }
-  const providerTaskId = pickString(data, ['id', 'provider_task_id', 'providerTaskId', 'task_id']) || clientRequestId;
+  const providerTaskId = pickString(data, ['id', 'provider_task_id', 'providerTaskId', 'task_id']) || '';
   const officialStatus = typeof data.status === 'string' ? data.status : 'unknown';
   const content = data.content as Record<string, unknown> | undefined;
   return {

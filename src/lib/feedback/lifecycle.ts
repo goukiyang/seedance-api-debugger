@@ -86,6 +86,7 @@ export async function markFeedbackFixed(db: Prisma.TransactionClient, adminId: s
         attempts: 0, nextAttemptAt: Date.now(), firstSendAt: null, leaseToken: null, leaseUntil: null,
         receiptId: null, ambiguousSend: false, lastErrorCode: null, message }) } });
   }
+  await db.feedback.update({ where: { id: feedbackId }, data: { status: 'resolved' } });
   return { round: saved, replayed: false };
 }
 export async function reviewFeedbackFix(db: Prisma.TransactionClient, userId: string, feedbackId: string, input: {
@@ -120,7 +121,7 @@ export async function reviewFeedbackFix(db: Prisma.TransactionClient, userId: st
   return { round: updated, replayed: false };
 }
 export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: {
-  feedbackId: unknown; nonce: unknown; openId: unknown; messageId: unknown;
+  feedbackId: unknown; nonce: unknown; openId: unknown; messageId: unknown; fixed?: boolean;
 }) {
   if (!validFeedbackId(input.feedbackId) || typeof input.nonce !== 'string' || !/^[a-f0-9]{48}$/.test(input.nonce)
     || typeof input.openId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(input.openId)
@@ -140,7 +141,17 @@ export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: {
   const receivedAt = ack.receivedAt ?? Date.now();
   if (ack.receivedAt === null) await saveFeedbackFlow(db, before, { ...before.flow, revision: before.flow.revision + 1,
     acknowledgment: { ...ack, receivedAt } }, recipient!.id);
-  return { receivedAt, message: meta.message };
+  if (ack.receivedAt === null) await db.feedback.updateMany({ where: { id: input.feedbackId, status: 'new' }, data: { status: 'reviewed' } });
+  if (input.fixed) {
+    const op = 'feishu-fix-' + ack.nonce;
+    const receipt = await db.platformSetting.findUnique({ where: { key: `feedback-repair-op:v1:${input.feedbackId}:${op}` } });
+    if (!receipt) {
+      const current = await readFeedbackFlow(db, input.feedbackId);
+      await markFeedbackFixed(db, recipient!.id, input.feedbackId, { operationId: op, revision: current.flow.revision,
+        summary: '维护人员已在飞书确认修复，请回测原问题。' });
+    }
+  }
+  return { receivedAt, message: meta.message, fixed: Boolean(input.fixed) };
 }
 export async function feedbackLifecycleView(db: Prisma.TransactionClient, userId: string, feedbackId: string, options: {
   admin?: boolean; round?: number;

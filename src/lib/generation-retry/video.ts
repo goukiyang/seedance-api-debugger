@@ -174,6 +174,26 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
     return result;
   } catch (error) {
     diagnostic ||= (error as { providerCreateDiagnostic?: ProviderCreateDiagnostic }).providerCreateDiagnostic;
+    if ((error as { providerCreateRejected?: boolean }).providerCreateRejected) {
+      const { settleTask } = await import('@/lib/video/task-finalizer');
+      await prisma.$transaction(async tx => {
+        const current = await tx.videoTask.findUnique({ where: { id: task.id } });
+        const prior = await readRetry('video', task.id, tx);
+        if (!current || current.provider_task_id || current.actual_cost !== null || current.refund_amount !== null
+          || prior?.value.attempts.at(-1)?.providerTaskId) return;
+        if (prior) {
+          const value = structuredClone(prior.value);
+          value.state = 'failed'; value.stopped = true; value.attempts.at(-1)!.state = 'failed';
+          await writeRetry(tx, prior, value);
+        }
+        await tx.videoTask.update({ where: { id: task.id }, data: { local_status: 'failed', error_code: 'PROVIDER_CREATE_REJECTED',
+          error_message: '生成服务未受理本次请求，预留点数已按原来源结算。', completed_at: new Date(),
+          ...(diagnostic ? { raw_create_response: JSON.stringify({ seedance_diagnostic: diagnostic }) } : {}) } });
+        await (await import('./video-reconciliation')).releaseVideoSubmissionApprovals(tx, current);
+        await settleTask(task.id, current.user_id || current.owner_user_id!, current.frozen_cost || 0, 'failed', tx);
+      });
+      throw error;
+    }
     const failure = (error as { retryFailure?: RetryFailure }).retryFailure
       || (error instanceof H3RequestError ? retryFailure(error.raw, error.statusCode || null) : null);
     if (failure && await handleVideoRetryFailure(task, failure)) throw new SafeVideoPending('retry_wait', diagnostic);
@@ -203,6 +223,7 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
 }
 
 export async function processVideoRetries(shouldStop: () => boolean = () => false) {
+  await (await import('./video-reconciliation')).reconcileUnknownVideoSubmissions(shouldStop);
   await (await import('./control')).closeDisabledRetryWaits();
   const ready: VideoTask[] = [];
   const abandoned = await prisma.videoTask.findMany({ where: { local_status: 'retry_submitting', updated_at: { lt: new Date(Date.now() - 10 * 60_000) } }, take: 20 });
@@ -304,6 +325,13 @@ export async function processVideoRetries(shouldStop: () => boolean = () => fals
 export async function observeRetryCallback(task: VideoTask, providerTaskId: string | null) {
   if (!providerTaskId) return false;
   const record = await readRetry('video', task.id);
+  if (task.local_status === 'submission_unknown' && !task.provider_task_id) {
+    // This function is called only after the per-task callback token was verified.
+    await prisma.videoTask.updateMany({ where: { id: task.id, local_status: 'submission_unknown', provider_task_id: null },
+      data: { raw_status_response: JSON.stringify({ submission_callback_received: true, provider_task_id: providerTaskId }) } });
+    await (await import('./video-reconciliation')).reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: task.id } }));
+    return false;
+  }
   if (!record) return false;
   const prior = record.value.attempts.find(attempt => attempt.providerTaskId === providerTaskId);
   if (providerTaskId === task.provider_task_id && prior?.state !== 'free_failed') return false;
