@@ -45,10 +45,9 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
   const nativeAssetView = Prisma.sql`(${assetOwner} OR ${album('view')})`;
   const nativeAssetDownload = Prisma.sql`(${assetOwner} OR ${album('download')})`;
   const nativeAssetUse = Prisma.sql`(${assetOwner} OR ${album('use')})`;
-  const nativeVideo = Prisma.sql`(${user.role === 'admin' ? 1 : 0} = 1 OR CASE
-    WHEN video_source.source_type = 'customer_api' THEN video_source.user_id = ${user.id}
-    WHEN video_source.project_id IS NOT NULL THEN ${permission.projectView(Prisma.sql`video_source.project_id`)}
-    ELSE ${owner} END)`;
+  const nativeVideo = Prisma.sql`(${user.role === 'admin' ? 1 : 0} = 1 OR
+    (video_source.project_id IS NOT NULL AND ${permission.projectView(Prisma.sql`video_source.project_id`)}) OR
+    (video_source.project_id IS NULL AND ${owner}))`;
   const nativePreview = Prisma.sql`CASE WHEN w.source_kind = 'video_task' THEN ${nativeVideo}
     WHEN w.source_kind = 'multiview_work' THEN (${owner} OR ${internalAdmin} = 1 OR ${album('view')})
     ELSE (${nativeAssetView} OR (w.source_kind = 'image_task' AND ${pinned})) END`;

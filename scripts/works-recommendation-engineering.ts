@@ -177,6 +177,7 @@ export async function runRecommendationEngineering(db: PrismaClient, owner: Sess
     project_id: projectId, user_id: owner.id, owner_user_id: owner.id, prompt: 'fixture', local_status: 'succeeded',
     source_type: 'customer_api', local_video_path: `api-private://videos/${'a'.repeat(64)}/${'b'.repeat(64)}.mp4`,
     delivery_completed_at: readyAt, retention_status: 'active' } });
+  await freezeWorkSourcePolicy(db, { sourceKind: 'video_task', sourceId: apiVideo.id, ownerId: owner.id, projectId, occurredAt: readyAt });
   const apiWork = await db.work.create({ data: { source_kind: 'video_task', source_id: apiVideo.id, author_id: owner.id, project_id: projectId,
     medium: 'video', title: 'Synthetic API media', completed_at: readyAt } });
   const apiMedia = await db.workMediaVersion.create({ data: { work_id: apiWork.id, source_revision: 'legacy-api-preview',
@@ -185,7 +186,7 @@ export async function runRecommendationEngineering(db: PrismaClient, owner: Sess
   await db.workRegistrationJob.create({ data: { source_kind: 'media_preview', source_id: apiMedia.id, source_revision: apiMedia.id,
     source_updated_at: readyAt, status: 'unavailable', attempts: 6, error_code: 'WORKS_PREVIEW_SOURCE_CHANGED' } });
   assert.equal((await getWorkAccess(owner, apiWork.id, db))?.canDownload, true);
-  assert.equal(await getWorkAccess(colleague, apiWork.id, db), null, 'Project access alone does not grant a private API original');
+  assert.equal(Boolean(await getWorkAccess(colleague, apiWork.id, db)), Boolean(await getWorkAccess(colleague, legacy.id, db)), 'API videos keep project visibility');
   await db.workRegistrationJob.updateMany({ where: { source_kind: WORK_PREVIEW_BACKFILL_KIND }, data: { status: 'done', updated_at: readyAt } });
   const nextSlot = new Date(readyAt.getTime() + 60_000);
   assert.equal(await enqueueWorkPreviewBackfill(db, nextSlot), 1);
