@@ -1,5 +1,9 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/app/api/admin/model3d/access/route.ts": {
+    "previous": null,
+    "current": "07ba74e015d15f4ae59fc038e076fdd7d9b515cd683cc4a1ed41fbd2cab1a29e"
+  },
   "src/lib/integrations/fluxport-image-models.ts": {
     "previous": null,
     "current": "dc116b7e7c1403ef135f9e4ea5dca62d8ae3097870742063f216d691b0986b42"
@@ -538,8 +542,8 @@ export default {
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
   "src/lib/customer-api/api-links.ts": {
-    "previous": "9d157a8f4725b2a667e1238ba5383b8b60f1eac7b98799ed5cf62352e843b289",
-    "current": "30aad7b9a93e903fa014bbf7c2663545c4f77f534b9c6e003c24f4acfc88425a"
+    "previous": "30aad7b9a93e903fa014bbf7c2663545c4f77f534b9c6e003c24f4acfc88425a",
+    "current": "84105f2ba8f7e7f0b00effdebfd1e39527bc5f7fc3cd8067335fa28085bdbb21"
   },
   "src/lib/customer-api/tasks.ts": {
     "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
@@ -936,12 +940,12 @@ export default {
     "current": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd"
   },
   "package.json": {
-    "previous": "869bba82bff7da7edb6982e6c261d94a2e73fbfb30cdc70bf1f36c05555cd6e6",
-    "current": "29ea8ab88bef651b4f39e566782c926f58f3bef75ccd7b00bae5028face2ce56"
+    "previous": "29ea8ab88bef651b4f39e566782c926f58f3bef75ccd7b00bae5028face2ce56",
+    "current": "e51dbc2482aef74367dc88aabbdd61f9e4b3d448bc0dd65f2ee8ff4edf18b4d7"
   },
   "package-lock.json": {
-    "previous": "8cc44b931dc22014e3ddacc398220ddf952aaf0f01a45b913fdd094a33d13fb9",
-    "current": "dfe388423e63b350165bd4bd7680fae3f978f88af111d624c47daa1faaf1ce24"
+    "previous": "dfe388423e63b350165bd4bd7680fae3f978f88af111d624c47daa1faaf1ce24",
+    "current": "7be4724441e09bc099ebf25ae29a3c12d471d67cddc3c0251b0e348f96990a35"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
@@ -960,12 +964,12 @@ export default {
     "current": "f2d697e6f2fdab588edf4f2db8267197095b2649e975892f457f265c3d8eeba8"
   },
   "src/lib/model3d/contract.ts": {
-    "previous": null,
-    "current": "2415d754c174eb0d6f788d8481516bbee390f44f03517cb592924ce1032b405a"
+    "previous": "2415d754c174eb0d6f788d8481516bbee390f44f03517cb592924ce1032b405a",
+    "current": "17228b2c8519333fce6cab0754e708b5cf877124323bb9a3c592df321d51501d"
   },
   "src/lib/model3d/settings.ts": {
-    "previous": null,
-    "current": "1c293ff210f3c143042e6fa81ee511fb8cbcc84e32e54e245a6a9f3efa76de58"
+    "previous": "1c293ff210f3c143042e6fa81ee511fb8cbcc84e32e54e245a6a9f3efa76de58",
+    "current": "000617081992a843d5703304d82681f16be7e5f3a26378836225f889b8586d4c"
   },
   "src/lib/model3d/storage.ts": {
     "previous": null,
@@ -976,8 +980,8 @@ export default {
     "current": "d0525e74a864792ddaa904f2af122a9f222788f65234f903f0cdcc8ffcaf9e45"
   },
   "src/lib/model3d/runner.ts": {
-    "previous": null,
-    "current": "d047d3bdd3eda80daed6421d4b7b7d75c8878d6b7396904516783cf46d9e795c"
+    "previous": "d047d3bdd3eda80daed6421d4b7b7d75c8878d6b7396904516783cf46d9e795c",
+    "current": "90a2dcc4a79b76cee0927ff93baff4fbbae5c573ab0dfce9548236397d9d2e95"
   },
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,
@@ -1000,8 +1004,8 @@ export default {
     "current": "9b44286190453312f092965ca8bf132fa0e9a1512085d37f3266e2e71332f300"
   },
   "src/app/api/v1/3d/models/route.ts": {
-    "previous": null,
-    "current": "3e8be1f2bdd199deb41063a40f9cdcab14f37e2ee56d8fa5705ee3f91c26f406"
+    "previous": "3e8be1f2bdd199deb41063a40f9cdcab14f37e2ee56d8fa5705ee3f91c26f406",
+    "current": "c8b42b260745066fcae4894ebe5e949d3034bf7a76cc40c8cb58ddb8f3cf1133"
   },
   "src/app/api/v1/3d/requests/[id]/route.ts": {
     "previous": null,

@@ -1,6 +1,6 @@
 {
   "name": "video-api-debugger",
-  "version": "0.160.0+stuck-orders-guard.1",
+  "version": "0.161.0+model3d-settle-guard.1",
   "private": true,
   "scripts": {
     "dev": "NEXT_DIST_DIR=.next-dev next dev",
