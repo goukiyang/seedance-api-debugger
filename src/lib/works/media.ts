@@ -1,4 +1,5 @@
 import 'server-only';
+import { model3DFileResponse } from '@/lib/model3d/storage';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -78,6 +79,12 @@ export async function workMediaResponse(request: Request, user: SessionUser, wor
   if (!access?.canPreview) throw new WorkError('成品已不可用或当前无权查看', 404);
   if (version !== access.media.id) throw new WorkError('成品版本已变化，请重新打开当前作品', 409, 'WORKS_VERSION_CHANGED');
   const { work, media } = access;
+  if (work.medium === 'model3d') {
+    const version = await prisma.model3DVersion.findUnique({ where: { id: media.source_revision } });
+    if (!version || version.task_id !== work.source_id || version.owner_id !== work.author_id || version.sha256 !== media.content_hash) throw new WorkError('3D 原件不可用', 409);
+    if (!['detail', 'preview', 'download'].includes(variant) || !access.canDownload) throw new WorkError('无权读取 3D 原件', 403);
+    return model3DFileResponse(request, version, variant === 'download');
+  }
   let response: Response;
   if (['original', 'hd', 'hd-description', 'hd-download'].includes(variant)) {
     if (work.medium !== 'image' || !(access.canDownload || access.reuse) || !media.source_url

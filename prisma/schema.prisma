@@ -3199,3 +3199,57 @@ model WorkFeedSnapshot {
   expires_at DateTime
   @@index([expires_at])
 }
+
+model Model3DTask {
+  id                   String   @id @default(cuid())
+  user_id              String
+  key_id               String
+  request_id           String
+  quote_id             String   @unique
+  input_hash           String
+  input_json           String
+  asset_versions_json  String
+  status               String   @default("queued")
+  stage                String   @default("queued")
+  dry_run              Boolean  @default(false)
+  max_tripo_credits    Int
+  points_per_credit    Float
+  estimated_credits    Int
+  frozen_cost          Float
+  freeze_snapshot      String
+  actual_cost          Float?
+  tripo_credits        Float?
+  refund_amount        Float?
+  settled_at           DateTime?
+  runner_id            String?
+  lease_digest         String?
+  lease_until          DateTime?
+  claimed_at           DateTime?
+  tripo_task_id        String?
+  review_required      Boolean  @default(false)
+  error_code           String?
+  error_message        String?
+  completion_hash      String?
+  quote_feedback_json  String?
+  completed_at         DateTime?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+  versions             Model3DVersion[]
+  @@unique([user_id, request_id])
+  @@index([status, lease_until, created_at])
+  @@index([user_id, created_at])
+}
+
+model Model3DVersion {
+  id           String   @id @default(cuid())
+  task_id      String
+  owner_id     String
+  format       String   @default("glb")
+  storage_key  String
+  bytes        Int
+  sha256       String
+  created_at   DateTime @default(now())
+  task         Model3DTask @relation(fields: [task_id], references: [id], onDelete: Restrict)
+  @@unique([task_id, format])
+  @@index([owner_id, created_at])
+}

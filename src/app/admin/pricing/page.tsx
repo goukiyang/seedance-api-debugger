@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth/session';
+import { Model3DPricing } from './Model3DPricing';
 import AdminPricingClient from './AdminPricingClient';
 import { PRICING_ADMIN_WRITES_ENABLED } from '@/lib/pricing/build-mode';
 
@@ -14,5 +15,5 @@ export default async function AdminPricingPage() {
     <p role="status">已保存的价格和已有任务保持不变，暂不能修改费率。</p>
     <a href="/admin">返回后台</a>
   </main>;
-  return <AdminPricingClient actorId={user.id} />;
+  return <><AdminPricingClient actorId={user.id} /><Model3DPricing actorId={user.id} /></>;
 }

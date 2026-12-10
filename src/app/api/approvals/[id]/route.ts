@@ -5,7 +5,7 @@ import { AuthError } from '@/lib/auth/session';
 import { assertCanManageProject, logProjectAction } from '@/lib/projects/permissions';
 import { decideApproval } from '@/lib/approvals';
 import { projectSelectedMultiviewTask } from '@/lib/video/multiview-task-privacy';
-import { CustomerApiError, isMemberApiSessionWrite, MEMBER_API_APPROVAL } from '@/lib/customer-api/auth';
+import { CustomerApiError, isMemberApiSessionWrite, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL } from '@/lib/customer-api/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +41,7 @@ export async function PATCH(
       include: { project: true },
     });
     if (!approval) return NextResponse.json({ error: '审批记录不存在' }, { status: 404 });
-    if (approval.type === MEMBER_API_APPROVAL) {
+    if ([MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type)) {
       if (user.role !== 'admin') return NextResponse.json({ error: '只有管理员可以审批 API 使用权限。' }, { status: 403 });
       if (!isMemberApiSessionWrite(request, user.id)) {
         return NextResponse.json({ error: '请在原账号下打开审批。' }, { status: 403 });
@@ -58,7 +58,7 @@ export async function PATCH(
     const action = body.action === 'reject' ? 'reject' : body.action === 'approve' ? 'approve' : null;
     if (!action) return NextResponse.json({ error: 'action 必须是 approve 或 reject' }, { status: 400 });
 
-    if (action === 'reject' && approval.type === MEMBER_API_APPROVAL && approval.requester_user_id === user.id) {
+    if (action === 'reject' && [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type) && approval.requester_user_id === user.id) {
       return NextResponse.json({ error: '不能拒绝自己的 API 申请。' }, { status: 403 });
     }
 

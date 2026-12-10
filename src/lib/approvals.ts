@@ -1,7 +1,7 @@
 import type { ApprovalRecord, Prisma } from '@prisma/client';
 import { createInAppNotification, notifyProjectOwner } from '@/lib/notifications';
 import { adjustProjectBudget, ensureProjectBudgetAccount } from '@/lib/projects/budget';
-import { API_PRODUCT_LABELS, MEMBER_API_APPROVAL, memberApiApprovalProduct } from '@/lib/customer-api/auth';
+import { API_PRODUCT_LABELS, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, memberApiApprovalProduct } from '@/lib/customer-api/auth';
 import { assertMemberApiApprovalReady } from '@/lib/customer-api/members';
 
 type ApprovalClient = Prisma.TransactionClient;
@@ -15,6 +15,7 @@ export const APPROVAL_TYPES = [
   'video_creation_1080p',
   'video_delivery_reopen',
   MEMBER_API_APPROVAL,
+  MEMBER_MODEL3D_API_APPROVAL,
 ] as const;
 
 export type ApprovalType = typeof APPROVAL_TYPES[number];
@@ -507,7 +508,7 @@ export async function decideApproval(
   if (approval.status !== 'pending') throw new Error('只能处理待审批记录');
 
   const approved = input.action === 'approve';
-  if (approved && approval.type === MEMBER_API_APPROVAL) {
+  if (approved && [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type)) {
     await assertMemberApiApprovalReady(tx, input.approverUserId, approval.requester_user_id, input.decisionSource);
     const product = API_PRODUCT_LABELS[memberApiApprovalProduct(approval.scope_json)];
     await createInAppNotification(tx, {
@@ -584,7 +585,7 @@ export async function decideApproval(
       decision_reason: input.reason || null,
       approved_at: approved ? new Date() : null,
       rejected_at: approved ? null : new Date(),
-      expires_at: approval.type === MEMBER_API_APPROVAL ? null : approved
+      expires_at: [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type) ? null : approved
         ? (input.expiresAt === undefined ? approval.expires_at || defaultExpiresAt() : input.expiresAt)
         : approval.expires_at,
     },
