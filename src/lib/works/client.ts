@@ -41,6 +41,24 @@ export async function queryWorkOperation(viewerId: string, pending: PendingWorkO
     : '提交结果待确认，请继续核对原操作', 0, 'WORKS_UNKNOWN');
 }
 
+export async function endWorkOperation(viewerId: string, pending: PendingWorkOperation) {
+  const workId = pending.key.startsWith('work:') ? pending.key.slice(5) : '';
+  if (!workId) throw new WorksClientError('这项操作不能在这里结束');
+  const response = await fetch(`/api/works/operations/${encodeURIComponent(pending.requestId)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-session-user': viewerId },
+    body: JSON.stringify({ viewerId, workId }), signal: AbortSignal.timeout(25000),
+  });
+  const data: OperationResponse & { error?: string; code?: string } = await response.json();
+  if (!response.ok) throw new WorksClientError(data.error || '结束操作尚未确认', response.status, data.code);
+  const operation = data.operation;
+  if (data.viewerId !== viewerId || operation?.requestId !== pending.requestId
+    || (operation.state === 'ended' ? operation.result !== null
+      : operation.state !== 'committed' || operation.result?.workId !== workId)) {
+    throw new WorksClientError('结束操作尚未确认，请核对原操作', 409, 'WORKS_UNKNOWN');
+  }
+  writePending(viewerId, pendingWorkOperations(viewerId).filter(item => item.requestId !== pending.requestId));
+  return operation;
+}
 export async function worksMutate(viewerId: string, key: string, url: string, body: Record<string, unknown>, method = 'POST') {
   const existing = pendingWorkOperations(viewerId).find(item => item.key === key);
   // Preparing a reference draft and its receipt commit together. An explicit

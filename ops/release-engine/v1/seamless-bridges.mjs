@@ -904,8 +904,8 @@ export default {
     "current": "7dbf61397b75b5afd0e030cfa2010646afb0601e482f5f804f8ef8d70646870f"
   },
   "src/lib/works/client.ts": {
-    "previous": "5e16a80167f22446f5b172db7849315cdd35b749d00bf2b734928c6c0e4a39a3",
-    "current": "8b219424c2f62492cd537420f3b14958f0bb84616fd5c6acb0a799bc840acd86"
+    "previous": "8b219424c2f62492cd537420f3b14958f0bb84616fd5c6acb0a799bc840acd86",
+    "current": "29f764e50db59b91bcf04db606a722c02cbf656cf7fb61d67691fb6025f1b0c9"
   },
   "src/lib/model3d/schema.ts": {
     "previous": null,
@@ -1005,7 +1005,11 @@ export default {
     "current": "eac278238e471ba36561a429da8d9d0933faebc5a43821272a8e87d37716a1da"
   },
   "src/lib/works/operations.ts": {
-    "previous": "028d6a4935759667cc01dac65decc816bc4756b5387828597c024c4fb16e96cd",
-    "current": "72c385ed2d677737a4c46c50bb2c8a562b4becb4c4546f2e55c9b1c10d150f22"
+    "previous": "72c385ed2d677737a4c46c50bb2c8a562b4becb4c4546f2e55c9b1c10d150f22",
+    "current": "8dd8a3ce13864b8d086320368aa339af88941bcaffeb839e0b7db4a2d5eefaa0"
+  },
+  "src/app/api/works/operations/[requestId]/route.ts": {
+    "previous": "a0613ec46ca2c3a990cfa6aef531f99d189d9a255a0a259688e9ae518435ee75",
+    "current": "bdabec4e48f32a92be71c394251a3472f11241ca9151b3949a74f4dd532aff83"
   },
 };

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { AuthError, getSession, type SessionUser } from '@/lib/auth/session';
-import { prisma } from '@/lib/prisma';
+import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { WorkError, type EndedWorkOperation, type WorkOperationReceipt } from './types';
 import { canUseWorksPreview } from './rollout.server';
 
@@ -151,6 +151,36 @@ export async function runWorkOperation<T extends WorkOperationResult>(
     } });
     return { requestId, state: 'committed' as const, result };
   }, { timeout: 15000 });
+}
+
+export async function endWorkOperation(user: SessionUser, requestId: unknown, input: { viewerId?: unknown; workId?: unknown }): Promise<WorkOperationReceipt | EndedWorkOperation> {
+  assertWorkViewer(user, input.viewerId);
+  assertWorkRequestId(requestId);
+  const workId = input.workId;
+  if (typeof workId !== 'string' || !/^[a-zA-Z0-9_:-]{1,180}$/.test(workId)) throw new WorkError('作品编号无效');
+
+  // Prisma SQLite transactions use BEGIN IMMEDIATE. This decision and the
+  // writer's receipt check compete for the same database write lock.
+  return retrySqliteBusy(() => prisma.$transaction(async tx => {
+    const actor = await freshWorkActor(tx, user.id);
+    const previous = await tx.workOperation.findUnique({
+      where: { owner_id_request_id: { owner_id: actor.id, request_id: requestId } },
+    });
+    if (previous) {
+      const result = parseResult(previous.result_json);
+      if (result.workId !== workId) throw new WorkError('原操作与当前作品不一致，请核对原回执', 409, 'WORK_OPERATION_CONFLICT');
+      return endedWorkOperation(requestId, previous.fingerprint) ?? { requestId, state: 'committed', result };
+    }
+    const work = await tx.work.findFirst({ where: { id: workId, author_id: actor.id }, select: { id: true } });
+    if (!work) throw new WorkError('只能结束本人作品的原操作', 404, 'WORK_OPERATION_TARGET_UNAVAILABLE');
+    await tx.workOperation.create({ data: {
+      owner_id: actor.id,
+      request_id: requestId,
+      fingerprint: endedFingerprint,
+      result_json: JSON.stringify({ kind: 'operation-ended', workId }),
+    } });
+    return { requestId, state: 'ended', result: null };
+  }, { timeout: 15000 }));
 }
 
 export async function readWorkOperation(user: SessionUser, requestIdValue: unknown): Promise<WorkOperationRead> {
