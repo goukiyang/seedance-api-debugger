@@ -105,7 +105,7 @@ export default {
   // charge twice; status responses only drop callback data.
   "src/lib/video/task-finalizer.ts": {
     "previous": "d5eea0726fc47aa7c5d93ee238a675757434c094b17f9038c54068bbae9c3e71",
-    "current": "670f12c4a69eb6009b0f62d5fad24e7ae7b5a6b9c764fc4296a38298ae64bb80"
+    "current": "27bf4803fd3336f947651593a2b68722e02846aa2216b1aa5b5770ab23b10e92"
   },
   "scripts/finalize-pending-videos.ts": {
     "previous": "d83e096c40273eea87a670c2bdd82729311775550df5f77cb37b2c00d61e3e83",
@@ -933,7 +933,7 @@ export default {
   },
   "src/lib/video/refund-notice.ts": {
     "previous": null,
-    "current": "dbec7ab990bbc3af37f1705854af00a19d14d030db346cff6f37f0c171277c28"
+    "current": "43c4a03ae65d749ccd30ae9c05ca0a6a3c3490709538d31ea8ad1310fce95f13"
   },
   "src/lib/video/task-attention.ts": {
     "previous": null,

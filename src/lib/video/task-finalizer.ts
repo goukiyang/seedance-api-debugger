@@ -670,6 +670,21 @@ export async function finalizeVideoTaskStatus(
       && statusResult.local_status !== task.local_status) {
       return { task, statusRefreshed: false, terminal: true, skippedReason: 'terminal_status_preserved' };
     }
+    // Success is only charged for a result we can still fetch: a provider "succeeded" whose file has already expired
+    // (late recovery, long outage) becomes a refunded failure instead of a charge for nothing.
+    let resultFileUnavailable = false;
+    if (statusResult.local_status === 'succeeded' && task.local_status !== 'succeeded'
+      && /^https?:\/\//i.test(statusResult.result_video_url || '')
+      && !(task.provider === H3_VIDEO_PROVIDER && isH3InternalOutputUrl(statusResult.result_video_url))) {
+      const availability = await probeResultFile(statusResult.result_video_url!);
+      if (availability === 'unknown') {
+        return { task, statusRefreshed: false, terminal: false, skippedReason: 'result_file_probe_deferred' };
+      }
+      if (availability === 'gone') {
+        resultFileUnavailable = true;
+        statusResult.local_status = 'failed';
+      }
+    }
 
     const updateData: Prisma.VideoTaskUncheckedUpdateInput = {
       provider_status: statusResult.provider_status,
@@ -716,6 +731,10 @@ export async function finalizeVideoTaskStatus(
       updateData.error_code = null;
     }
 
+    if (resultFileUnavailable) {
+      updateData.error_code = 'RESULT_FILE_UNAVAILABLE';
+      updateData.error_message = '服务商的视频文件已过期，未能取回；预留点数已退回。';
+    }
     const isTerminal = isTerminalLocalStatus(statusResult.local_status);
     if (isTerminal && !task.completed_at) {
       updateData.completed_at = new Date();
@@ -880,4 +899,25 @@ export async function finalizeVideoTaskStatus(
       retryAfterMs,
     };
   }
+}
+
+const RESULT_FILE_PROBE_RECHECK_MS = Number(process.env.RESULT_FILE_PROBE_RECHECK_MS || 2000);
+type ResultFileAvailability = 'available' | 'gone' | 'unknown';
+// A 1-byte ranged GET: presigned result URLs are signed for GET, so HEAD can be refused even while the file is
+// live. Only 403/404/410 twice in a row count as gone (an expired signature answers 403 "Request has expired").
+async function probeResultFile(url: string): Promise<ResultFileAvailability> {
+  const once = async (): Promise<ResultFileAvailability> => {
+    try {
+      const response = await fetch(url, { headers: { Range: 'bytes=0-0' }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+      await response.body?.cancel();
+      if (response.ok) return 'available';
+      return [403, 404, 410].includes(response.status) ? 'gone' : 'unknown';
+    } catch {
+      return 'unknown';
+    }
+  };
+  const first = await once();
+  if (first !== 'gone') return first;
+  await new Promise(resolve => setTimeout(resolve, RESULT_FILE_PROBE_RECHECK_MS));
+  return once();
 }
