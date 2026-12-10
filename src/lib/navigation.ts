@@ -50,6 +50,7 @@ export const shellRoutes = [
   '/cutout',
   '/multiview',
   '/tools/ultimate-canvas',
+  '/tools/formlab',
   '/generate/enhance',
   '/admin',
   '/admin/projects',
@@ -68,7 +69,7 @@ export const shellRoutes = [
   '/admin/feedback',
 ] as const;
 
-const topbarOnlyShellRoutes = ['/tools/ultimate-canvas', '/tools/ui-design', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/multiview', '/works'] as const;
+const topbarOnlyShellRoutes = ['/tools/ultimate-canvas', '/tools/formlab', '/tools/ui-design', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/multiview', '/works'] as const;
 
 const shellRoutePrefixes = [
   '/tasks',
@@ -96,7 +97,7 @@ export const topbarQuickItems: NavItem[] = [
   { label: '资产', href: '/assets', match: ['/assets'], prefixMatch: true },
   { label: 'IP生成', href: '/generate/ip', match: ['/generate/ip'], prefixMatch: true },
   { label: '无限画布', href: '/tools/ultimate-canvas', match: ['/tools/ultimate-canvas'], prefixMatch: true, externalHidden: true },
-  { label: '工具', href: '/tools/avatar-studio', match: ['/cutout', '/tools/avatar-studio', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ui-design', '/multiview'], prefixMatch: true },
+  { label: '工具', href: '/tools/avatar-studio', match: ['/cutout', '/tools/avatar-studio', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ui-design', '/multiview', '/tools/formlab'], prefixMatch: true },
   { label: '管理中心', href: '/admin', match: ['/admin'], prefixMatch: true, adminOnly: true },
 ];
 
@@ -137,6 +138,7 @@ export const userNavGroups: NavGroup[] = [
       { label: '角色融合提示词', href: '/tools/character-fusion', prefixMatch: true },
       { label: 'AI 抠图', href: '/cutout', prefixMatch: true, externalHidden: true },
       { label: '3D多视图', href: '/multiview', prefixMatch: true },
+      { label: '3D 拆件建模', href: '/tools/formlab', prefixMatch: true, externalHidden: true },
       { label: 'Chrome 插件', href: '/tools/chrome-extension', prefixMatch: true, externalHidden: true },
     ],
   },

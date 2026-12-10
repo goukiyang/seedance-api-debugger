@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '开放 API 增加任务下一步和下载链接',
+  title: '新增 3D 拆件建模工具',
   outline: [
-    '按任务的下一步操作轮询、下载或恢复交付',
-    '视频和图片任务提供可以直接请求的完整链接'
+    '在「工具 → 3D 拆件建模」里从素材库导入原画，圈选切出部件',
+    '填自己的 Tripo3D 中国站等密钥，就能把部件生成 3D 模型'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

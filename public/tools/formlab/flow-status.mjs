@@ -1,0 +1,90 @@
+import { names } from './routing.mjs';
+import { esc } from './icons.mjs';
+
+const captions = {
+  queued: '排队中',
+  submitting: '提交中',
+  running: '生成中',
+  done: '已完成',
+  failed: '生成失败',
+  paused: '已暂停',
+  uncertain: '提交结果待确认',
+};
+export function latestModelJobs(jobs, id) {
+  const list = jobs.filter((j) => j.flowProducer === id && j.kind === 'model');
+  const last = list.at(-1);
+  return last?.batch ? list.filter((j) => j.batch === last.batch) : last ? [last] : [];
+}
+export function splitGeneration(log) {
+  const pieces = log.kind === 'part-images';
+  const completed = pieces ? log.pieceIds.length : log.completed;
+  const total = pieces ? completed + log.pendingIds.length : log.total;
+  return {
+    state: log.running ? 'running' : log.error ? (pieces ? 'paused' : 'failed') : 'done',
+    label: log.text,
+    detail: log.error,
+    provider: pieces ? 'Nano Banana' : log.provider,
+    ...(total > 0 && { progress: Math.round((100 * completed) / total), count: completed + ' / ' + total }),
+  };
+}
+export function nodeGeneration(n, jobs = []) {
+  if (['generate', 'split', 'assemble'].includes(n.type)) return n.generation;
+  if (n.type !== 'model') return null;
+  if (!jobs.length || n.generation?.time > jobs.at(-1).created) return n.generation;
+  const errors = jobs.filter((j) => j.error);
+  const active =
+    jobs.find((j) => ['submitting', 'running'].includes(j.state)) || jobs.find((j) => j.state === 'queued');
+  const state = active?.state || errors[0]?.state || jobs.at(-1).state;
+  const done = jobs.filter((j) => j.state === 'done').length;
+  const progress =
+    jobs.length === 1
+      ? jobs[0].progress
+      : Math.round(
+          jobs.reduce(
+            (v, j) => v + (j.state === 'done' ? 100 : Math.min(100, Math.max(0, Number(j.progress) || 0))),
+            0,
+          ) / jobs.length,
+        );
+  const providers = [...new Set(jobs.map((j) => names[j.provider] || j.provider).filter(Boolean))];
+  return {
+    state,
+    label: captions[state],
+    provider: providers.join(' / '),
+    progress,
+    count: jobs.length > 1 ? done + ' / ' + jobs.length + ' 完成' : '',
+    detail: errors.map((j) => (jobs.length > 1 ? j.name + ' · ' : '') + j.error).join('\n'),
+  };
+}
+export function generationStatus(status) {
+  if (!status) return '';
+  const { state, label = captions[state], provider, detail, count } = status;
+  const active = ['queued', 'submitting', 'running'].includes(state);
+  const percent = Number.isFinite(status.progress)
+    ? Math.round(Math.max(0, Math.min(100, status.progress)))
+    : null;
+  return (
+    '<div class="flow-generation' +
+    (detail ? ' has-error' : '') +
+    '" role="status" aria-live="polite">' +
+    '<div class="flow-generation-line"><strong>' +
+    esc(label || '处理中') +
+    '</strong>' +
+    '<span>' +
+    esc(count || (active && percent !== null ? percent + '%' : '')) +
+    '</span></div>' +
+    (provider ? '<div class="flow-generation-provider">' + esc(provider) + '</div>' : '') +
+    (active
+      ? '<progress aria-label="生成进度" max="100"' +
+        (percent !== null ? ' value="' + percent + '"' : '') +
+        '></progress>'
+      : '') +
+    (detail
+      ? '<button type="button" class="flow-error" data-flow-run="generation-detail" title="' +
+        esc(detail) +
+        '">' +
+        esc(detail) +
+        '</button>'
+      : '') +
+    '</div>'
+  );
+}

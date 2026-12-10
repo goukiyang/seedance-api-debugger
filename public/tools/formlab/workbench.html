@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f5f3" />
+    <title>形场 FormLab · AI 建模画布</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./workbench.css" />
+    <link rel="stylesheet" href="./flow.css" />
+    <link rel="stylesheet" href="./image-edit.css" />
+    <link rel="stylesheet" href="./model-preview.css" />
+  </head>
+  <body>
+    <main id="app" class="shell" aria-label="形场 AI 建模画布">
+      <div id="board" class="board" tabindex="0" aria-label="无限画布">
+        <div id="world" class="world"></div>
+        <div id="marquee" aria-hidden="true" hidden></div>
+        <div id="board-ui"></div>
+      </div>
+      <div id="model-area" class="model-area" hidden></div>
+      <header class="topbar">
+        <div id="brand" class="float"></div>
+        <nav id="stages" class="float" aria-label="图片操作"></nav>
+        <div id="header-actions" class="float"></div>
+      </header>
+      <div id="context-tools" class="float" role="toolbar" aria-label="选中图片操作" hidden></div>
+      <aside id="inspector" class="pop workflow" aria-label="当前操作" hidden></aside>
+      <aside id="library" class="pop drawer" aria-label="画布列表" hidden></aside>
+      <aside id="prompt-templates" class="float prompt-templates" aria-label="提示词模板" hidden></aside>
+      <div id="composer" class="float" aria-label="当前素材"></div>
+      <div id="statusbar"></div>
+      <section id="region-workspace" hidden aria-label="色块选区"></section>
+    </main>
+    <template id="region-layout">
+      <header class="region-header">
+        <div class="region-title">
+          <button
+            type="button"
+            data-action="selection-lasso"
+            class="region-back"
+            aria-label="返回画布"
+            title="返回画布，保留当前选区 (Esc)"
+          >
+            <i data-icon="chev"></i><span>返回画布</span>
+          </button>
+          <h1><i data-icon="wand"></i>色块选区</h1>
+          <span class="region-asset"></span>
+        </div>
+        <div class="region-commands">
+          <button
+            type="button"
+            data-action="selection-undo"
+            class="iconbtn"
+            title="撤销选区编辑"
+            aria-label="撤销选区编辑"
+          >
+            <i data-icon="undo"></i>
+          </button>
+          <button
+            type="button"
+            data-action="selection-redo"
+            class="iconbtn"
+            title="重做选区编辑"
+            aria-label="重做选区编辑"
+          >
+            <i data-icon="redo"></i>
+          </button>
+          <button type="button" data-action="selection-extract" class="primary">
+            <i data-icon="check"></i><span>提取为部件</span>
+          </button>
+        </div>
+      </header>
+      <div class="region-panes">
+        <section class="region-pane" aria-labelledby="region-source-heading">
+          <header class="region-pane-bar">
+            <h2 id="region-source-heading">原画分区</h2>
+            <select class="region-detail" aria-label="分区粗细">
+              <option value="whole">整体分区</option>
+              <option value="fine">细分色块</option>
+            </select>
+          </header>
+          <div class="region-source-view">
+            <div class="region-scroll-area">
+              <div class="region-sheet">
+                <img alt="" draggable="false" />
+                <canvas
+                  class="region-colors"
+                  tabindex="0"
+                  role="button"
+                  aria-label="原画色块，方向键切换，空格选取"
+                ></canvas>
+                <canvas class="region-picked" aria-hidden="true"></canvas>
+                <canvas class="region-hover" aria-hidden="true"></canvas>
+              </div>
+            </div>
+            <div class="region-loading" role="status">
+              <span>正在分析原画分区…</span><button type="button" data-region-retry hidden>重试</button>
+            </div>
+          </div>
+          <div class="region-pane-foot">
+            <label class="region-opacity"
+              >蒙版<input type="range" min="0" max="85" value="48" aria-label="蒙版不透明度" /><output
+                >48%</output
+              ></label
+            >
+            <div class="region-zoom">
+              <button type="button" data-zoom="out" aria-label="缩小原画"><i data-icon="minus"></i></button
+              ><button type="button" data-zoom="fit" title="适应窗口">100%</button
+              ><button type="button" data-zoom="in" aria-label="放大原画"><i data-icon="plus"></i></button>
+            </div>
+          </div>
+        </section>
+        <section class="region-pane" aria-labelledby="region-preview-heading">
+          <header class="region-pane-bar">
+            <h2 id="region-preview-heading">部件预览</h2>
+            <button type="button" class="region-complete" data-complete-structure
+              title="使用 Gemini 账户额度补全当前部件" disabled>Nano Banana 补全结构</button>
+          </header>
+          <div class="region-result-view">
+            <canvas class="region-result" aria-label="当前选区的透明部件预览" hidden></canvas>
+            <div class="region-empty">
+              <i data-icon="stack"></i><span>点选左侧色块<br />在这里预览部件</span>
+            </div>
+          </div>
+          <div class="region-pane-foot region-pick-info">
+            <div class="region-readout" role="status">
+              <span class="region-selection-count">尚未选择色块</span>
+              <span class="region-fill-state"></span>
+            </div>
+            <span class="region-dimensions"></span>
+            <div class="region-preview-modes" role="group" aria-label="部件预览方式" hidden>
+              <button type="button" data-preview-mode="original" aria-pressed="true">原始选区</button>
+              <button type="button" data-preview-mode="complete" aria-pressed="false">补全结果</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <footer class="region-bottom">
+        <p>点色块加入选区，再点一次移除。</p>
+        <div class="region-fields">
+          <label class="region-target" hidden
+            >提取到<select data-selection-field="link" aria-label="提取到"></select
+          ></label>
+          <label class="region-name"
+            >部件名称<input data-selection-field="name" maxlength="60" autocomplete="off"
+          /></label>
+        </div>
+      </footer>
+    </template>
+    <dialog id="dialog"><div id="dialog-content"></div></dialog>
+    <div id="toast" role="status"></div>
+    <input id="project-file" type="file" accept=".formlab,.json" hidden />
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>

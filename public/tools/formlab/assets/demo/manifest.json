@@ -1,0 +1,230 @@
+{
+  "width": 768,
+  "height": 768,
+  "groupIds": {
+    "body": {
+      "id": 1,
+      "name": "主机装甲"
+    },
+    "optics": {
+      "id": 2,
+      "name": "光学传感器"
+    },
+    "pack": {
+      "id": 3,
+      "name": "动力背包"
+    },
+    "legs": {
+      "id": 4,
+      "name": "行走机构"
+    },
+    "feet": {
+      "id": 5,
+      "name": "足部总成"
+    },
+    "antenna": {
+      "id": 6,
+      "name": "通讯天线"
+    }
+  },
+  "views": {
+    "concept": {
+      "image": "concept.png",
+      "mask": "masks/concept.png",
+      "bounds": {
+        "body": [
+          185,
+          122,
+          554,
+          432
+        ],
+        "optics": [
+          204,
+          221,
+          388,
+          373
+        ],
+        "pack": [
+          392,
+          130,
+          631,
+          394
+        ],
+        "legs": [
+          165,
+          392,
+          593,
+          677
+        ],
+        "feet": [
+          133,
+          616,
+          607,
+          754
+        ],
+        "antenna": [
+          278,
+          16,
+          475,
+          175
+        ]
+      }
+    },
+    "front": {
+      "image": "front.png",
+      "mask": "masks/front.png",
+      "bounds": {
+        "body": [
+          197,
+          133,
+          555,
+          396
+        ],
+        "optics": [
+          261,
+          183,
+          469,
+          337
+        ],
+        "pack": [
+          163,
+          187,
+          616,
+          393
+        ],
+        "legs": [
+          158,
+          392,
+          593,
+          669
+        ],
+        "feet": [
+          151,
+          666,
+          601,
+          718
+        ],
+        "antenna": [
+          249,
+          23,
+          459,
+          144
+        ]
+      }
+    },
+    "right": {
+      "image": "right.png",
+      "mask": "masks/right.png",
+      "bounds": {
+        "body": [
+          242,
+          133,
+          510,
+          396
+        ],
+        "optics": [
+          185,
+          183,
+          255,
+          337
+        ],
+        "pack": [
+          378,
+          160,
+          558,
+          393
+        ],
+        "legs": [
+          305,
+          387,
+          490,
+          669
+        ],
+        "feet": [
+          279,
+          666,
+          493,
+          718
+        ],
+        "antenna": [
+          343,
+          23,
+          452,
+          147
+        ]
+      }
+    },
+    "back": {
+      "image": "back.png",
+      "mask": "masks/back.png",
+      "bounds": {
+        "body": [
+          225,
+          133,
+          560,
+          396
+        ],
+        "pack": [
+          152,
+          160,
+          605,
+          393
+        ],
+        "legs": [
+          175,
+          386,
+          610,
+          669
+        ],
+        "feet": [
+          167,
+          668,
+          617,
+          718
+        ],
+        "antenna": [
+          309,
+          23,
+          519,
+          149
+        ]
+      }
+    }
+  },
+  "model": {
+    "file": "robot.glb",
+    "triangles": 112531,
+    "parts": {
+      "antenna": {
+        "triangles": 7412,
+        "uv": true
+      },
+      "body": {
+        "triangles": 18381,
+        "uv": true
+      },
+      "feet": {
+        "triangles": 8552,
+        "uv": true
+      },
+      "legs": {
+        "triangles": 43576,
+        "uv": true
+      },
+      "optics": {
+        "triangles": 22552,
+        "uv": true
+      },
+      "pack": {
+        "triangles": 12058,
+        "uv": true
+      }
+    },
+    "textures": 0,
+    "materials": 17
+  },
+  "line": {
+    "image": "line.png",
+    "view": "concept"
+  }
+}

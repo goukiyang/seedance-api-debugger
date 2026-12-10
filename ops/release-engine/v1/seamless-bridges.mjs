@@ -867,4 +867,16 @@ export default {
     "previous": "3f1e0cb75ca1bcd3a3282e5bd36b1a8fea4acbf4038b75b30205935d273e979e",
     "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
   },
+  "src/lib/navigation.ts": {
+    "previous": "10fcefcff0ded3fa4ec08474f7465ee4a5cca82d30afc2844189837a87337fa7",
+    "current": "6d24cdf36ebc8cb64d4aafe769a3b1326f30f7a1f9b56ff60751d5273b3fce45"
+  },
+  "src/lib/tools/formlab/api.mjs": {
+    "previous": null,
+    "current": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8"
+  },
+  "src/app/api/tools/formlab/[action]/route.ts": {
+    "previous": null,
+    "current": "110e87e7f42b16fd771ecd96ba2efb7d5f230d548b5347c521b5c96145989fc0"
+  },
 };

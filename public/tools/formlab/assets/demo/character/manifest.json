@@ -1,0 +1,105 @@
+{
+  "title": "山行绘图师",
+  "width": 396,
+  "height": 912,
+  "parts": [
+    {
+      "code": 1,
+      "key": "head",
+      "name": "头部与发髻",
+      "position": "头部",
+      "description": "面部、束起的头发和发簪。"
+    },
+    {
+      "code": 2,
+      "key": "scarf",
+      "name": "围巾",
+      "position": "颈部",
+      "description": "朱红色围巾，含颈后垂下的巾尾。"
+    },
+    {
+      "code": 3,
+      "key": "jacket",
+      "name": "短外套",
+      "position": "上身",
+      "description": "带浅色滚边的青绿色短外套。"
+    },
+    {
+      "code": 4,
+      "key": "tunic",
+      "name": "内衫",
+      "position": "上身与腰部",
+      "description": "外套内的米白色衣身、下摆和袖口。"
+    },
+    {
+      "code": 5,
+      "key": "satchel",
+      "name": "斜挎包",
+      "position": "右髋与肩部",
+      "description": "装地图的棕色皮包，含肩带和搭扣。"
+    },
+    {
+      "code": 6,
+      "key": "trousers",
+      "name": "长裤",
+      "position": "腿部",
+      "description": "深蓝色长裤，裤脚束进短靴。"
+    },
+    {
+      "code": 7,
+      "key": "boots",
+      "name": "短靴",
+      "position": "脚部",
+      "description": "包住脚踝的两只棕色皮靴。"
+    },
+    {
+      "code": 8,
+      "key": "arms",
+      "name": "前臂与手",
+      "position": "袖口下方",
+      "description": "露出袖口的前臂、手掌和手指。"
+    }
+  ],
+  "visible": {
+    "concept": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "front": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "right": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "back": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  }
+}
