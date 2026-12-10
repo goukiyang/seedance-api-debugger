@@ -4,19 +4,26 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { AuthError, getSession, type SessionUser } from '@/lib/auth/session';
-import { prisma } from '@/lib/prisma';
-import { WorkError, type WorkOperationReceipt } from './types';
+import { prisma, retrySqliteBusy } from '@/lib/prisma';
+import { WorkError, type EndedWorkOperation, type WorkOperationReceipt } from './types';
 import { canUseWorksPreview } from './rollout.server';
 
 export type WorkOperationValue = string | number | boolean | null | string[];
 export type WorkOperationResult = Record<string, WorkOperationValue>;
-export type WorkOperationRead = WorkOperationReceipt | {
+export type WorkOperationRead = WorkOperationReceipt | EndedWorkOperation | {
   requestId: string;
   state: 'unknown';
   result: null;
 };
 
 const requestPattern = /^[A-Za-z0-9_-]{8,100}$/;
+// Successful operations always carry a SHA-256 fingerprint. Older writers also
+// reject this reserved value before reaching their business mutation.
+const endedFingerprint = 'work-operation-ended-v1';
+
+export function endedWorkOperation(requestId: string, fingerprint: string): EndedWorkOperation | null {
+  return fingerprint === endedFingerprint ? { requestId, state: 'ended', result: null } : null;
+}
 
 export function assertWorkRequestId(value: unknown): asserts value is string {
   if (typeof value !== 'string' || !requestPattern.test(value)) {
@@ -124,6 +131,9 @@ export async function runWorkOperation<T extends WorkOperationResult>(
       where: { owner_id_request_id: { owner_id: actor.id, request_id: requestId } },
     });
     if (previous) {
+      if (endedWorkOperation(requestId, previous.fingerprint)) {
+        throw new WorkError('此原操作已结束', 409, 'WORK_OPERATION_ENDED');
+      }
       if (previous.fingerprint !== fingerprint) {
         throw new WorkError('同一请求编号的操作内容不一致，请查询原请求结果', 409, 'WORK_OPERATION_CONFLICT');
       }
@@ -143,6 +153,36 @@ export async function runWorkOperation<T extends WorkOperationResult>(
   }, { timeout: 15000 });
 }
 
+export async function endWorkOperation(user: SessionUser, requestId: unknown, input: { viewerId?: unknown; workId?: unknown }): Promise<WorkOperationReceipt | EndedWorkOperation> {
+  assertWorkViewer(user, input.viewerId);
+  assertWorkRequestId(requestId);
+  const workId = input.workId;
+  if (typeof workId !== 'string' || !/^[a-zA-Z0-9_:-]{1,180}$/.test(workId)) throw new WorkError('作品编号无效');
+
+  // Prisma SQLite transactions use BEGIN IMMEDIATE. This decision and the
+  // writer's receipt check compete for the same database write lock.
+  return retrySqliteBusy(() => prisma.$transaction(async tx => {
+    const actor = await freshWorkActor(tx, user.id);
+    const previous = await tx.workOperation.findUnique({
+      where: { owner_id_request_id: { owner_id: actor.id, request_id: requestId } },
+    });
+    if (previous) {
+      const result = parseResult(previous.result_json);
+      if (result.workId !== workId) throw new WorkError('原操作与当前作品不一致，请核对原回执', 409, 'WORK_OPERATION_CONFLICT');
+      return endedWorkOperation(requestId, previous.fingerprint) ?? { requestId, state: 'committed', result };
+    }
+    const work = await tx.work.findFirst({ where: { id: workId, author_id: actor.id }, select: { id: true } });
+    if (!work) throw new WorkError('只能结束本人作品的原操作', 404, 'WORK_OPERATION_TARGET_UNAVAILABLE');
+    await tx.workOperation.create({ data: {
+      owner_id: actor.id,
+      request_id: requestId,
+      fingerprint: endedFingerprint,
+      result_json: JSON.stringify({ kind: 'operation-ended', workId }),
+    } });
+    return { requestId, state: 'ended', result: null };
+  }, { timeout: 15000 }));
+}
+
 export async function readWorkOperation(user: SessionUser, requestIdValue: unknown): Promise<WorkOperationRead> {
   assertWorkRequestId(requestIdValue);
   const requestId = requestIdValue;
@@ -150,10 +190,10 @@ export async function readWorkOperation(user: SessionUser, requestIdValue: unkno
     const actor = await freshWorkActor(tx, user.id);
     const operation = await tx.workOperation.findUnique({
       where: { owner_id_request_id: { owner_id: actor.id, request_id: requestId } },
-      select: { result_json: true },
+      select: { fingerprint: true, result_json: true },
     });
     return operation
-      ? { requestId, state: 'committed' as const, result: parseResult(operation.result_json) }
+      ? endedWorkOperation(requestId, operation.fingerprint) ?? { requestId, state: 'committed' as const, result: parseResult(operation.result_json) }
       : { requestId, state: 'unknown' as const, result: null };
   }, { timeout: 15000 });
 }

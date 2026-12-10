@@ -15,6 +15,33 @@ export type VideoDeliveryStage = {
   previewAvailable: boolean;
 };
 
+export type PrivateApiVideoDelivery =
+  | { state: 'ready'; playUrl: string; downloadUrl: string }
+  | { state: 'preparing' | 'failed' | 'unavailable' };
+
+export function privateApiVideoDeliveryForTask(
+  task: Pick<VideoDeliveryStageTask, 'local_status' | 'delivery_status'> & { id: string },
+  verifiedOriginal: boolean,
+): PrivateApiVideoDelivery {
+  if (task.local_status !== 'succeeded') return { state: 'unavailable' };
+  if (verifiedOriginal) {
+    const id = encodeURIComponent(task.id);
+    return { state: 'ready', playUrl: `/api/video/play/${id}`, downloadUrl: `/api/video/download/${id}` };
+  }
+  if (task.delivery_status === 'pending' || task.delivery_status === 'running') return { state: 'preparing' };
+  if (task.delivery_status === 'failed' || task.delivery_status === 'succeeded') return { state: 'failed' };
+  return { state: 'unavailable' };
+}
+
+export function videoDetailDeliveryPending(task: VideoDeliveryStageTask & {
+  private_api_delivery?: PrivateApiVideoDelivery;
+  public_video_storage_provider?: string | null;
+}) {
+  if (task.source_type === 'customer_api') return task.private_api_delivery?.state === 'preparing';
+  return task.local_status === 'succeeded' && !task.public_video_url
+    && Boolean(task.local_video_path || task.result_video_url) && !task.public_video_storage_provider;
+}
+
 const H3_INTERNAL_OUTPUT_SCHEME = 'h3-internal-output://';
 
 function isInternalOnlyResultUrl(value: string | null | undefined) {

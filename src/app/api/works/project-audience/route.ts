@@ -4,7 +4,7 @@ import { getSession } from '@/lib/auth/session';
 import { mutateProjectWorkAudience, projectAudienceReceipt, projectBackfillCandidates } from '@/lib/works/project-audience';
 import { getProjectAccess } from '@/lib/projects/permissions';
 import { WorkError } from '@/lib/works/types';
-import { workApiUser } from '@/lib/works/operations';
+import { endedWorkOperation, workApiUser } from '@/lib/works/operations';
 import { worksSchemaReady } from '@/lib/works/source-policy';
 import { canUseWorksPreview } from '@/lib/works/rollout.server';
 
@@ -26,6 +26,8 @@ export async function GET(request: NextRequest) {
     if (requestId) {
       if (!uuid(requestId)) throw new WorkError('操作编号无效');
       const receipt = await prisma.workOperation.findUnique({ where: { owner_id_request_id: { owner_id: user.id, request_id: requestId.toLowerCase() } } });
+      const ended = receipt && endedWorkOperation(requestId.toLowerCase(), receipt.fingerprint);
+      if (ended) return NextResponse.json({ viewerId: user.id, operation: ended }, { headers });
       const result = receipt ? JSON.parse(receipt.result_json) : null;
       if (result && result.action !== 'project-audience') throw new WorkError('原操作编号用于其他内容', 409, 'WORKS_OPERATION_CONFLICT');
       return NextResponse.json({ viewerId: user.id, operation: receipt ? projectAudienceReceipt(requestId.toLowerCase(), receipt.result_json) : null }, { headers });

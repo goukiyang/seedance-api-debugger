@@ -11,6 +11,8 @@ import { isVideoDeliveryFastPathTask, withoutDeliveryCallback } from '@/lib/vide
 import { isFailedSeedanceVideoExtensionRatioTask, VIDEO_EXTENSION_RATIO_REQUIRED, visibleProviderErrorMessage } from '@/lib/provider/error-message';
 import { publicVideoTaskPricing } from '@/lib/pricing/video';
 import { getVideoTaskStatusByClientRequestId } from '@/lib/provider/jimeng';
+import { apiOutputFile } from '@/lib/customer-api/output';
+import { privateApiVideoDeliveryForTask } from '@/lib/video/delivery-status';
 import { isPrivateMultiviewTask, privateMultiviewFailure, projectPrivateMultiviewTask, type TaskProtectionSource } from '@/lib/video/multiview-task-privacy';
 import { hasVideoPromptGroups } from '@/lib/video/prompt-groups';
 import {
@@ -20,8 +22,10 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-function serializeTaskIdentity<T extends {
+async function serializeTaskIdentity<T extends {
   id: string;
+  source_type?: string | null;
+  delivery_status?: string | null;
   owner?: unknown;
   user?: unknown;
   public_video_url?: string | null;
@@ -35,7 +39,7 @@ function serializeTaskIdentity<T extends {
   local_status?: string | null;
 } & TaskProtectionSource>(task: T) {
   const extensionRatioFailure = isFailedSeedanceVideoExtensionRatioTask(task);
-  return projectPrivateMultiviewTask({
+  const projected = projectPrivateMultiviewTask({
     ...withoutDeliveryCallback(publicVideoTaskPricing(task)),
     owner: task.owner || task.user || null,
     submitted_user: task.user || null,
@@ -46,6 +50,18 @@ function serializeTaskIdentity<T extends {
     ...taskThumbnailProjection(task as T & TaskThumbnailProjectionSource),
     ...videoDeliveryProjection(task),
   });
+  if (task.source_type !== 'customer_api') return projected;
+  const verified = task.local_status === 'succeeded' && Boolean(await apiOutputFile(task.id).catch(() => null));
+  return {
+    ...projected,
+    public_video_url: null,
+    local_video_path: null,
+    result_video_url: null,
+    result_last_frame_url: null,
+    private_api_delivery: privateApiVideoDeliveryForTask({
+      id: task.id, local_status: task.local_status ?? null, delivery_status: task.delivery_status,
+    }, verified),
+  };
 }
 
 export async function GET(
@@ -126,13 +142,13 @@ export async function GET(
                 user: { select: { id: true, name: true, username: true, email: true, avatar_url: true, account_type: true } },
               },
             });
-            if (recoveredTask) return NextResponse.json(serializeTaskIdentity(recoveredTask), { headers: { 'Cache-Control': 'private, no-store' } });
+            if (recoveredTask) return NextResponse.json(await serializeTaskIdentity(recoveredTask), { headers: { 'Cache-Control': 'private, no-store' } });
           }
         } catch {
           // Provider 查询失败时保留 submitted，下一次轮询继续按 clientRequestId 恢复。
         }
       }
-      return NextResponse.json(serializeTaskIdentity(task), { headers: { 'Cache-Control': 'private, no-store' } });
+      return NextResponse.json(await serializeTaskIdentity(task), { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     const fastPathDelivery = isVideoDeliveryFastPathTask(task);
@@ -182,13 +198,13 @@ export async function GET(
     }
 
     if (finalizeResult.providerError) {
-      return NextResponse.json(serializeTaskIdentity({
+      return NextResponse.json(await serializeTaskIdentity({
         ...responseTask,
         error_message: visibleProviderErrorMessage(responseTask.error_message || finalizeResult.providerError),
       }), { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
-    return NextResponse.json(serializeTaskIdentity(responseTask), { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json(await serializeTaskIdentity(responseTask), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: '权限不足', message: error.message }, { status: error.status });
