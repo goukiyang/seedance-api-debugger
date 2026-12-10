@@ -10,14 +10,21 @@ const seed = path.join(root, 'schema.sqlite');
 const env = { ...process.env, MODEL3D_DRY_RUN_ONLY: '1', NEXT_TELEMETRY_DISABLED: '1',
   DATABASE_URL: `file:${seed}`, MODEL3D_RUNNER_TOKEN: randomBytes(36).toString('hex'),
   SESSION_SECRET: randomBytes(36).toString('hex'), MODEL3D_STORAGE_ROOT: path.join(root, 'models') };
-function run(args, overrides = {}) {
-  const result = spawnSync(process.execPath, args, { env: { ...env, ...overrides }, stdio: 'inherit' });
+function run(args, overrides = {}, options = {}) {
+  const result = spawnSync(process.execPath, args, {
+    env: { ...env, ...overrides }, stdio: 'inherit', encoding: 'utf8', ...options,
+  });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Test command failed: ${args.join(' ')} (${result.status ?? result.signal})`);
+  return result.stdout;
 }
 try {
   fs.writeFileSync(seed, '', { mode: 0o600 });
-  run(['node_modules/prisma/build/index.js', 'db', 'push', '--skip-generate', '--schema', 'prisma/schema.prisma']);
+  const schemaSql = run(['node_modules/prisma/build/index.js', 'migrate', 'diff', '--from-empty',
+    '--to-schema-datamodel', 'prisma/schema.prisma', '--script'], {}, { stdio: ['ignore', 'pipe', 'inherit'] });
+  run(['node_modules/prisma/build/index.js', 'db', 'execute', '--stdin', '--schema', 'prisma/schema.prisma'], {}, {
+    input: `BEGIN;\n${schemaSql}\nCOMMIT;`, stdio: ['pipe', 'inherit', 'inherit'],
+  });
   const base = path.join(root, 'model3d-local-base.db');
   const closure = path.join(root, 'model3d-local-closure.db');
   fs.copyFileSync(seed, base); fs.copyFileSync(seed, closure);
