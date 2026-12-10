@@ -22,7 +22,7 @@ export default function FormLabFrame() {
       if (typeof data?.requestId !== 'string') return;
       if (data.type === 'sd2-formlab-pick') setPick({ requestId: data.requestId, multiple: data.multiple === true });
       if (data.type === 'sd2-formlab-upload') {
-        const files = (Array.isArray(data.files) ? data.files : []).filter((file: unknown): file is File => file instanceof File);
+        const files: File[] = (Array.isArray(data.files) ? data.files : []).filter((file: unknown): file is File => file instanceof File);
         try {
           if (!files.length || files.some(file => !IMAGE_TYPES.has(file.type))) throw new Error('支持 PNG、JPEG 和 WebP 图片');
           for (const file of files) await uploadFileAsAsset(file);
