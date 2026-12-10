@@ -18,7 +18,7 @@ import { createApiAssetFolder, listApiAssetFolders, parseApiFolderId, renameApiA
 import { PAID_GENERATION_INTENT_HEADER, PAID_GENERATION_INTENT_USER_AUTHORIZED, PAID_GENERATION_REASON_HEADER } from '@/lib/tasks/paid-generation-guard';
 import { createImageQuote, imageContentFile, originalImageRequest, ownImageRequest, projectImageRequest, submitImageTask } from '@/lib/customer-api/images';
 
-const BOTH = ['video', 'image'] as const;
+const BOTH = ['video', 'image', 'model3d'] as const;
 const IMAGE = ['image'] as const;
 
 export const dynamic = 'force-dynamic';

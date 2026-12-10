@@ -8,9 +8,43 @@ function customerApiBaseUrl() {
 }
 
 export function customerApiContract() {
-  return { ...contract, servers: [{ url: customerApiBaseUrl() }] };
+  return { ...contract, servers: [{ url: customerApiBaseUrl() }], paths: { ...contract.paths, ...model3dPaths } };
 }
 
 export function customerApiTaskUrl(product: 'video' | 'images', id: string) {
   return `${customerApiBaseUrl()}/${product}/tasks/${encodeURIComponent(id)}`;
 }
+
+const model3dPaths = Object.fromEntries([
+  ['get', '/3d/models', '3D 参数目录'], ['post', '/3d/quotes', '3D 报价（10 分钟）'],
+  ['post', '/3d/tasks', '用 quoteId 创建；Idempotency-Key 必填'], ['get', '/3d/requests/{id}', '查本人原请求'],
+  ['get', '/3d/tasks/{id}', '查本人任务、实际 Tripo 积分与站内扣点'],
+  ['get', '/3d/tasks/{id}/files/{format}', '下载本人 GLB'], ['post', '/3d/tasks/{id}/cancel', '取消未领取任务并全退'],
+].map(([method, path, summary]) => [path, { [method]: { summary, security: [{ bearerAuth: [] }],
+  ...(path.includes('{id}') ? { parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+    ...(path.includes('{format}') ? [{ name: 'format', in: 'path', required: true, schema: { type: 'string', enum: ['glb'] } }] : [])] } : {}),
+  ...(method === 'post' && path === '/3d/tasks' ? { parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } }],
+    requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['quoteId'], properties: { quoteId: { type: 'string' } } } } } } } : {}),
+  ...(path === '/3d/quotes' ? { requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['args'], additionalProperties: false, properties: {
+      tool: { type: 'string', enum: ['tripo_text_to_3d', 'tripo_image_to_3d'] },
+      args: { type: 'object', description: '型号和枚举见 GET /3d/models；文字输入必填 prompt，图片输入不带 prompt。', properties: {
+        prompt: { type: 'string', minLength: 1, maxLength: 4000 }, model_type: { type: 'string', enum: ['hd', 'smart_mesh'] },
+        ai_model: { type: 'string' }, texture: { type: 'boolean' }, texture_quality: { type: 'string', enum: ['2K', '4K', '8K'] },
+        part_generation: { type: 'boolean', description: '与纹理生成互斥' }, part_precision: { type: 'string', description: '仅分部件启用时可设置' },
+        ultra_geometry: { type: 'boolean', description: '仅 H3.5/H3.1' }, ai_enhance: { type: 'boolean', description: '仅图片' },
+        t_pose: { type: 'boolean', description: '仅文字高精度' }, pbr: { type: 'boolean' }, delight: { type: 'boolean' },
+        quantity: { type: 'integer', enum: [1], description: '当前每单只交付一个模型，P1.0 不传此项' },
+        topology: { type: 'string', enum: ['quad', 'triangle'] }, face_limit: { type: 'integer', minimum: 500, maximum: 5000000, description: '智能网格最高 25000' },
+      } },
+      image_asset_id: { type: 'string', description: '本人有效图片 Asset 或 ApiAsset ID，图片输入三种方式选一' },
+      image_asset_ids: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string' }, description: '当前仅单成品，不支持多图批量' },
+      view_asset_ids: { type: 'object', required: ['front', 'left', 'right', 'back'], additionalProperties: false,
+        properties: { front: { type: 'string' }, left: { type: 'string' }, right: { type: 'string' }, back: { type: 'string' } } },
+      dryRun: { type: 'boolean', default: false, description: 'true 只演练读价、实扣为零；false 创建后会生成并扣费' },
+      maxTripoCredits: { type: 'integer', minimum: 1, maximum: 3000, description: '必须覆盖估算，按此上限预留；以回报实际费用结算' },
+    } },
+    example: { tool: 'tripo_text_to_3d', args: { model_type: 'hd', ai_model: 'H3.5', prompt: 'a ceramic teapot', texture_quality: '2K' }, dryRun: true, maxTripoCredits: 60 } } } } } : {}),
+  responses: { '200': { description: '成功；报价含 quoteId/points/frozenPoints/expiresAt，任务含 status/chargedPoints/refundedPoints' },
+    ...(path === '/3d/tasks' ? { '202': { description: '已持久保存并预留；按原号查询，不重发' } } : {}),
+    '401': { description: '需要有效成员 Key' }, '403': { description: '成员未获 3D 权限或输入失权' },
+    '409': { description: '报价、租约或原操作冲突；核对原请求' }, '503': { description: '3D 迁移或换算率尚未就绪' } } } }]));

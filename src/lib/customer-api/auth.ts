@@ -8,28 +8,30 @@ import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, MemberApiRenewalError } from './member-api-renewal';
 
 /** Token prefixes identify issued credentials. Internal product access follows the account's approvals. */
-export const API_PRODUCTS = ['video', 'image'] as const;
+export const API_PRODUCTS = ['video', 'image', 'model3d'] as const;
 export type ApiProduct = typeof API_PRODUCTS[number];
 export const API_SCOPES = ['models:read', 'assets:write', 'video:write', 'video:read', 'content:read', 'usage:read'] as const;
 export const IMAGE_API_SCOPES = ['models:read', 'assets:write', 'image:write', 'image:read', 'content:read', 'usage:read'] as const;
-export type ApiScope = typeof API_SCOPES[number] | typeof IMAGE_API_SCOPES[number];
-export const API_PRODUCT_LABELS: Record<ApiProduct, string> = { video: '视频', image: '图片' };
-const TOKEN_PREFIX: Record<ApiProduct, string> = { video: 'sd2_live_', image: 'sd2_img_' };
-export function apiProductScopes(product: ApiProduct): readonly ApiScope[] { return product === 'image' ? IMAGE_API_SCOPES : API_SCOPES; }
+export const MODEL3D_API_SCOPES = ['models:read', 'assets:write', 'model3d:write', 'model3d:read', 'content:read', 'usage:read'] as const;
+export type ApiScope = typeof API_SCOPES[number] | typeof IMAGE_API_SCOPES[number] | typeof MODEL3D_API_SCOPES[number];
+export const API_PRODUCT_LABELS: Record<ApiProduct, string> = { video: '视频', image: '图片', model3d: '3D' };
+const TOKEN_PREFIX: Record<ApiProduct, string> = { video: 'sd2_live_', image: 'sd2_img_', model3d: 'sd2_3d_' };
+export function apiProductScopes(product: ApiProduct): readonly ApiScope[] { return product === 'model3d' ? MODEL3D_API_SCOPES : product === 'image' ? IMAGE_API_SCOPES : API_SCOPES; }
 export function isApiProduct(value: unknown): value is ApiProduct { return typeof value === 'string' && (API_PRODUCTS as readonly string[]).includes(value); }
 export type ApiTx = Prisma.TransactionClient;
 export const MEMBER_API_APPROVAL = 'member_api_access';
+export const MEMBER_MODEL3D_API_APPROVAL = 'member_3d_api_access';
 export const CUSTOMER_API_REQUEST_PREFIX = 'customer-api:';
 
 /** Approval scope records the product; records written before products existed are video approvals. */
 export function memberApiApprovalProduct(scopeJson: string | null | undefined): ApiProduct {
-  try { const value = JSON.parse(scopeJson || '{}'); return value?.product === 'image' ? 'image' : 'video'; }
+  try { const value = JSON.parse(scopeJson || '{}'); return value?.product === 'model3d' ? 'model3d' : value?.product === 'image' ? 'image' : 'video'; }
   catch { return 'video'; }
 }
 
 export async function memberApiApproval(tx: ApiTx, userId: string, product: ApiProduct = 'video') {
   const rows = await tx.approvalRecord.findMany({
-    where: { requester_user_id: userId, type: MEMBER_API_APPROVAL },
+    where: { requester_user_id: userId, type: product === 'model3d' ? MEMBER_MODEL3D_API_APPROVAL : MEMBER_API_APPROVAL },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     select: { id: true, status: true, effect_status: true, decision_reason: true, scope_json: true },
   });
@@ -41,7 +43,7 @@ export async function memberApiApproval(tx: ApiTx, userId: string, product: ApiP
 
 export async function apiOwnerCanRead(tx: ApiTx, owner: Pick<User, 'id' | 'status' | 'role' | 'account_type' | 'expires_at'>, product: ApiProduct = 'video') {
   if (owner.status !== 'active' || (owner.expires_at && owner.expires_at <= new Date())) return false;
-  if (owner.account_type === 'external') return owner.role === 'user';
+  if (owner.account_type === 'external') return product !== 'model3d' && owner.role === 'user';
   if (!isInternalApiAccount(owner)) return false;
   const approval = await memberApiApproval(tx, owner.id, product);
   return approval?.status === 'approved' && approval.effect_status === 'applied';

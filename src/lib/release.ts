@@ -1,9 +1,11 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '作品广场：API 视频补上封面',
+  title: '成员 3D API 开放演练接入',
   outline: [
-    '通过对外 API 生成的视频，在作品广场里会陆续补上封面'
+    '在个人页申请 3D API，沿用账号现有 Key',
+    '3D 作品支持私有预览和 GLB 下载',
+    '当前只开放演练，实际收费暂未启用'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

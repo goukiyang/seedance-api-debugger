@@ -1,6 +1,6 @@
 {
   "name": "video-api-debugger",
-  "version": "0.158.0",
+  "version": "0.159.0",
   "private": true,
   "scripts": {
     "dev": "NEXT_DIST_DIR=.next-dev next dev",
@@ -31,7 +31,8 @@
     "video:finalize-pending": "tsx scripts/finalize-pending-videos.ts",
     "video:deliver-public": "tsx scripts/process-video-delivery-jobs.ts",
     "video:delivery-metrics": "tsx scripts/video-delivery-metrics.ts",
-    "video:delivery-backfill": "tsx scripts/backfill-public-video-delivery.ts"
+    "video:delivery-backfill": "tsx scripts/backfill-public-video-delivery.ts",
+    "test": "node scripts/model3d-npm-test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",
@@ -39,6 +40,7 @@
     "@dnd-kit/utilities": "3.2.2",
     "@aws-sdk/client-s3": "^3.1041.0",
     "@aws-sdk/s3-request-presigner": "^3.1041.0",
+    "@google/model-viewer": "4.4.0",
     "@prisma/client": "^5.16.1",
     "@radix-ui/react-context-menu": "2.4.1",
     "@volcengine/tos-sdk": "^2.9.1",

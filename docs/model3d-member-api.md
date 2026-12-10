@@ -1,0 +1,74 @@
+# 成员 3D API
+
+实现基线：0.156.15 / 9821d6fa；B 方案。仅内部成员申请、原飞书审批、同账号唯一 Key；3D 任务与实际费用归本人。状态和证据以 [MODEL3D-API01 原工单](../tasks/todo/2026-12-10-model3d-member-api.md) 为准。
+
+## Agent 调用
+
+所有成员接口使用 `Authorization: Bearer <本人 Key>`。先申请并获批 `model3d` 能力；已有图片/视频 Key 可继续使用，不领第二把。首次以 3D 领取的前缀为 `sd2_3d_`。
+
+- `GET /api/v1/3d/models`：真实可选参数、当前换算率和本人每日上限。
+- `GET /api/v1/openapi.json`：Key 可读取的接入协议；网页登录可从个人页读取同一协议。
+- 图片沿现有 `/api/v1/assets/uploads` 上传，使用返回的 ApiAsset ID；也支持本人有效的站内图片 Asset ID。不能传任意远程 URL 或他人素材。
+- `POST /api/v1/3d/quotes` 例子如下。演练只读 Tripo 网页设置和价格，不提交生成，站内预留在完成后全退。
+
+```json
+{
+  "tool": "tripo_text_to_3d",
+  "args": {
+    "model_type": "hd",
+    "ai_model": "H3.5",
+    "prompt": "a ceramic teapot",
+    "texture_quality": "2K"
+  },
+  "dryRun": true,
+  "maxTripoCredits": 60
+}
+```
+
+报价含 `quoteId`、`points`（估计）、`frozenPoints`（按授权 Tripo 上限预留）、`expiresAt`（10 分钟）。H3.5 参考价 2K/4K/8K 为 60/70/80；未完全核实的旧高精度组合保守估价，不冒准确报价。实际结算使用任务创建时的换算率快照和 runner 回报。
+
+创建：`POST /api/v1/3d/tasks`，JSON `{"quoteId":"…"}`，另带唯一 `Idempotency-Key`。接受后只保存这个 requestId/taskId，网络结果不明时沿原号查询，不换号重发。同 Key 重放原报价返回原任务，不重复冻结；同原号换报价拒绝。
+
+查询：`GET /api/v1/3d/requests/{requestId}` 或 `/api/v1/3d/tasks/{taskId}`。返回 `status`、`stage`、`reservedPoints`、`chargedPoints`、`refundedPoints`、`tripoCredits`、`dryRun`。`review_required` 表示原受理或费用需核对，预留保持，不能自动重建。
+
+`GET /api/v1/3d/tasks/{id}/files/glb` 下载本人的完整 GLB（支持 Range）。演练没有供应商产物。`POST /api/v1/3d/tasks/{id}/cancel` 仅取消从未领取的排队任务，全退；已领任务只能核对原任务。
+
+图片工具改为 `tripo_image_to_3d`，在 args 外三选一：`image_asset_id`、`image_asset_ids`（当前只接受 1 张）、`view_asset_ids`（front/left/right/back 四项）。参数名和枚举见 models；高精度和智能网格不混用。当前回传合同一次只交付一个 GLB，批量多图和 quantity=2/4 暂不开放；可分别提交独立任务，四视图仍是一个模型。
+
+## Runner 与费用
+
+内部 `/api/internal/model3d-runner/*` 只认单独的 `MODEL3D_RUNNER_TOKEN` Bearer，成员 Key 无权使用。第 3 节协议保持 claim / heartbeat / complete multipart / fail；输入地址绑定当前租约、有效期与 runner token，成员响应不暴露内部地址或租约。
+
+- 租约 10 分钟，重领换 token；同任务租约唯一。
+- 无提交证据失败全退；submitted=true、上游原号、正费用或生成/上传阶段进入待核对并保留冻结。
+- 从未领走且超过 24 小时的任务由既有周期额度 worker 回收退款；它的异常不会中止正常额度工作。
+- 素材变化：未领任务退回；已领任务保留待核对；坏原单不会堵住后续独立任务。
+- GLB 只存私有目录，校验格式与内嵌资源，hash 固定；同事务登记本人私有作品、实际结算及回执。作品库 B 布局支持 3D/API 标识、预览、实际扣点、下载。
+
+`/admin/pricing` 的换算率初始未启用，必须管理员明确保存；默认每日 Tripo 上限 300，可设置成员覆盖。不能在发布时自动采用测试价格。正式 GLB 存储默认 `/data/video-api-debugger/model3d`，也可显式配置 `MODEL3D_STORAGE_ROOT`；目录由服务身份读写，不能当公网静态目录。
+
+## 本机隔离验收与联调
+
+测试服务：`http://127.0.0.1:3337`。私有配置在本任务 worktree 同级 `local-test/environment.json`（0600），含临时 runner token、临时会话密钥与隔离数据库路径。只说位置，不输出配置内容。
+
+- 必须 `MODEL3D_DRY_RUN_ONLY=1`；这同时约束报价和创建，禁止非演练输入。
+- `scripts/model3d-engineering.ts`：第 7 节八项及原号、共用 Key、图片失效接续；仅允许名称含 model3d-local 的隔离 DB。
+- `scripts/model3d-http-smoke.ts`：本机实际 HTTP 验证，生成一个本机演练原任务。
+- `scripts/model3d-local-fixture.ts`：登记本机合成三角形 GLB 和测试会话，供浏览器预览/下载；不调用 Tripo。
+- `scripts/model3d-runner-smoke.mjs`：只读导入现有 sd2-source.mjs，走已有 runnerd 共享队列；断言 taskId 与 dry_run，只演练，不启动第二个 daemon，也不改正式来源配置。
+
+后三项使用 `MODEL3D_LOCAL_TEST_ROOT` 指向上述私有 local-test 目录。配置、测试 Key、会话、DB、日志、GLB 与截图不进 Git。
+
+## 发布前保留事项
+
+新增 SQL 仅建 Model3DTask / Model3DVersion 与六索引。`ops/sd2-model3d-migrate.py` 沿现有 check-schema / migrate-schema 接口，有一致性备份、精确 SQL 哈希、部分冲突拒绝和重复执行检查。现有无感引擎已登记 staged migration / 精确源与依赖桥；不允许未知 schema 或依赖改动。迁移前旧图片/视频读取不依赖新表；回退程序不回数据。
+
+当前只准备 0.159.0 发布包，没有发布或生产迁移授权。VIDEO_DELIVERY_CALLBACK_SECRET 已在 0.157.0 轮换，本次不动；Linux 发布检查使用真实 Linux 环境。异常回报保护已交付候选，实际扣款凭证采集仍未闭环，收费保持关闭。正式换算率、模型目录存储容量和实际回退产物在发布时重新核实。
+
+## 续修：默认演练与实际扣款凭证
+
+默认仅接受 dryRun=true；只有完成实扣凭证采集后，才能显式设置 MODEL3D_DRY_RUN_ONLY=0 开放新收费任务。关闭新收费入口不阻断原请求幂等回查或已受理回写。
+
+内部 heartbeat 可携带 tripoTaskId，保存原号并拒绝换号。complete 新增 costEvidence（source=tripo_task_receipt、taskId、receiptId、credits），必须匹配 tripoTaskId 和 tripoCredits。缺证或错证进入 COST_UNVERIFIED，保留冻结，不按按钮价结算；有效凭证进入原账本 metadata_json，同凭证只结算一次，换凭证拒绝。数据库结构与原迁移不变。
+
+候选来源见[部署说明](../ops/model3d-runner/README.md)。原调度目录保持只读，尚未部署。最新本机入口 http://127.0.0.1:3338，仅演练。
