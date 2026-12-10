@@ -108,3 +108,9 @@ export function assertSingleModelDelivery(input: Model3DInput) {
 }
 export const model3dHash = (input: Model3DInput) => digest(JSON.stringify(input));
 export const sitePoints = (credits: number, rate: number) => Math.round(credits * rate * 10) / 10;
+export type Model3DCostEvidence = {
+  source: 'tripo_task_receipt';
+  taskId: string;
+  receiptId: string;
+  credits: number;
+};

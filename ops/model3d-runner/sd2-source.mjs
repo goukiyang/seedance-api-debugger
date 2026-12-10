@@ -1,0 +1,147 @@
+// MODEL3D-API01 candidate, not installed into the read-only runner directory.
+// Original source SHA256: 68e5a7fed188ca6c7a90814192eb6331ff262a55672c80eb66bcbde7be8a5f9c
+// sd2 as a second source of jobs: the daemon claims 3D tasks from sd2 (members' API requests), runs them in the
+// same serial queue as local agents, then uploads the model and reports the real cost.
+// Off unless ~/.sd2-tripo-runner/sd2.json exists: { "baseUrl": "https://sd2.youdooart.com", "runnerId": "mac-gouki" }.
+// The runner token is read from the macOS keychain (service "sd2-model3d-runner-token"), never from a file.
+//
+// Contract with sd2 (POST, JSON, header Authorization: Bearer <runner token>):
+//   /api/internal/model3d-runner/claim      { runnerId }                       -> { task: null | { id, leaseToken, tool, args, maxTripoCredits, dryRun } }
+//   /api/internal/model3d-runner/heartbeat  { taskId, leaseToken, stage }      -> { ok }   (lease is 10 min; we beat every 60 s)
+//   /api/internal/model3d-runner/complete   multipart: meta = JSON { taskId, leaseToken, tripoTaskId, tripoCredits, dryRun, quote? },
+//                                           file = the GLB (absent for dry runs)
+//   /api/internal/model3d-runner/fail       { taskId, leaseToken, reason, submitted, tripoTaskId, tripoCredits }
+// args use the same names as the MCP tools; image inputs come as URLs (image_url / image_urls / view_urls) and are
+// downloaded to a temp folder first.
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const HOME = process.env.TRIPO_RUNNER_HOME || path.join(os.homedir(), '.sd2-tripo-runner');
+const CONFIG = path.join(HOME, 'sd2.json');
+const INBOX = path.join(HOME, 'sd2-inputs');
+
+export async function startSd2Source({ enqueue, findJob, waitJob, tripo }) {
+  let cfg;
+  try { cfg = JSON.parse(await fs.readFile(CONFIG, 'utf8')); } catch { return false; }
+  // TRIPO_SD2_TOKEN is for local tests against a fake sd2 only.
+  const token = process.env.TRIPO_SD2_TOKEN
+    || (await promisify(execFile)('security', ['find-generic-password', '-s', 'sd2-model3d-runner-token', '-w'])).stdout.trim();
+  const post = async (name, body, isForm) => {
+    const r = await fetch(`${cfg.baseUrl}/api/internal/model3d-runner/${name}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, ...(!isForm && { 'content-type': 'application/json' }) },
+      body: isForm ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!r.ok) throw new Error(`sd2 ${name} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    return r.json();
+  };
+
+  // ponytail: one sd2 task in flight at a time (claim waits until the previous model is uploaded). Fine while Tripo
+  // runs jobs one by one anyway; claim several at once if sd2 queues get long.
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const { task } = await post('claim', { runnerId: cfg.runnerId });
+      if (task) await runTask(task);
+    } catch (e) {
+      console.log(new Date().toISOString(), 'sd2 领任务出错', e.message);
+    } finally {
+      busy = false;
+    }
+  }, cfg.pollSec ? cfg.pollSec * 1000 : 15_000);
+
+  async function runTask(t) {
+    let stage = 'queued';
+    let job;
+    let queueAttempted = false;
+    let lastResult;
+    const beat = setInterval(() => post('heartbeat', { taskId: t.id, leaseToken: t.leaseToken, stage, ...(lastResult?.taskId && { tripoTaskId: lastResult.taskId }) }).catch(() => {}), 60_000);
+    const report = { taskId: t.id, leaseToken: t.leaseToken };
+    try {
+      // A re-delivered task we already have a local record for must not be submitted again.
+      job = findJob((j) => j.sd2TaskId === t.id);
+      queueAttempted = !!job;
+      if (job && job.status !== 'queued' && job.status !== 'running' && !t.dryRun) {
+        return await finish(job);
+      }
+      if (!job) {
+        const args = { ...(await localInputs(t)), max_credits: t.maxTripoCredits ?? 100, dry_run: !!t.dryRun };
+        if (args.model_type !== 'smart_mesh' && args.texture !== false) args.texture_quality ??= '2K';
+        queueAttempted = true;
+        job = await enqueue(t.tool, args, 'sd2', { sd2TaskId: t.id });
+      }
+      stage = 'running';
+      job = await waitJob(job.id);
+      await finish(job);
+    } catch (e) {
+      const r = lastResult || findJob((j) => j.sd2TaskId === t.id)?.result;
+      const knownUnsubmitted = r?.submitted === false || r?.dryRun === true;
+      await post('fail', { ...report, reason: e.message,
+        submitted: !!r?.submitted || !!r?.taskId || (queueAttempted && !knownUnsubmitted),
+        tripoTaskId: r?.taskId ?? null, tripoCredits: r?.costEvidence?.credits ?? null }).catch(error => {
+        console.error('sd2 原单回报未送达，保留本地任务等待原号接续', t.id, error.message);
+      });
+    } finally {
+      clearInterval(beat);
+    }
+
+    async function finish(job) {
+      const r = job.result;
+      lastResult = r;
+      if (job.status !== 'done' || !r || (!r.submitted && !r.dryRun)) {
+        return post('fail', { ...report, reason: job.error || r?.refused || job.status, submitted: !!r?.submitted || !!r?.taskId || (!r && queueAttempted), tripoTaskId: r?.taskId ?? null, tripoCredits: r?.costEvidence?.credits ?? null });
+      }
+      if (t.dryRun && !r.dryRun) throw new Error('演练任务返回了非演练结果，停止交付并核对原单');
+      const meta = { ...report, tripoTaskId: r.taskId ?? null,
+        tripoCredits: r.dryRun ? 0 : r.costEvidence?.credits ?? null,
+        dryRun: !!r.dryRun, ...(!r.dryRun && { costEvidence: r.costEvidence ?? null }) };
+      const form = new FormData();
+      if (r.dryRun) {
+        meta.quote = { button: r.button, settings: r.settings };
+      } else {
+        stage = 'generating';
+        // Persist acceptance before the first query/download can fail; periodic heartbeats may be 60s away.
+        await post('heartbeat', { ...report, stage, tripoTaskId: r.taskId });
+        for (let s = await tripo.getTask(r.taskId); s.status !== 'done'; s = await tripo.getTask(r.taskId)) {
+          if (['not_found', 'failed', 'error', 'canceled', 'cancelled'].includes(s.status)) throw new Error(`Tripo 原任务 ${r.taskId} 状态 ${s.status}，需核对`);
+          await new Promise((res) => setTimeout(res, 30_000));
+        }
+        if (!r.costEvidence) throw new Error('缺少绑定上游原号的实际扣款凭证，不按按钮报价结算');
+        stage = 'uploading';
+        const file = await tripo.download(r.taskId, 'GLB');
+        form.append('file', new Blob([await fs.readFile(file.path)], { type: 'model/gltf-binary' }), path.basename(file.path));
+      }
+      form.append('meta', JSON.stringify(meta));
+      return post('complete', form, true);
+    }
+  }
+
+  // sd2 sends image URLs; the browser upload needs local files.
+  async function localInputs(t) {
+    const a = { ...t.args };
+    const dir = path.join(INBOX, t.id);
+    const fetchTo = async (url, name) => {
+      await fs.mkdir(dir, { recursive: true });
+      const r = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(120_000) });
+      if (!r.ok) throw new Error(`取输入图失败 ${r.status}`);
+      const ext = (r.headers.get('content-type') || '').includes('png') ? '.png' : (r.headers.get('content-type') || '').includes('webp') ? '.webp' : '.jpg';
+      const file = path.join(dir, name + ext);
+      await fs.writeFile(file, Buffer.from(await r.arrayBuffer()));
+      return file;
+    };
+    if (a.image_url) a.image = await fetchTo(a.image_url, 'image');
+    if (a.image_urls) a.images = await Promise.all(a.image_urls.map((u, i) => fetchTo(u, `image-${i}`)));
+    if (a.view_urls) a.views = Object.fromEntries(await Promise.all(Object.entries(a.view_urls).map(async ([k, u]) => [k, await fetchTo(u, k)])));
+    delete a.image_url; delete a.image_urls; delete a.view_urls;
+    return a;
+  }
+
+  console.log(new Date().toISOString(), `sd2 任务来源已开启：${cfg.baseUrl}`);
+  return true;
+}
