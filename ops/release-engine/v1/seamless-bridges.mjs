@@ -936,12 +936,12 @@ export default {
     "current": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd"
   },
   "package.json": {
-    "previous": "791034b6c2814523ee8da3fa54a2f07b978d1fc095dc22ef3a21bc230138e478",
-    "current": "02eb135aad0f9cf1c5117c8c5dd17f3ef1afc6ccb6e6876e06c4e3f2a503bb6c"
+    "previous": "869bba82bff7da7edb6982e6c261d94a2e73fbfb30cdc70bf1f36c05555cd6e6",
+    "current": "29ea8ab88bef651b4f39e566782c926f58f3bef75ccd7b00bae5028face2ce56"
   },
   "package-lock.json": {
-    "previous": "e16b0759e005daf9dae67adc8b3b78935c34ec284b9f91aa350cf6ddbdb77622",
-    "current": "497a9263b68ea23f5dc529fcc6a161f38b7743e76df7c92b38cf748a1a41d2fe"
+    "previous": "8cc44b931dc22014e3ddacc398220ddf952aaf0f01a45b913fdd094a33d13fb9",
+    "current": "dfe388423e63b350165bd4bd7680fae3f978f88af111d624c47daa1faaf1ce24"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
