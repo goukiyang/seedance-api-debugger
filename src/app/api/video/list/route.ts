@@ -7,6 +7,9 @@ import { VOLCENGINE_IP_VIDEO_PROVIDER } from '@/lib/provider/volcengine-ip';
 import { getTaskWhereForUser } from '@/lib/projects/permissions';
 import { assertCanViewVideoCard } from '@/lib/video-cards/permissions';
 import { taskThumbnailProjection } from '@/lib/video/task-thumbnail-projection';
+import { readPrivateApiVideoDeliveryPage } from '@/lib/customer-api/output';
+import type { PrivateApiVideoDelivery } from '@/lib/video/delivery-status';
+import { videoDeliveryProjection } from '@/lib/video/delivery-queue';
 import { visibleProviderErrorMessage } from '@/lib/provider/error-message';
 import { projectSelectedMultiviewTask, type TaskProtectionSource } from '@/lib/video/multiview-task-privacy';
 
@@ -14,6 +17,7 @@ export const dynamic = 'force-dynamic';
 
 function serializeTaskListItem<T extends {
   id: string;
+  source_type: string;
   local_status: string | null;
   user_id?: string | null;
   owner_user_id?: string | null;
@@ -23,17 +27,33 @@ function serializeTaskListItem<T extends {
   result_video_url?: string | null;
   result_last_frame_url?: string | null;
   delivery_status?: string | null;
+  error_code?: string | null;
   error_message?: string | null;
-} & TaskProtectionSource>(task: T, currentUserId: string) {
+} & TaskProtectionSource>(task: T, currentUserId: string, progress: boolean, privateDelivery?: PrivateApiVideoDelivery) {
   const ownerId = task.owner_user_id || task.user_id || null;
+  const { source_type, error_code, ...previousFields } = task;
+  const thumbnailSource = progress ? { ...previousFields, source_type } : previousFields;
 
   return projectSelectedMultiviewTask({
-    ...task,
+    ...previousFields,
     can_delete: Boolean(ownerId && ownerId === currentUserId && task.retention_status !== 'admin_hidden'),
     error_message: task.local_status === 'failed'
       ? visibleProviderErrorMessage(task.error_message)
       : task.error_message,
-    ...taskThumbnailProjection(task),
+    ...taskThumbnailProjection(thumbnailSource, privateDelivery),
+    ...(progress ? {
+      ...videoDeliveryProjection(task),
+      error_code,
+      delivery_error: task.delivery_status === 'failed' ? '保存原片失败，请核对原任务' : null,
+    } : {}),
+    ...(privateDelivery ? {
+      local_video_path: null,
+      public_video_url: null,
+      result_video_url: null,
+      result_last_frame_url: null,
+      delivery_error: privateDelivery.state === 'failed' ? '原片暂不可用，请核对原任务' : null,
+      delivery_retryable: privateDelivery.state === 'failed',
+    } : {}),
   });
 }
 
@@ -49,8 +69,10 @@ export async function GET(request: NextRequest) {
     assertInternalOnly(user, '外部账号请使用 IP 任务列表。');
 
     const searchParams = request.nextUrl.searchParams;
+    const progress = searchParams.get('view') === 'generation-progress';
     const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '20');
+    const requestedLimit = parseInt(searchParams.get('limit') || '20');
+    const limit = progress ? Math.min(Math.max(requestedLimit || 12, 1), 12) : requestedLimit;
     const skip = (page - 1) * limit;
     const projectId = searchParams.get('project_id');
     const videoCardId = searchParams.get('video_card_id');
@@ -65,6 +87,9 @@ export async function GET(request: NextRequest) {
       AND: [
         baseWhere,
         { provider: { not: VOLCENGINE_IP_VIDEO_PROVIDER } },
+        ...(progress && user.role !== 'admin' ? [{
+          OR: [{ source_type: { not: 'customer_api' } }, { source_type: 'customer_api', user_id: user.id }],
+        }] : []),
         ...(videoCardId ? [{ video_card_id: videoCardId }] : []),
       ],
     };
@@ -78,6 +103,7 @@ export async function GET(request: NextRequest) {
       take: limit,
       select: {
         id: true,
+        source_type: true,
         source_metadata_json: true,
         provider: true,
         model: true,
@@ -101,6 +127,7 @@ export async function GET(request: NextRequest) {
         result_last_frame_url: true,
         local_video_path: true,
         error_message: true,
+        error_code: true,
         estimated_cost: true,
         actual_cost: true,
         frozen_cost: true,
@@ -142,8 +169,10 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    const privateDeliveries = progress ? await readPrivateApiVideoDeliveryPage(tasks) : undefined;
     return NextResponse.json({
-      tasks: tasks.map((task) => serializeTaskListItem(task, user.id)),
+      tasks: tasks.map(task => serializeTaskListItem(task, user.id, progress, privateDeliveries?.get(task.id))),
+      ...(progress ? { video_progress: true } : {}),
       pagination: {
         page,
         limit,

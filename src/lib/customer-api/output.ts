@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import type { ApiRequest, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { inspectUpload, uploadFileHash, uploadFileVersion } from '@/lib/assets/verified-upload';
 import { apiMediaRoot, privateMediaPath, publishPrivateMedia } from './private-media';
@@ -11,6 +11,13 @@ import { privateApiVideoDeliveryForTask, type VideoDeliveryStageTask } from '@/l
 import { privateFileResponse } from './file-response';
 
 type OutputDb = Pick<Prisma.TransactionClient, 'apiRequest' | 'videoTask'>;
+type OriginalReceipt = Pick<ApiRequest, 'output_bytes' | 'output_sha256' | 'output_version'>;
+type OriginalTask = {
+  id: string;
+  source_type: string;
+  user_id: string | null;
+  local_video_path: string | null;
+};
 
 export async function webApiVideoResponse(request: Request, taskId: string, filename?: string) {
   try {
@@ -25,8 +32,13 @@ export async function webApiVideoResponse(request: Request, taskId: string, file
 export async function apiOutputFile(taskId: string, db: OutputDb = prisma) {
   const receipt = await db.apiRequest.findUnique({ where: { task_id: taskId } });
   if (!receipt?.output_bytes || !receipt.output_sha256 || !receipt.output_version) return null;
-  const task = await db.videoTask.findUnique({ where: { id: taskId }, select: { local_video_path: true, user_id: true, source_type: true } });
-  if (!task?.local_video_path || task.source_type !== 'customer_api' || !task.user_id) return null;
+  const task = await db.videoTask.findUnique({ where: { id: taskId }, select: { id: true, local_video_path: true, user_id: true, source_type: true } });
+  return task && verifyPrivateApiOriginal(task, receipt);
+}
+
+async function verifyPrivateApiOriginal(task: OriginalTask, receipt?: OriginalReceipt) {
+  if (!receipt?.output_bytes || !receipt.output_sha256 || !receipt.output_version
+    || !task.local_video_path || task.source_type !== 'customer_api' || !task.user_id) return null;
   const file = await privateMediaPath(task.local_video_path, digest(task.user_id));
   if (!file || await uploadFileVersion(file) !== receipt.output_version || BigInt((await fs.stat(file)).size) !== receipt.output_bytes) return null;
   return { file, bytes: Number(receipt.output_bytes), sha256: receipt.output_sha256, url: task.local_video_path };
@@ -39,6 +51,27 @@ export async function readPrivateApiVideoDelivery(
   if (task.source_type !== 'customer_api') return undefined;
   const verified = task.local_status === 'succeeded' && Boolean(await apiOutputFile(task.id, db).catch(() => null));
   return privateApiVideoDeliveryForTask({ ...task, local_status: task.local_status ?? null }, verified);
+}
+
+export async function readPrivateApiVideoDeliveryPage(
+  tasks: (OriginalTask & Pick<VideoDeliveryStageTask, 'local_status' | 'delivery_status'>)[],
+  db: OutputDb = prisma,
+) {
+  const privateTasks = tasks.filter(task => task.source_type === 'customer_api');
+  const readyCandidates = privateTasks.filter(task => task.local_status === 'succeeded' && task.local_video_path);
+  const receipts = readyCandidates.length ? await db.apiRequest.findMany({
+    where: { task_id: { in: readyCandidates.map(task => task.id) } },
+    select: { task_id: true, output_bytes: true, output_sha256: true, output_version: true },
+  }) : [];
+  const receiptsByTask = new Map(receipts.map(receipt => [receipt.task_id, receipt]));
+  const verified = new Set<string>();
+  for (let start = 0; start < readyCandidates.length; start += 4) {
+    await Promise.all(readyCandidates.slice(start, start + 4).map(async task => {
+      const original = await verifyPrivateApiOriginal(task, receiptsByTask.get(task.id)).catch(() => null);
+      if (original) verified.add(task.id);
+    }));
+  }
+  return new Map(privateTasks.map(task => [task.id, privateApiVideoDeliveryForTask(task, verified.has(task.id))]));
 }
 
 export async function preparePrivateApiOutput(taskId: string) {

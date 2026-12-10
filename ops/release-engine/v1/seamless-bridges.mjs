@@ -113,7 +113,7 @@ export default {
   },
   "src/app/api/video/status/[id]/route.ts": {
     "previous": "6954bdb62aaffd0ba9a9aa0748e47182721d45496011b2202ffa63b4d3d1bb94",
-    "current": "f6bca9f263bf066c86bcdf2a1c5e00efe37594fb38c6132bfb2fb5cf1ebbcd15"
+    "current": "ec064bd243a92996cbfa550ea3bae3441cfebb66bcb5af78c0996e3940fc0b70"
   },
   "src/app/api/video/retry/[id]/route.ts": {
     "previous": "9e788e1b82fad7dd52391520d5e90a320ca877123a4fdcff544fb9abfc4d7d2e",
@@ -527,7 +527,7 @@ export default {
   },
   "src/lib/customer-api/output.ts": {
     "previous": "683f32013cab8ada0d56ad8d5d48c075dc55e87c096b72d685f77090d245e82e",
-    "current": "6094e7fac378ef0d019f56035e0dbf9fae82f0269b3b3c4e9337d37797ba9eef"
+    "current": "e789f7e8b4be44e1e6b98f89e357d0d39f721c86bafe86cf5e4e02ba48f31121"
   },
   "src/lib/customer-api/private-media.ts": {
     "previous": null,
@@ -988,6 +988,10 @@ export default {
     "current": "bd7acac06fc261ca5bf0796bea0d7e3a848c210b05567df2d6cdcf6115420ca5"
   },
   // Verified private-video reads keep the existing persisted receipt format.
+  "src/app/api/video/list/route.ts": {
+    "previous": "268e61d753c397509831a9c55770fb8284d9f696d2c7586c989849e5ad4e6bef",
+    "current": "98dbae7bf88e7f2e40525885a4853d00401e1ea7fcec11a491e0d778b3cdadb3"
+  },
   "src/app/api/tasks/[id]/versions/route.ts": {
     "previous": "326b068548f46058ae1db921dd5532edd714dffb38b97be132f24664737fa937",
     "current": "33e9095af277a3c8c567622f16a18a9f3b6eeba0300632ec1b4c512f4a3497af"

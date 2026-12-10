@@ -159,6 +159,7 @@
     "scripts/works-method-pin-engineering.ts",
     "scripts/works-pending-receipt-engineering.ts",
     "scripts/api-video-task-detail-delivery-engineering.ts",
+    "scripts/recent-video-progress-engineering.ts",
     "scripts/works-recommendation-score.test.ts",
     "scripts/works-reproduction-key-engineering.ts"
   ]

@@ -57,6 +57,8 @@ async function serializeTaskIdentity<T extends {
     local_video_path: null,
     result_video_url: null,
     result_last_frame_url: null,
+    delivery_error: privateDelivery.state === 'failed' ? '原片暂不可用，请核对原任务' : null,
+    delivery_retryable: privateDelivery.state === 'failed',
     private_api_delivery: privateDelivery,
   };
 }

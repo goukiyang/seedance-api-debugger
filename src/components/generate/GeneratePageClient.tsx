@@ -19,6 +19,8 @@ import { notifyVideoPricingChanged, validVideoPricingAmount, videoPricingBusines
 import type { ComposerSelectOption } from '@/components/ComposerActionBar';
 import ContentReactions from '@/components/content-reactions/ContentReactions';
 import { TaskVideoThumbnail } from '@/components/TaskVideoThumbnail';
+import { RecentVideoProgress, recentVideoProgressActionClass } from './RecentVideoProgress';
+import { keepSubmissionPlaceholder, mergeDefinedVideoFields, recentVideoStage, recordRecentVideoRead } from './recent-video-progress';
 import ComposerTopbar from '@/components/ComposerTopbar';
 import { useAppSession } from '@/lib/context/AppSessionContext';
 import { useVideoFeishu } from '@/lib/hooks/use-video-feishu';
@@ -180,6 +182,7 @@ function safeTemplateStudioReturnTo(value: string | null, runId: string | null, 
 
 interface TaskItem {
   id: string;
+  provider_task_id?: string | null;
   prompt: string;
   provider: string;
   generation_mode: string;
@@ -197,6 +200,9 @@ interface TaskItem {
   error_message?: string | null;
   error_code?: string | null;
   delivery_error?: string | null;
+  delivery_status?: string | null;
+  delivery_retryable?: boolean;
+  status_check?: 'checking' | 'paused' | null;
   delivery_stage?: { key?: string | null; label?: string } | null;
   stable_download_ready?: boolean | null;
   preview_available?: boolean | null;
@@ -230,6 +236,7 @@ interface TaskListPagination {
 
 interface TaskListResponse {
   tasks?: TaskItem[];
+  video_progress?: boolean;
   pagination?: Partial<TaskListPagination>;
   error?: string;
   message?: string;
@@ -237,6 +244,9 @@ interface TaskListResponse {
 
 interface PolledTask {
   id: string;
+  source_type?: string;
+  private_api_delivery?: { state: string };
+  provider_task_id?: string | null;
   local_status: string;
   provider_status: string | null;
   public_video_url?: string | null;
@@ -246,6 +256,8 @@ interface PolledTask {
   error_message: string | null;
   error_code?: string | null;
   delivery_error?: string | null;
+  delivery_status?: string | null;
+  delivery_retryable?: boolean;
   model?: string | null;
   delivery_stage?: { key?: string | null; label?: string } | null;
   stable_download_ready?: boolean | null;
@@ -352,7 +364,7 @@ const RECENT_TASK_PAGE_SIZE = 12;
 const RECENT_TASK_INITIAL_PREFETCH_MAX_PAGES = 4;
 const RECENT_TASK_INITIAL_MIN_VISUALS = 6;
 const MAX_ACTIVE_POLLING_TASKS = 12;
-const POLLABLE_TASK_STATUSES = new Set(['submitted', 'running', 'retry_wait', 'retry_submitting']);
+const POLLABLE_TASK_STATUSES = new Set(['submitted', 'queued', 'running', 'retry_wait', 'retry_submitting']);
 
 type GenerateSurface = 'standard' | 'ip';
 
@@ -662,6 +674,17 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   const [imageResultLoading, setImageResultLoading] = useState(false);
   const [imageResultError, setImageResultError] = useState('');
   const [imageResultRequested, setImageResultRequested] = useState<boolean | null>(null);
+  const showRecentVideoProgress = !isIpSurface && !studioRunId && !studioHandoff && !imageResultHandoff;
+  const recentReadScope = useMemo(() => ({
+    issued: 0,
+    invalidatedAt: 0,
+    applied: new Map<string, number>(),
+    failures: new Map<string, number>(),
+    pending: new Map<string, Promise<'active' | 'terminal' | 'paused' | 'ignored'>>(),
+  }), [currentUser?.id, isIpSurface, showRecentVideoProgress]);
+  const activeRecentReadScope = useRef(recentReadScope);
+  activeRecentReadScope.current = recentReadScope;
+  const recentListReadScope = useRef(recentReadScope);
   const [imageResultPendingReceipt, setImageResultPendingReceipt] = useState('');
   const [unconfirmedGenerationRequest, setUnconfirmedGenerationRequest] = useState(false);
   const [generationNotice, setGenerationNotice] = useState('');
@@ -1283,10 +1306,11 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     };
   }, [checkH3MachineStatus, currentUser?.role, h3StatusChecking, h3VideoConfig, selectedProvider]);
   const displayRecentTasks = useMemo(() => {
+    if (recentListReadScope.current !== recentReadScope) return [];
     const current = recentTasks.find(task => task.id === result?.id);
     const history = orderRecentTaskCards(current ? recentTasks.filter(task => task.id !== current.id) : recentTasks);
     return current ? [current, ...history] : history;
-  }, [recentTasks, result?.id]);
+  }, [recentReadScope, recentTasks, result?.id]);
   const handleGenerationModelChange = useCallback((model: string) => {
     if (model === H3_INLINE_MODEL_ID) {
       setSelectedProvider('h3');
@@ -2484,8 +2508,10 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     page: number,
     mode: 'replace' | 'append' | 'merge-head' = 'append',
   ) => {
-    if (recentTasksLoadingRef.current) return;
+    if (!currentUser?.id || recentTasksLoadingRef.current) return;
     recentTasksLoadingRef.current = true;
+    const sequence = ++recentReadScope.issued;
+    const isCurrent = () => reuseMountedRef.current && activeRecentReadScope.current === recentReadScope;
     setRecentTasksError('');
     if (mode === 'replace') {
       setRecentTasksLoadingInitial(true);
@@ -2495,18 +2521,28 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
 
     try {
       const listEndpoint = isIpSurface ? '/api/ip/video/list' : '/api/video/list';
+      const view = showRecentVideoProgress ? '&view=generation-progress' : '';
       const fetchPage = async (targetPage: number) => {
-        const res = await fetch(`${listEndpoint}?page=${targetPage}&limit=${RECENT_TASK_PAGE_SIZE}`, {
+        const res = await fetch(`${listEndpoint}?page=${targetPage}&limit=${RECENT_TASK_PAGE_SIZE}${view}`, {
           cache: 'no-store',
+          signal: AbortSignal.timeout(15_000),
         });
         const data = await res.json() as TaskListResponse;
         if (!res.ok) {
+          if (isCurrent() && showRecentVideoProgress && [401, 403].includes(res.status)) {
+            recentReadScope.invalidatedAt = recentReadScope.issued + 1;
+            setRecentTasks([]);
+            setActivePollingTaskIds([]);
+            setPolledResult(null);
+          }
           throw new Error(data.message || data.error || '最近任务加载失败');
         }
+        if (showRecentVideoProgress && !data.video_progress) throw new Error('最近任务状态暂时不可用，请稍后查询');
         return normalizeRecentTaskListResponse(data);
       };
 
       let { tasks, pagination } = await fetchPage(page);
+      if (!isCurrent() || sequence < recentReadScope.invalidatedAt) return;
       if (mode === 'replace') {
         let visualCount = tasks.filter(recentTaskHasVisualPreview).length;
         let fetchedPages = 1;
@@ -2517,21 +2553,38 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
         ) {
           const nextPage = pagination.page + 1;
           const next = await fetchPage(nextPage);
+          if (!isCurrent() || sequence < recentReadScope.invalidatedAt) return;
           tasks = mergeTasksById(tasks, next.tasks);
           pagination = next.pagination;
           visualCount = tasks.filter(recentTaskHasVisualPreview).length;
           fetchedPages += 1;
         }
       }
-      const pollableTaskIds = collectPollableTaskIds(tasks, isIpSurface);
-      if (mode === 'replace') {
-        setRecentTasks(tasks);
-        recentTasksPageRef.current = pagination.page;
-        setRecentTasksPage(pagination.page);
-      } else if (mode === 'merge-head') {
-        setRecentTasks((current) => mergeTasksById(tasks, current));
-      } else {
-        setRecentTasks((current) => mergeTasksById(current, tasks));
+      const staleIds = new Set(showRecentVideoProgress ? tasks
+        .filter(task => !recordRecentVideoRead(recentReadScope.applied, task.id, sequence))
+        .map(task => task.id) : []);
+      const pollableTaskIds = collectPollableTaskIds(tasks.filter(task =>
+        !staleIds.has(task.id) && (recentReadScope.failures.get(task.id) ?? 0) < 2), isIpSurface);
+      const mergeRecentPage = (current: TaskItem[]) => {
+        if (!showRecentVideoProgress) {
+          if (mode === 'replace') return tasks;
+          return mode === 'merge-head' ? mergeTasksById(tasks, current) : mergeTasksById(current, tasks);
+        }
+        const byId = new Map(current.map(task => [task.id, task]));
+        const pageTasks = tasks.flatMap(task => {
+          const previous = byId.get(task.id);
+          if (staleIds.has(task.id)) return previous ? [previous] : [];
+          return [{ ...task, status_check: previous?.status_check }];
+        });
+        if (mode === 'replace') {
+          return mergeTasksById(pageTasks, current.filter(task => (recentReadScope.applied.get(task.id) ?? 0) > sequence));
+        }
+        if (mode === 'merge-head') return mergeTasksById(pageTasks, current);
+        const pageById = new Map(pageTasks.map(task => [task.id, task]));
+        return mergeTasksById(current.map(task => pageById.get(task.id) ?? task), pageTasks);
+      };
+      setRecentTasks(mergeRecentPage);
+      if (mode !== 'merge-head') {
         recentTasksPageRef.current = pagination.page;
         setRecentTasksPage(pagination.page);
       }
@@ -2546,13 +2599,15 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
         setActivePollingTaskIds((current) => mergePollingTaskIds(pollableTaskIds, current));
       }
     } catch (err) {
-      setRecentTasksError(err instanceof Error ? err.message : '最近任务加载失败');
+      if (isCurrent()) setRecentTasksError(err instanceof Error ? err.message : '最近任务加载失败');
     } finally {
-      recentTasksLoadingRef.current = false;
-      setRecentTasksLoadingInitial(false);
-      setRecentTasksLoadingMore(false);
+      if (isCurrent()) {
+        recentTasksLoadingRef.current = false;
+        setRecentTasksLoadingInitial(false);
+        setRecentTasksLoadingMore(false);
+      }
     }
-  }, [isIpSurface]);
+  }, [currentUser?.id, isIpSurface, showRecentVideoProgress, recentReadScope]);
 
   const loadMoreRecentTasks = useCallback(() => {
     if (recentTasksLoadingRef.current || !recentTasksHasMoreRef.current) return;
@@ -2580,6 +2635,8 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       });
       const data = await readJsonResponse<{ error?: string; message?: string }>(response);
       if (!response.ok) throw new Error(data.message || data.error || '最近生成删除失败');
+      if (activeRecentReadScope.current !== recentReadScope) return;
+      recordRecentVideoRead(recentReadScope.applied, task.id, ++recentReadScope.issued);
       setRecentTasks((current) => current.filter((item) => item.id !== task.id));
       setActivePollingTaskIds((current) => current.filter((taskId) => taskId !== task.id));
       setPolledResult((current) => current?.id === task.id ? null : current);
@@ -2588,7 +2645,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     } finally {
       setDeletingRecentTaskId(null);
     }
-  }, [deletingRecentTaskId, isIpSurface, confirm]);
+  }, [deletingRecentTaskId, isIpSurface, confirm, recentReadScope]);
 
   const upgradeDraftTask = useCallback(async (task: TaskItem) => {
     if (isIpSurface || !task.is_draft || task.local_status !== 'succeeded' || !seedanceDraftCapability.upgrade_enabled || draftUpgradeTaskId) return;
@@ -2640,8 +2697,24 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   }, [draftUpgradeTaskId, isIpSurface, loadRecentTasksPage, seedanceDraftCapability.upgrade_enabled, confirm, currentUser?.id]);
 
   useEffect(() => {
+    if (recentListReadScope.current !== recentReadScope) {
+      recentListReadScope.current = recentReadScope;
+      recentTasksLoadingRef.current = false;
+      recentTasksPageRef.current = 0;
+      recentTasksHasMoreRef.current = false;
+      setRecentTasks([]);
+      setRecentTasksHasMore(false);
+      setRecentTasksError('');
+      setRecentTasksLoadingMore(false);
+      setActivePollingTaskIds([]);
+      setPolledResult(null);
+    }
+    if (!currentUser?.id) {
+      setRecentTasksLoadingInitial(false);
+      return;
+    }
     void loadRecentTasksPage(1, 'replace');
-  }, [loadRecentTasksPage]);
+  }, [currentUser?.id, loadRecentTasksPage, recentReadScope]);
 
   useEffect(() => {
     const sentinel = recentTasksSentinelRef.current;
@@ -2665,6 +2738,151 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   // Result Polling — poll queued tasks without blocking the composer
   // ============================================================================
 
+  const readRecentTaskStatus = useCallback((taskId: string) => {
+    const inFlight = recentReadScope.pending.get(taskId);
+    if (inFlight) return inFlight;
+    const sequence = ++recentReadScope.issued;
+    const isCurrent = () => reuseMountedRef.current && activeRecentReadScope.current === recentReadScope
+      && sequence >= recentReadScope.invalidatedAt;
+    const missedRead = () => {
+      if (!isCurrent() || (recentReadScope.applied.get(taskId) ?? 0) > sequence) return 'ignored' as const;
+      if (!showRecentVideoProgress) return 'active' as const;
+      const failures = (recentReadScope.failures.get(taskId) ?? 0) + 1;
+      recentReadScope.failures.set(taskId, failures);
+      setRecentTasks(current => current.map(task => task.id === taskId ? {
+        ...task, status_check: failures >= 2 ? 'paused' : null,
+      } : task));
+      return failures >= 2 ? 'paused' as const : 'active' as const;
+    };
+    const request = (async () => {
+      try {
+        const id = encodeURIComponent(taskId);
+        const endpoint = isIpSurface ? `/api/ip/video/status/${id}` : `/api/video/status/${id}?refresh=true`;
+        const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+        if (!isCurrent()) return 'ignored' as const;
+        if (showRecentVideoProgress && [401, 403, 404].includes(response.status)) {
+          if (!recordRecentVideoRead(recentReadScope.applied, taskId, sequence)) return 'ignored' as const;
+          if (response.status === 401) {
+            recentReadScope.invalidatedAt = recentReadScope.issued + 1;
+            setRecentTasks([]);
+            setActivePollingTaskIds([]);
+            setPolledResult(null);
+            setRecentTasksError('请登录后查询原任务');
+          } else {
+            setRecentTasks(current => current.filter(task => task.id !== taskId));
+            setPolledResult(current => current?.id === taskId ? null : current);
+          }
+          return 'paused' as const;
+        }
+        if (!response.ok) return missedRead();
+        const data: PolledTask = await response.json();
+        if (!isCurrent()) return 'ignored' as const;
+        if (data.id !== taskId) return missedRead();
+        if (showRecentVideoProgress && data.source_type === 'customer_api' && !data.private_api_delivery) return missedRead();
+        if (showRecentVideoProgress && !recordRecentVideoRead(recentReadScope.applied, taskId, sequence)) return 'ignored' as const;
+        recentReadScope.failures.delete(taskId);
+        setPolledResult(data);
+        setRecentTasks(current => current.map(task => {
+          if (task.id !== data.id) return task;
+          const shared = {
+            ...task,
+            local_status: data.local_status,
+            error_message: data.error_message ?? task.error_message ?? null,
+            error_code: data.error_code,
+            delivery_error: showRecentVideoProgress && data.delivery_error
+              ? '保存原片失败，请核对原任务' : data.delivery_error,
+            model: data.model ?? task.model,
+            provider_cost_currency: data.provider_cost_currency,
+            provider_official_amount_minor: data.provider_official_amount_minor,
+            provider_final_amount_minor: data.provider_final_amount_minor,
+            provider_official_amount_micros: data.provider_official_amount_micros,
+            provider_final_amount_micros: data.provider_final_amount_micros,
+          };
+          if (showRecentVideoProgress) return mergeDefinedVideoFields<TaskItem>(shared, {
+            provider_task_id: data.provider_task_id,
+            delivery_status: data.delivery_status,
+            delivery_retryable: data.delivery_retryable,
+            public_video_url: data.public_video_url,
+            result_video_url: data.result_video_url,
+            result_last_frame_url: data.result_last_frame_url,
+            local_video_path: data.local_video_path,
+            delivery_stage: data.delivery_stage,
+            stable_download_ready: data.stable_download_ready,
+            preview_available: data.preview_available,
+            retry_after_ms: data.retry_after_ms,
+            play_url: data.play_url,
+            download_url: data.download_url,
+            thumbnail_url: data.thumbnail_url,
+            status_check: null,
+          });
+          return {
+            ...shared,
+            public_video_url: data.public_video_url ?? task.public_video_url,
+            result_video_url: data.result_video_url,
+            result_last_frame_url: data.result_last_frame_url ?? task.result_last_frame_url,
+            local_video_path: data.local_video_path ?? task.local_video_path,
+            delivery_stage: data.delivery_stage ?? task.delivery_stage,
+            stable_download_ready: data.stable_download_ready ?? task.stable_download_ready,
+            preview_available: data.preview_available ?? task.preview_available,
+            retry_after_ms: data.retry_after_ms ?? task.retry_after_ms,
+            play_url: data.play_url ?? task.play_url,
+            download_url: data.download_url ?? task.download_url,
+            thumbnail_url: data.thumbnail_url ?? task.thumbnail_url,
+          };
+        }));
+        if (['failed', 'cancelled'].includes(data.local_status)
+          || (data.local_status === 'succeeded' && !shouldContinuePollingStableDelivery(data, isIpSurface))) return 'terminal' as const;
+        if (showRecentVideoProgress && isVideoSubmissionUnconfirmed(data)) return 'paused' as const;
+        return 'active' as const;
+      } catch {
+        return missedRead();
+      }
+    })().finally(() => recentReadScope.pending.delete(taskId));
+    recentReadScope.pending.set(taskId, request);
+    return request;
+  }, [isIpSurface, recentReadScope, showRecentVideoProgress]);
+
+  const queryRecentVideoTask = useCallback(async (taskId: string) => {
+    recentReadScope.failures.set(taskId, 1);
+    setRecentTasks(current => current.map(task => task.id === taskId ? { ...task, status_check: 'checking' } : task));
+    const outcome = await readRecentTaskStatus(taskId);
+    if (activeRecentReadScope.current !== recentReadScope) return;
+    if (outcome === 'active') {
+      setActivePollingTaskIds(current => mergePollingTaskIds([taskId], current));
+    } else if (outcome === 'ignored') {
+      setRecentTasks(current => current.map(task => task.id === taskId && task.status_check === 'checking' ? {
+        ...task, status_check: null,
+      } : task));
+    }
+  }, [readRecentTaskStatus, recentReadScope]);
+
+  const recoverRecentVideo = useCallback(async (taskId: string) => {
+    if (retryingDeliveryId) return;
+    setRetryingDeliveryId(taskId);
+    try {
+      const response = await fetch(`/api/video/download/${encodeURIComponent(taskId)}`, {
+        method: 'POST', signal: AbortSignal.timeout(15_000),
+      });
+      if (activeRecentReadScope.current !== recentReadScope) return;
+      if (!response.ok) {
+        const data = await readJsonResponse<{ message?: string }>(response);
+        throw new Error(data.message || '暂时无法恢复原片');
+      }
+      await queryRecentVideoTask(taskId);
+    } catch (err) {
+      if (activeRecentReadScope.current === recentReadScope) {
+        await queryRecentVideoTask(taskId);
+      }
+      if (activeRecentReadScope.current === recentReadScope) {
+        setRecentTasks(current => current.map(task => task.id === taskId ? {
+          ...task, delivery_error: err instanceof Error ? err.message : '暂时无法恢复原片',
+        } : task));
+      }
+    } finally {
+      setRetryingDeliveryId(current => current === taskId ? null : current);
+    }
+  }, [queryRecentVideoTask, recentReadScope, retryingDeliveryId]);
+
   useEffect(() => {
     if (activePollingTaskIds.length === 0) {
       setIsPolling(false);
@@ -2673,74 +2891,31 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
 
     setIsPolling(true);
     let cancelled = false;
+    let polling = false;
 
     const refreshRecentTasks = () => {
       void loadRecentTasksPage(1, 'merge-head');
     };
 
     const refreshCredits = () => {
+      const accountId = activeAccountIdRef.current;
       fetch('/api/me/credits')
         .then((r) => r.ok ? r.json() : null)
-        .then((d) => { if (d) setCredits(d); })
+        .then((d) => { if (d && activeAccountIdRef.current === accountId) setCredits(d); })
         .catch(() => {});
     };
 
     const poll = async () => {
-      const terminalIds: string[] = [];
-
-      await Promise.all(activePollingTaskIds.map(async (taskId) => {
-        try {
-          const statusEndpoint = isIpSurface ? `/api/ip/video/status/${taskId}` : `/api/video/status/${taskId}?refresh=true`;
-          const res = await fetch(statusEndpoint);
-          if (!res.ok) return;
-          const data: PolledTask = await res.json();
-          if (cancelled) return;
-
-          setPolledResult(data);
-          setRecentTasks((current) => current.map((task) => (
-            task.id === data.id
-              ? {
-                  ...task,
-                  local_status: data.local_status,
-                  error_message: data.error_message ?? task.error_message ?? null,
-                  error_code: data.error_code,
-                  delivery_error: data.delivery_error,
-                  model: data.model ?? task.model,
-                  public_video_url: data.public_video_url ?? task.public_video_url,
-                  result_video_url: data.result_video_url,
-                  result_last_frame_url: data.result_last_frame_url ?? task.result_last_frame_url,
-                  local_video_path: data.local_video_path ?? task.local_video_path,
-                  delivery_stage: data.delivery_stage ?? task.delivery_stage,
-                  stable_download_ready: data.stable_download_ready ?? task.stable_download_ready,
-                  preview_available: data.preview_available ?? task.preview_available,
-                  retry_after_ms: data.retry_after_ms ?? task.retry_after_ms,
-                  play_url: data.play_url ?? task.play_url,
-                  download_url: data.download_url ?? task.download_url,
-                  thumbnail_url: data.thumbnail_url ?? task.thumbnail_url,
-                  provider_cost_currency: data.provider_cost_currency,
-                  provider_official_amount_minor: data.provider_official_amount_minor,
-                  provider_final_amount_minor: data.provider_final_amount_minor,
-                  provider_official_amount_micros: data.provider_official_amount_micros,
-                  provider_final_amount_micros: data.provider_final_amount_micros,
-                }
-              : task
-          )));
-
-          if (
-            ['failed', 'cancelled'].includes(data.local_status)
-            || (data.local_status === 'succeeded' && !shouldContinuePollingStableDelivery(data, isIpSurface))
-          ) {
-            terminalIds.push(taskId);
-          }
-        } catch {
-          // non-critical polling error, keep polling
-        }
-      }));
-
-      if (cancelled) return;
-
-      if (terminalIds.length > 0) {
-        setActivePollingTaskIds((current) => current.filter((id) => !terminalIds.includes(id)));
+      if (polling || activeRecentReadScope.current !== recentReadScope) return;
+      polling = true;
+      const outcomes = await Promise.all(activePollingTaskIds.map(readRecentTaskStatus));
+      polling = false;
+      if (cancelled || activeRecentReadScope.current !== recentReadScope) return;
+      const stoppedIds = activePollingTaskIds.filter((_, index) => outcomes[index] === 'terminal' || outcomes[index] === 'paused');
+      if (stoppedIds.length > 0) {
+        setActivePollingTaskIds(current => current.filter(id => !stoppedIds.includes(id)));
+      }
+      if (outcomes.includes('terminal')) {
         refreshRecentTasks();
         refreshCredits();
       }
@@ -2753,7 +2928,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [activePollingTaskIds, isIpSurface, loadRecentTasksPage]);
+  }, [activePollingTaskIds, loadRecentTasksPage, readRecentTaskStatus, recentReadScope]);
 
   useEffect(() => {
     if (!result?.id) return;
@@ -3365,6 +3540,11 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       ? '直接保存到项目，视频卡可选'
       : '展开后可切换或创建视频卡';
   const showRecentTaskSurface = recentTasksLoadingInitial || recentTasks.length > 0 || Boolean(recentTasksError || unconfirmedGenerationRequest || submitting);
+  const recentSubmissionTaskId = submissionProgress?.scopeKey === generationScopeKey
+    ? submissionProgress.taskId : result?.id;
+  const showRecentSubmissionPlaceholder = !showRecentVideoProgress
+    ? unconfirmedGenerationRequest || submitting
+    : keepSubmissionPlaceholder(unconfirmedGenerationRequest || submitting, recentSubmissionTaskId, displayRecentTasks);
   const normalVideoRedesign = !studioHandoff && !imageResultHandoff;
   const recordedTaskId = normalVideoRedesign && !isIpSurface && submitting && !unconfirmedGenerationRequest
     && submissionProgress?.scopeKey === generationScopeKey ? submissionProgress.taskId : undefined;
@@ -3838,7 +4018,25 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
             <div className="composer-recent-title">最近任务</div>
             {(recentTasks.length > 0 || unconfirmedGenerationRequest || submitting) && (
               <div className="composer-recent-grid">
-                {(unconfirmedGenerationRequest || submitting) && <article className="composer-task-card" aria-busy={submitting && !recordedTaskId}>
+                {showRecentSubmissionPlaceholder && (showRecentVideoProgress ? (
+                  <article className="composer-task-card" aria-busy={submitting && !recordedTaskId}>
+                    <RecentVideoProgress
+                      stage={{
+                        step: 0,
+                        label: unconfirmedGenerationRequest ? '提交结果待确认'
+                          : recordedTaskId ? '已记录任务，等待提交确认' : '正在提交视频',
+                        activity: unconfirmedGenerationRequest ? 'waiting' : 'busy',
+                      }}
+                      checking={unconfirmedGenerationRequest && submitting}
+                      action={unconfirmedGenerationRequest ? (
+                        <button type="button" className={recentVideoProgressActionClass} disabled={submitting}
+                          onClick={() => void checkOriginalGenerationRequest()}>查询原请求</button>
+                      ) : recordedTaskId ? (
+                        <Link className={recentVideoProgressActionClass} href={taskDetailHref(recordedTaskId, generationReturnTo)}>查看原任务</Link>
+                      ) : null}
+                    />
+                  </article>
+                ) : <article className="composer-task-card" aria-busy={submitting && !recordedTaskId}>
                   <div className="composer-task-card-preview sd2-result-handoff" role="status">
                     {unconfirmedGenerationRequest ? '提交结果待确认' : submissionProgress?.scopeKey === generationScopeKey ? '已记录原任务，等待本次提交返回' : '正在提交视频任务…'}
                   </div>
@@ -3846,12 +4044,42 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
                     href={taskDetailHref(submissionProgress.taskId, null)} target="_blank" rel="noopener noreferrer">查看原任务</Link>}
                   {unconfirmedGenerationRequest && <button type="button" className="composer-task-card-reuse" disabled={submitting}
                     onClick={() => void checkOriginalGenerationRequest()}>核对原请求</button>}
-                </article>}
+                </article>)}
                 {displayRecentTasks.map((task) => {
                   const chargeText = formatProviderUsdCharge(task);
                   const recentTaskChargeText = chargeText ? formatRecentTaskChargeText(chargeText) : null;
                   const enhanceTask = isRecentEnhanceTask(task);
                   const taskErrorMessage = videoSubmissionUnknownMessage(task) || task.error_message?.trim();
+                  const showProgress = showRecentVideoProgress && !enhanceTask;
+                  const ownsPendingRequest = unconfirmedGenerationRequest && recentSubmissionTaskId === task.id;
+                  const stage = recentVideoStage(ownsPendingRequest ? { ...task, local_status: 'submission_unknown' } : task);
+                  const waitingForRead = task.status_check === 'paused'
+                    || (stage.activity === 'busy' && !activePollingTaskIds.includes(task.id) && !ownsPendingRequest);
+                  const displayStage = waitingForRead
+                    ? { ...stage, label: `${stage.label} · 查询状态`, activity: 'waiting' as const }
+                    : stage;
+                  const taskHref = taskDetailHref(task.id, generationReturnTo);
+                  const thumbnail = (
+                    <TaskVideoThumbnail
+                      taskId={task.id}
+                      thumbnailUrl={task.thumbnail_url}
+                      publicVideoUrl={task.public_video_url}
+                      localVideoPath={task.local_video_path}
+                      resultVideoUrl={task.result_video_url}
+                      resultLastFrameUrl={task.result_last_frame_url}
+                      status={task.local_status}
+                      deliveryStage={task.delivery_stage}
+                      previewAvailable={task.preview_available}
+                      stableDownloadReady={task.stable_download_ready}
+                      retryAfterMs={task.retry_after_ms}
+                      provider={task.provider}
+                      generationMode={task.generation_mode}
+                      size="card"
+                      className={showProgress ? '' : 'composer-task-card-preview'}
+                      href={taskHref}
+                      reactions={task.local_status === 'succeeded'}
+                    />
+                  );
 
                   return (
                     <article
@@ -3875,26 +4103,29 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
                         </button>
                       )}
                       <div className="composer-task-card-link">
-	                        <TaskVideoThumbnail
-	                          taskId={task.id}
-	                          thumbnailUrl={task.thumbnail_url}
-	                          publicVideoUrl={task.public_video_url}
-	                          localVideoPath={task.local_video_path}
-	                          resultVideoUrl={task.result_video_url}
-	                          resultLastFrameUrl={task.result_last_frame_url}
-	                          status={task.local_status}
-	                          deliveryStage={task.delivery_stage}
-	                          previewAvailable={task.preview_available}
-	                          stableDownloadReady={task.stable_download_ready}
-	                          retryAfterMs={task.retry_after_ms}
-	                          provider={task.provider}
-	                          generationMode={task.generation_mode}
-	                          size="card"
-	                          className="composer-task-card-preview"
-                              href={taskDetailHref(task.id, generationReturnTo)}
-                              reactions={task.local_status === 'succeeded'}
-	                        />
-                        <Link href={taskDetailHref(task.id, generationReturnTo)} className="composer-task-card-body">
+                        {showProgress ? (
+                          <RecentVideoProgress
+                            stage={displayStage}
+                            thumbnail={stage.activity === 'ready' || task.preview_available ? thumbnail : undefined}
+                            playUrl={task.local_status === 'succeeded' ? task.play_url : null}
+                            downloadUrl={stage.step === 3 ? task.download_url : null}
+                            checking={task.status_check === 'checking' || ownsPendingRequest && submitting}
+                            onPlaybackError={() => void queryRecentVideoTask(task.id)}
+                            action={ownsPendingRequest ? (
+                              <button type="button" className={recentVideoProgressActionClass} disabled={submitting}
+                                onClick={() => void checkOriginalGenerationRequest()}>查询原请求</button>
+                            ) : task.delivery_retryable && stage.step === 2 && stage.activity === 'failed' ? (
+                              <button type="button" className={recentVideoProgressActionClass} disabled={retryingDeliveryId !== null}
+                                onClick={() => void recoverRecentVideo(task.id)}>
+                                {retryingDeliveryId === task.id ? '正在请求恢复' : '恢复原片'}
+                              </button>
+                            ) : displayStage.activity === 'waiting' || task.status_check === 'checking' ? (
+                              <button type="button" className={recentVideoProgressActionClass} disabled={task.status_check === 'checking'}
+                                onClick={() => void queryRecentVideoTask(task.id)}>查询任务</button>
+                            ) : undefined}
+                          />
+                        ) : thumbnail}
+                        <Link href={taskHref} className="composer-task-card-body">
                           <div className="composer-task-card-prompt" title={`${formatAbsoluteTime(task.created_at)} · ${task.prompt}`}>
                             <time className="composer-task-card-prompt-time" dateTime={task.created_at}>
                               {formatRecentTaskTime(task.created_at)}
@@ -3927,7 +4158,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
                                 {recentTaskChargeText}
                               </span>
                             )}
-                            <span className={`composer-task-card-status ${task.local_status}`}>
+                            {!showProgress && <span className={`composer-task-card-status ${task.local_status}`}>
                               {isVideoSubmissionUnconfirmed(task) ? '提交结果待确认' :
                                 videoPendingStatusLabel(task.local_status) ?? (
                                 task.error_code === 'IP_CANCEL_UNCONFIRMED' ? '取消待确认' :
@@ -3935,12 +4166,15 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
                                 task.local_status === 'running' ? '生成中' :
                                 task.local_status === 'succeeded' ? (task.delivery_stage?.label || '已生成') :
                                 task.local_status === 'failed' ? '失败' : task.local_status)}
-                            </span>
+                            </span>}
                           </div>
                           {(task.local_status === 'failed' || isVideoSubmissionUnconfirmed(task) || task.error_code?.startsWith('IP_')) && taskErrorMessage && (
                             <div className="composer-task-card-error" title={taskErrorMessage}>
                               {taskErrorMessage}
                             </div>
+                          )}
+                          {showProgress && task.delivery_error && stage.step === 2 && stage.activity === 'failed' && (
+                            <div className="composer-task-card-error" title={task.delivery_error}>{task.delivery_error}</div>
                           )}
                         </Link>
                       </div>
