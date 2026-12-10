@@ -37,7 +37,7 @@ export async function model3dAccessList(adminId: string) {
     select: { id: true, status: true, effect_status: true, approved_at: true, requester: { select: { id: true, name: true, username: true, email: true, avatar_url: true } } } });
   const latest = new Map<string, (typeof rows)[number]>();
   for (const row of rows) if (!latest.has(row.requester.id)) latest.set(row.requester.id, row);
-  return [...latest.values()].filter(r => r.status === 'approved' && r.effect_status === 'applied')
+  return Array.from(latest.values()).filter(r => r.status === 'approved' && r.effect_status === 'applied')
     .map(r => ({ approvalId: r.id, name: r.requester.name || r.requester.username, user: r.requester, approvedAt: r.approved_at }));
 }
 /** Withdraws one member's 3D access only; the shared account key keeps working for video and image. Accepted tasks finish as usual. */
