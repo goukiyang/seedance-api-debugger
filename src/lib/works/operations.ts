@@ -5,18 +5,25 @@ import type { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { AuthError, getSession, type SessionUser } from '@/lib/auth/session';
 import { prisma } from '@/lib/prisma';
-import { WorkError, type WorkOperationReceipt } from './types';
+import { WorkError, type EndedWorkOperation, type WorkOperationReceipt } from './types';
 import { canUseWorksPreview } from './rollout.server';
 
 export type WorkOperationValue = string | number | boolean | null | string[];
 export type WorkOperationResult = Record<string, WorkOperationValue>;
-export type WorkOperationRead = WorkOperationReceipt | {
+export type WorkOperationRead = WorkOperationReceipt | EndedWorkOperation | {
   requestId: string;
   state: 'unknown';
   result: null;
 };
 
 const requestPattern = /^[A-Za-z0-9_-]{8,100}$/;
+// Successful operations always carry a SHA-256 fingerprint. Older writers also
+// reject this reserved value before reaching their business mutation.
+const endedFingerprint = 'work-operation-ended-v1';
+
+export function endedWorkOperation(requestId: string, fingerprint: string): EndedWorkOperation | null {
+  return fingerprint === endedFingerprint ? { requestId, state: 'ended', result: null } : null;
+}
 
 export function assertWorkRequestId(value: unknown): asserts value is string {
   if (typeof value !== 'string' || !requestPattern.test(value)) {
@@ -124,6 +131,9 @@ export async function runWorkOperation<T extends WorkOperationResult>(
       where: { owner_id_request_id: { owner_id: actor.id, request_id: requestId } },
     });
     if (previous) {
+      if (endedWorkOperation(requestId, previous.fingerprint)) {
+        throw new WorkError('此原操作已结束', 409, 'WORK_OPERATION_ENDED');
+      }
       if (previous.fingerprint !== fingerprint) {
         throw new WorkError('同一请求编号的操作内容不一致，请查询原请求结果', 409, 'WORK_OPERATION_CONFLICT');
       }
@@ -150,10 +160,10 @@ export async function readWorkOperation(user: SessionUser, requestIdValue: unkno
     const actor = await freshWorkActor(tx, user.id);
     const operation = await tx.workOperation.findUnique({
       where: { owner_id_request_id: { owner_id: actor.id, request_id: requestId } },
-      select: { result_json: true },
+      select: { fingerprint: true, result_json: true },
     });
     return operation
-      ? { requestId, state: 'committed' as const, result: parseResult(operation.result_json) }
+      ? endedWorkOperation(requestId, operation.fingerprint) ?? { requestId, state: 'committed' as const, result: parseResult(operation.result_json) }
       : { requestId, state: 'unknown' as const, result: null };
   }, { timeout: 15000 });
 }

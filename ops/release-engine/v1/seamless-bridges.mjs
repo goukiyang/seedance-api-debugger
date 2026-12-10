@@ -691,8 +691,8 @@ export default {
     "current": null
   },
   "src/app/api/works/project-audience/route.ts": {
-    "previous": "c26e91aa3ae4d790e464f3c53eaabd591df5a2309559578263fdb30ab63a677b",
-    "current": "ae26aae252460543aa5a540f7323138573bb0a72fa195ee2c8a13d106ec7dd8b"
+    "previous": "ae26aae252460543aa5a540f7323138573bb0a72fa195ee2c8a13d106ec7dd8b",
+    "current": "60fad0e551872cb464582ada3cb5eb084a82b05390c745b2ca98246522928d43"
   },
   "src/components/works/WorkDiscoveries.tsx": {
     "previous": "3392ab28798ed392a78d58381a2b29ee5bc9644c20e406fdeb0757b7c727a762",
@@ -727,8 +727,8 @@ export default {
     "current": "53e1bc540135497b498208556500234ca8b198bea45e13529998effc4feae256"
   },
   "src/lib/works/project-audience.ts": {
-    "previous": null,
-    "current": "17184591a2746ead7dd1cc2f08ff92e8797f8eb9a9482eaa9943632a41f9de76"
+    "previous": "17184591a2746ead7dd1cc2f08ff92e8797f8eb9a9482eaa9943632a41f9de76",
+    "current": "1f42d60c1de4e38beef2a47eee5d019cdad2c387e6a44ce5e4307a954aae2822"
   },
   "src/lib/works/query.ts": {
     "previous": "eb18449aef6b6185eddf1b3eb6fa38a874c5fc4716aa6a8c2f62b4466d35f4ef",
@@ -771,8 +771,8 @@ export default {
     "current": "a83aeef725a0e458af812803dca5b386c8d7377a1feff9d78e09b9900ae4d35a"
   },
   "src/lib/works/types.ts": {
-    "previous": "49986ebed800acb53bae28617fff461e3cefa291df35c4282a5ba6bc1458ff82",
-    "current": "f6e5a35d2954dc8b2f3d7eb3d6c46786355027d06ddb90f9d6a417d274a2fd21"
+    "previous": "f6e5a35d2954dc8b2f3d7eb3d6c46786355027d06ddb90f9d6a417d274a2fd21",
+    "current": "2179d1848a0b335108f146e674701bfb1965d754a1f21fdaa8441087341ab296"
   },
   "src/lib/works/visibility.ts": {
     "previous": null,
@@ -904,8 +904,8 @@ export default {
     "current": "7dbf61397b75b5afd0e030cfa2010646afb0601e482f5f804f8ef8d70646870f"
   },
   "src/lib/works/client.ts": {
-    "previous": "0e34c59376307ef8d1cef0960c24562ae54e87fb7f2a0577669a60ca413b4659",
-    "current": "5e16a80167f22446f5b172db7849315cdd35b749d00bf2b734928c6c0e4a39a3"
+    "previous": "5e16a80167f22446f5b172db7849315cdd35b749d00bf2b734928c6c0e4a39a3",
+    "current": "8b219424c2f62492cd537420f3b14958f0bb84616fd5c6acb0a799bc840acd86"
   },
   "src/lib/model3d/schema.ts": {
     "previous": null,
@@ -1003,5 +1003,9 @@ export default {
   "src/lib/creation/delivery.ts": {
     "previous": "e4549fcc7ed489674647d02088bff48d4ad1b60f77c4020757466916fe8aa675",
     "current": "eac278238e471ba36561a429da8d9d0933faebc5a43821272a8e87d37716a1da"
+  },
+  "src/lib/works/operations.ts": {
+    "previous": "028d6a4935759667cc01dac65decc816bc4756b5387828597c024c4fb16e96cd",
+    "current": "72c385ed2d677737a4c46c50bb2c8a562b4becb4c4546f2e55c9b1c10d150f22"
   },
 };

@@ -1,12 +1,12 @@
 'use client';
 
-import type { WorkOperationReceipt, WorkQuery } from './types';
+import type { EndedWorkOperation, WorkOperationReceipt, WorkQuery } from './types';
 
 export class WorksClientError extends Error {
   constructor(message: string, public status = 0, public code = '') { super(message); }
 }
 export type PendingWorkOperation = { requestId: string; key: string; endpoint?: string };
-type OperationResponse = { viewerId: string; operation: WorkOperationReceipt | { requestId: string; state: 'unknown'; result: null } | null };
+type OperationResponse = { viewerId: string; operation: WorkOperationReceipt | EndedWorkOperation | { requestId: string; state: 'unknown'; result: null } | null };
 const pendingKey = (viewerId: string) => `sd2:works:operations:v1:${viewerId}`;
 export function pendingWorkOperations(viewerId: string): PendingWorkOperation[] {
   try {
@@ -28,7 +28,11 @@ export async function worksRead<T>(url: string, viewerId: string, signal?: Abort
 export async function queryWorkOperation(viewerId: string, pending: PendingWorkOperation) {
   const url = pending.endpoint === 'project-audience' ? `/api/works/project-audience?requestId=${encodeURIComponent(pending.requestId)}` : `/api/works/operations/${encodeURIComponent(pending.requestId)}`;
   const data = await worksRead<OperationResponse>(url, viewerId);
-  if (data.operation?.state === 'committed') {
+  if (data.operation?.requestId === pending.requestId && data.operation.state === 'ended') {
+    writePending(viewerId, pendingWorkOperations(viewerId).filter(item => item.requestId !== pending.requestId));
+    throw new WorksClientError('此原操作已结束', 409, 'WORK_OPERATION_ENDED');
+  }
+  if (data.operation?.requestId === pending.requestId && data.operation.state === 'committed') {
     writePending(viewerId, pendingWorkOperations(viewerId).filter(item => item.requestId !== pending.requestId));
     return data.operation.result;
   }
@@ -36,6 +40,7 @@ export async function queryWorkOperation(viewerId: string, pending: PendingWorkO
     ? '还没查到草稿，请再点同一作品的「一键参考」继续'
     : '提交结果待确认，请继续核对原操作', 0, 'WORKS_UNKNOWN');
 }
+
 export async function worksMutate(viewerId: string, key: string, url: string, body: Record<string, unknown>, method = 'POST') {
   const existing = pendingWorkOperations(viewerId).find(item => item.key === key);
   // Preparing a reference draft and its receipt commit together. An explicit
