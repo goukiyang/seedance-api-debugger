@@ -5,6 +5,7 @@ import { enqueueVideoDeliveryJob } from '@/lib/video/delivery-queue';
 import { readRetry, writeRetry } from './store';
 
 export const VIDEO_SUBMISSION_MAX_AGE_MS = 48 * 3600_000;
+export const VIDEO_EMPTY_LOOKUP_RECHECK_MS = Number(process.env.VIDEO_EMPTY_LOOKUP_RECHECK_MS || 5000);
 export function isUnknownVideoSubmission(task: Pick<VideoTask, 'local_status' | 'error_code'>) {
   return task.local_status === 'submission_unknown' || task.error_code === 'IP_SUBMISSION_UNCONFIRMED';
 }
@@ -74,13 +75,27 @@ export async function reconcileVideoSubmission(task: VideoTask) {
     if (status.client_request_id && status.client_request_id !== (last?.key || task.provider_client_request_id || task.id)) throw new Error('Callback original request mismatch');
     return resolveVideoSubmission(task.id, { providerTaskId: callbackId, reason: 'verified_provider_callback', expectedUpdatedAt: task.updated_at });
   }
-  if (task.provider !== 'seedance') return false;
-  let status;
-  try { status = await getVideoTaskStatusByClientRequestId(last?.key || task.provider_client_request_id || task.id, AbortSignal.timeout(30000)); }
-  catch { return false; }
-  if (status.client_request_id && status.client_request_id !== (last?.key || task.provider_client_request_id || task.id)) throw new Error('Original provider request identity mismatch');
   const expired = Date.now() - startedAt >= VIDEO_SUBMISSION_MAX_AGE_MS;
-  if (status.submission_lookup === 'failed' && !expired) return false;
+  // IP (Ark) has no lookup by original request; its tasks expire upstream after 48h, so a request with no task id and
+  // no callback by then can never deliver a video.
+  if (task.provider !== 'seedance') {
+    if (!expired || callback?.submission_callback_received) return false;
+    return resolveVideoSubmission(task.id, { reason: 'SUBMISSION_NEVER_ACKNOWLEDGED', expectedUpdatedAt: task.updated_at });
+  }
+  const key = last?.key || task.provider_client_request_id || task.id;
+  let status;
+  try { status = await getVideoTaskStatusByClientRequestId(key, AbortSignal.timeout(30000)); }
+  catch { return false; }
+  let lookup = status.submission_lookup;
+  if (lookup === 'indeterminate' && status.empty_response && expired && !callback?.submission_callback_received) {
+    // Confirm "no record" with a second query so one blank reply from a relay hiccup cannot close a task.
+    await new Promise(resolve => setTimeout(resolve, VIDEO_EMPTY_LOOKUP_RECHECK_MS));
+    try { status = await getVideoTaskStatusByClientRequestId(key, AbortSignal.timeout(30000)); }
+    catch { return false; }
+    lookup = status.submission_lookup === 'indeterminate' && status.empty_response ? 'not_found' : status.submission_lookup;
+  }
+  if (status.client_request_id && status.client_request_id !== key) throw new Error('Original provider request identity mismatch');
+  if (lookup === 'failed' && !expired) return false;
   if (status.provider_task_id) {
     const recovered = await resolveVideoSubmission(task.id, { providerTaskId: status.provider_task_id, reason: 'original_request_lookup', expectedUpdatedAt: task.updated_at });
     if (recovered) {
@@ -89,8 +104,8 @@ export async function reconcileVideoSubmission(task: VideoTask) {
     }
     return recovered;
   }
-  if (!expired || callback?.submission_callback_received || !['not_found', 'failed'].includes(status.submission_lookup)) return false;
-  return resolveVideoSubmission(task.id, { reason: status.submission_lookup === 'failed' ? 'SUBMISSION_LOOKUP_CONFIRMED_FAILED' : 'SUBMISSION_LOOKUP_CONFIRMED_NOT_FOUND', expectedUpdatedAt: task.updated_at });
+  if (!expired || callback?.submission_callback_received || !['not_found', 'failed'].includes(lookup)) return false;
+  return resolveVideoSubmission(task.id, { reason: lookup === 'failed' ? 'SUBMISSION_LOOKUP_CONFIRMED_FAILED' : 'SUBMISSION_LOOKUP_CONFIRMED_NOT_FOUND', expectedUpdatedAt: task.updated_at });
 }
 
 export async function reconcileUnknownVideoSubmissions(shouldStop: () => boolean) {

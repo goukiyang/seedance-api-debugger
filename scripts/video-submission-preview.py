@@ -7,6 +7,7 @@ import sqlite3
 import re
 import urllib.request
 import urllib.error
+import time
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--db', required=True)
@@ -32,14 +33,19 @@ for row in rows:
     lookup, provider_id, status = 'unsupported', task['provider_task_id'], None
     if task['provider'] == 'seedance' and not provider_id:
         key = last['key'] if last else task['provider_client_request_id'] or task['id']
-        request = urllib.request.Request(args.gateway + '/getResult', data=json.dumps({'clientRequestId': key}).encode(), headers={'Content-Type': 'application/json'})
-        try:
+        def query():
+            request = urllib.request.Request(args.gateway + '/getResult', data=json.dumps({'clientRequestId': key}).encode(), headers={'Content-Type': 'application/json'})
             try:
-                response = urllib.request.urlopen(request, timeout=30)
+                return urllib.request.urlopen(request, timeout=30)
             except urllib.error.HTTPError as error_response:
                 if error_response.code != 404:
                     raise
-                response = error_response
+                return error_response
+        try:
+            try:
+                response = query()
+            except urllib.error.HTTPError:
+                raise
             with response:
                 http_status = response.status
                 body = response.read().decode()
@@ -55,6 +61,11 @@ for row in rows:
                 lookup = 'found'
             elif re.search(r'^(TaskNotFound|RequestNotFound)(\.|$)', code, re.I) or re.fullmatch(r'(?:(?:task|request|record) (?:does not exist|not found)|no such (?:task|request|record)|no (?:task|request|record) found|查无此单|任务不存在|未找到.{0,12}任务)[.!。！]?', message.strip(), re.I):
                 lookup = 'not_found'
+            elif http_status == 200 and not body.strip():
+                # Same rule as reconciliation: a second blank reply confirms the relay has no record.
+                time.sleep(5)
+                with query() as again:
+                    lookup = 'not_found' if again.status == 200 and not again.read().decode().strip() else 'indeterminate'
             else:
                 lookup = 'indeterminate'
             if http_status == 404 and lookup != 'not_found':
@@ -62,7 +73,9 @@ for row in rows:
         except Exception:
             lookup = 'query_error'
     expired = now - start >= 48 * 3600_000
-    outcome = 'failed' if expired and not task['raw_status_response'] and lookup in ('not_found', 'failed') else 'recover_provider_task' if provider_id and lookup != 'failed' else 'pending'
+    if task['provider'] != 'seedance' and not provider_id:
+        lookup = 'never_acknowledged' if expired else 'unsupported'
+    outcome = 'failed' if expired and not task['raw_status_response'] and lookup in ('not_found', 'failed', 'never_acknowledged') else 'recover_provider_task' if provider_id and lookup != 'failed' else 'pending'
     refunded = closed = 0
     if outcome == 'failed':
         for allocation in json.loads(task['credit_freeze_snapshot'] or '[]') or [{'source_type': 'balance', 'amount': task['frozen_cost'] or 0}]:

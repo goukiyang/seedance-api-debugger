@@ -11,6 +11,7 @@ type RefundNotice = FeishuNotificationDelivery & { taskId: string; amount: numbe
 const reasonText = (code: string | null) => {
   if (code === 'ADMIN_SUBMISSION_FAILED') return '管理员核对后判定这单没有生成';
   if (code === 'SUBMISSION_LOOKUP_CONFIRMED_NOT_FOUND') return '48 小时内服务商那边查无此单';
+  if (code === 'SUBMISSION_NEVER_ACKNOWLEDGED') return '服务商 48 小时内没有接收这单';
   if (code === 'SUBMISSION_LOOKUP_CONFIRMED_FAILED') return '服务商确认这单生成失败';
   if (code === 'PROVIDER_CREATE_REJECTED' || code?.startsWith('PROVIDER_REJECT')) return '服务商没有接这单';
   return '视频生成失败';

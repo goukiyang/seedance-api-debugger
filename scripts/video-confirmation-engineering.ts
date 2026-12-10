@@ -14,6 +14,7 @@ async function main() {
   process.env.SEEDANCE_BASE_URL = 'https://supplier.fixture.invalid/api';
   process.env.SEEDANCE_API_KEY = 'synthetic';
   Reflect.set(process.env, 'NODE_ENV', 'test');
+  process.env.VIDEO_EMPTY_LOOKUP_RECHECK_MS = '1';
   execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'db', 'push', '--skip-generate'], { stdio: 'pipe' });
   const { prisma } = await import('../src/lib/prisma');
   const video = await import('../src/lib/generation-retry/video');
@@ -86,7 +87,7 @@ async function main() {
     assert.equal(await reconcile.reconcileVideoSubmission(briefOutage), false);
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: briefOutage.id } })).frozen_cost, 5);
     for (const [body, httpStatus] of [
-      ['', 200], ['not-json', 200], ['{}', 200], ['{"code":-1,"message":"call api error"}', 200],
+      ['not-json', 200], ['{}', 200], ['{"code":-1,"message":"call api error"}', 200],
       ['{"code":-1,"message":"no request permission"}', 200],
       ['{"code":"TaskNotFound","message":"task not found"}', 503],
     ] as const) {
@@ -95,6 +96,24 @@ async function main() {
       assert.equal(await reconcile.reconcileVideoSubmission(uncertain), false);
       assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: uncertain.id } })).frozen_cost, 5);
     }
+    // Relay "no record" is HTTP 200 + empty body: closed only when a second query agrees, never before 48h.
+    const blank = await task(49);
+    reply = async () => new Response('', { status: 200 });
+    assert.equal(await reconcile.reconcileVideoSubmission(blank), true);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: blank.id } })).refund_amount, 5);
+    const youngBlank = await task(47);
+    assert.equal(await reconcile.reconcileVideoSubmission(youngBlank), false);
+    const flicker = await task(49);
+    let flickerCalls = 0;
+    reply = async () => ++flickerCalls === 1 ? new Response('', { status: 200 }) : Response.json({ id: 'provider-late', client_request_id: flicker.id, status: 'running' });
+    assert.equal(await reconcile.reconcileVideoSubmission(flicker), true);
+    const flickerSaved = await prisma.videoTask.findUniqueOrThrow({ where: { id: flicker.id } });
+    assert.equal(flickerSaved.provider_task_id, 'provider-late'); assert.equal(flickerSaved.frozen_cost, 5);
+    const blankThenOutage = await task(49);
+    let outageCalls = 0;
+    reply = async () => { if (++outageCalls === 1) return new Response('', { status: 200 }); throw new Error('timeout'); };
+    assert.equal(await reconcile.reconcileVideoSubmission(blankThenOutage), false);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: blankThenOutage.id } })).frozen_cost, 5);
     const definiteFailure = await task(49);
     reply = async () => Response.json({ status: 'failed', client_request_id: definiteFailure.id });
     assert.equal(await reconcile.reconcileVideoSubmission(definiteFailure), true);
@@ -106,7 +125,11 @@ async function main() {
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: recovered.id } })).frozen_cost, 5);
     const legacy = await task(49, 'volcengine_ark');
     await prisma.videoTask.update({ where: { id: legacy.id }, data: { local_status: 'submitted', error_code: 'IP_SUBMISSION_UNCONFIRMED' } });
-    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })), false);
+    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })), true);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })).refund_amount, 5);
+    const youngIp = await task(47, 'volcengine_ark');
+    await prisma.videoTask.update({ where: { id: youngIp.id }, data: { local_status: 'submitted', error_code: 'IP_SUBMISSION_UNCONFIRMED' } });
+    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: youngIp.id } })), false);
     const callbackTask = await task(49);
     reply = async () => { throw new Error('callback status outage'); };
     await assert.rejects(video.observeRetryCallback(callbackTask, 'provider-callback'));

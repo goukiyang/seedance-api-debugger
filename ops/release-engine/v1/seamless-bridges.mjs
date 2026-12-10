@@ -398,7 +398,7 @@ export default {
   },
   "src/lib/provider/jimeng.ts": {
     "previous": "8838121b1ca8e7e1de306451841b1bb00dd8d9fc084682c92875502aa0aac320",
-    "current": "7df5d29ac5ace318527df015e3414ecb2f7ecf8f0f36a5089e17a03d94d26255"
+    "current": "37354a909703e9572456c8efa2374dd8fcb760588b962203b1c4f4093bd2063e"
   },
   "src/lib/provider/reference-media-redaction.ts": {
     "previous": "284040507f25703a4138c9959c2d6370e4162c9f7a4852b6c91bf1218135d188",
@@ -925,7 +925,7 @@ export default {
   },
   "src/lib/generation-retry/video-reconciliation.ts": {
     "previous": null,
-    "current": "cec13fd9869a69b31d8b5e46bfcc5c77a745af470961b91862ecbaad5910dac0"
+    "current": "f679d592e737daa22c8b1e70fdade8f786ad8d21c13331984cbde6fb3f184b10"
   },
   "src/lib/provider/reference-image-transport.ts": {
     "previous": "a7c621039e31cef13cd8986125c1801d6d82820db6e07a93c64dc1b88f890fdd",
@@ -933,7 +933,7 @@ export default {
   },
   "src/lib/video/refund-notice.ts": {
     "previous": null,
-    "current": "7df7a01e47ea9d9d5bac0f864694b78970aa5b840cbef5fe733c9d240a8603a8"
+    "current": "dbec7ab990bbc3af37f1705854af00a19d14d030db346cff6f37f0c171277c28"
   },
   "src/lib/video/task-attention.ts": {
     "previous": null,

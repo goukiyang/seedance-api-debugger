@@ -820,7 +820,7 @@ export async function getVideoTaskStatus(
 export async function getVideoTaskStatusByClientRequestId(
   clientRequestId: string,
   signal?: AbortSignal,
-): Promise<ProviderStatusResponse & { submission_lookup: ReturnType<typeof providerSubmissionLookup> }> {
+): Promise<ProviderStatusResponse & { submission_lookup: ReturnType<typeof providerSubmissionLookup>; empty_response: boolean }> {
   const endpoint = `${SEEDANCE_BASE_URL}/getResult`;
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -846,6 +846,8 @@ export async function getVideoTaskStatusByClientRequestId(
   const content = data.content as Record<string, unknown> | undefined;
   return {
     submission_lookup: providerSubmissionLookup(data),
+    // The relay answers an unknown clientRequestId with HTTP 200 and an empty body; known ids return the full record.
+    empty_response: response.ok && !responseText.trim(),
     provider_task_id: providerTaskId,
     provider_status: officialStatus,
     local_status: mapProviderStatus(officialStatus),
