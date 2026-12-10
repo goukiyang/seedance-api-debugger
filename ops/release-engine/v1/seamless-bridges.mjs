@@ -880,12 +880,12 @@ export default {
     "current": "110e87e7f42b16fd771ecd96ba2efb7d5f230d548b5347c521b5c96145989fc0"
   },
   "package.json": {
-    "previous": "569421e5ecc13f21e4d925e83db69306f18684bae8bf793b6ad7154fda3a8cfe",
-    "current": "93248b032c3a9f63d58a63dd405bae70fc5243e1c3044ffbaf67cbe24ac2a37e"
+    "previous": "0dfffb06a7cddc7ce15d2f1ca3ac2cce84915aefc0347ed9bf0210f35355abef",
+    "current": "7c57f6e38d0435d346da4cab9cb5845d95180e860e779180d1ab6426c3b8fbe6"
   },
   "package-lock.json": {
-    "previous": "36fc2672a4c04d045c93fc0e461d8378d848b8fddd424bbb56c94850600b6749",
-    "current": "07e1d47df2b39aa62476ba6dd236b48d58047bd3b91ec7452539ca3aa0d68eed"
+    "previous": "f770df72a1acb9b260bbc38e406bcbee49d4097d11e3c67d166e841f122b2fde",
+    "current": "3b4301166597bc1cfd6b1f44c855fc5bbfd3e20ab2ce717a981ffec72aa5ea7b"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
@@ -905,7 +905,7 @@ export default {
   },
   "src/lib/model3d/contract.ts": {
     "previous": null,
-    "current": "730e547758342d7519dc31c62a987acf548518abd79f197f3e1d2a055cab4bd5"
+    "current": "2415d754c174eb0d6f788d8481516bbee390f44f03517cb592924ce1032b405a"
   },
   "src/lib/model3d/settings.ts": {
     "previous": null,
@@ -917,11 +917,11 @@ export default {
   },
   "src/lib/model3d/tasks.ts": {
     "previous": null,
-    "current": "c08b73b1cc7cbc79de800aa5e09e6c99c8c944fdf959211a88b26f416936bbdc"
+    "current": "d0525e74a864792ddaa904f2af122a9f222788f65234f903f0cdcc8ffcaf9e45"
   },
   "src/lib/model3d/runner.ts": {
     "previous": null,
-    "current": "886a20275a9f23c5a575d6b79262f65e82040fce75f9dda8c16f254fb22115e1"
+    "current": "d047d3bdd3eda80daed6421d4b7b7d75c8878d6b7396904516783cf46d9e795c"
   },
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,

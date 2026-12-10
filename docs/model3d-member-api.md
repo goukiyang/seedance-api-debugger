@@ -64,3 +64,11 @@
 新增 SQL 仅建 Model3DTask / Model3DVersion 与六索引。`ops/sd2-model3d-migrate.py` 沿现有 check-schema / migrate-schema 接口，有一致性备份、精确 SQL 哈希、部分冲突拒绝和重复执行检查。现有无感引擎已登记 staged migration / 精确源与依赖桥；不允许未知 schema 或依赖改动。迁移前旧图片/视频读取不依赖新表；回退程序不回数据。
 
 当前没有发布或生产迁移授权。需后续通知并先轮换 VIDEO_DELIVERY_CALLBACK_SECRET；Linux 发布检查仍要用真实 Linux 环境，不能用 Mac 模拟 uid/stat/proc 结果代替。对方异常回报丢失 submitted/上游号的缺口见原工单，付费启用前必须闭环。正式换算率、模型目录存储容量、实际回退产物在发布时重新核实。
+
+## 续修：默认演练与实际扣款凭证
+
+默认仅接受 dryRun=true；只有完成实扣凭证采集后，才能显式设置 MODEL3D_DRY_RUN_ONLY=0 开放新收费任务。关闭新收费入口不阻断原请求幂等回查或已受理回写。
+
+内部 heartbeat 可携带 tripoTaskId，保存原号并拒绝换号。complete 新增 costEvidence（source=tripo_task_receipt、taskId、receiptId、credits），必须匹配 tripoTaskId 和 tripoCredits。缺证或错证进入 COST_UNVERIFIED，保留冻结，不按按钮价结算；有效凭证进入原账本 metadata_json，同凭证只结算一次，换凭证拒绝。数据库结构与原迁移不变。
+
+候选来源见[部署说明](../ops/model3d-runner/README.md)。原调度目录保持只读，尚未部署。最新本机入口 http://127.0.0.1:3338，仅演练。
