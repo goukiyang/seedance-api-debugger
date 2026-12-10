@@ -425,6 +425,19 @@ export function prepareSeamlessPlan(capsuleFile) {
   return { file: stage + '/seamless-plan.json', runId, source: main.source, build: main.build, delivery: DEFAULT_DELIVERY };
 }
 
+export async function pauseVideoDeliveryForHandoff({ wasActive, pause, resume, drain }) {
+  if (!wasActive) return drain();
+  try {
+    pause();
+    return await drain();
+  } catch (error) {
+    try { resume(); } catch (resumeError) {
+      throw new AggregateError([error, resumeError], 'Video delivery drain and timer recovery failed');
+    }
+    throw error;
+  }
+}
+
 export function createNativeSeamlessDriver(planFile) {
   assert.equal(process.platform, 'linux'); assert.equal(process.getuid(), 0);
   const p = json(planFile); assert.equal(p.schema, 'sd2-seamless-plan.v1'); assert.deepEqual(p.delivery, DEFAULT_DELIVERY);
@@ -609,15 +622,21 @@ export function createNativeSeamlessDriver(planFile) {
       await until(() => acceptedConnectionCount(3302) === 0, 'Original SD2 upstream requests remain; candidate remains online');
       await until(() => classifySynchronousRows(readRuntimeRows(p), p).oldRunningImages === 0, 'Original synchronous images still running; candidate remains online');
       assert.deepEqual(privateRead(PRIVATE + '/policy-active.json'), bytes(p.privateFiles[PRIVATE + '/policy-active.json']));
-      if (p.timers['sd2-video-delivery'] === 'active') nativeCall('/usr/bin/systemctl', ['stop', 'sd2-video-delivery.timer']);
-      await targetReady('image'); await targetReady('main');
-      // Stopping a oneshot timer leaves its current bounded save batch running.
-      await until(() => {
-        const state = properties('sd2-video-delivery.service');
-        return state.MainPID === '0' && state.ControlPID === '0'
-          && ['inactive', 'failed'].includes(state.ActiveState)
-          && groupPids('/system.slice/sd2-video-delivery.service').length === 0;
-      }, 'Video saves are still running; candidate remains online and the original delivery service is retained');
+      await pauseVideoDeliveryForHandoff({
+        wasActive: p.timers['sd2-video-delivery'] === 'active',
+        pause: () => nativeCall('/usr/bin/systemctl', ['stop', 'sd2-video-delivery.timer']),
+        resume: () => nativeCall('/usr/bin/systemctl', ['start', 'sd2-video-delivery.timer']),
+        drain: async () => {
+          await targetReady('image'); await targetReady('main');
+          // Stopping the timer leaves its current bounded save batch running.
+          await until(() => {
+            const state = properties('sd2-video-delivery.service');
+            return state.MainPID === '0' && state.ControlPID === '0'
+              && ['inactive', 'failed'].includes(state.ActiveState)
+              && groupPids('/system.slice/sd2-video-delivery.service').length === 0;
+          }, 'Video saves are still running; candidate remains online and the original delivery service is retained');
+        },
+      });
       for (const name of TIMERS.filter(name => name !== 'sd2-video-delivery'))
         if (p.timers[name] === 'active') nativeCall('/usr/bin/systemctl', ['stop', name + '.timer']);
       for (const name of [...WEB_UNITS, ...AUX_UNITS]) {
@@ -681,6 +700,10 @@ export function createNativeSeamlessDriver(planFile) {
           workerReady(false); await endpoint(3302, p.main); return true;
         } catch { return false; }
       }, 'Canonical services not ready; temporary new pair remains online');
+      if (p.timers['sd2-video-delivery'] === 'active') {
+        assert.equal(properties('sd2-video-delivery.service').WorkingDirectory, p.main.root);
+        nativeCall('/usr/bin/systemctl', ['start', 'sd2-video-delivery.timer']);
+      }
       return { ready: true, source: p.main.source, build: p.main.build };
     },
     async cutToCanonical() {

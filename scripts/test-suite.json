@@ -150,6 +150,7 @@
     "scripts/usage-rate-accounting-engineering.ts",
     "scripts/usage-report-admission-engineering.ts",
     "scripts/video-delivery-batch-engineering.cjs",
+    "scripts/video-delivery-timers-engineering.mjs",
     "scripts/video-feishu-source-lifecycle-engineering.ts",
     "scripts/video-mode-switch-engineering.ts",
     "scripts/video-prompt-groups-engineering.mjs",

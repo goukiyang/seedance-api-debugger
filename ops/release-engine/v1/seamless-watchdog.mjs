@@ -11,6 +11,7 @@ const unit = 'sd2-release-watchdog';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const envFiles = ['/srv/video-api-debugger/app/.env', PROJECT + '/feedback-delivery/.env.feedback'];
 const videoAlertFile = watchDir + '/video-originals.json';
+const videoTimerAlertFile = watchDir + '/video-delivery-timer.json';
 const videoOriginalWaitMs = 30 * 60_000;
 const timerState = name => Object.fromEntries(nativeCall('/usr/bin/systemctl',
   ['show', name + '.timer', '-p', 'ActiveState', '-p', 'InactiveEnterTimestampMonotonic'])
@@ -41,6 +42,20 @@ export async function checkSeamlessWatch({ plan, state, prior, timers, now, mono
     write({ ...alert, notifiedAt: now });
   }
   return false;
+}
+
+export async function checkVideoDeliveryTimer({ timer, prior, now, monotonicNow, write, send }) {
+  if (timer.ActiveState === 'active') {
+    if (prior) write(null);
+    return;
+  }
+  const since = Number(timer.InactiveEnterTimestampMonotonic) / 1000 || 0;
+  const state = prior?.since === since ? prior : { since, observedAt: now, notified: false };
+  if (state !== prior) write(state);
+  const elapsed = since ? monotonicNow - since : now - state.observedAt;
+  if (elapsed < 5 * 60_000 || state.notified) return;
+  await send({ key: 'video-delivery-timer-stopped', observedAt: state.observedAt });
+  write({ ...state, notified: true });
 }
 
 export async function checkMissingVideoOriginals({ now, query, hasLocalOriginal, prior, write, send }) {
@@ -138,12 +153,15 @@ async function sendFeishuAlert(alert) {
   }
   const auth = await post('auth/v3/tenant_access_token/internal', { app_id: app, app_secret: secret });
   const videoAlarm = alert.key === 'video-original-missing';
-  const message = videoAlarm
+  const videoTimerAlarm = alert.key === 'video-delivery-timer-stopped';
+  const message = videoTimerAlarm ? 'SD2｜视频交付定时器已停止超过 5 分钟'
+    : videoAlarm
     ? 'SD2｜视频成功后仍缺原片\n生成已成功超过 30 分钟，本次发现 ' + alert.tasks.length
       + ' 笔待核对（当前共 ' + alert.missingCount + ' 笔）。\n任务号\n' + alert.tasks.join('\n')
     : 'SD2｜发布需要处理\n' + (alert.key === 'release-failed' ? '发布未完成。' : '原本运行的定时器已停超过 15 分钟。')
       + '\n发布编号 ' + alert.runId + (alert.inactive.length ? '\n未运行 ' + alert.inactive.join('、') : '');
-  const alertId = videoAlarm ? alert.key + ':' + alert.tasks.join(',') : alert.runId + ':' + alert.key;
+  const alertId = videoTimerAlarm ? alert.key + ':' + alert.observedAt
+    : videoAlarm ? alert.key + ':' + alert.tasks.join(',') : alert.runId + ':' + alert.key;
   await post('im/v1/messages?receive_id_type=open_id', {
     receive_id: openId, msg_type: 'text', content: JSON.stringify({ text: message }),
     uuid: createHash('sha256').update(alertId).digest('hex').slice(0, 32),
@@ -176,6 +194,14 @@ async function runWatchdog() {
       failed = true;
       console.error('SD2 release watchdog could not check or notify for ' + name.slice(0, -5));
     }
+  }
+  try {
+    await checkVideoDeliveryTimer({ timer: timerState('sd2-video-delivery'), prior: readOptional(videoTimerAlertFile),
+      now: Date.now(), monotonicNow: Number(process.hrtime.bigint() / 1_000_000n),
+      write: value => writeWatchRecord(videoTimerAlertFile, value), send: sendFeishuAlert });
+  } catch {
+    failed = true;
+    console.error('SD2 watchdog could not check or notify for the video delivery timer');
   }
   try {
     await checkMissingVideoOriginals({ now: Date.now(), prior: readOptional(videoAlertFile),
