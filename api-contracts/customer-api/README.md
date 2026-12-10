@@ -36,7 +36,18 @@ python3 client.py --state ./request.json --file ./reference.png --mime image/png
 
 提交超时先 `GET /api/v1/video/requests/:requestId`，只查原号。404 仅表示当前未找到，不证明请求不会迟到，不允许据此换号重发。`submission_unconfirmed` 表示可能已受理，保留原号及冻结费用，不自动退款或重发。原提交未明确结束时，不更换报价或请求号。明确拒绝回执给出 retry=`same_request` 或 `new_quote` 时，修正原因后沿同一原请求号和标准化输入继续。只有后一种需要新报价。
 
-任务 `status`、`delivery_status`、`fee_status` 是三个独立事实。上游生成成功不等于本站文件已保存；仅 `delivery_status=ready` 才有下载地址、字节数及 SHA-256。查询返回 `retry_after_seconds`，未完成通常 10 秒。429 响应同时带 `Retry-After: 60`，应遵守较长等待时间。`review_required=true` 时停止自动轮询。`delivery_status=failed` 且 `delivery_retryable=true` 可用 `POST /api/v1/video/tasks/:id/recover-delivery` 请求一次原成品恢复，费用仍看 `fee_status`。
+## 轮询与下载
+
+视频任务用 `phase` 表达当前阶段，用 `next_action` 决定下一步。结算仍看 `fee_status`。按 OpenAPI 拼地址时，用 `servers[0].url` 加合同中的路径，例如 `/video/tasks/{id}`。任务返回的 `links` 已经包含完整 HTTPS 地址，直接请求。只向合同公布的正式域名发送 Bearer Key。
+
+| `next_action` | 示例操作 |
+| --- | --- |
+| `poll` | 等待 `retry_after_seconds`，GET `links.self`，根据新状态继续判断。遇 429 按 `Retry-After` 延后。 |
+| `download` | GET `links.content`，校验 `content_bytes` 和 `content_sha256`。 |
+| `recover_delivery` | POST `links.recover_delivery` 一次，按返回的原任务继续判断。 |
+| `stop` | 停止自动轮询。`phase=needs_review` 时保留原请求号并联系管理员。 |
+
+例如 `delivering → poll → ready → download`。生成已成功的任务仍可能处于 `delivering`，等 `links.content` 可用再下载。
 
 下载需有效同客户 Key 及 `content:read`，支持 HEAD 和单段 Range。没有公开永久成品 URL。下载可校验 `content_sha256`；接收完文件才算下载完成。Agent 侧使用轮询。供应商回执由服务端处理。
 
@@ -79,9 +90,10 @@ api -H "Idempotency-Key: $REQUEST_ID" -H 'Content-Type: application/json' --data
 api "$SD2_API_BASE/api/v1/video/requests/$REQUEST_ID" > task.json
 TASK_ID=$(jq -r .id task.json)
 api "$SD2_API_BASE/api/v1/video/tasks/$TASK_ID" > task.json
-# delivery_status=ready 后下载；HEAD / Range 均重新鉴权。
-api -I "$SD2_API_BASE/api/v1/video/tasks/$TASK_ID/content"
-api -o result.mp4 "$SD2_API_BASE/api/v1/video/tasks/$TASK_ID/content"
+# 按 next_action 继续轮询，直到返回 download，再直接使用 content。
+CONTENT_URL=$(jq -er 'select(.next_action == "download") | .links.content' task.json)
+api -I "$CONTENT_URL"
+api -o result.mp4 "$CONTENT_URL"
 api "$SD2_API_BASE/api/v1/usage"
 ```
 
@@ -124,7 +136,7 @@ W08 未开始。发布前必须增量应用新表，备份现有数据库和私�
 
 `billing_mode=actual` 的型号按实际用量结算：受理时按报价冻结，完成后以 `charged_points` 为准，多退少补都在站内账本里完成。报价是一次性的：一份报价只能受理一个原请求号，换号需要重新报价。提交真实生成同样须带 `X-Paid-Generation-Intent: user_authorized_real_provider` 与 `X-Paid-Generation-Reason: customer_authorized_image_generation`。
 
-任务状态：`queued / running / succeeded / partially_succeeded / failed / cancelled`。每张图有自己的 `status`、`content_url` 与 `review_required`。单张待核对时仍可继续等待同批正在处理的图片。任务级 `review_required=true` 时停止自动轮询，保留同一请求号按需查询。是否已结算看 `fee_status`，部分成功时只对成功的图扣点。提交超时也只查 `GET /api/v1/images/requests/{原请求号}`，不换号重发。
+图片任务沿用 `queued / running / succeeded / partially_succeeded / failed / cancelled`。用批次的 `links.self` 查询，用每张图的 `links.content` 直接下载。单张待核对时仍可继续等待同批处理中图片。任务级 `review_required=true` 时停止自动轮询，保留同一请求号按需查询。是否已结算看 `fee_status`，部分成功时只对成功的图扣点。提交超时用 `GET /api/v1/images/requests/{原请求号}` 查原请求。
 
 完整可恢复示例：[image_client.py](image_client.py)（仅 Python 标准库，运行即可能产生真实费用）。
 

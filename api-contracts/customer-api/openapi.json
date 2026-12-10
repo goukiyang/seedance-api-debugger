@@ -3,12 +3,12 @@
   "info": {
     "title": "Customer Video & Image API",
     "version": "1.0.0",
-    "description": "Authenticate with a Bearer key. Internal members use one account key for each approved API product. The key prefix identifies the issued credential, while the account's active approvals determine image and video access. External customer keys remain video-only. No wildcard CORS or remote URL imports."
+    "description": "使用 Bearer Key 鉴权。通过审批的站内成员按账号开通权限使用图片和视频 API，外部客户仅使用视频 API。路径按 `servers[0].url + OpenAPI paths 中的键` 组合，任务返回的 `links` 已经是完整 HTTPS 地址，直接使用。\n\n## 轮询与下载\n\n以视频任务的 `next_action` 为准。`poll` 等待 `retry_after_seconds` 后 GET `links.self`。`download` 直接 GET `links.content` 并校验字节数和 SHA-256。`recover_delivery` 向 `links.recover_delivery` POST 一次，继续使用返回的原任务。`stop` 停止轮询，若 `phase=needs_review` 保留原请求号联系管理员。后续操作沿用原任务及其授权。图片通过 `images[n].links.content` 逐张取件。"
   },
   "servers": [
     {
-      "url": "https://api.example.invalid/api/v1",
-      "description": "Replace with administrator-provided HTTPS origin"
+      "url": "https://sd2.youdooart.com/api/v1",
+      "description": "正式开放 API HTTPS 基址"
     }
   ],
   "security": [
@@ -3235,13 +3235,15 @@
           "folder_id": {
             "type": "string",
             "pattern": "^[a-f0-9]{32}$",
-            "description": "Optional private API folder for this member. Use the same value when retrying a request."
+            "description": "私有素材文件夹编号。沿原请求重试时沿用相同编号。"
           },
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "开放 API 任务编号，用于查询和取件。"
           },
           "request_id": {
-            "type": "string"
+            "type": "string",
+            "description": "提交时的幂等请求号，提交结果不明时用原号查询。"
           },
           "status": {
             "type": "string",
@@ -3252,7 +3254,8 @@
               "succeeded",
               "failed",
               "cancelled"
-            ]
+            ],
+            "description": "供应商生成状态。succeeded 表示生成完成，交付进度另外查看 phase。"
           },
           "delivery_status": {
             "type": "string",
@@ -3261,7 +3264,8 @@
               "pending",
               "ready",
               "failed"
-            ]
+            ],
+            "description": "原片交付状态。not_ready 表示生成未完成，pending 表示保存待处理，ready 表示可下载，failed 表示交付队列耗尽。"
           },
           "fee_status": {
             "type": "string",
@@ -3269,62 +3273,136 @@
               "reserved",
               "charged",
               "refunded"
-            ]
+            ],
+            "description": "站内结算状态。reserved 为已预留，charged 为已扣点，refunded 为冻结已退回。"
           },
           "reserved_points": {
-            "type": "number"
+            "type": "number",
+            "description": "本次原请求预留的点数。"
           },
           "charged_points": {
             "type": "number",
-            "nullable": true
+            "nullable": true,
+            "description": "本次原任务实际扣点，未确认扣款时为 null。"
           },
           "settlement_source": {
             "type": "string",
-            "enum": ["archived_test_receipt"],
-            "description": "The original charge is recorded in an archived acceptance receipt instead of this account ledger."
+            "enum": [
+              "archived_test_receipt"
+            ],
+            "description": "原扣款来自留存验收回执时为 archived_test_receipt。"
           },
           "content_url": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "就绪时等于 links.content，直接使用的 HTTPS 绝对地址，未就绪时为 null。",
+            "format": "uri"
           },
           "content_bytes": {
             "type": "integer",
-            "nullable": true
+            "nullable": true,
+            "description": "可下载视频原片的完整字节数，未就绪时为 null。"
           },
           "content_sha256": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "可下载视频原片的 SHA-256 小写十六进制值，未就绪时为 null。"
           },
           "retry_after_seconds": {
             "type": "integer",
-            "nullable": true
+            "nullable": true,
+            "description": "next_action 为 poll 时的查询间隔秒数，其它动作时为 null。"
           },
           "resubmit_allowed": {
             "type": "boolean",
             "enum": [
               false
-            ]
+            ],
+            "description": "为 false。查询或恢复原任务使用同一编号。"
           },
           "created_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "开放 API 原请求首次受理的时间。"
           },
           "completed_at": {
             "type": "string",
             "format": "date-time",
-            "nullable": true
+            "nullable": true,
+            "description": "生成结束时间，生成尚未结束时为 null。"
           },
           "agent_id": {
-            "type": "string"
+            "type": "string",
+            "description": "提交原请求的 Agent 标识。"
           },
           "delivery_retryable": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "为 true 时可以恢复同一任务的原片保存一次。"
           },
           "review_required": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "旧核对标记，提交不明、队列耗尽或成品不可用时可能为 true。调用方以 next_action 决定恢复或停止。"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "generating",
+              "delivering",
+              "ready",
+              "delivery_failed",
+              "needs_review",
+              "failed",
+              "cancelled"
+            ],
+            "description": "当前任务阶段。generating 为生成或受理确认中，delivering 为已生成并在保存原片，ready 为可下载，delivery_failed 为可恢复的交付失败，needs_review 为需管理员核对，failed 为生成失败，cancelled 为已取消。"
+          },
+          "next_action": {
+            "type": "string",
+            "enum": [
+              "poll",
+              "download",
+              "recover_delivery",
+              "stop"
+            ],
+            "description": "唯一下一步。poll 按 retry_after_seconds 查询 links.self，download 读取 links.content，recover_delivery 向 links.recover_delivery 提交一次恢复，stop 结束自动查询。"
+          },
+          "links": {
+            "$ref": "#/components/schemas/TaskLinks"
           }
         },
-        "required": [],
+        "required": [
+          "phase",
+          "next_action",
+          "links"
+        ],
+        "additionalProperties": false
+      },
+      "TaskLinks": {
+        "type": "object",
+        "properties": {
+          "self": {
+            "type": "string",
+            "format": "uri",
+            "description": "已受理任务的 HTTPS 查询地址，直接发 GET。"
+          },
+          "content": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "description": "视频可下载时的 HTTPS 取件地址，其余为 null。图片批次在 images 中逐张提供地址。"
+          },
+          "recover_delivery": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "description": "视频可恢复时的 HTTPS 保存恢复地址，直接发 POST。其它情况和图片任务为 null。"
+          }
+        },
+        "required": [
+          "self",
+          "content",
+          "recover_delivery"
+        ],
         "additionalProperties": false
       },
       "Upload": {
@@ -3573,6 +3651,21 @@
                 "error": {
                   "type": "string",
                   "nullable": true
+                },
+                "links": {
+                  "type": "object",
+                  "properties": {
+                    "content": {
+                      "type": "string",
+                      "format": "uri",
+                      "nullable": true,
+                      "description": "单张原图可读取时的 HTTPS 取件地址，直接 GET，其余为 null。"
+                    }
+                  },
+                  "required": [
+                    "content"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -3611,6 +3704,9 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "links": {
+            "$ref": "#/components/schemas/TaskLinks"
           }
         }
       }

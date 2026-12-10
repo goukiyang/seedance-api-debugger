@@ -45,13 +45,15 @@ def main():
     opener = urllib.request.build_opener(NoRedirect)
 
     def call(method, route, body=None, extra=None, stream=False):
-        if not route.startswith('/api/v1/') or route.startswith('//'):
+        url = urllib.parse.urljoin(base + '/', route)
+        target = urllib.parse.urlsplit(url)
+        if target.scheme != 'https' or target.netloc != parsed.netloc or not target.path.startswith('/api/v1/') or target.fragment:
             raise ValueError('Invalid API route')
         headers = {'Authorization': 'Bearer ' + key, **(extra or {})}
         if isinstance(body, dict):
             body = json.dumps(body, ensure_ascii=False).encode()
             headers['Content-Type'] = 'application/json'
-        request = urllib.request.Request(base + route, data=body, method=method, headers=headers)
+        request = urllib.request.Request(url, data=body, method=method, headers=headers)
         response = opener.open(request, timeout=180)
         if stream:
             return response
@@ -167,9 +169,10 @@ def main():
             args.output_dir.mkdir(parents=True, exist_ok=True)
             saved = 0
             for image in task['images']:
-                if not image['content_url']:
+                content = image.get('links', {}).get('content') or image['content_url']
+                if not content:
                     continue
-                with call('GET', image['content_url'], stream=True) as response:
+                with call('GET', content, stream=True) as response:
                     kind = (response.headers.get('Content-Type') or 'image/png').split('/')[-1].replace('jpeg', 'jpg')
                     target = args.output_dir / f"{task['id']}-{image['index'] + 1}.{kind}"
                     partial = target.with_suffix(target.suffix + '.part')

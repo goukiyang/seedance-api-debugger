@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
-import contract from '../../../../../api-contracts/customer-api/openapi.json';
 import { prisma } from '@/lib/prisma';
-import { resolveSitePublicBaseUrl } from '@/lib/assets/site-url';
+import { customerApiContract } from '@/lib/customer-api/api-links';
 import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
 import { apiError, apiJson, authenticateCustomerApi, CustomerApiError, readJson, requestId } from '@/lib/customer-api/auth';
 import { normalizeVideoInput } from '@/lib/customer-api/contracts';
@@ -30,9 +29,7 @@ async function handle(request: NextRequest, { params }: { params: { path: string
     const p = params.path, route = p.join('/'), method = request.method;
     if (route === 'openapi.json' && method === 'GET') {
       await authenticateCustomerApi(request, 'models:read', BOTH);
-      const publicBase = resolveSitePublicBaseUrl();
-      const origin = publicBase ? new URL(publicBase).origin : '';
-      return apiJson({ ...contract, servers: [{ url: `${origin}/api/v1` }] });
+      return apiJson(customerApiContract());
     }
     if (route === 'models' && method === 'GET') return apiJson({ models: await availableApiModels(await authenticateCustomerApi(request, 'models:read')) });
     if (route === 'usage' && method === 'GET') {

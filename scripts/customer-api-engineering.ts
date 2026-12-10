@@ -9,6 +9,8 @@ require.cache[prismaPath] = { id: prismaPath, filename: prismaPath, loaded: true
 const { normalizeVideoInput, inputHash, budgetPeriod } = require('../src/lib/customer-api/contracts') as typeof import('../src/lib/customer-api/contracts');
 const { fixedPricingCredits } = require('../src/lib/pricing/math') as typeof import('../src/lib/pricing/math');
 const { parsePreviewRange } = require('../src/lib/media/preview-response') as typeof import('../src/lib/media/preview-response');
+const { videoTaskGuidance } = require('../src/lib/customer-api/tasks') as typeof import('../src/lib/customer-api/tasks');
+const { customerApiContract, customerApiTaskUrl } = require('../src/lib/customer-api/api-links') as typeof import('../src/lib/customer-api/api-links');
 
 // Pure input/math/parser checks and source wiring only. No database or provider calls.
 const input = { model: 'seedance-2.5-ip', prompt: 'test prompt', duration: 5, resolution: '720p' };
@@ -58,4 +60,31 @@ for (const route of ['/models', '/assets/uploads', '/assets/uploads/{id}/transfe
   '/assets/uploads/{id}/recover', '/assets/uploads/{id}/release', '/video/quotes', '/video/tasks', '/video/requests/{requestId}',
   '/video/tasks/{id}/content', '/video/tasks/{id}/recover-delivery', '/usage']) assert(spec.paths[route]);
 assert.equal(spec.components.securitySchemes.bearerAuth.scheme, 'bearer');
+const cases = [
+  // Generation status, delivery status, retryable, review required, phase, next action
+  ['submitted', 'not_ready', false, false, 'generating', 'poll'],
+  ['running', 'not_ready', false, false, 'generating', 'poll'],
+  ['submission_unconfirmed', 'not_ready', false, false, 'generating', 'poll'],
+  ['submission_unconfirmed', 'not_ready', false, true, 'needs_review', 'stop'],
+  ['succeeded', 'pending', false, false, 'delivering', 'poll'],
+  ['succeeded', 'pending', false, true, 'needs_review', 'stop'],
+  ['succeeded', 'ready', false, false, 'ready', 'download'],
+  ['succeeded', 'failed', true, true, 'delivery_failed', 'recover_delivery'],
+  ['succeeded', 'failed', false, true, 'needs_review', 'stop'],
+  ['failed', 'not_ready', false, false, 'failed', 'stop'],
+  ['cancelled', 'not_ready', false, false, 'cancelled', 'stop'],
+] as const;
+for (const [status, delivery, retryable, review, phase, action] of cases) {
+  assert.deepEqual(videoTaskGuidance(status, delivery, retryable, review), { phase, next_action: action });
+}
+const contract = customerApiContract();
+const id = 'fixture-customer-task';
+const contentPath = Object.keys(contract.paths).find(path => path === '/video/tasks/{id}/content')!;
+const content = `${customerApiTaskUrl('video', id)}/content`;
+assert.equal(content, contract.servers[0].url + contentPath.replace('{id}', id));
+assert.equal(new URL(content).pathname.split('/').filter(segment => segment === 'v1').length, 1);
+assert.equal(new URL(content).protocol, 'https:');
+assert(Object.values(spec.components.schemas.Task.properties).every((field: { description?: string; $ref?: string }) => field.description || field.$ref));
+console.log('PASS video phase/next_action: 11 reachable states, including the two original-request review cases');
+console.log('PASS OpenAPI path + servers[0].url matches the task content link with exactly one /v1');
 console.log('customer-api engineering: pure input/period/price/range and static wiring PASS; no multi-customer, database, provider, browser or billing flow executed');

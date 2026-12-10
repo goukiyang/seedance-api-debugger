@@ -39,13 +39,15 @@ def main():
     opener = urllib.request.build_opener(NoRedirect)
 
     def call(method, route, body=None, extra=None, stream=False):
-        if not route.startswith('/api/v1/') or route.startswith('//'):
+        url = urllib.parse.urljoin(base + '/', route)
+        target = urllib.parse.urlsplit(url)
+        if target.scheme != 'https' or target.netloc != parsed.netloc or not target.path.startswith('/api/v1/') or target.fragment:
             raise ValueError('Invalid API route')
         headers = {'Authorization': 'Bearer ' + key, **(extra or {})}
         if isinstance(body, dict):
             body = json.dumps(body, ensure_ascii=False).encode()
             headers['Content-Type'] = 'application/json'
-        request = urllib.request.Request(base + route, data=body, method=method, headers=headers)
+        request = urllib.request.Request(url, data=body, method=method, headers=headers)
         response = opener.open(request, timeout=180)
         if stream:
             return response
@@ -152,11 +154,22 @@ def main():
             raise SystemExit('Original request was rejected. Keep this state for review.')
         state['task_id'] = task['id']
         save()
-        if task['delivery_status'] == 'ready':
+        links = task.get('links', {})
+        action = task.get('next_action')
+        if action is None:  # Continue the same saved request on older servers.
+            if task['delivery_status'] == 'ready':
+                action = 'download'
+            elif task['delivery_status'] == 'failed' and task.get('delivery_retryable'):
+                action = 'recover_delivery'
+            elif task.get('review_required') or task['status'] in ('failed', 'cancelled'):
+                action = 'stop'
+            else:
+                action = 'poll'
+        if action == 'download':
             partial = args.output.with_suffix(args.output.suffix + '.part')
             if args.output.exists():
                 raise SystemExit('Output already exists; choose another path. Original request remains saved.')
-            with call('GET', task['content_url'], stream=True) as response:
+            with call('GET', links.get('content') or task['content_url'], stream=True) as response:
                 fd = os.open(partial, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
                 with os.fdopen(fd, 'wb') as output:
                     while chunk := response.read(1024 * 1024):
@@ -169,16 +182,18 @@ def main():
             partial.unlink()
             print('Downloaded:', args.output)
             return
-        if task['delivery_status'] == 'failed':
-            if args.recover_delivery and task.get('delivery_retryable') and not recovery_sent:
-                call('POST', '/api/v1/video/tasks/' + urllib.parse.quote(task['id'], safe='') + '/recover-delivery')
+        if action == 'recover_delivery':
+            if args.recover_delivery and not recovery_sent:
+                recovery = links.get('recover_delivery') or '/api/v1/video/tasks/' + urllib.parse.quote(task['id'], safe='') + '/recover-delivery'
+                call('POST', recovery)
                 recovery_sent = True
                 continue
             raise SystemExit('Video delivery failed. Recover the existing task using its task ID; no new generation is needed.')
-        if task.get('review_required'):
-            raise SystemExit('Original request requires review. Keep its state and ask the operator to reconcile it.')
-        if task['status'] in ('failed', 'cancelled'):
-            raise SystemExit('Task ended: ' + task['status'] + '; fee status: ' + task['fee_status'])
+        if action != 'poll':
+            if task.get('review_required'):
+                raise SystemExit('Original request requires review. Keep its state and ask the operator to reconcile it.')
+            raise SystemExit('Polling stopped. Task status: ' + task['status'] + '; fee status: ' + task['fee_status'])
+        route = links.get('self') or route
         time.sleep(max(10, task.get('retry_after_seconds') or 10))
     raise SystemExit('Polling stopped after 30 minutes; request and fees are not cancelled. Run with the same state to query again.')
 

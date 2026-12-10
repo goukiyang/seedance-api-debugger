@@ -17,6 +17,7 @@ import { captureImageGenerationRequestChannel, ImageGenerationChannelError } fro
 import type { ImageGenerationChannelSnapshot } from '@/lib/integrations/image-generation-channel';
 import { sumCredits } from '@/lib/credits/precision';
 import { CustomerApiError, digest, recheckApiContext, type ApiContext } from './auth';
+import { customerApiTaskUrl } from './api-links';
 import { apiFolderAssignmentKey, parseApiFolderId, recordApiFolderAssignment, requireApiFolder, resolveApiAssetFolders } from './asset-folders';
 import { budgetPeriod } from './contracts';
 import { assertImageModel, imageInputHash, imageRequestFingerprint, normalizeImageInput, type ApiImageInput } from './image-contracts';
@@ -188,6 +189,7 @@ export async function projectImageRequest(context: ApiContext, receipt: ApiImage
   if (!tasks.length) throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
   const ledgers = await prisma.creditLedger.findMany({ where: { related_task_id: { in: tasks.map(t => t.id) }, user_id: context.user.id,
     type: { in: ['task_success_deduct', 'task_failed_refund', 'task_billing_release'] } }, select: { related_task_id: true, type: true, amount: true } });
+  const self = customerApiTaskUrl('images', receipt.id);
   const images = tasks.map((task, index) => {
     const raw = publicImageTaskStatus(task.status);
     const status = raw === 'canceled' ? 'cancelled' : raw;
@@ -195,6 +197,7 @@ export async function projectImageRequest(context: ApiContext, receipt: ApiImage
     const reviewRequired = status === 'uncertain';
     return { index, status: ['queued', 'running', 'succeeded', 'failed', 'cancelled'].includes(status) ? status : 'running',
       content_url: ready ? `/api/v1/images/tasks/${receipt.id}/images/${index}/content` : null,
+      links: { content: ready ? `${self}/images/${index}/content` : null },
       review_required: reviewRequired,
       error: reviewRequired ? '图片结果待核对，请保留原请求号。'
         : status === 'failed' ? task.error || '生成失败' : null };
@@ -209,6 +212,7 @@ export async function projectImageRequest(context: ApiContext, receipt: ApiImage
   const folderRef = { ownerId: context.user.id, product: 'image' as const, id: receipt.batch_id };
   const folder = (await resolveApiAssetFolders([folderRef])).get(apiFolderAssignmentKey(folderRef));
   return { id: receipt.id, request_id: receipt.request_id, agent_id: receipt.agent_id, status, images,
+    links: { self, content: null, recover_delivery: null },
     ...(folder ? { folder_id: folder.id } : {}),
     fee_status: settled ? charged > 0 ? 'charged' : 'refunded' : 'reserved', reserved_points: receipt.reserved_points,
     charged_points: settled ? charged : null, retry_after_seconds: done || reviewRequired ? null : 5,

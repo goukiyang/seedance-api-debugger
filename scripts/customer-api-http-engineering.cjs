@@ -119,6 +119,7 @@ async function main() {
   const approvalsList = require('../src/app/api/approvals/route');
   const approvalDecision = require('../src/app/api/approvals/[id]/route');
   const api = require('../src/app/api/v1/[...path]/route');
+  const memberApiAccess = require('../src/app/api/me/api-access/route');
   const callback = require('../src/app/api/internal/customer-video/[id]/route');
   const providerMedia = require('../src/app/api/internal/customer-media/[id]/route');
   const { finalizeVideoTaskStatus } = require('../src/lib/video/task-finalizer');
@@ -322,6 +323,11 @@ async function main() {
   const contract = await read(await call('GET', 'openapi.json', first));
   assert.equal(contract.code, 200);
   assert.equal(contract.body.servers[0].url, 'https://site.fixture.invalid/api/v1');
+  const memberHeaders = new Headers({ cookie: `session=${await createSession(member.id)}` });
+  const memberContract = await requestAsyncStorage.run({ headers: memberHeaders, cookies: new RequestCookies(memberHeaders) },
+    async () => read(await memberApiAccess.GET(new NextRequest('https://untrusted.fixture.invalid/api/me/api-access?contract=1', { headers: memberHeaders }))));
+  assert.equal(memberContract.code, 200);
+  assert.deepEqual(memberContract.body, contract.body);
   assert.ok(contract.body.paths['/video/tasks'].post.parameters.some(header => header.name === 'X-Paid-Generation-Intent'));
   const context = await authenticateCustomerApi(new Request('https://site.fixture.invalid/api/v1/models', {
     headers: { authorization: `Bearer ${first.token}` },
@@ -465,6 +471,11 @@ async function main() {
   const expiredRenewal = await readMemberApiRenewal(prisma, member.id);
   await prisma.platformSetting.delete({ where: { id: expiredRenewal.row.id } }); // End the isolated expiry window.
   const ready = await read(await call('GET', 'video/tasks/' + accepted.id, winner.key));
+  const readySelf = contract.body.servers[0].url + '/video/tasks/' + accepted.id;
+  assert.deepEqual(ready.body.links, { self: readySelf, content: readySelf + '/content', recover_delivery: null });
+  assert.equal(ready.body.content_url, ready.body.links.content);
+  assert.deepEqual([ready.body.status, ready.body.delivery_status, ready.body.delivery_retryable, ready.body.review_required,
+    ready.body.retry_after_seconds, ready.body.phase, ready.body.next_action], ['succeeded', 'ready', false, false, null, 'ready', 'download']);
   assert.equal(ready.body.delivery_status, 'ready', JSON.stringify({ response: ready, cache: finalized.cacheResult?.error,
     taskDelivery: finalized.task?.delivery_status, providerError: finalized.providerError }));
   assert.equal(ready.body.charged_points, 1);
@@ -499,9 +510,14 @@ async function main() {
   assert.equal(failedDelivery.body.delivery_status, 'failed');
   assert.equal(failedDelivery.body.delivery_retryable, true);
   assert.equal(failedDelivery.body.retry_after_seconds, null);
+  assert.deepEqual([failedDelivery.body.status, failedDelivery.body.review_required, failedDelivery.body.content_url,
+    failedDelivery.body.phase, failedDelivery.body.next_action], ['succeeded', true, null, 'delivery_failed', 'recover_delivery']);
+  assert.deepEqual(failedDelivery.body.links, { self: readySelf, content: null, recover_delivery: readySelf + '/recover-delivery' });
   const recovery = await read(await call('POST', 'video/tasks/' + accepted.id + '/recover-delivery', winner.key));
   assert.equal(recovery.code, 202, JSON.stringify(recovery));
   assert.equal(recovery.body.delivery_status, 'pending');
+  assert.deepEqual([recovery.body.phase, recovery.body.next_action, recovery.body.retry_after_seconds,
+    recovery.body.delivery_retryable, recovery.body.review_required], ['delivering', 'poll', 10, false, false]);
   const renewed = await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { task_id: receipt.task_id } });
   assert.equal(renewed.id, fifthClaim.id);
   assert.equal(renewed.attempts, 5);
@@ -511,6 +527,7 @@ async function main() {
   const recovered = await read(await call('GET', 'video/tasks/' + accepted.id, winner.key));
   assert.equal(recovered.body.delivery_status, 'ready');
   assert.equal(recovered.body.content_sha256, ready.body.content_sha256);
+  console.log('PASS both contract routes use the trusted origin; video links and legacy fields agree during ready, exhausted and recovery states');
   console.log('PASS budget 5/5 → failed + delivery_retryable → same job 5/10 → ready');
   assert.equal(await prisma.creditLedger.count({ where: { type: 'task_success_deduct' } }), 1);
   assert.equal(creates, 1);

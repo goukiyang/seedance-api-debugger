@@ -4,7 +4,7 @@ import { apiError, apiJson, CustomerApiError, isApiProduct, isMemberApiSessionWr
 import { claimMemberApiKey, memberApiStatus, requestMemberApi, revokeMemberApiKey } from '@/lib/customer-api/members';
 import { prisma } from '@/lib/prisma';
 import { confirmMemberApiOnSite } from '@/lib/customer-api/member-api-renewal-delivery';
-import contract from '../../../../../api-contracts/customer-api/openapi.json';
+import { customerApiContract } from '@/lib/customer-api/api-links';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     const user = await getSession();
     if (!user) throw new CustomerApiError('LOGIN_REQUIRED', '请先登录。', 401);
     const status = await memberApiStatus(user.id);
-    if (request.nextUrl.searchParams.get('contract') === '1') return apiJson(contract);
+    if (request.nextUrl.searchParams.get('contract') === '1') return apiJson(customerApiContract());
     return apiJson({ ...status, actor_id: user.id });
   } catch (error) {
     return apiError(error);

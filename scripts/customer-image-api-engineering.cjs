@@ -206,6 +206,9 @@ async function main() {
   assert.equal((await call('GET', 'images/requests/never-sent-0001', key)).status, 404);
   const byId = await read(await call('GET', 'images/tasks/' + submitted.body.id, key));
   assert.equal(byId.body.request_id, requestId);
+  assert.deepEqual(byId.body.links, { self: contract.body.servers[0].url + '/images/tasks/' + submitted.body.id,
+    content: null, recover_delivery: null });
+  assert.deepEqual(byRequest.body.links, byId.body.links);
   const notReady = await read(await call('GET', `images/tasks/${submitted.body.id}/images/0/content`, key));
   assert.equal(notReady.body.error.code, 'CONTENT_NOT_READY');
   const usage = await read(await call('GET', 'usage', key));
@@ -225,7 +228,7 @@ async function main() {
   assert.equal(review.body.resubmit_allowed, false);
   assert.equal(review.body.fee_status, 'reserved');
   assert.equal(review.body.charged_points, null);
-  assert.ok(review.body.images.every(image => image.review_required && image.content_url === null));
+  assert.ok(review.body.images.every(image => image.review_required && image.content_url === null && image.links.content === null));
   assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } }), 2);
   assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_failed_refund' } }), 0);
 
@@ -286,6 +289,7 @@ async function main() {
       assert.equal(result.body.status, 'succeeded', JSON.stringify(result));
       assert.equal(result.body.charged_points, 3);
       assert.equal((await call('GET', result.body.images[0].content_url.slice('/api/v1/'.length), key)).status, 200);
+      assert.equal(result.body.images[0].links.content, 'https://site.fixture.invalid' + result.body.images[0].content_url);
       const { readStudioReferenceImage } = require('../src/lib/image-studio/media');
       await assert.rejects(() => readStudioReferenceImage({ ...sourceAsset, owner_id: outsider.id }), /Invalid private media reference/);
       console.log('PASS private reference upload through the actual image API and worker, single settlement, result download and owner check.');

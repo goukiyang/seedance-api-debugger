@@ -5,6 +5,7 @@ import { CustomerApiError, recheckApiContext, type ApiContext, type ApiTx } from
 import { apiOutputFile } from './output';
 import { apiFolderAssignmentKey, resolveApiAssetFolders } from './asset-folders';
 import { enqueueVideoDeliveryJob, isVideoDeliveryJobExhausted } from '@/lib/video/delivery-queue';
+import { customerApiTaskUrl } from './api-links';
 
 // The original acceptance charge was recorded outside this database.
 export const archivedApiVideoCharge = Prisma.sql`CASE WHEN t.local_status = 'succeeded'
@@ -32,6 +33,15 @@ export async function ownApiTask(context: ApiContext, id: string) {
   return receipt;
 }
 
+export function videoTaskGuidance(status: 'submitted' | 'running' | 'submission_unconfirmed' | 'succeeded' | 'failed' | 'cancelled',
+  deliveryStatus: 'not_ready' | 'pending' | 'ready' | 'failed', deliveryRetryable: boolean, reviewRequired: boolean) {
+  if (status === 'failed' || status === 'cancelled') return { phase: status, next_action: 'stop' } as const;
+  if (deliveryStatus === 'ready') return { phase: 'ready', next_action: 'download' } as const;
+  if (deliveryStatus === 'failed' && deliveryRetryable) return { phase: 'delivery_failed', next_action: 'recover_delivery' } as const;
+  if (reviewRequired) return { phase: 'needs_review', next_action: 'stop' } as const;
+  return { phase: status === 'succeeded' ? 'delivering' : 'generating', next_action: 'poll' } as const;
+}
+
 export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
   if (receipt.customer_id !== context.customer.id) throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
   const task = await prisma.videoTask.findUnique({ where: { id: receipt.task_id },
@@ -45,28 +55,36 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
   const archivedCharge = !settlement && task.local_status === 'succeeded'
     ? (await readArchivedApiVideoCharges([receipt.id])).get(receipt.id) : undefined;
   const ready = task.local_status === 'succeeded' ? await apiOutputFile(task.id).catch(() => null) : null;
-  const status = ['succeeded', 'failed', 'cancelled', 'canceled'].includes(task.local_status)
-    ? task.local_status === 'canceled' ? 'cancelled' : task.local_status
-    : !task.provider_task_id ? 'submission_unconfirmed' : task.local_status === 'running' ? 'running' : 'submitted';
+  const localStatus = task.local_status;
+  const status = localStatus === 'cancelled' || localStatus === 'canceled' ? 'cancelled'
+    : localStatus === 'succeeded' || localStatus === 'failed' ? localStatus
+      : !task.provider_task_id ? 'submission_unconfirmed' : localStatus === 'running' ? 'running' : 'submitted';
   const submissionNeedsReview = status === 'submission_unconfirmed' &&
     (task.error_code === 'IP_SUBMISSION_UNCONFIRMED' || task.local_status === 'submission_unknown' || Date.now() - task.created_at.getTime() >= 5 * 60_000);
   const deliveryFailed = status === 'succeeded' && !ready &&
     isVideoDeliveryJobExhausted(task.video_delivery_jobs[0]);
   const missingPublishedOutput = status === 'succeeded' && !ready && task.video_delivery_jobs[0]?.status === 'succeeded';
+  const deliveryStatus = ready ? 'ready' : deliveryFailed ? 'failed' : status === 'succeeded' ? 'pending' : 'not_ready';
+  const deliveryRetryable = deliveryFailed && !receipt.delivery_recovery_used && Boolean(task.result_video_url);
+  const reviewRequired = submissionNeedsReview || deliveryFailed || missingPublishedOutput;
+  const guidance = videoTaskGuidance(status, deliveryStatus, deliveryRetryable, reviewRequired);
+  const self = customerApiTaskUrl('video', receipt.id);
+  const content = ready ? `${self}/content` : null;
   const folderRef = { ownerId: context.user.id, product: 'video' as const, id: task.id };
   const folder = (await resolveApiAssetFolders([folderRef])).get(apiFolderAssignmentKey(folderRef));
   return { id: receipt.id, request_id: receipt.request_id, agent_id: receipt.agent_id, status,
     ...(folder ? { folder_id: folder.id } : {}),
-    delivery_status: ready ? 'ready' : deliveryFailed ? 'failed' : status === 'succeeded' ? 'pending' : 'not_ready',
-    delivery_retryable: deliveryFailed && !receipt.delivery_recovery_used && Boolean(task.result_video_url),
+    ...guidance,
+    delivery_status: deliveryStatus, delivery_retryable: deliveryRetryable,
     fee_status: settlement ? settlement.type === 'task_success_deduct' ? 'charged' : 'refunded' : archivedCharge !== undefined ? 'charged' : 'reserved',
     reserved_points: receipt.reserved_points,
     charged_points: settlement ? settlement.type === 'task_success_deduct' ? Math.abs(settlement.amount) : 0 : archivedCharge ?? null,
     ...(archivedCharge !== undefined ? { settlement_source: 'archived_test_receipt' } : {}),
-    content_url: ready ? `/api/v1/video/tasks/${receipt.id}/content` : null,
+    links: { self, content, recover_delivery: deliveryRetryable ? `${self}/recover-delivery` : null },
+    content_url: content,
     content_bytes: ready?.bytes ?? null, content_sha256: ready?.sha256 ?? null,
-    retry_after_seconds: ready || deliveryFailed || missingPublishedOutput || submissionNeedsReview || ['failed', 'cancelled'].includes(status) ? null : 10,
-    review_required: submissionNeedsReview || deliveryFailed || missingPublishedOutput, resubmit_allowed: false,
+    retry_after_seconds: guidance.next_action === 'poll' ? 10 : null,
+    review_required: reviewRequired, resubmit_allowed: false,
     created_at: receipt.created_at.toISOString(), completed_at: task.completed_at?.toISOString() ?? null };
 }
 

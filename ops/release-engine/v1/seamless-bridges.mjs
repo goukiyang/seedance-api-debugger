@@ -462,12 +462,12 @@ export default {
     "current": "ffcaa5ab2ab1cb57cf67a65f53220c3cbcf16c32012747a1199e25b29e33cfc6"
   },
   "src/app/api/me/api-access/route.ts": {
-    "previous": "adbc37ee7d6d715ce3c4b7c826d2de942d112ce63b9773d3e2df9c608628646c",
-    "current": "62bee13d05dfe4a7d9b644dbd384a5a6de0bfdd499f4c7f53696da8288ecaa4f"
+    "previous": "62bee13d05dfe4a7d9b644dbd384a5a6de0bfdd499f4c7f53696da8288ecaa4f",
+    "current": "037cea28f1ded1705481737e66dd5ae0818c0fe3664c0d3c26e0498207b8364b"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "1c0e8d60104040b7676bd3e5fc20f1ca2a38b290a05ee094677f850a34366f4d",
-    "current": "c5ec09dd9bcbbd75192820196db01e0bf9c265788b3b60f54613a6ff3e2993a6"
+    "previous": "c5ec09dd9bcbbd75192820196db01e0bf9c265788b3b60f54613a6ff3e2993a6",
+    "current": "4a175a20f40af3943157030cd41bbd334d5a518a99544a4bd76d599a38479e86"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
@@ -537,9 +537,13 @@ export default {
     "previous": "2f3f266198339cdd3e786af3ed2fecbf18a7474af6b674a24ed63a48db528005",
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
+  "src/lib/customer-api/api-links.ts": {
+    "previous": null,
+    "current": "9d157a8f4725b2a667e1238ba5383b8b60f1eac7b98799ed5cf62352e843b289"
+  },
   "src/lib/customer-api/tasks.ts": {
-    "previous": "0cf1676ebf655499dd14487f38ca2d26f5b788fe5da05be95225b6f0758eaeac",
-    "current": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7"
+    "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
+    "current": "67f1bf08e11341a09fb6966c7f56508c72a0b92626d4b5ca5bb3eec638b8f70d"
   },
   "src/lib/customer-api/uploads.ts": {
     "previous": "407c44838964e62a352c2de0be0a1e4016be7f3f9fb076ccd38f7f17325accd6",
@@ -654,8 +658,8 @@ export default {
     "current": "6f41b2749b11e7e9d16ab4c4ba26a7680c18383390f8a9604cd04018e3881ac4"
   },
   "src/lib/customer-api/images.ts": {
-    "previous": "9e642e0508e6bdeb5eeda25484cc5ec8198e249cab1da08140217a22b4a18955",
-    "current": "dc1425d391c2d79924e9335c82e4461ac986e5dd673a702c9527ac3d4d823196"
+    "previous": "dc1425d391c2d79924e9335c82e4461ac986e5dd673a702c9527ac3d4d823196",
+    "current": "2b34ddaa3b24d176498895df96d73bc0dc69c3bcc4a2a92ba78eb2cd183817ae"
   },
   "src/lib/image-studio/billing-quote-service.ts": {
     "previous": "a6c4c4f097443d1965a7cb0329b5a770eeb8fc73ada70c7d511fbf98952135df",

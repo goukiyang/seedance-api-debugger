@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '客户 API 视频交付修复',
+  title: '开放 API 增加任务下一步和下载链接',
   outline: [
-    '生成成功后，后台统一保存客户 API 原片',
-    '转存重试用完时明确显示失败，原任务可恢复交付'
+    '按任务的下一步操作轮询、下载或恢复交付',
+    '视频和图片任务提供可以直接请求的完整链接'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
