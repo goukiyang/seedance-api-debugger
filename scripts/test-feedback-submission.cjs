@@ -101,7 +101,7 @@ function widgetFunction(name, context) {
   const file = path.join(root, 'src/components/FeedbackWidget.tsx'), source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let value; const walk = node => { if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) value = node.initializer; ts.forEachChild(node, walk); }; walk(source);
   assert.ok(value, name); const module = { exports: {} };
-  vm.runInNewContext(ts.transpileModule('module.exports = ' + value.getText(source), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { ...context, module }); return module.exports;
+  vm.runInNewContext(ts.transpileModule('module.exports = ' + value.getText(source), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { document: { querySelector: () => null }, URLSearchParams, ...context, module }); return module.exports;
 }
 test('actual widget persists frozen operation before emit; unknown action queries, explicit retry keeps original input', async () => {
   const stored = new Map(), calls = [], ctx = { submittingRef: { current: false }, draftIdentityReadyRef: { current: true }, draftKeyRef: { current: 'draft-author' },

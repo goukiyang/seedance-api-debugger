@@ -29,7 +29,7 @@ import {
 import { buildSeedanceDraftContent, SeedanceDraftSubmissionError } from './seedance-draft';
 import { seedanceVideoEditParameters, type SeedanceProviderInput } from './seedance-video-edit';
 import { DEFAULT_SEEDANCE_GATEWAY, SEEDANCE_EXTENSION_RATIO } from './seedance-video-extension';
-import { providerCreateDiagnostic, providerCreateKnownFailure, type ProviderCreateDiagnostic, type ProviderCreateKnownFailure, type ProviderCreatePhase } from './create-diagnostic';
+import { providerCreateDiagnostic, providerCreateKnownFailure, providerSubmissionLookup, type ProviderCreateDiagnostic, type ProviderCreateKnownFailure, type ProviderCreatePhase } from './create-diagnostic';
 import { createProviderReferenceMediaRedactor, sanitizeProviderReferenceMedia } from './reference-media-redaction';
 import { privateMultiviewFailure } from '../video/multiview-task-privacy';
 
@@ -820,7 +820,7 @@ export async function getVideoTaskStatus(
 export async function getVideoTaskStatusByClientRequestId(
   clientRequestId: string,
   signal?: AbortSignal,
-): Promise<ProviderStatusResponse> {
+): Promise<ProviderStatusResponse & { submission_lookup: ReturnType<typeof providerSubmissionLookup> }> {
   const endpoint = `${SEEDANCE_BASE_URL}/getResult`;
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -836,15 +836,16 @@ export async function getVideoTaskStatusByClientRequestId(
       throw new Error(`Seedance 查询返回非 JSON 响应：${String(redactInlineImageTransport(responseText)).slice(0, 200)}`);
     }
   }
-  if (!data || typeof data !== 'object' || Array.isArray(data) || data.error || data.code !== undefined && Number(data.code) !== 0) throw new Error('Seedance 原请求查询暂不可用');
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Seedance 原请求查询暂不可用');
   data = redactInlineImageTransport(data) as Record<string, unknown>;
-  if (!response.ok) {
+  if (!response.ok && providerSubmissionLookup(data) !== 'not_found') {
     throw new Error(`Seedance 按 clientRequestId 查询失败（HTTP ${response.status}）`);
   }
   const providerTaskId = pickString(data, ['id', 'provider_task_id', 'providerTaskId', 'task_id']) || '';
   const officialStatus = typeof data.status === 'string' ? data.status : 'unknown';
   const content = data.content as Record<string, unknown> | undefined;
   return {
+    submission_lookup: providerSubmissionLookup(data),
     provider_task_id: providerTaskId,
     provider_status: officialStatus,
     local_status: mapProviderStatus(officialStatus),

@@ -4,6 +4,7 @@ import argparse
 import datetime
 import json
 import sqlite3
+import re
 import urllib.request
 
 parser = argparse.ArgumentParser()
@@ -37,12 +38,21 @@ for row in rows:
                 data = json.loads(body) if body.strip() else {}
             provider_id = data.get('id')
             status = data.get('status')
-            # Gateway missing records have an empty body. Errors retain the reserve.
-            lookup = 'found' if provider_id else 'not_found' if not data else 'query_error'
+            error = data.get('error') if isinstance(data.get('error'), dict) else {}
+            code = str(error.get('code', data.get('code', '')))
+            message = str(error.get('message', data.get('message', '')))
+            if status in ('failed', 'failure', 'cancelled', 'canceled', 'rejected', 'expired'):
+                lookup = 'failed'
+            elif provider_id:
+                lookup = 'found'
+            elif re.search(r'^(TaskNotFound|RequestNotFound)(\.|$)', code, re.I) or re.search(r'(task|request|record) (does not exist|not found)|no (such )?(task|request|record)( found)?|查无此单|任务不存在|未找到.{0,12}任务', message, re.I):
+                lookup = 'not_found'
+            else:
+                lookup = 'indeterminate'
         except Exception:
             lookup = 'query_error'
     expired = now - start >= 48 * 3600_000
-    outcome = 'recover_provider_task' if provider_id else 'failed' if expired and not task['raw_status_response'] and lookup in ('not_found', 'unsupported', 'query_error') else 'pending'
+    outcome = 'failed' if expired and not task['raw_status_response'] and lookup in ('not_found', 'failed') else 'recover_provider_task' if provider_id and lookup != 'failed' else 'pending'
     refunded = closed = 0
     if outcome == 'failed':
         for allocation in json.loads(task['credit_freeze_snapshot'] or '[]') or [{'source_type': 'balance', 'amount': task['frozen_cost'] or 0}]:

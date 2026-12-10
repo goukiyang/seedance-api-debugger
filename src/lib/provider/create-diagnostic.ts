@@ -84,3 +84,18 @@ export function providerCreateDiagnostic(input: {
     encoded_json_bytes: input.encodedJsonBytes, http_status: input.httpStatus, ...errorFields(input.error), cause,
     ...(input.providerError ? { provider_error: input.providerError } : {}) };
 }
+
+export type SubmissionLookup = 'found' | 'not_found' | 'failed' | 'indeterminate';
+export function providerSubmissionLookup(raw: unknown): SubmissionLookup {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'indeterminate';
+  const body = raw as Record<string, unknown>;
+  const status = typeof body.status === 'string' ? body.status.toLowerCase() : '';
+  if (['failed', 'failure', 'cancelled', 'canceled', 'rejected', 'expired'].includes(status)) return 'failed';
+  if (typeof body.id === 'string' && body.id.trim()) return 'found';
+  const error = body.error && typeof body.error === 'object' ? body.error as Record<string, unknown> : {};
+  const code = String(error.code ?? body.code ?? '');
+  const message = String(error.message ?? body.message ?? '');
+  if (/^(?:TaskNotFound|RequestNotFound)(?:\.|$)/i.test(code)
+    || /(?:task|request|record) (?:does not exist|not found)|no (?:such )?(?:task|request|record)(?: found)?|查无此单|任务不存在|未找到.{0,12}任务/i.test(message)) return 'not_found';
+  return 'indeterminate';
+}

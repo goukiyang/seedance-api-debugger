@@ -224,6 +224,7 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
 
 export async function processVideoRetries(shouldStop: () => boolean = () => false) {
   await (await import('./video-reconciliation')).reconcileUnknownVideoSubmissions(shouldStop);
+  await (await import('@/lib/video/task-attention')).enqueueExhaustedVideoDeliveryAlerts(shouldStop);
   await (await import('./control')).closeDisabledRetryWaits();
   const ready: VideoTask[] = [];
   const abandoned = await prisma.videoTask.findMany({ where: { local_status: 'retry_submitting', updated_at: { lt: new Date(Date.now() - 10 * 60_000) } }, take: 20 });

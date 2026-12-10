@@ -55,7 +55,7 @@ function fixture() {
     blockedDraftSignature: ref(null), generationDraft: 'draft',
     taskReadScope: 'tasks', taskReadScopeRef: ref('tasks'), currentView: ref({ token: 1, active: true }),
     moduleDialog: ref({ close: () => calls.push(['close']) }),
-    isClientSessionBlocked: () => false,
+    externalActor: false, isClientSessionBlocked: () => false,
     readResponse: async result => result, fetchReadWithRetry: () => read.promise,
     loadQuickPresets: () => read.promise, fetch: () => read.promise,
     readTaskDetail: () => read.promise, recoverPersonalPromptInput: () => read.promise,

@@ -74,27 +74,23 @@ export async function reconcileVideoSubmission(task: VideoTask) {
     if (status.client_request_id && status.client_request_id !== (last?.key || task.provider_client_request_id || task.id)) throw new Error('Callback original request mismatch');
     return resolveVideoSubmission(task.id, { providerTaskId: callbackId, reason: 'verified_provider_callback', expectedUpdatedAt: task.updated_at });
   }
-  let lookupUnavailable = false;
-  if (task.provider === 'seedance') {
-    // Read only the original request. Empty bodies are the gateway's missing-task response.
-    let status;
-    try { status = await getVideoTaskStatusByClientRequestId(last?.key || task.provider_client_request_id || task.id, AbortSignal.timeout(30000)); }
-    catch { lookupUnavailable = true; }
-    if (status) {
-      if (status.client_request_id && status.client_request_id !== (last?.key || task.provider_client_request_id || task.id)) throw new Error('Original provider request identity mismatch');
-      if (status.provider_task_id) {
-        const recovered = await resolveVideoSubmission(task.id, { providerTaskId: status.provider_task_id, reason: 'original_request_lookup', expectedUpdatedAt: task.updated_at });
-        if (recovered) {
-          const result = await (await import('@/lib/video/task-finalizer')).finalizeVideoTaskStatus(task.id, { cacheOnSuccess: false, generateThumbnail: false });
-          if (result.task?.local_status === 'succeeded') await enqueueVideoDeliveryJob(task.id, { payload: { source: 'submission_reconciliation' } });
-        }
-        return recovered;
-      }
-      if (status.provider_status !== 'unknown') return false;
+  if (task.provider !== 'seedance') return false;
+  let status;
+  try { status = await getVideoTaskStatusByClientRequestId(last?.key || task.provider_client_request_id || task.id, AbortSignal.timeout(30000)); }
+  catch { return false; }
+  if (status.client_request_id && status.client_request_id !== (last?.key || task.provider_client_request_id || task.id)) throw new Error('Original provider request identity mismatch');
+  const expired = Date.now() - startedAt >= VIDEO_SUBMISSION_MAX_AGE_MS;
+  if (status.submission_lookup === 'failed' && !expired) return false;
+  if (status.provider_task_id) {
+    const recovered = await resolveVideoSubmission(task.id, { providerTaskId: status.provider_task_id, reason: 'original_request_lookup', expectedUpdatedAt: task.updated_at });
+    if (recovered) {
+      const result = await (await import('@/lib/video/task-finalizer')).finalizeVideoTaskStatus(task.id, { cacheOnSuccess: false, generateThumbnail: false });
+      if (result.task?.local_status === 'succeeded') await enqueueVideoDeliveryJob(task.id, { payload: { source: 'submission_reconciliation' } });
     }
-  } else if (!['volcengine_ark', 'h3'].includes(task.provider)) return false;
-  if (Date.now() - startedAt < VIDEO_SUBMISSION_MAX_AGE_MS || callback?.submission_callback_received) return false;
-  return resolveVideoSubmission(task.id, { reason: lookupUnavailable ? 'SUBMISSION_EXPIRED_LOOKUP_UNAVAILABLE' : 'SUBMISSION_EXPIRED_WITHOUT_RECEIPT', expectedUpdatedAt: task.updated_at });
+    return recovered;
+  }
+  if (!expired || callback?.submission_callback_received || !['not_found', 'failed'].includes(status.submission_lookup)) return false;
+  return resolveVideoSubmission(task.id, { reason: status.submission_lookup === 'failed' ? 'SUBMISSION_LOOKUP_CONFIRMED_FAILED' : 'SUBMISSION_LOOKUP_CONFIRMED_NOT_FOUND', expectedUpdatedAt: task.updated_at });
 }
 
 export async function reconcileUnknownVideoSubmissions(shouldStop: () => boolean) {

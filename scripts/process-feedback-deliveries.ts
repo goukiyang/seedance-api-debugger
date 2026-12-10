@@ -1,3 +1,4 @@
+import { processVideoDeliveryAttentionAlerts } from '../src/lib/video/task-attention';
 import { processFeedbackDeliveries } from '../src/lib/feedback/delivery';
 import { processFeedbackRetestDeliveries } from '../src/lib/feedback/retest-delivery';
 import { processApprovalDeliveries } from '../src/lib/approvals/feishu-notifications';
@@ -13,10 +14,10 @@ import path from 'node:path';
 
 async function deliveries() {
   // These queues own different notification types. One unavailable queue must not starve the others.
-  const names = ['feedback', 'retest', 'video', 'image', 'bridge', 'approval', 'memberApiRenewal'];
+  const names = ['feedback', 'retest', 'video', 'image', 'bridge', 'approval', 'memberApiRenewal', 'videoDeliveryAttention'];
   const outcomes = await Promise.allSettled([processFeedbackDeliveries(), processFeedbackRetestDeliveries(),
     processVideoFeishuDeliveries(1), processImageFeishuDeliveries(1), processBridgeFeishuDeliveries(1),
-    processApprovalDeliveries(), processMemberApiRenewalDeliveries()]);
+    processApprovalDeliveries(), processMemberApiRenewalDeliveries(), processVideoDeliveryAttentionAlerts()]);
   const failedQueues = names.filter((_, index) => outcomes[index].status === 'rejected');
   if (failedQueues.length) process.exitCode = 1;
   return { queues: Object.fromEntries(outcomes.map((item, index) => [names[index], item.status === 'fulfilled' ? item.value : null])), failedQueues };

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import PageBanner from '@/components/PageBanner';
@@ -358,7 +359,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
         eyebrow="管理员后台"
         title={unresolvedCount === null ? '反馈管理' : `反馈管理 · ${unresolvedCount} 条未处理`}
         description="查看、归档、备注和导出用户提交的反馈材料。"
-        actions={<UserIdentityBadge user={currentUser} size="sm" showEmail />}
+        actions={<><Link href="/admin/video-attention" className="btn btn-secondary">视频待处理</Link><UserIdentityBadge user={currentUser} size="sm" showEmail /></>}
       />
 
       {(message || error) && (

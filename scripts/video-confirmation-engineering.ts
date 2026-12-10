@@ -64,7 +64,7 @@ async function main() {
     assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: lost.user_id! } })).frozen_credits, 5);
     const before = creates;
     const old = await task(49);
-    reply = async () => new Response('');
+    reply = async () => Response.json({ code: -1, message: 'task not found' });
     assert.equal(await reconcile.reconcileVideoSubmission(old), true);
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } })).refund_amount, 5);
     assert.equal(await reconcile.resolveVideoSubmission(old.id, { reason: 'repeat' }), false);
@@ -72,11 +72,21 @@ async function main() {
     assert.equal(await reconcile.reconcileVideoSubmission(young), false);
     const outage = await task(49);
     reply = async () => { throw new Error('timeout'); };
-    assert.equal(await reconcile.reconcileVideoSubmission(outage), true);
-    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: outage.id } })).refund_amount, 5);
+    assert.equal(await reconcile.reconcileVideoSubmission(outage), false);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: outage.id } })).frozen_cost, 5);
     const briefOutage = await task(47);
     assert.equal(await reconcile.reconcileVideoSubmission(briefOutage), false);
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: briefOutage.id } })).frozen_cost, 5);
+    for (const body of ['', 'not-json', '{}', '{"code":-1,"message":"call api error"}']) {
+      const uncertain = await task(49);
+      reply = async () => new Response(body);
+      assert.equal(await reconcile.reconcileVideoSubmission(uncertain), false);
+      assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: uncertain.id } })).frozen_cost, 5);
+    }
+    const definiteFailure = await task(49);
+    reply = async () => Response.json({ status: 'failed', client_request_id: definiteFailure.id });
+    assert.equal(await reconcile.reconcileVideoSubmission(definiteFailure), true);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: definiteFailure.id } })).refund_amount, 5);
     const recovered = await task(49);
     reply = async () => Response.json({ id: 'provider-original', client_request_id: recovered.id, status: 'running' });
     assert.equal(await reconcile.reconcileVideoSubmission(recovered), true);
@@ -84,7 +94,7 @@ async function main() {
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: recovered.id } })).frozen_cost, 5);
     const legacy = await task(49, 'volcengine_ark');
     await prisma.videoTask.update({ where: { id: legacy.id }, data: { local_status: 'submitted', error_code: 'IP_SUBMISSION_UNCONFIRMED' } });
-    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })), true);
+    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })), false);
     const callbackTask = await task(49);
     reply = async () => { throw new Error('callback status outage'); };
     await assert.rejects(video.observeRetryCallback(callbackTask, 'provider-callback'));
@@ -131,10 +141,35 @@ async function main() {
     await prisma.$transaction(tx => lifecycle.acknowledgeFeedback(tx, { ...args, fixed: true }));
     assert.equal(await prisma.platformSetting.count({ where: { key: { startsWith: 'feedback-repair:v1:' } } }), rounds);
     assert.equal(await prisma.notification.count({ where: { type: 'feedback_retest_feishu_v1' } }), 1);
+    const attention = await import('../src/lib/video/task-attention');
+    const failedDelivery = await task();
+    await prisma.videoTask.update({ where: { id: failedDelivery.id }, data: { local_status: 'succeeded', actual_cost: 5, frozen_cost: 0,
+      result_video_url: 'https://result.fixture.invalid/original.mp4', delivery_status: 'failed' } });
+    const deliveryJob = await prisma.videoDeliveryJob.create({ data: { task_id: failedDelivery.id, status: 'failed', attempts: 5, max_attempts: 5,
+      last_error: 'fixture save failed', completed_at: new Date() } });
+    await attention.enqueueExhaustedVideoDeliveryAlerts();
+    await attention.enqueueExhaustedVideoDeliveryAlerts();
+    assert.equal(await prisma.notification.count({ where: { type: attention.VIDEO_DELIVERY_ATTENTION_TYPE } }), 1);
+    const savedAccount = await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: failedDelivery.user_id! } });
+    globalThis.fetch = async url => {
+      assert.ok(String(url).startsWith('https://open.feishu.cn/open-apis/'));
+      return String(url).includes('tenant_access_token') ? Response.json({ code: 0, tenant_access_token: 'fixture-token' })
+        : Response.json({ code: 0, data: { message_id: 'fixture-delivery-reminder' } });
+    };
+    assert.equal((await attention.processVideoDeliveryAttentionAlerts()).sent, 1);
+    assert.equal((await attention.processVideoDeliveryAttentionAlerts()).sent, 0);
+    assert.equal((await attention.retryExhaustedVideoDelivery(failedDelivery.id, admin, 5, 5)).queued, true);
+    assert.equal((await attention.retryExhaustedVideoDelivery(failedDelivery.id, admin, 5, 5)).queued, true);
+    const retried = await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { id: deliveryJob.id } });
+    assert.equal(retried.attempts, 5); assert.equal(retried.max_attempts, 10); assert.equal(retried.status, 'pending');
+    assert.deepEqual(await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: failedDelivery.user_id! } }), savedAccount);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: failedDelivery.id } })).result_video_url, 'https://result.fixture.invalid/original.mp4');
+    assert.equal(creates, before);
+    console.log('PASS delivery exhaustion durable alert once, existing Feishu delivery, same-job retry, no new generation or credit mutation');
     await notification.feedbackPrisma.$disconnect();
     console.log('PASS C original-recipient authorization, ack reviewed, fixed resolved and one retest round on repeated callbacks');
     console.log('PASS A1 six actual rejection/4xx samples, partial body unknown, same-transaction refund and rollback');
-    console.log('PASS A2 original ID recovery, 48h expiry, legacy IP, no-resend, young outage reserve, 48h unavailable lookup closure, repeated settlement');
+    console.log('PASS A2 original ID recovery, 48h expiry, legacy IP, no-resend, young outage reserve, 48h query faults retained, repeated settlement');
   } finally { await prisma.$disconnect(); process.chdir(root); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -96,6 +96,7 @@ async function main() {
       return new Response(null, { headers: { 'Server-Timing': `access;dur=${access},media;dur=2`, ETag: 'fixture-etag', 'X-Image-Source-Version': 'fixture-source' } });
     } },
     '@/lib/media/preview-response': {}, '@/lib/assets/site-url': {},
+    '@/lib/projects/permissions': { assertCanViewTask: async () => { throw new Error('Image fixture entered the video permission path'); } },
     './access': { getWorkAccess: async () => {
       clock += 40;
       return allowed ? { canPreview: true, canDownload: true, reuse: true,

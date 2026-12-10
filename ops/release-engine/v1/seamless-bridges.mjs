@@ -104,8 +104,8 @@ export default {
   // still reads the frozen amount inside its own transaction, so an old and a new finalizer racing on one task cannot
   // charge twice; status responses only drop callback data.
   "src/lib/video/task-finalizer.ts": {
-    "previous": "37b6a959b5a3b5f9e5e89dc787d5188229814903cf0810e08aa4f60b01d652c3",
-    "current": "d5eea0726fc47aa7c5d93ee238a675757434c094b17f9038c54068bbae9c3e71"
+    "previous": "d5eea0726fc47aa7c5d93ee238a675757434c094b17f9038c54068bbae9c3e71",
+    "current": "488bdec84eb51e538e90c4892a42814eff234e80fd99980a26973b404005c566"
   },
   "scripts/finalize-pending-videos.ts": {
     "previous": "d83e096c40273eea87a670c2bdd82729311775550df5f77cb37b2c00d61e3e83",
@@ -353,8 +353,8 @@ export default {
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
   "src/app/api/tasks/create/route.ts": {
-    "previous": "541f096c3a13387d9fcbb0f1cbd875b43a21347627770704051b99f0e2ed0463",
-    "current": "798ac5c68a7d27a14dbbb1c42fb3455a2706d2a968d908a0a1674d81291157ad"
+    "previous": "798ac5c68a7d27a14dbbb1c42fb3455a2706d2a968d908a0a1674d81291157ad",
+    "current": "78075d22ca9ffa054c59f55970ab90cd5211ee11c23d2c3ddf8601a14a9a34aa"
   },
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
@@ -369,8 +369,8 @@ export default {
     "current": "207b31d3644745b6fe3061d4fe8d4bc2ae3dc71e8495269db441343236af1969"
   },
   "src/lib/generation-retry/video.ts": {
-    "previous": "97a2c5e09ad4e13c024e0a34fcccdd787e6a78940311dbadba57d39ca563f424",
-    "current": "748b8ecf5f9fc3c5fb8409b3b8063afd0a110be611a8bba150f32b97ad97851a"
+    "previous": "748b8ecf5f9fc3c5fb8409b3b8063afd0a110be611a8bba150f32b97ad97851a",
+    "current": "be744c373acd2bdf908803f5e48be04ff9cc4ddb8d3fbf27e7646b312292cb2b"
   },
   "src/lib/hooks/useWorkspace.ts": {
     "previous": "49d9611855fcdca853f541bd37ab339ec1bf69e8299f1e79d1762d87c670f01d",
@@ -389,16 +389,16 @@ export default {
     "current": "9adcac9aa83642d4081620d62a6e9632ff27c0e4f8976a16cc7436fa4787aa63"
   },
   "src/lib/provider/create-diagnostic.ts": {
-    "previous": "c097cdf8458045138f4e276cc1892e11e800c84d34f5f8c42aacc83d32d79f72",
-    "current": "40faed5e9cddd36c5cb290a3b537f2b74146f27515fd0bfc0b80d0d5cc0f4a38"
+    "previous": "40faed5e9cddd36c5cb290a3b537f2b74146f27515fd0bfc0b80d0d5cc0f4a38",
+    "current": "db8469a3dcff26b5ddcb8f7860b61fb5c8eb0430cedaa5e2384af0b91d1dcd76"
   },
   "src/lib/provider/ip-reference-media-metadata.ts": {
     "previous": "fdfa077871b4d03ad1b24095f69d41761b7e0bfd8a68c344d79563612bad9e27",
     "current": "d9b8b016eff5dd5ace932db2548fa062366ae54e9cd97656f39e39bfd0e4fa51"
   },
   "src/lib/provider/jimeng.ts": {
-    "previous": "e89e6a445714ca7d104a816a44602c4d93e4ee3beb0001128ded55d15c817920",
-    "current": "8838121b1ca8e7e1de306451841b1bb00dd8d9fc084682c92875502aa0aac320"
+    "previous": "8838121b1ca8e7e1de306451841b1bb00dd8d9fc084682c92875502aa0aac320",
+    "current": "691d7e66b45d1ded04e07072806e401b8a6f8b16b383e2da86027ceda7e02198"
   },
   "src/lib/provider/reference-media-redaction.ts": {
     "previous": "284040507f25703a4138c9959c2d6370e4162c9f7a4852b6c91bf1218135d188",
@@ -413,8 +413,8 @@ export default {
     "current": "b273f8a9b682f3c8bf10cc26486ec415cc021bf86660e9956c9aed51031c8196"
   },
   "src/lib/provider/volcengine-ip.ts": {
-    "previous": "563c1081e97cee22b2fc90ea5ccc1558fc69a00930efe6138e6ece135d21ca23",
-    "current": "757c99b4b93342698a311c028d42f27d6b2708e1472fa667cb9f43bd3c11f1ea"
+    "previous": "757c99b4b93342698a311c028d42f27d6b2708e1472fa667cb9f43bd3c11f1ea",
+    "current": "afee7e76f66f5fdc0fb3ddf09fad019dbe7fded4b21d1a9d206747010296b6d9"
   },
   "src/app/api/assets/picker/route.ts": {
     "previous": "3b9b537584c58ccac17e40ac80852da908d811113414fb8237d30681e31925de",
@@ -595,12 +595,12 @@ export default {
   },
   // Member API approval and feedback transport share the existing persisted schema.
   "scripts/process-feedback-deliveries.ts": {
-    "previous": "f5170fa108c78b87cd20eb1496e2c9d1b01f0900126dd1aca7d32ec9d59b4f3c",
-    "current": "bcc9bb54aa1bad6fa6907a3a37c669b8c1504f99179a366e1b9ad307c3ff3d5a"
+    "previous": "bcc9bb54aa1bad6fa6907a3a37c669b8c1504f99179a366e1b9ad307c3ff3d5a",
+    "current": "cd68dfdee3f1a52c1f16064340af882a97b37202cdc5ebd8900baeabbf797d8c"
   },
   "src/app/api/feishu/feedback-actions/route.ts": {
-    "previous": "1140b872718de6e45d92b61acf4d434aae29e1235e6211c00924b1b014f7ab84",
-    "current": "d53a77c5257aa272cf44fd5818c86cc2b2d59976d6b157d8bfddab3efcb431c1"
+    "previous": "d53a77c5257aa272cf44fd5818c86cc2b2d59976d6b157d8bfddab3efcb431c1",
+    "current": "4f86f4717bf945b70c394969276bcf10157d1f682cd3b0af23c0e723a11b5a58"
   },
   // Submission receipts use their own notification type and stable ID. Older workers only consume actionable approval cards.
   "src/lib/approvals/feishu-notifications.ts": {
@@ -824,8 +824,8 @@ export default {
     "current": "d8843ee8d603af3eadb63d17286a96b0fb22e64b7b21de9f4bae68c78cde014e"
   },
   "src/lib/assets/public-storage.ts": {
-    "previous": "925729b28d57523fdb3f64d099c44a6c7eab0ceecd0a5aac366ac316679cc150",
-    "current": "13a604ccf78d23e973825107cd3f41963939aba9c0922e2502e556e3112e463e"
+    "previous": "13a604ccf78d23e973825107cd3f41963939aba9c0922e2502e556e3112e463e",
+    "current": "ae07b3d3e0f2c4310913118ac2eb2a88a1e63c0635b3c607adcfa0f353ceacae"
   },
   "src/lib/video/bulk-download.ts": {
     "previous": "b835c8f33a50e41590ab4bc4929d4a2510d5e92323bc204f1283e0af00e0dc51",
@@ -886,5 +886,53 @@ export default {
   "src/lib/works/video-source.ts": {
     "previous": null,
     "current": "c649c7a782975377ac6674a3dcaaf534b13a3a5c9f78f805793e95fb88f609aa"
+  },
+  "src/app/api/admin/feedback/[id]/route.ts": {
+    "previous": "9416d769ab4a66c536c8f109b9847156e7376693c1cc0434e6ee53ffe19083ad",
+    "current": "602ac1876e1dfa54ce667578e05efa0794510b1640973f3c0f09d7469282b2e6"
+  },
+  "src/app/api/admin/feedback/route.ts": {
+    "previous": "ea1ac931f0a078ed3e68b8a4125a20768e8dc316a72167221e23207b8f6b34ca",
+    "current": "4d18857be557cea02e393575b4491fc7120f7232e8293dcf0caf5909770ab64b"
+  },
+  "src/app/api/admin/tasks/[id]/submission/route.ts": {
+    "previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "current": "56d3bd416783e7f5951217bb2a50c150daf091a65d35fecad1fb5258dd865e30"
+  },
+  "src/app/api/admin/video-attention/[id]/retry/route.ts": {
+    "previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "current": "3d9d156a5cd6a50f181a3a7bdbdf5668d187eeb764b36eac2b0e8c826fed5a0e"
+  },
+  "src/app/api/admin/video-attention/route.ts": {
+    "previous": null,
+    "current": "926f9a3751928276be41a64690e5a2ee5287ef56c95b3cfc76f2bbc3f6b10515"
+  },
+  "src/lib/feedback/lifecycle.ts": {
+    "previous": "247709b1a70a006d681e63f3e53b1832cf0386c1ebc97e31d075f275e2e70bf9",
+    "current": "a9575f829d3396117aef2ce95069b86f6c11c0a04ca201db1b14836138a719ea"
+  },
+  "src/lib/feedback/notification.ts": {
+    "previous": "1e45bb7ad0c6ae2d989c72d05c2ca27bb478f476ba956527a85e8599c273fc1b",
+    "current": "f894c96386fc7da8e23b54d75c6d1101ce0769cb56998d34c0a91f00089d4ff0"
+  },
+  "src/lib/feedback/pdf.ts": {
+    "previous": "01a21aa00bba6b99f84c569f81c177919067d2604dddcf2411344935a66fd54e",
+    "current": "f6ebd34da1bb8eb87acd35f67e5c690b847334d004c543e7ddf31518dc37cde8"
+  },
+  "src/lib/feedback/submission-client.ts": {
+    "previous": "a138e1a413913d9f13527275126022a0156a6d4dbde81f21cb320e98f96e4409",
+    "current": "3df4e53927b3fc22525fd6cbfebf2d511ed445eb02ef1dc2915ebb4a96a605b8"
+  },
+  "src/lib/generation-retry/video-reconciliation.ts": {
+    "previous": null,
+    "current": "cec13fd9869a69b31d8b5e46bfcc5c77a745af470961b91862ecbaad5910dac0"
+  },
+  "src/lib/provider/reference-image-transport.ts": {
+    "previous": "a7c621039e31cef13cd8986125c1801d6d82820db6e07a93c64dc1b88f890fdd",
+    "current": "c448f6f069f096bb219b549e5c2927c24bcde1f218cf26f1f649e25d07dedce4"
+  },
+  "src/lib/video/task-attention.ts": {
+    "previous": null,
+    "current": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd"
   },
 };
