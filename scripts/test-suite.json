@@ -158,6 +158,7 @@
     "scripts/works-fixture-inputs.mjs",
     "scripts/works-method-pin-engineering.ts",
     "scripts/works-pending-receipt-engineering.ts",
+    "scripts/api-video-task-detail-delivery-engineering.ts",
     "scripts/works-recommendation-score.test.ts",
     "scripts/works-reproduction-key-engineering.ts"
   ]

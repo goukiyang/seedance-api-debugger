@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
 import { getProjectAccess, logProjectActionInTransaction } from '@/lib/projects/permissions';
 import { videoDeliveryStageForTask } from '@/lib/video/delivery-status';
+import { readPrivateApiVideoDelivery } from '@/lib/customer-api/output';
 import { canGenerateInVideoCardStatus } from '@/lib/video-cards/permissions';
 import { CreationError, creationIdentity } from './contract';
 import { assertVideoCreationReady, type CreationDb } from './context';
@@ -56,7 +57,8 @@ export async function changeVideoDelivery(user: SessionUser, taskId: string, bod
       if (!selectedId) throw new CreationError('请先选择已就绪的交付成品', 409, 'creation_delivery_result_required');
       const selected = await readCreationSource(tx, user, selectedId);
       if (selected.project_id !== value.projectId || (selected.lineage_root_task_id || selected.id) !== value.root.id
-        || selected.local_status !== 'succeeded' || !videoDeliveryStageForTask(selected).stableDownloadReady) {
+        || selected.local_status !== 'succeeded'
+        || !videoDeliveryStageForTask(selected, await readPrivateApiVideoDelivery(selected, tx)).stableDownloadReady) {
         throw new CreationError('只能选择本条版本链中有权读取且稳定下载已就绪的成品', 409, 'creation_delivery_result_unavailable');
       }
     }
