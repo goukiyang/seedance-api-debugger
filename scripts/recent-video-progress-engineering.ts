@@ -107,16 +107,16 @@ async function verifyRoutes() {
     const request = await db.apiRequest.create({ data: { customer_id: customer.id, request_id: 'original-request',
       fingerprint: 'fixture', agent_id: 'fixture', key_id: 'fixture', task_id: original.id,
       quote_id: 'fixture', reserved_points: 20, day_key: '2026-12-10', month_key: '2026-12',
-      timezone: 'Asia/Shanghai', credential_id: credential.id, output_reserved_bytes: 100_000n } });
+      timezone: 'Asia/Shanghai', credential_id: credential.id, output_reserved_bytes: BigInt(100_000) } });
     const authCookies = new Map(await Promise.all([owner, colleague, admin].map(async user =>
       [user.id, 'session=' + await createSession(user.id)] as const)));
-    async function read(handler: (req: NextRequest, context: { params: { id: string } }) => Promise<Response>,
-      url: string, user = owner) {
+    const read = async (handler: (req: NextRequest, context: { params: { id: string } }) => Promise<Response>,
+      url: string, user = owner) => {
       const headers = new Headers({ cookie: authCookies.get(user.id)! });
       const req = new NextRequest('https://site.fixture.invalid' + url, { headers });
       return requestAsyncStorage.run({ headers, cookies: new RequestCookies(headers) },
         () => handler(req, { params: { id: original.id } })) as Promise<Response>;
-    }
+    };
     const listUrl = '/api/video/list?view=generation-progress&project_id=' + project.id;
     const statusUrl = '/api/video/status/' + original.id;
     const versionsUrl = '/api/tasks/' + original.id + '/versions';
