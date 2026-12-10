@@ -75,7 +75,8 @@ export function normalizeModel3DInput(body: Record<string, unknown>): Model3DInp
     if (text) args.t_pose = bool(raw.t_pose, false); else args.ai_enhance = bool(raw.ai_enhance, false);
   } else {
     if (['texture', 'texture_quality', 'part_generation', 'part_precision', 'ultra_geometry', 'pbr', 'delight', 'ai_enhance', 't_pose'].some(k => raw[k] !== undefined)) invalid('智能网格与高精度参数不能混用。');
-    args.topology = choice(raw.topology, catalog.topology, 'quad');
+    // Tripo offers only triangles on P1.0; quad there can never be submitted.
+    args.topology = choice(raw.topology, model === 'P1.0' ? ['triangle'] : catalog.topology, model === 'P1.0' ? 'triangle' : 'quad');
     if (model === 'P1.0' && raw.quantity !== undefined) invalid('P1.0 不支持生成数量。');
     if (model === 'P2.0') {
       if (raw.quantity !== undefined && raw.quantity !== 1) invalid('当前回传协议仅交付一个模型，数量需为 1。');
@@ -108,9 +109,11 @@ export function assertSingleModelDelivery(input: Model3DInput) {
 }
 export const model3dHash = (input: Model3DInput) => digest(JSON.stringify(input));
 export const sitePoints = (credits: number, rate: number) => Math.round(credits * rate * 10) / 10;
+/** Tripo shows no per-task receipt; the runner reads the team balance right before and after its own click (one job at a time). */
 export type Model3DCostEvidence = {
-  source: 'tripo_task_receipt';
+  source: 'tripo_balance_delta';
   taskId: string;
-  receiptId: string;
+  balanceBefore: number;
+  balanceAfter: number;
   credits: number;
 };
