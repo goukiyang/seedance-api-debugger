@@ -116,6 +116,23 @@ async function main() {
   const protectedImage = await ownModel3DTask(a.context, claimedImage.id);
   assert.equal(protectedImage.review_required, true); assert.equal(protectedImage.settled_at, null);
   result['input_change_preserves_original_and_independent_queue'] = 'PASS';
+  await prisma.asset.update({ where: { id: asset.id }, data: { status: 'active' } });
+  const { POST: runnerClaimRoute } = await import('../src/app/api/internal/model3d-runner/claim/route');
+  const oldPublicBase = process.env.SITE_PUBLIC_BASE_URL;
+  process.env.SITE_PUBLIC_BASE_URL = 'https://sd2.youdooart.com';
+  for (const host of ['sd2.youdooart.com', '127.0.0.1:3337']) {
+    const quote = await quoteModel3D(a.context, imageInput);
+    const created = await createModel3DTask(a.context, { quoteId: quote.quoteId }, randomUUID());
+    const response = await runnerClaimRoute(new Request(`${endpoint}/api/internal/model3d-runner/claim`, { method: 'POST',
+      headers: { authorization: `Bearer ${token}`, host, 'content-type': 'application/json' }, body: JSON.stringify({ runnerId: 'engineering-runner' }) }));
+    const claimed = (await response.json()).task;
+    assert.equal(response.status, 200); assert.equal(claimed.id, created.id);
+    assert.equal(new URL(claimed.args.image_url).origin, host === 'sd2.youdooart.com' ? 'https://sd2.youdooart.com' : endpoint);
+    await failModel3D({ taskId: claimed.id, leaseToken: claimed.leaseToken, submitted: false });
+  }
+  if (oldPublicBase === undefined) delete process.env.SITE_PUBLIC_BASE_URL; else process.env.SITE_PUBLIC_BASE_URL = oldPublicBase;
+  result['runner_image_urls_public_proxy_and_local'] = 'PASS';
+
   await requestMemberApi(a.user.id, 'video');
   const videoApproval = await prisma.approvalRecord.findFirstOrThrow({ where: { requester_user_id: a.user.id, type: 'member_api_access' } });
   await prisma.$transaction(tx => decideApproval(tx, { approvalId: videoApproval.id, approverUserId: admin.id, action: 'approve', decisionSource: 'web' }));
