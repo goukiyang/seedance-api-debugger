@@ -345,8 +345,8 @@ export default {
     "current": "77b53bbf7995c7572d3cc975c5804965d374d70e7e544c0edc580c84c03d518b"
   },
   "src/app/api/provider/reference-media/route.ts": {
-    "previous": null,
-    "current": "eb4c8da84d9167cf2cffcec793708c77ee29ae66380e34bc8b73a4a148ff8058"
+    "previous": "eb4c8da84d9167cf2cffcec793708c77ee29ae66380e34bc8b73a4a148ff8058",
+    "current": "46f77fd06f7d93c3d656ba192774efa9ca5164866600d158cb7f7891111d2074"
   },
   "src/app/api/reference-images/[id]/content/route.ts": {
     "previous": "e5a50db569c503a834bdea0bd96baa49ef4d5dfdac0a9c921fc68f2785f11d36",
@@ -369,8 +369,8 @@ export default {
     "current": "207b31d3644745b6fe3061d4fe8d4bc2ae3dc71e8495269db441343236af1969"
   },
   "src/lib/generation-retry/video.ts": {
-    "previous": "748b8ecf5f9fc3c5fb8409b3b8063afd0a110be611a8bba150f32b97ad97851a",
-    "current": "be744c373acd2bdf908803f5e48be04ff9cc4ddb8d3fbf27e7646b312292cb2b"
+    "previous": "be744c373acd2bdf908803f5e48be04ff9cc4ddb8d3fbf27e7646b312292cb2b",
+    "current": "4cff6b9ef8c9f226af5a992504f0722357f740f82c99b07595905ea10f063b30"
   },
   "src/lib/hooks/useWorkspace.ts": {
     "previous": "49d9611855fcdca853f541bd37ab339ec1bf69e8299f1e79d1762d87c670f01d",
@@ -397,8 +397,8 @@ export default {
     "current": "d9b8b016eff5dd5ace932db2548fa062366ae54e9cd97656f39e39bfd0e4fa51"
   },
   "src/lib/provider/jimeng.ts": {
-    "previous": "8838121b1ca8e7e1de306451841b1bb00dd8d9fc084682c92875502aa0aac320",
-    "current": "f210734c872b4dbea4ac5b3c1157bc4a54519c51a3ce97d36640294cd0fa3472"
+    "previous": "f210734c872b4dbea4ac5b3c1157bc4a54519c51a3ce97d36640294cd0fa3472",
+    "current": "7e926b5ac53fbd628a9032dc80d07944fc343528d36f59ea6cf3f9d914e97d81"
   },
   "src/lib/provider/reference-media-redaction.ts": {
     "previous": "284040507f25703a4138c9959c2d6370e4162c9f7a4852b6c91bf1218135d188",
@@ -409,12 +409,12 @@ export default {
     "current": "ffdc9ad2cf4a54240cb1dd78c3fe4fbb67c37c8e3bb0355ce1c5b88b1a8c0dfe"
   },
   "src/lib/provider/reference-video-delivery.server.ts": {
-    "previous": "bfb2755f8da7fbc395566981d30df01a462e61539ea6a28907633e577f73caa7",
-    "current": "b273f8a9b682f3c8bf10cc26486ec415cc021bf86660e9956c9aed51031c8196"
+    "previous": "b273f8a9b682f3c8bf10cc26486ec415cc021bf86660e9956c9aed51031c8196",
+    "current": "e7d875afed4d249674ccaa38cd3d49b30258dadfb4557b21f35f578ce328f359"
   },
   "src/lib/provider/volcengine-ip.ts": {
-    "previous": "757c99b4b93342698a311c028d42f27d6b2708e1472fa667cb9f43bd3c11f1ea",
-    "current": "afee7e76f66f5fdc0fb3ddf09fad019dbe7fded4b21d1a9d206747010296b6d9"
+    "previous": "afee7e76f66f5fdc0fb3ddf09fad019dbe7fded4b21d1a9d206747010296b6d9",
+    "current": "dc3b43e44ec5ec6b5971091818df6a22e8a3d6ff4a9fcaea21649ad197b48178"
   },
   "src/app/api/assets/picker/route.ts": {
     "previous": "3b9b537584c58ccac17e40ac80852da908d811113414fb8237d30681e31925de",
@@ -574,8 +574,8 @@ export default {
     "current": "2ec94015ea92bd365d12d6f93c8f62d328f5b096444b25009799b7af57f76523"
   },
   "src/lib/video/ip-create.ts": {
-    "previous": "20b558733dffe87bc85dd9b2e7057931e0350c99f805577a6650acc6f6215f92",
-    "current": "0a774b9ae717a16538dd37c8cfcd13cdd6cfa5319fa38be20414a2f78a23bc60"
+    "previous": "0a774b9ae717a16538dd37c8cfcd13cdd6cfa5319fa38be20414a2f78a23bc60",
+    "current": "2e7c6fa6d74ecfa5819abe3aac8657224fb7ed8c182bb2004b774eeaaf5cb3f4"
   },
   "src/lib/video/local-cache.ts": {
     "previous": "ce13b18acf6ca3f30d3eeb0b179f63424009cedbebf1f858b7b1788298058018",
@@ -1038,5 +1038,13 @@ export default {
   "src/lib/release.ts": {
     "previous": "99b23583b5b7c5f62b2869f6f8f7554659ee09980f949a1d42a15e795660c287",
     "current": "79799dfa544d9840f8c4b6fdbb08b5f3e5552b6260357e5ea6976291de423de6"
-  }
+  },
+  "src/lib/provider/reference-image-transport.ts": {
+    "previous": "a7c621039e31cef13cd8986125c1801d6d82820db6e07a93c64dc1b88f890fdd",
+    "current": "07d7fc24169a3f2443c906da344ee8632e3c6d5bba8a7e98bfcc1d4b6991cc70"
+  },
+  "src/lib/provider/reference-image-delivery.server.ts": {
+    "previous": null,
+    "current": "60414cdb85752c5d7ebe90eb18d96a468fecc09a63e65ae277724a23bd7d5fb4"
+  },
 };

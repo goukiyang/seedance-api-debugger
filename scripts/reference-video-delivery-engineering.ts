@@ -14,7 +14,7 @@ import ts from 'typescript';
 async function main() {
   const root = process.cwd(), scratch = path.join(root, '.role-tests');
   await fs.mkdir(scratch, { recursive: true, mode: 0o700 });
-  const directory = await fs.mkdtemp(path.join(scratch, 'reference-video-delivery-'));
+  const directory = await fs.realpath(await fs.mkdtemp(path.join(scratch, 'reference-video-delivery-')));
   Object.assign(process.env, { NODE_ENV: 'test', DATABASE_URL: `file:${directory}/synthetic.db`,
     SESSION_SECRET: randomBytes(32).toString('hex'), SITE_PUBLIC_BASE_URL: 'https://reference-video.fixture.invalid',
     SEEDANCE_API_KEY: 'synthetic-key-never-real', SEEDANCE_BASE_URL: 'https://provider.fixture.invalid/api',
@@ -107,9 +107,14 @@ async function main() {
   const ip = require('../src/lib/provider/volcengine-ip') as typeof import('../src/lib/provider/volcengine-ip');
   let ipPosts = 0, ipPayload: any;
   const ipFixture: { exports?: (...args: any[]) => Promise<any> } = {};
-  runInNewContext(ts.transpileModule(`async function fixture(taskId,user,providerInput,referenceVideoDelivery,ipReferenceTransport,selectedModel,videoGroups,apiAdmission) { let submissionStarted=false,providerResult=null,providerTaskId=null; ${ipSendStatements.map(statement => statement.getText(ipAst)).join('\n')} return {submissionStarted,providerResult,providerTaskId}; } module.exports=fixture;`,
+  const imageDelivery = require('../src/lib/provider/reference-image-delivery.server') as typeof import('../src/lib/provider/reference-image-delivery.server');
+  runInNewContext(ts.transpileModule(`async function fixture(taskId,user,providerInput,referenceVideoDelivery,ipReferenceTransport,selectedModel,videoGroups,apiAdmission) { let submissionStarted=false,providerResult=null,providerTaskId=null; const createdTask=await loadTask(taskId); ${ipSendStatements.map(statement => statement.getText(ipAst)).join('\n')} return {submissionStarted,providerResult,providerTaskId}; } module.exports=fixture;`,
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { module: ipFixture, Date, prepareReferenceVideoDelivery: delivery.prepareReferenceVideoDelivery,
+      canPullSignedImageUrls: true, volcengineSettings: { base_url: 'https://ark.cn-beijing.volces.com/api/v3' },
+      loadTask: (id: string) => prisma.videoTask.findUniqueOrThrow({ where: { id } }),
+      stageReferenceImageDelivery: imageDelivery.stageReferenceImageDelivery,
+      prepareReferenceImageDelivery: imageDelivery.prepareReferenceImageDelivery,
       createVolcengineIpVideoTask: (input: any, options: any) => ip.createVolcengineIpVideoTask(input, { ...options,
         apiKey: 'synthetic-ark-key', model: 'doubao-seedance-2-5-260628', baseUrl: 'https://ark.fixture.invalid/api/v3', fetchImpl: async (_url, init) => {
           ipPosts++; ipPayload = JSON.parse(String(init?.body));

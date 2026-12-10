@@ -1,4 +1,5 @@
 import { authorizeLocalReferenceVideos, planReferenceVideoDelivery, prepareReferenceVideoDelivery, type AuthorizedLocalReferenceVideo, type ReferenceVideoDelivery } from '@/lib/provider/reference-video-delivery.server';
+import { stageReferenceImageDelivery, prepareReferenceImageDelivery, referenceImageSignedUrlsSupported } from '@/lib/provider/reference-image-delivery.server';
 import { randomUUID } from 'node:crypto';
 import { CUSTOMER_API_REQUEST_PREFIX } from '@/lib/customer-api/auth';
 import { assertVideoPromptGroupSurface, VideoPromptGroupError } from '@/lib/video/prompt-groups';
@@ -1356,6 +1357,7 @@ export async function createIpVideo(request: NextRequest, user: SessionUser,
     model: selectedModel,
   });
   let ipReferenceTransport: Partial<CreateVideoInput> = {};
+  const canPullSignedImageUrls = referenceImageSignedUrlsSupported(VOLCENGINE_IP_VIDEO_PROVIDER, volcengineSettings.base_url);
   try {
     const authorizedTransportImages: AuthorizedImage[] = [...generationReferenceImages];
     for (const image of preparedImages) {
@@ -1368,7 +1370,7 @@ export async function createIpVideo(request: NextRequest, user: SessionUser,
       if (!asset) throw Error('本次参考图派生已变化，原图保留，尚未提交视频生成');
       authorizedTransportImages.push({ url: image.originalUrl, asset });
     }
-    ipReferenceTransport = await volcengineIpLocalReferenceTransport({ ...providerInput, model: selectedModel }, authorizedTransportImages);
+    ipReferenceTransport = await volcengineIpLocalReferenceTransport({ ...providerInput, model: selectedModel }, authorizedTransportImages, undefined, canPullSignedImageUrls);
   } catch (error) { return errorJson(error instanceof Error ? error.message : '参考图传输准备失败，尚未提交视频生成', 400); }
   const content = providerPayload.content;
   const snapshot = await createTaskSnapshot({
@@ -1769,14 +1771,18 @@ export async function createIpVideo(request: NextRequest, user: SessionUser,
 
     const deliveredVideoUrls = referenceVideoDelivery ? await prepareReferenceVideoDelivery(taskId, user,
       providerInput.reference_video_urls || [], referenceVideoDelivery, Date.now()) : providerInput.reference_video_urls;
+    const stagedImages = await stageReferenceImageDelivery(createdTask, { ...providerInput, ...ipReferenceTransport });
+    const deliveredImages = await prepareReferenceImageDelivery(createdTask, stagedImages.input, stagedImages.delivery, volcengineSettings.base_url);
     if (apiAdmission) providerInput.callback_url = apiVideoCallbackUrl(taskId);
-    submissionStarted = true;
-    const acceptedProviderResult = await createVolcengineIpVideoTask({
+    const submittedInput = {
       ...providerInput,
-      ...ipReferenceTransport,
+      ...deliveredImages,
       reference_video_urls: deliveredVideoUrls,
       model: selectedModel,
-    }, { privateOrigins: videoGroups.origins, ...(apiAdmission ? {
+    };
+    if (!canPullSignedImageUrls && Buffer.byteLength(JSON.stringify(buildVolcengineIpCreatePayload(submittedInput))) > 8_000_000) throw new Error('参考图请求超过8MB，尚未发送视频生成');
+    submissionStarted = true;
+    const acceptedProviderResult = await createVolcengineIpVideoTask(submittedInput, { privateOrigins: videoGroups.origins, ...(apiAdmission ? {
       apiKey: apiAdmission.providerSettings.api_key!, baseUrl: apiAdmission.providerSettings.base_url, model: selectedModel,
     } : {}) });
     providerResult = acceptedProviderResult;

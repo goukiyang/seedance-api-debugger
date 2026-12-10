@@ -300,7 +300,7 @@ export function buildVolcengineIpCreatePayload(
 // Ark limits apply to its own serialized payload, reserving a 36-character
 // client ID budget before the task exists. Ordinary gateway policy stays separate.
 export async function volcengineIpLocalReferenceTransport(input: CreateVideoInput & { model: string },
-  authorized: AuthorizedImage[], read?: (url: string) => Promise<Buffer>) {
+  authorized: AuthorizedImage[], read?: (url: string) => Promise<Buffer>, signedUrlsSupported = true) {
   const mimeTypes: Record<string, string> = {
     'image/jpeg': 'image/jpeg', 'image/jpg': 'image/jpeg', 'image/png': 'image/png',
     'image/webp': 'image/webp', 'image/bmp': 'image/bmp', 'image/x-bmp': 'image/bmp',
@@ -311,8 +311,11 @@ export async function volcengineIpLocalReferenceTransport(input: CreateVideoInpu
     buildPayload: value => buildVolcengineIpCreatePayload({ ...value, model: input.model,
       client_request_id: value.client_request_id || value.clientRequestId || '00000000-0000-0000-0000-000000000000' }),
     mimeTypes,
-    maxRequestBytes: 64_000_000,
-    requestSizeMessage: '参考图地址的火山请求超过64MB，尚未提交视频生成',
+    maxRequestBytes: signedUrlsSupported ? 64_000_000 : 8_000_000,
+    boundedInline: !signedUrlsSupported,
+    metadataReserveBytes: signedUrlsSupported ? 0 : 8192,
+    requestSizeMessage: signedUrlsSupported ? '参考图地址的火山请求超过64MB，尚未提交视频生成'
+      : '参考图片等比压缩后的请求仍超过8MB，尚未提交视频生成',
   }, read);
 }
 
@@ -763,7 +766,11 @@ export async function createVolcengineIpVideoTask(
   input: CreateVideoInput & { generation_mode: GenerationMode; model?: string; service_tier?: string },
   options?: VolcengineIpRequestOptions,
 ): Promise<ProviderCreateResponse> {
-  const redactReferenceMedia = createProviderReferenceMediaRedactor(input.reference_video_urls);
+  const redactReferenceMedia = createProviderReferenceMediaRedactor([
+    ...(input.reference_video_urls || []), ...(input.reference_image_base64_data || []), ...(input.reference_image_urls || []),
+    ...(input.frame_image_base64_data || []), ...(input.frame_image_urls || []),
+    input.first_frame_base64_data || '', input.last_frame_base64_data || '', input.first_frame_url || '', input.last_frame_url || '',
+  ].filter(url => url.startsWith('https://')));
   const config = await resolvePrivateConfig(options, true);
   const payload = buildVolcengineIpCreatePayload({
     ...input,

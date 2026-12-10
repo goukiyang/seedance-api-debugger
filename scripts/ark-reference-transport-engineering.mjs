@@ -170,7 +170,7 @@ async function main() {
   });
   const transportTry = tries.find(node => node.tryBlock.getText(tree).includes('ipReferenceTransport = await volcengineIpLocalReferenceTransport(')); assert.ok(transportTry);
   const runRoutePreparation = (preparedImages, generationReferenceImages, providerInput) => {
-    const context = { preparedImages, generationReferenceImages, providerInput, selectedModel: models[1], user: owner, prisma: db,
+    const context = { preparedImages, generationReferenceImages, providerInput, selectedModel: models[1], user: owner, prisma: db, canPullSignedImageUrls: true,
       isAuthorizedReferenceOriginal: authorized, volcengineIpLocalReferenceTransport: ark.volcengineIpLocalReferenceTransport,
       errorJson: (error, status) => ({ error, status }) };
     const code = ts.transpileModule(`async function execute() { let ipReferenceTransport = {}; ${transportTry.getText(tree)}; return ipReferenceTransport; } module.exports = execute;`,
@@ -199,7 +199,8 @@ async function main() {
     assert.ok(transportTry.end < route.indexOf('const snapshot = await createTaskSnapshot('));
     assert.ok(transportTry.end < route.indexOf('const task = await tx.videoTask.create('));
     const sdkCall = calls.find(call => call.expression.getText(tree) === 'createVolcengineIpVideoTask'); assert.ok(sdkCall);
-    assert.match(sdkCall.arguments[0].getText(tree), /\.\.\.providerInput,\s*\.\.\.ipReferenceTransport,\s*model: selectedModel/);
+    assert.equal(sdkCall.arguments[0].getText(tree), 'submittedInput');
+    assert.match(route, /const submittedInput = \{\s*\.\.\.providerInput,\s*\.\.\.deliveredImages,\s*reference_video_urls: deliveredVideoUrls,\s*model: selectedModel/);
     const snapshot = calls.find(call => call.expression.getText(tree) === 'createTaskSnapshot'); assert.ok(snapshot);
     assert.ok(!snapshot.getText(tree).includes('ipReferenceTransport'));
     const request = calls.find(call => call.expression.getText(tree) === 'createProviderApiRequest'); assert.ok(request);

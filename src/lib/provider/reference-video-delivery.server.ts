@@ -35,7 +35,7 @@ export function referenceVideoExecutionSeconds(value: number | undefined) {
   return value;
 }
 
-function signingIdentity() {
+export function signingIdentity() {
   const secret = process.env.SESSION_SECRET;
   const base = resolveSitePublicBaseUrl();
   const configured = [process.env.SITE_PUBLIC_BASE_URL, process.env.BASE_URL, process.env.NEXTAUTH_URL, process.env.NEXT_PUBLIC_BASE_URL]
@@ -62,7 +62,7 @@ export async function authorizedReferenceVideoFile(source: Pick<AuthorizedLocalR
   } catch { throw unavailable(); }
 }
 
-async function assertUse(user: SessionUser, assetId: string, db: Prisma.TransactionClient = prisma) {
+export async function assertUse(user: SessionUser, assetId: string, db: Prisma.TransactionClient = prisma) {
   if (await canUseDirectAsset(user, assetId, db)) return;
   const references = await db.referenceImage.findMany({ where: { asset_id: assetId, status: 'active' }, select: { id: true } });
   for (const ref of references) {

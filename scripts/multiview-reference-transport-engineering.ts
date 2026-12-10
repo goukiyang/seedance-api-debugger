@@ -294,12 +294,12 @@ async function main() {
     }
     for (const [originalFile, originalHash] of Array.from(originals)) assert.equal(hash(readFileSync(originalFile)), originalHash);
     checks.push('ordinary_both_models_all_reference_first_last_and_multi_frame_order_original_hashes_external_url_and_request_identity_preserved');
-    context.providerInput = { ...input, reference_image_urls: [url, url, url] };
-    context.generationReferenceImages = [{ url, asset: { ...asset, file_size: 20_000_000 } }];
+    context.providerInput = { ...input, prompt: 'x'.repeat(8_000_001), reference_image_urls: [url, url, url] };
+    context.generationReferenceImages = [{ url, asset }];
     const oversized = await context.prepare();
     assert.equal(oversized.status, 400);
-    assert.match(oversized.error, /64MB/, 'Repeated image occurrences must count toward the full request limit before reading');
-    checks.push('ordinary_request_64mb_limit_rejects_before_freezing_or_dispatch');
+    assert.match(oversized.error, /8MB/, 'The complete compressed request must fit before freezing or dispatch');
+    checks.push('ordinary_complete_8mb_limit_rejects_before_freezing_or_dispatch');
     context.providerInput = input;
     context.generationReferenceImages = [];
     assert.equal(Object.keys(await context.prepare()).length, 0, 'no unauthorized filesystem source');

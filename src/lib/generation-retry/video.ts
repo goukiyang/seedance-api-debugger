@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { VideoTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { enqueueVideoDeliveryJob } from '@/lib/video/delivery-queue';
-import { createVideoTask, getProviderConfig } from '@/lib/provider/jimeng';
+import { createVideoTask, getProviderConfig, buildSeedanceVideoPayload, SEEDANCE_INLINE_REQUEST_MAX_BYTES } from '@/lib/provider/jimeng';
 import { createH3VideoJob, H3RequestError, type H3GeneratePayload } from '@/lib/provider/h3';
 import { getH3ApiSettings } from '@/lib/integrations/h3';
 import { writePrivatePrompt, readPrivatePrompt, type PrivateOrigin } from '@/lib/security/private-prompts.server';
@@ -11,17 +11,19 @@ import { beginRetry, markRetrySent, acceptRetry, planRetry, finishRetry, readRet
 import { retryFailure, RETRY_TASK_PREFIX, type RetryFailure } from './contracts';
 import { createProviderApiRequest, markProviderApiRequestAccepted, markProviderApiRequestFailed } from '@/lib/costs/ledger';
 import { prepareReferenceVideoDelivery, type ReferenceVideoDelivery } from '@/lib/provider/reference-video-delivery.server';
+import { stageReferenceImageDelivery, prepareReferenceImageDelivery, type ReferenceImageDelivery } from '@/lib/provider/reference-image-delivery.server';
 import { providerCreateFailureUserMessage, type ProviderCreateDiagnostic } from '@/lib/provider/create-diagnostic';
 import type { SessionUser } from '@/lib/auth/session';
 
 type SeedanceInput = Parameters<typeof createVideoTask>[0];
 export type FrozenVideoRetryInput = { provider: 'seedance' | 'h3'; input: SeedanceInput | H3GeneratePayload;
-  privateOrigins: PrivateOrigin[]; sensitiveRecipe: boolean; referenceVideoDelivery?: ReferenceVideoDelivery; credentialHash: string; baseUrl: string };
+  privateOrigins: PrivateOrigin[]; sensitiveRecipe: boolean; referenceVideoDelivery?: ReferenceVideoDelivery;
+  referenceImageDelivery?: ReferenceImageDelivery; credentialHash: string; baseUrl: string };
 export class SafeVideoPending extends Error {
   constructor(public state: 'retry_wait' | 'submission_unknown', public diagnostic?: ProviderCreateDiagnostic) { super(state); }
 }
 export class SafeVideoPreparationFailed extends Error {
-  constructor() { super('参考视频准备未完成，本次未发送生成请求；请保留素材后重试。'); }
+  constructor(message = '参考素材准备未完成，本次未发送生成请求；请保留素材后重试。') { super(message); }
 }
 const payloadPath = (id: string) => {
   if (!/^[A-Za-z0-9-]{1,120}$/.test(id)) throw new Error('retry_invalid_identity');
@@ -34,7 +36,9 @@ export async function freezeVideoRetry(task: VideoTask, input: Omit<FrozenVideoR
   const h3 = input.provider === 'h3' ? await getH3ApiSettings() : null;
   const baseUrl = h3?.base_url || getProviderConfig().baseUrl;
   const credentialHash = retryHash(`${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`);
-  const frozen: FrozenVideoRetryInput = { ...input, baseUrl, credentialHash };
+  const images = input.provider === 'seedance' ? await stageReferenceImageDelivery(task, input.input as SeedanceInput,
+    input.sensitiveRecipe && input.privateOrigins.length > 0) : null;
+  const frozen: FrozenVideoRetryInput = { ...input, ...(images ? { input: images.input, referenceImageDelivery: images.delivery } : {}), baseUrl, credentialHash };
   const serialized = JSON.stringify(frozen), chunks: string[] = [];
   for (let start = 0; start < serialized.length; start += 500000) chunks.push(writePrivatePrompt(serialized.slice(start, start + 500000), binding(task.id, input.privateOrigins, chunks.length)));
   const file = payloadPath(task.id);
@@ -143,6 +147,13 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
     for (const id of JSON.parse(task.reference_image_ids || '[]') as string[]) await assertCanUseReferenceImage(actor, id);
   }
   let seedanceInput = frozen.input as SeedanceInput;
+  if (frozen.referenceImageDelivery) {
+    try { seedanceInput = { ...seedanceInput, ...await prepareReferenceImageDelivery(task, seedanceInput, frozen.referenceImageDelivery) }; }
+    catch (error) {
+      if (await closeUnsentReferenceVideo(task)) throw new SafeVideoPreparationFailed();
+      throw error;
+    }
+  }
   if (frozen.referenceVideoDelivery) {
     try {
       const stamped = await mutateRetry('video', task.id, value => {
@@ -155,6 +166,13 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
     } catch (error) {
       if (await closeUnsentReferenceVideo(task)) throw new SafeVideoPreparationFailed();
       throw error;
+    }
+  }
+  if (frozen.provider === 'seedance') {
+    const payload = buildSeedanceVideoPayload({ ...seedanceInput, clientRequestId: attempt.key, client_request_id: attempt.key });
+    if (Buffer.byteLength(JSON.stringify(payload)) > SEEDANCE_INLINE_REQUEST_MAX_BYTES) {
+      if (await closeUnsentReferenceVideo(task)) throw new SafeVideoPreparationFailed('参考图片压缩后的请求仍超过8MB，本次未发送，原预留已退回。');
+      throw new Error('参考图片请求超过8MB，尚未发送');
     }
   }
   await markRetrySent('video', task.id);
