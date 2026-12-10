@@ -3105,7 +3105,7 @@ async function handleProviderFailure(
     if (existingSettlement) return;
 
     const taskBeforeSettlement = await tx.videoTask.findUnique({ where: { id: taskId } });
-    if (!taskBeforeSettlement) return;
+    if (!taskBeforeSettlement || taskBeforeSettlement.actual_cost !== null || taskBeforeSettlement.refund_amount !== null) return;
 
     if (taskBeforeSettlement.idempotency_key) await restoreMultiview1080pApproval(tx, userId, taskBeforeSettlement.idempotency_key);
     const consumedApprovals = await tx.approvalUsage.findMany({

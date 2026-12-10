@@ -7,6 +7,7 @@ export type PendingFeedback = {
   uploadIds: string[];
   pageUrl: string;
   pathname: string;
+  taskId?: string;
 };
 export const feedbackPendingKey = (draftKey: string) => `${draftKey}:submission:v1`;
 export function readPendingFeedback(draftKey: string): PendingFeedback | null {

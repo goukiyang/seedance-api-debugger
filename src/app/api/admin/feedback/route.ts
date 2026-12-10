@@ -6,7 +6,7 @@ import { errorJson, getAdminUser } from '@/lib/auth/api-helpers';
 
 import { feedbackSources } from '@/lib/feedback/submission';
 
-const VALID_STATUS = new Set(['new', 'reviewed', 'archived']);
+const VALID_STATUS = new Set(['new', 'reviewed', 'resolved', 'archived']);
 
 function numberParam(value: string | null, fallback: number, max: number) {
   const parsed = Number(value);
@@ -25,7 +25,7 @@ async function getFeedbackRequest(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
-  const status = searchParams.get('status') || '';
+  const status = searchParams.get('status') ?? 'pending';
   const hasImage = searchParams.get('hasImage') || '';
   const keyword = (searchParams.get('keyword') || '').trim();
   const pagePath = (searchParams.get('pagePath') || searchParams.get('pathname') || '').trim();
@@ -33,7 +33,7 @@ async function getFeedbackRequest(request: NextRequest) {
   const taskId = (searchParams.get('task_id') || '').trim();
   const from = searchParams.get('date_from'), to = searchParams.get('date_to');
   const dateFrom = from ? new Date(from) : null, dateTo = to ? new Date(to) : null;
-  if (status && !VALID_STATUS.has(status) || hasImage && !['true', 'false'].includes(hasImage)
+  if (status && status !== 'pending' && !VALID_STATUS.has(status) || hasImage && !['true', 'false'].includes(hasImage)
     || [ownerUserId, taskId].some(value => value.length > 120) || keyword.length > 200 || pagePath.length > 200
     || dateFrom && !Number.isFinite(dateFrom.getTime()) || dateTo && !Number.isFinite(dateTo.getTime())) return errorJson('反馈筛选条件无效', 400);
   if (dateTo && to && /^\d{4}-\d{2}-\d{2}$/.test(to)) dateTo.setUTCHours(23, 59, 59, 999);
@@ -47,6 +47,7 @@ async function getFeedbackRequest(request: NextRequest) {
   const and: Prisma.FeedbackWhereInput[] = [];
 
   if (VALID_STATUS.has(status)) where.status = status;
+  if (status === 'pending') where.status = { in: ['new', 'reviewed'] };
   if (ownerUserId) where.user_id = ownerUserId;
   if (taskId) where.task_id = taskId;
   if (dateFrom || dateTo) where.created_at = { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) };
@@ -74,7 +75,7 @@ async function getFeedbackRequest(request: NextRequest) {
   }
   if (and.length) where.AND = and;
 
-  const [items, total] = await Promise.all([
+  const [items, total, unresolvedCount] = await Promise.all([
     prisma.feedback.findMany({
       where,
       include: {
@@ -85,8 +86,9 @@ async function getFeedbackRequest(request: NextRequest) {
       take: pageSize,
     }),
     prisma.feedback.count({ where }),
+    prisma.feedback.count({ where: { status: { in: ['new', 'reviewed'] } } }),
   ]);
 
   const sources = await feedbackSources(prisma, items.map(item => item.id));
-  return NextResponse.json({ items: items.map(item => ({ ...item, source: sources.get(item.id) || null })), total, page, pageSize }, { headers: { 'Cache-Control': 'private, no-store' } });
+  return NextResponse.json({ items: items.map(item => ({ ...item, source: sources.get(item.id) || null })), total, unresolvedCount, page, pageSize }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

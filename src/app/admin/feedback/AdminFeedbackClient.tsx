@@ -62,6 +62,7 @@ function parseImages(value: string | null) {
 }
 
 function statusLabel(status: string) {
+  if (status === 'resolved') return '已处理';
   if (status === 'reviewed') return '已查看';
   if (status === 'archived') return '已归档';
   return '新反馈';
@@ -101,7 +102,8 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
   const [items, setItems] = useState<FeedbackItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [active, setActive] = useState<FeedbackItem | null>(null);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState('pending');
+  const [unresolvedCount, setUnresolvedCount] = useState<number | null>(null);
   const [hasImage, setHasImage] = useState('');
   const [keyword, setKeyword] = useState('');
   const [pagePath, setPagePath] = useState('');
@@ -153,7 +155,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
       if (!explicit && saved?.version === 1) {
-        setStatus(['', 'new', 'reviewed', 'archived'].includes(saved.status) ? saved.status : '');
+        setStatus(['', 'pending', 'new', 'reviewed', 'resolved', 'archived'].includes(saved.status) ? saved.status : '');
         setHasImage(['', 'true', 'false'].includes(saved.hasImage) ? saved.hasImage : '');
         setKeyword('');
         setPagePath(typeof saved.pagePath === 'string' ? saved.pagePath.slice(0, 200) : '');
@@ -168,7 +170,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
       }
     } catch { /* Storage is optional; retain usable defaults. */ }
     if (explicit) {
-      setStatus(params.get('status') || ''); setHasImage(params.get('hasImage') || '');
+      setStatus(params.get('status') ?? 'pending'); setHasImage(params.get('hasImage') || '');
       setKeyword(params.get('keyword') || ''); setPagePath(params.get('pagePath') || params.get('pathname') || '');
       setOwnerUserId(params.get('owner_user_id') || ''); setTaskId(params.get('task_id') || '');
       setDateFrom(params.get('date_from') || ''); setDateTo(params.get('date_to') || '');
@@ -181,7 +183,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
 
   useEffect(() => {
     if (!restored) return;
-    if (!['', 'new', 'reviewed', 'archived'].includes(status) || !['', 'true', 'false'].includes(hasImage)
+    if (!['', 'pending', 'new', 'reviewed', 'resolved', 'archived'].includes(status) || !['', 'true', 'false'].includes(hasImage)
       || !Number.isSafeInteger(page) || page < 1 || page > 10000 || ![20, 30, 50, 100].includes(pageSize)
       || [ownerUserId, taskId].some(value => value.length > 120)
       || [dateFrom, dateTo].some(value => value && !Number.isFinite(Date.parse(value)))) return;
@@ -228,7 +230,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
     setLoading(true);
     setError('');
     const params = new URLSearchParams();
-    if (status) params.set('status', status);
+    params.set('status', status);
     if (hasImage) params.set('hasImage', hasImage);
     if (keyword) params.set('keyword', keyword);
     if (pagePath) params.set('pagePath', pagePath);
@@ -245,6 +247,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
       if (sequence !== readSequence.current) return;
       if (!response.ok) throw new Error(data.error || '加载反馈失败');
       setItems(data.items || []);
+      setUnresolvedCount(data.unresolvedCount ?? null);
       const total = Number(data.total || 0);
       const pageSize = Number(data.pageSize || FEEDBACK_PAGE_SIZE);
       setPagination({
@@ -353,7 +356,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
       {actionBusy && <LoadingStatus>正在保存反馈操作</LoadingStatus>}
       <PageBanner
         eyebrow="管理员后台"
-        title="反馈管理"
+        title={unresolvedCount === null ? '反馈管理' : `反馈管理 · ${unresolvedCount} 条未处理`}
         description="查看、归档、备注和导出用户提交的反馈材料。"
         actions={<UserIdentityBadge user={currentUser} size="sm" showEmail />}
       />
@@ -373,9 +376,11 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
 
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: 10, alignItems: 'center', marginBottom: 14 }}>
         <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} style={controlStyle}>
+          <option value="pending">未处理</option>
           <option value="">全部状态</option>
           <option value="new">新反馈</option>
           <option value="reviewed">已查看</option>
+          <option value="resolved">已处理</option>
           <option value="archived">已归档</option>
         </select>
         <select value={hasImage} onChange={(event) => { setHasImage(event.target.value); setPage(1); }} style={controlStyle}>
@@ -404,7 +409,7 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
         </button>
         <button type="button" title="重置筛选与上次位置" aria-label="重置筛选与上次位置" style={miniButtonStyle} onClick={() => {
           if (active || actionLock.current) return;
-          setStatus(''); setHasImage(''); setKeyword(''); setPagePath(''); setOwnerUserId(''); setTaskId(''); setDateFrom(''); setDateTo(''); setPage(1); setPageSize(FEEDBACK_PAGE_SIZE);
+          setStatus('pending'); setHasImage(''); setKeyword(''); setPagePath(''); setOwnerUserId(''); setTaskId(''); setDateFrom(''); setDateTo(''); setPage(1); setPageSize(FEEDBACK_PAGE_SIZE);
           try { localStorage.removeItem(storageKey); } catch { /* Optional storage. */ }
           window.location.assign('/admin/feedback');
         }}><RotateCcw size={16} /></button>
@@ -535,7 +540,8 @@ export default function AdminFeedbackClient({ currentUser, feedbackId }: { curre
                 <select disabled={actionBusy} value={active.status} onChange={(event) => setActive({ ...active, status: event.target.value })} style={controlStyle}>
                   <option value="new">新反馈</option>
                   <option value="reviewed">已查看</option>
-                  <option value="archived">已归档</option>
+                  <option value="resolved">已处理</option>
+          <option value="archived">已归档</option>
                 </select>
               </label>
               <label style={{ display: 'block', marginTop: 12, color: 'var(--text-secondary)', fontSize: 13 }}>内部备注

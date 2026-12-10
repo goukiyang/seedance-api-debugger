@@ -1,6 +1,9 @@
 {
   "_note": "Offline regression suite run by `node scripts/run-tests.mjs` (CI runs it too; package.json stays identical to the live release because the seamless release gate refuses any package.json change). No credentials, no network calls, no paid provider calls. Add a test here when it is fixed; remove it only together with the code it covers.",
   "tests": [
+    "scripts/video-confirmation-engineering.ts",
+    "scripts/video-delivery-timers-engineering.mjs",
+    "scripts/reference-image-url-engineering.cjs",
     "scripts/aimediakit-enhance-video-smoke.ts",
     "scripts/arch03-capacity.ts",
     "scripts/arch03-directory-writers.ts",

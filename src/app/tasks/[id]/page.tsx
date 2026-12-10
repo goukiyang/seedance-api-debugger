@@ -44,6 +44,7 @@ import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extensio
 import { ThumbnailCard } from '@/components/ThumbnailCard';
 import UserIdentityBadge from '@/components/UserIdentityBadge';
 import EnhanceVideoAction from '@/components/EnhanceVideoAction';
+import { AdminVideoSubmissionResolution } from '@/components/AdminVideoSubmissionResolution';
 import {
   formatAmountMicrosWithFixedCny,
   formatAmountMinorWithFixedCny,
@@ -2245,6 +2246,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
                   {taskCompletedTimePrefix} <RelativeTime value={task.completed_at || task.updated_at} />
                 </small>
               </div>
+              {isAdmin && isSubmissionUnknown && <AdminVideoSubmissionResolution taskId={task.id} refresh={() => void queryStatus()} />}
               <div className="task-decision-list">
                 <div>
                   <span>任务编号</span>

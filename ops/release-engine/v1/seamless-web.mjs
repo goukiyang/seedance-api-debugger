@@ -573,6 +573,9 @@ export function createNativeSeamlessDriver(planFile) {
     assert.equal(findOldRootProcesses(p.previous.releases[0].root).length, 0, 'Another original-root process remains; do not publish a new canonical writer');
   }
   return { plan: p, save, json, rootBytes, writeExclusive,
+    restoreTimers() {
+      for (const name of TIMERS) if (p.timers[name] === 'active') nativeCall('/usr/bin/systemctl', ['start', name + '.timer']);
+    },
     async preflight() {
       preflightStartupControls(p, digest(rootBytes(planFile)));
       nativeCall('/usr/sbin/iptables', ['-w', '5', '-t', 'nat', '-S', 'OUTPUT']);
@@ -681,6 +684,7 @@ export function createNativeSeamlessDriver(planFile) {
           workerReady(false); await endpoint(3302, p.main); return true;
         } catch { return false; }
       }, 'Canonical services not ready; temporary new pair remains online');
+      for (const name of TIMERS) if (p.timers[name] === 'active') nativeCall('/usr/bin/systemctl', ['start', name + '.timer']);
       return { ready: true, source: p.main.source, build: p.main.build };
     },
     async cutToCanonical() {

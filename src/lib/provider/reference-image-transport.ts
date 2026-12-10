@@ -17,7 +17,6 @@ type LocalReferenceTransportPolicy = {
   mimeTypes: Readonly<Record<string, string>>;
   maxRequestBytes: number;
   metadataReserveBytes?: number;
-  encodedSizeDelta?: (url: string, mimeType: string, fileSize: number) => number;
   requestSizeMessage: string;
 };
 
@@ -75,75 +74,46 @@ export async function readAuthorizedLocalReferenceOriginal(url: string, authoriz
   return readCheckedOriginal(asset, read);
 }
 
-// Call only with records already checked by getAuthorizedReferenceImagesForUse,
-// or a server-created derivative bound to one of those exact authorized sources.
-// Originals and durable snapshots stay untouched; bytes exist only for this POST.
+// Call only after the source records have passed the existing use-permission check.
 export async function authorizedLocalReferenceTransport(input: CreateVideoInput,
   authorized: AuthorizedImage[], policy: LocalReferenceTransportPolicy, read = readLocalOriginal,
   privateReferences: PrivateInlineReferenceImage[] = []): Promise<Partial<CreateVideoInput>> {
+  const { uploadPublicAsset } = await import('@/lib/assets/public-storage');
   const sources = authorizedSources(authorized);
-  const urls = input.generation_mode === 'first_last_frame' ? [input.first_frame_url, input.last_frame_url].filter(Boolean)
-    : input.generation_mode === 'smart_multi_frame' ? input.frame_image_urls || [] : input.reference_image_urls || [];
-  const inlineSources = urls.flatMap(url => {
-    const asset = sources.get(siteUploadPathFromUrl(url!) || '');
-    return asset ? [{ url: url!, asset }] : [];
-  });
-  if (!inlineSources.length && !privateReferences.length) return {};
-  const baseRequestBytes = Buffer.byteLength(JSON.stringify(policy.buildPayload(input)));
-  let predictedBytes = baseRequestBytes + (policy.metadataReserveBytes || 0);
-  for (const { url, asset } of inlineSources) {
-    assertOriginalSize(asset);
-    // Count every occurrence in the JSON body, even when the file is read once.
-    predictedBytes += policy.encodedSizeDelta
-      ? policy.encodedSizeDelta(url, policy.mimeTypes[asset.mime_type] || asset.mime_type, asset.file_size)
-      : 4 * Math.ceil(asset.file_size / 3) + 64;
-  }
-  for (const image of privateReferences) {
-    if (image.mimeType !== 'image/png' || !Buffer.isBuffer(image.bytes) || image.bytes.length < 24
-      || image.bytes.length >= MAX_SINGLE_IMAGE_BYTES || !image.bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
-      throw Error('系统参考图无法安全读取，尚未提交视频生成');
-    }
-    predictedBytes += 4 * Math.ceil(image.bytes.length / 3) + 64;
-  }
-  if (predictedBytes > policy.maxRequestBytes) throw Error(policy.requestSizeMessage);
-  const cached = new Map<string, string>();
+  const uploaded = new Map<string, string>();
+  const upload = async (bytes: Buffer, mimeType: string) => {
+    const result = await uploadPublicAsset(bytes, 'reference', mimeType, { providerReference: true });
+    return result.publicUrl;
+  };
   const convert = async (url: string) => {
     const local = siteUploadPathFromUrl(url);
-    const asset = local ? sources.get(local) : null;
-    if (!asset || !local) return url;
-    if (cached.has(local)) return cached.get(local)!;
+    if (!local) return url;
+    if (uploaded.has(local)) return uploaded.get(local)!;
+    const asset = sources.get(local);
+    if (!asset) throw new Error('参考原图未获授权，尚未提交生成');
     const mimeType = policy.mimeTypes[asset.mime_type];
-    if (!mimeType) throw Error('此原图格式暂不支持直接传给视频服务');
-    const bytes = await readCheckedOriginal(asset, read);
-    const value = `data:${mimeType};base64,${bytes.toString('base64')}`;
-    cached.set(local, value);
-    return value;
+    if (!mimeType) throw new Error('此原图格式暂不支持视频服务');
+    const result = await upload(await readCheckedOriginal(asset, read), mimeType);
+    uploaded.set(local, result);
+    return result;
   };
-  const patch: Partial<CreateVideoInput> = {};
-  if (input.generation_mode === 'all_in_one_reference' && input.reference_image_urls?.length) {
-    const values = [];
-    for (const url of input.reference_image_urls) values.push(await convert(url));
-    for (const image of privateReferences) values.push(`data:${image.mimeType};base64,${image.bytes.toString('base64')}`);
-    if (cached.size || privateReferences.length) patch.reference_image_base64_data = values;
-  } else if (input.generation_mode === 'all_in_one_reference' && privateReferences.length) {
-    patch.reference_image_base64_data = privateReferences.map(image => `data:${image.mimeType};base64,${image.bytes.toString('base64')}`);
-  } else if (input.generation_mode === 'first_last_frame') {
-    if (input.first_frame_url) {
-      const value = await convert(input.first_frame_url);
-      if (value !== input.first_frame_url) patch.first_frame_base64_data = value;
+  const patch: Partial<CreateVideoInput> = { reference_image_base64_data: undefined, first_frame_base64_data: undefined, last_frame_base64_data: undefined, frame_image_base64_data: undefined };
+  if (input.generation_mode === 'first_last_frame') {
+    if (input.first_frame_url) patch.first_frame_url = await convert(input.first_frame_url);
+    if (input.last_frame_url) patch.last_frame_url = await convert(input.last_frame_url);
+  } else if (input.generation_mode === 'smart_multi_frame') {
+    patch.frame_image_urls = [];
+    for (const url of input.frame_image_urls || []) patch.frame_image_urls.push(await convert(url));
+  } else {
+    patch.reference_image_urls = [];
+    for (const url of input.reference_image_urls || []) patch.reference_image_urls.push(await convert(url));
+    for (const image of privateReferences) {
+      if (image.mimeType !== 'image/png' || !Buffer.isBuffer(image.bytes) || image.bytes.length < 24 || image.bytes.length >= MAX_SINGLE_IMAGE_BYTES
+        || !image.bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error('系统参考图无法安全读取，尚未提交视频生成');
+      patch.reference_image_urls.push(await upload(image.bytes, image.mimeType));
     }
-    if (input.last_frame_url) {
-      const value = await convert(input.last_frame_url);
-      if (value !== input.last_frame_url) patch.last_frame_base64_data = value;
-    }
-  } else if (input.generation_mode === 'smart_multi_frame' && input.frame_image_urls?.length) {
-    const values = [];
-    for (const url of input.frame_image_urls) values.push(await convert(url));
-    if (cached.size) patch.frame_image_base64_data = values;
   }
-  if (Buffer.byteLength(JSON.stringify(policy.buildPayload({ ...input, ...patch }))) + (policy.metadataReserveBytes || 0) > policy.maxRequestBytes) {
-    throw Error(policy.requestSizeMessage);
-  }
+  if (Buffer.byteLength(JSON.stringify(policy.buildPayload({ ...input, ...patch }))) + (policy.metadataReserveBytes || 0) > policy.maxRequestBytes) throw new Error(policy.requestSizeMessage);
   return patch;
 }
 
@@ -155,6 +125,6 @@ export async function seedanceLocalReferenceTransport(input: CreateVideoInput,
     mimeTypes: { 'image/png': 'image/png', 'image/jpeg': 'image/jpeg', 'image/webp': 'image/webp' },
     maxRequestBytes: SEEDANCE_INLINE_REQUEST_MAX_BYTES,
     metadataReserveBytes: TASK_METADATA_RESERVE_BYTES,
-    requestSizeMessage: '原图编码后的请求超过64MB，尚未提交视频生成',
+    requestSizeMessage: '参考图地址请求超过64MB，尚未提交视频生成',
   }, read, privateReferences);
 }

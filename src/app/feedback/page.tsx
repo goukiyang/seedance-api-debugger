@@ -18,6 +18,6 @@ export default async function OwnFeedbackPage({ searchParams }: { searchParams: 
     skip: (page - 1) * 24, take: 24, select: { id: true, content: true, created_at: true, status: true, pathname: true } });
   return <main className={styles.page}><PageBanner title="我的反馈" backHref="/" backLabel="创作首页" />
     <ul className={styles.list}>{rows.map(row => <li key={row.id}><Link href={`/feedback/${encodeURIComponent(row.id)}`}>{row.content.length > 160 ? `${row.content.slice(0, 160)}…` : row.content}</Link>
-      <p>{feedbackPluginPageName(row.pathname) && `${feedbackPluginPageName(row.pathname)} · `}<RelativeTime value={row.created_at.toISOString()} /> · {row.status === 'archived' ? '已归档' : row.status === 'reviewed' ? '已查看' : '新反馈'}</p></li>)}</ul>
+      <p>{feedbackPluginPageName(row.pathname) && `${feedbackPluginPageName(row.pathname)} · `}<RelativeTime value={row.created_at.toISOString()} /> · {row.status === 'resolved' ? '已处理' : row.status === 'archived' ? '已归档' : row.status === 'reviewed' ? '已查看' : '新反馈'}</p></li>)}</ul>
     {!rows.length && <p>暂无本人反馈</p>}<nav className={styles.toolbar} aria-label="反馈分页">{page > 1 && <Link href={`/feedback?page=${page - 1}`}>上一页</Link>}<span>{page} / {pages} · {total} 条</span>{page < pages && <Link href={`/feedback?page=${page + 1}`}>下一页</Link>}</nav></main>;
 }

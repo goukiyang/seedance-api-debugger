@@ -8,7 +8,7 @@ import { FeedbackFlowError } from '@/lib/feedback/flow-state';
 
 import { feedbackSources } from '@/lib/feedback/submission';
 
-const VALID_STATUS = new Set(['new', 'reviewed', 'archived']);
+const VALID_STATUS = new Set(['new', 'reviewed', 'resolved', 'archived']);
 
 function text(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';

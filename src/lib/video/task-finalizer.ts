@@ -623,7 +623,10 @@ export async function finalizeVideoTaskStatus(
     };
   }
 
-  if (['retry_wait', 'retry_submitting', 'submission_unknown'].includes(task.local_status)) {
+  if (task.local_status === 'submission_unknown' || task.error_code === 'IP_SUBMISSION_UNCONFIRMED') {
+    return { task, statusRefreshed: false, terminal: false, skippedReason: 'video_submission_reconciliation_owned' };
+  }
+  if (['retry_wait', 'retry_submitting'].includes(task.local_status)) {
     return { task, statusRefreshed: false, terminal: false, skippedReason: 'safe_retry_background_owned' };
   }
 
