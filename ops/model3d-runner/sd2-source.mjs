@@ -1,5 +1,5 @@
-// MODEL3D-API01 candidate, not installed into the read-only runner directory.
-// Original source SHA256: 68e5a7fed188ca6c7a90814192eb6331ff262a55672c80eb66bcbde7be8a5f9c
+// MODEL3D-API01 runner source; install into tripo-runner/src/sd2-source.mjs without these two lines.
+// Cost evidence: Tripo team balance read right before and after our own click (see README).
 // sd2 as a second source of jobs: the daemon claims 3D tasks from sd2 (members' API requests), runs them in the
 // same serial queue as local agents, then uploads the model and reports the real cost.
 // Off unless ~/.sd2-tripo-runner/sd2.json exists: { "baseUrl": "https://sd2.youdooart.com", "runnerId": "mac-gouki" }.

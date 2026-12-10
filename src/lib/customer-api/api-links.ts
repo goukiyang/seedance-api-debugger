@@ -34,7 +34,7 @@ const model3dPaths = Object.fromEntries([
         ultra_geometry: { type: 'boolean', description: '仅 H3.5/H3.1' }, ai_enhance: { type: 'boolean', description: '仅图片' },
         t_pose: { type: 'boolean', description: '仅文字高精度' }, pbr: { type: 'boolean' }, delight: { type: 'boolean' },
         quantity: { type: 'integer', enum: [1], description: '当前每单只交付一个模型，P1.0 不传此项' },
-        topology: { type: 'string', enum: ['quad', 'triangle'] }, face_limit: { type: 'integer', minimum: 500, maximum: 5000000, description: '智能网格最高 25000' },
+        topology: { type: 'string', enum: ['quad', 'triangle'], description: 'P1.0 仅支持 triangle（默认）；P2.0 默认 quad' }, face_limit: { type: 'integer', minimum: 500, maximum: 5000000, description: '智能网格最高 25000' },
       } },
       image_asset_id: { type: 'string', description: '本人有效图片 Asset 或 ApiAsset ID，图片输入三种方式选一' },
       image_asset_ids: { type: 'array', minItems: 1, maxItems: 1, items: { type: 'string' }, description: '当前仅单成品，不支持多图批量' },
