@@ -11,6 +11,7 @@ import { MODEL3D_SETTINGS, QUEUE_TIMEOUT_MS } from '../src/lib/model3d/contract'
 
 if (!process.env.DATABASE_URL?.includes('model3d-local-closure') || process.env.MODEL3D_DRY_RUN_ONLY !== '1') throw new Error('Dedicated isolated closure database required');
 async function main() {
+  await prisma.$queryRawUnsafe('SELECT 1');
   const suffix = randomUUID();
   const admin = await prisma.user.create({ data: { name: 'closure admin', username: `closure-admin-${suffix}`, email: `admin-${suffix}@example.invalid`, password_hash: 'local-only', role: 'admin' } });
   const member = await prisma.user.create({ data: { name: 'closure member', username: `closure-${suffix}`, email: `${suffix}@example.invalid`, password_hash: 'local-only' } });
