@@ -539,7 +539,7 @@ export default {
   },
   "src/lib/customer-api/api-links.ts": {
     "previous": "9d157a8f4725b2a667e1238ba5383b8b60f1eac7b98799ed5cf62352e843b289",
-    "current": "92c821f08012db7589270a5a4bb0d5cee17a1356d9d372c8d04d96300fcf0dbd"
+    "current": "30aad7b9a93e903fa014bbf7c2663545c4f77f534b9c6e003c24f4acfc88425a"
   },
   "src/lib/customer-api/tasks.ts": {
     "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
@@ -953,7 +953,7 @@ export default {
   },
   "src/app/api/internal/model3d-runner/claim/route.ts": {
     "previous": null,
-    "current": "417ed2b0dd8b1d468c0407c35b117b8bb2cce68be0f383834562f76f892e5cb3"
+    "current": "07cc6f1ce16e27bd87874e44de6390d629ac3e153dace916d0f1c754a9a35292"
   },
   "src/app/api/internal/model3d-runner/inputs/[taskId]/[assetId]/route.ts": {
     "previous": null,
