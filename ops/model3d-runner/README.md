@@ -27,4 +27,4 @@
 - `scripts/model3d-closure-engineering.ts`：真实隔离 SQLite 与原账务实现，检查凭证、冻结、重放；`--paid-admission-only` 只测默认演练开关和原单恢复。
 - `scripts/model3d-runner-smoke.mjs`：候选来源接已有 Mac 队列，只接受预定本机原号与 `dry_run:true`，不调用真实生成完成或下载方法。
 
-本轮到候选交付为止。后续部署前需重新核线上基线、实际主备产物和运行配置，先轮换 `VIDEO_DELIVERY_CALLBACK_SECRET`，再按用户通知发布。不能把本机或合成凭证测试当成真实扣款验收。
+本轮只准备 0.159.0 发布包，不部署。`VIDEO_DELIVERY_CALLBACK_SECRET` 已在 0.157.0 轮换，本次沿用，不再次轮换。后续仍需核对实际主备产物和运行配置，并按用户通知发布。不能把本机或合成凭证测试当成真实扣款验收。

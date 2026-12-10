@@ -1,3 +1,5 @@
+> 0.159.0 release preparation: baseline ec7a46f0 / retained guard fd8e9886. Callback secret was rotated in 0.157.0 and must remain unchanged this time. Prepare packages only; no publish, deploy, production data write or Tripo spending. This supersedes earlier rotation instructions below.
+
 # MODEL3D-API01 成员 3D 生成接口（Tripo 代跑）
 
 - 日期：2026-12-10

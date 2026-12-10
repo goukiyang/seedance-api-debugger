@@ -699,8 +699,8 @@ export default {
     "current": null
   },
   "src/lib/works/access.ts": {
-    "previous": "9fc77c9ad0beb0bb649697ce4bf70440154e65b4c9c795d18d7b5d4d8b4cc238",
-    "current": "8019700fa694c03d6ab93249aabfae860ca3bc8d17b73fcd5c3855aec21d46e4"
+    "previous": "8019700fa694c03d6ab93249aabfae860ca3bc8d17b73fcd5c3855aec21d46e4",
+    "current": "b3a8cfb22674976b022bb777646f2679f95e411c35778bedbbc0be774e1bc01c"
   },
   "src/lib/works/build-mode.ts": {
     "previous": null,
@@ -888,20 +888,20 @@ export default {
     "current": "c649c7a782975377ac6674a3dcaaf534b13a3a5c9f78f805793e95fb88f609aa"
   },
   "package.json": {
-    "previous": "0dfffb06a7cddc7ce15d2f1ca3ac2cce84915aefc0347ed9bf0210f35355abef",
-    "current": "7c57f6e38d0435d346da4cab9cb5845d95180e860e779180d1ab6426c3b8fbe6"
+    "previous": "20daf16b549f5f273f57c66ce919c35bb711d671d8a528f2cf156de9295b08b8",
+    "current": "869bba82bff7da7edb6982e6c261d94a2e73fbfb30cdc70bf1f36c05555cd6e6"
   },
   "package-lock.json": {
-    "previous": "f770df72a1acb9b260bbc38e406bcbee49d4097d11e3c67d166e841f122b2fde",
-    "current": "3b4301166597bc1cfd6b1f44c855fc5bbfd3e20ab2ce717a981ffec72aa5ea7b"
+    "previous": "30f277e79ceb6518fa798a378118bf67f85e6b825bcda2c085bc077ca4c0b78d",
+    "current": "8cc44b931dc22014e3ddacc398220ddf952aaf0f01a45b913fdd094a33d13fb9"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
     "current": "cd2929460dd2888d477801357c948133fb32a538154c96cf399ab712e14da0af"
   },
   "src/lib/works/media.ts": {
-    "previous": "4ee79f1f728808ee6f9307dd49a8161576713729a38f2c702cd4d2f691862283",
-    "current": "dc9027ceff7f536ce50805b4f5b575938a7c2155a818184f8058738ea9befc24"
+    "previous": "59b37e80ad6b827934af49972e78063869e24559a7893187007f4aca20a7219f",
+    "current": "7dbf61397b75b5afd0e030cfa2010646afb0601e482f5f804f8ef8d70646870f"
   },
   "src/lib/works/client.ts": {
     "previous": "0e34c59376307ef8d1cef0960c24562ae54e87fb7f2a0577669a60ca413b4659",
