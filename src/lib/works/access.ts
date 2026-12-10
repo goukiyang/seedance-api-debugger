@@ -8,6 +8,7 @@ import { studioViewableOutputSql } from '@/lib/image-studio/output-task-sql';
 import { WorkError } from './types';
 import { workVideoStorageSql } from './video-source';
 import { workVisibilitySql } from './visibility';
+import { model3dSchemaReady } from '@/lib/model3d/schema';
 
 export type WorkAccess = {
   work: Work; media: WorkMediaVersion; canPreview: boolean; canDownload: boolean;
@@ -48,10 +49,10 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
   const nativeVideo = Prisma.sql`(${user.role === 'admin' ? 1 : 0} = 1 OR
     (video_source.project_id IS NOT NULL AND ${permission.projectView(Prisma.sql`video_source.project_id`)}) OR
     (video_source.project_id IS NULL AND ${owner}))`;
-  const nativePreview = Prisma.sql`CASE WHEN w.source_kind = 'video_task' THEN ${nativeVideo}
+  const nativePreview = Prisma.sql`CASE WHEN w.source_kind = 'model3d_task' THEN (${owner} OR ${internalAdmin}=1) WHEN w.source_kind = 'video_task' THEN ${nativeVideo}
     WHEN w.source_kind = 'multiview_work' THEN (${owner} OR ${internalAdmin} = 1 OR ${album('view')})
     ELSE (${nativeAssetView} OR (w.source_kind = 'image_task' AND ${pinned})) END`;
-  const nativeDownload = Prisma.sql`CASE WHEN w.source_kind = 'video_task' THEN ${nativeVideo}
+  const nativeDownload = Prisma.sql`CASE WHEN w.source_kind = 'model3d_task' THEN (${owner} OR ${internalAdmin}=1) WHEN w.source_kind = 'video_task' THEN ${nativeVideo}
     WHEN w.source_kind = 'multiview_work' THEN (${owner} OR ${internalAdmin} = 1 OR ${album('download')}) ELSE ${nativeAssetDownload} END`;
   const nativeUse = Prisma.sql`w.medium = 'image' AND ${user.account_type === 'internal' ? 1 : 0} = 1
     AND CASE WHEN w.source_kind = 'multiview_work' THEN (${owner} OR ${internalAdmin} = 1 OR ${album('use')}) ELSE ${nativeAssetUse} END`;
@@ -79,6 +80,9 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
           AND ${jsonField(Prisma.sql`mr.value_json`, '$.state')} = 'registered'
           AND json_extract(mo.value, '$.state') = 'registered' AND json_extract(mo.value, '$.role') = w.output_role
           AND json_extract(mo.value, '$.assetId') = v.asset_id AND json_extract(mo.value, '$.sha256') = v.content_hash)
+    WHEN w.source_kind = 'model3d_task' THEN model3d_source.user_id=w.author_id AND model3d_source.status='succeeded'
+      AND model3d_version.id=v.source_revision AND model3d_version.task_id=w.source_id AND model3d_version.owner_id=w.author_id
+      AND model3d_version.storage_key=v.source_url AND model3d_version.sha256=v.content_hash
     WHEN w.source_kind = 'upload_asset' THEN ${validAsset} AND a.id = w.source_id AND a.type IN ('image','video')
     ELSE 0 END`;
   const frozen = Prisma.sql`policy.id = v.policy_id AND policy.source_kind = w.source_kind AND policy.source_id = w.source_id
@@ -87,14 +91,19 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
   const visibility = workVisibilitySql(frozen);
   const internal = canUseCompanyTemplates(user) ? 1 : 0;
   const projectMember = permission.projectView(Prisma.sql`w.project_id`);
-  const audience = Prisma.sql`(${owner} OR (work_author.account_type='internal' AND CASE ${visibility.effective}
+  const audience = Prisma.sql`(${owner} OR (w.source_kind='model3d_task' AND ${internalAdmin}=1) OR (work_author.account_type='internal' AND CASE ${visibility.effective}
     WHEN 'team' THEN ${internal}=1 WHEN 'project' THEN ${projectMember}
     WHEN 'source' THEN (${nativePreview}) AND (${visibility.ceiling}=2 OR ${projectMember}) ELSE 0 END))`;
   const projectActive = Prisma.sql`w.project_id IS NULL OR (project_source.id = w.project_id AND project_source.status <> 'deleted')`;
   const canPreview = Prisma.sql`(${sourceFresh}) AND (${projectActive}) AND w.withdrawn_at IS NULL AND (${audience})`;
   const canDownload = Prisma.sql`(${canPreview}) AND (${nativeDownload})`;
   const canReuse = Prisma.sql`(${canPreview}) AND (${nativeUse})`;
+  const model3dReady = await model3dSchemaReady(db);
+  const taskTable = model3dReady ? Prisma.sql`Model3DTask` : Prisma.sql`(SELECT NULL id, NULL user_id, NULL status WHERE 0)`;
+  const versionTable = model3dReady ? Prisma.sql`Model3DVersion` : Prisma.sql`(SELECT NULL id, NULL task_id, NULL owner_id, NULL storage_key, NULL sha256 WHERE 0)`;
   const joins = Prisma.sql`JOIN WorkMediaVersion v ON v.id = w.current_version_id AND v.work_id = w.id
+    LEFT JOIN ${taskTable} model3d_source ON w.source_kind='model3d_task' AND model3d_source.id=w.source_id
+    LEFT JOIN ${versionTable} model3d_version ON w.source_kind='model3d_task' AND model3d_version.id=v.source_revision
     LEFT JOIN Asset a ON a.id = v.asset_id
     LEFT JOIN ImageStudioTask image_source ON w.source_kind = 'image_task' AND image_source.id = w.source_id
     LEFT JOIN VideoTask video_source ON w.source_kind = 'video_task' AND video_source.id = w.source_id

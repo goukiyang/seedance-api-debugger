@@ -56,10 +56,10 @@ function isApprovalTypeValue(value: string | null): value is typeof APPROVAL_TYP
 }
 
 function typeLabel(type: string, scopeJson?: string | null) {
-  if (type === 'member_api_access') {
+  if (['member_api_access', 'member_3d_api_access'].includes(type)) {
     let image = false;
     try { image = JSON.parse(scopeJson || '{}')?.product === 'image'; } catch { /* Older records are video approvals. */ }
-    return image ? '图片 API 使用权限' : '视频 API 使用权限';
+    return type === 'member_3d_api_access' ? '3D API 使用权限' : image ? '图片 API 使用权限' : '视频 API 使用权限';
   }
   if (type === 'video_creation_1080p') return '本次高清创作';
   if (type === 'video_delivery_reopen') return '交付重开';
@@ -87,7 +87,7 @@ export default function ApprovalsPage() {
   decisionActor.current = session.hasLoadedUser && !session.userLoadError && !session.sessionChanged ? session.user?.id || null : null;
   const canDecide = Boolean(actorId && decisionActor.current === actorId);
   const isOwnApiApproval = (approval: ApprovalItem) =>
-    approval.type === 'member_api_access' && approval.requester_user_id === actorId;
+    ['member_api_access', 'member_3d_api_access'].includes(approval.type) && approval.requester_user_id === actorId;
   const approvalSessionStatus = session.userLoadError || (session.hasLoadedUser
     ? '请重新打开审批页核对当前账号' : '正在确认登录账号…');
   const { hasLoadedUser, loadingUser, refreshUser, sessionChanged } = session;

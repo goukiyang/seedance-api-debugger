@@ -293,8 +293,8 @@ export default {
     "current": "74dbb5d6b6c7ffd7e450ca3a8ffd96680a96e489ab863bc1921321df27614796"
   },
   "src/lib/works/provenance.ts": {
-    "previous": "cf3b8b81967a97347783c31b77ebf993e9140463ed1532ea47c1812151e71c7d",
-    "current": "36fd5e1391738fb1f9c1301a8d43fafd2f7d3fed95f95e9d0b30fe03a3b0eb69"
+    "previous": "b9fa75695cd62200748dbc1751ef68f067b688cc65ed9f6c2014cb251044de7e",
+    "current": "5b6b57c2f41e5e05146cfde2ce6e11edd448e8930113c3921856b75a30f4b351"
   },
   "src/lib/template-studio/worker.ts": {
     "previous": "979db85e3fd75e6833ca0be1962ebff81063ef1fc0a1948b2bb194c646839681",
@@ -442,12 +442,12 @@ export default {
     "current": "27608455b5686d1a253f36e6d18eced9f6cde54f4b827fd765907f954c362889"
   },
   "src/app/api/approvals/[id]/route.ts": {
-    "previous": "62a13a5af320a44a16d0f7fbeda4377592036f3de909c0679213d48feb54be02",
-    "current": "0e6cedbe87631df9ac34f82dea0109b9f93313068dc5095351550274b7ac5cea"
+    "previous": "0e6cedbe87631df9ac34f82dea0109b9f93313068dc5095351550274b7ac5cea",
+    "current": "9f4cabdd0ebb983484f93296b80f74ac274302bc5a72cd725ef84ff78f2d922d"
   },
   "src/app/api/approvals/route.ts": {
-    "previous": "1eb7c159e9e56f3e82e1228e8fa83aa43236bca1ad91b374e05b3d7009e80ca7",
-    "current": "46be634213531cd4c83c73c2115c653d5b7423046698215394a2f2236d779af2"
+    "previous": "46be634213531cd4c83c73c2115c653d5b7423046698215394a2f2236d779af2",
+    "current": "0a67f9c31f63ee74f71256cc8ef5a317d503eaf7a7b1dd28e21edcf7db074ea0"
   },
   "src/app/api/assets/library/bulk-move/route.ts": {
     "previous": "a3be40b0477dcbcb0d621d788f64b0ca500ee0ccdf11978645cfc103f8ce2e28",
@@ -466,8 +466,8 @@ export default {
     "current": "037cea28f1ded1705481737e66dd5ae0818c0fe3664c0d3c26e0498207b8364b"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "c5ec09dd9bcbbd75192820196db01e0bf9c265788b3b60f54613a6ff3e2993a6",
-    "current": "4a175a20f40af3943157030cd41bbd334d5a518a99544a4bd76d599a38479e86"
+    "previous": "4a175a20f40af3943157030cd41bbd334d5a518a99544a4bd76d599a38479e86",
+    "current": "ce5fef764fb37f8fb820727eea9cd1b2249d4c872d4b13f63d922c91310e32b3"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
@@ -478,8 +478,8 @@ export default {
     "current": "8a7e5cf3920868b4d772909e681df67d048abc00e0972dd258f1dc05abc64ba3"
   },
   "src/lib/approvals.ts": {
-    "previous": "34fc7c61792c5487dcebeb64f906488d8c8c04abe9c743d76d60bd508e9e8f75",
-    "current": "3ce420ba5ca830ac191b1e8d67b22a5e4b94c11963108e2a4576fcebb846749f"
+    "previous": "3ce420ba5ca830ac191b1e8d67b22a5e4b94c11963108e2a4576fcebb846749f",
+    "current": "00e40cd14e0f0293b3d861aff18de6c4836119eb0772f0c5cb8ae31672d31e30"
   },
   "src/lib/assets/library-directory.ts": {
     "previous": "5e2f809b840416481cb96cc36578ee53643ce1107db6e0e44d1477b48c45c9f8",
@@ -506,8 +506,8 @@ export default {
     "current": "a959881483598d7152875a63adf80b3f07356cf06d482e2dc52ca133c2ae9a6f"
   },
   "src/lib/customer-api/auth.ts": {
-    "previous": "9a44ecc5213f5b515c0b5eaf66cb107f0221f91858df6aab3ae1d2f0c0691223",
-    "current": "f1b6281014a8ac07ad1a3f5589bee61d9fed4b69809760e2d81a7b19b74a38f4"
+    "previous": "f1b6281014a8ac07ad1a3f5589bee61d9fed4b69809760e2d81a7b19b74a38f4",
+    "current": "17164f1d4b2cb3cf596d33a460a532ab03c0f13efa0cac5715ecc50594cdbe7f"
   },
   "src/lib/customer-api/contracts.ts": {
     "previous": "fbd678a530bf61617b08e954c9b164e84eabf914e3692eebfbbcfbac7cab3cfe",
@@ -522,8 +522,8 @@ export default {
     "current": "81c86be10db8e263dd19741eacca7961872fa13a0646a41a8a4ad386ea3e53d2"
   },
   "src/lib/customer-api/members.ts": {
-    "previous": "f723d38baeeed4d1d223e0bf06ed76c805835d541ccd46b6ef3ad76bed79ac39",
-    "current": "5bca993e5872c5167405caba721677702a64525e5c1d33411257086b4a9261a9"
+    "previous": "5bca993e5872c5167405caba721677702a64525e5c1d33411257086b4a9261a9",
+    "current": "51dc7d2c77e80020796c48588cc3220750c466729a25fb4461801edf2e5d417e"
   },
   "src/lib/customer-api/output.ts": {
     "previous": null,
@@ -538,8 +538,8 @@ export default {
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
   "src/lib/customer-api/api-links.ts": {
-    "previous": null,
-    "current": "9d157a8f4725b2a667e1238ba5383b8b60f1eac7b98799ed5cf62352e843b289"
+    "previous": "9d157a8f4725b2a667e1238ba5383b8b60f1eac7b98799ed5cf62352e843b289",
+    "current": "92c821f08012db7589270a5a4bb0d5cee17a1356d9d372c8d04d96300fcf0dbd"
   },
   "src/lib/customer-api/tasks.ts": {
     "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
@@ -550,8 +550,8 @@ export default {
     "current": "e453906c562117b175f5b950c68a82391e73bd554db5fb331a2a35d540262ba0"
   },
   "src/lib/customer-api/usage.ts": {
-    "previous": "213a5aed5da9d514eeb19de146e7f265787bc1ff3b098ad13c5a9d04f257f0c6",
-    "current": "cc9b18ecf5bf0bc6473200465b7dfa3ffce5140fa8eaa183fb285ad9cd9eeace"
+    "previous": "cc9b18ecf5bf0bc6473200465b7dfa3ffce5140fa8eaa183fb285ad9cd9eeace",
+    "current": "ff99d71d6fcd03c9f166fa1dd3a628c354e6d18c183e5c26cb7998e8b700ece3"
   },
   "src/lib/projects/permissions.ts": {
     "previous": "5d5fada44fa95eba9b93865ff4206387e680a2c31adb1edae0019bcf813a1470",
@@ -604,12 +604,12 @@ export default {
   },
   // Submission receipts use their own notification type and stable ID. Older workers only consume actionable approval cards.
   "src/lib/approvals/feishu-notifications.ts": {
-    "previous": "ef3e9b68f692a7ff6156282f2456478050b3adbdca92da2e1c1bd2a0884d20af",
-    "current": "353bd5c914967faf826516111daa37e380a94450e9edcb30ff4132a1667d23b7"
+    "previous": "353bd5c914967faf826516111daa37e380a94450e9edcb30ff4132a1667d23b7",
+    "current": "074fa7ca9d54d99caf1630bbcd5b1ba11cbb8fff9a49821fe1efbdb5dd567d3e"
   },
   "src/lib/customer-api/account-eligibility.ts": {
-    "previous": "4c22328a86c66fd387933d7f39b0e2d9a7eda1f2f82e63378d21e8ccb660ffa8",
-    "current": "049829f70c7da1612be759be0bb614362125305eed44f4ca8bbd3f9bf84591c0"
+    "previous": "049829f70c7da1612be759be0bb614362125305eed44f4ca8bbd3f9bf84591c0",
+    "current": "c8f52bc0f38d389de9eff4a0101b844f42db141d99c7d16738660628392e9f37"
   },
   "src/lib/feedback/retest-delivery.ts": {
     "previous": "6154e38493f6dbb1c8d8f5a85c9b04cf622fcbe016509561b796c321b62e253e",
@@ -675,8 +675,8 @@ export default {
   },
   // 0.155.0 works permissions, retained receipts, ranked snapshots and drained writer handoff.
   "prisma/schema.prisma": {
-    "previous": "f87ea039805ff67ca569a2cd0f9b4ab4c01d37c07f5552999a8ea502816dbcd8",
-    "current": "5d272557c28bca86e39638ceec922c107e9e0e7a27c84242398f1b52c1e91919"
+    "previous": "5d272557c28bca86e39638ceec922c107e9e0e7a27c84242398f1b52c1e91919",
+    "current": "1a6106c960b86a8a73847c8c939f5e894e1d4f85136f28a626f57df10b3d71e1"
   },
   "prisma/migrations/20261204090000_works_plaza_rebuild/migration.sql": {
     "previous": null,
@@ -731,8 +731,8 @@ export default {
     "current": "17184591a2746ead7dd1cc2f08ff92e8797f8eb9a9482eaa9943632a41f9de76"
   },
   "src/lib/works/query.ts": {
-    "previous": "8871634f5fa6e1d9bc1d05ebf435b49b9e7153171531414648dac8fdf80e55dd",
-    "current": "eb18449aef6b6185eddf1b3eb6fa38a874c5fc4716aa6a8c2f62b4466d35f4ef"
+    "previous": "eb18449aef6b6185eddf1b3eb6fa38a874c5fc4716aa6a8c2f62b4466d35f4ef",
+    "current": "cf388e36514a0f6fb3a98b2f5dabda07adc152ae3c7bd420c3b2768e02c52866"
   },
   "src/lib/works/recommendation-events.ts": {
     "previous": "d36b7291ff3d396af13fb2279452cad2ef3c11f2bc7ba4a8b4d64cddf07dd3a0",
@@ -771,8 +771,8 @@ export default {
     "current": "a83aeef725a0e458af812803dca5b386c8d7377a1feff9d78e09b9900ae4d35a"
   },
   "src/lib/works/types.ts": {
-    "previous": "a4a5747be84e2538619380955c37eb6b3e3880b92d9744ba13c167b650d77d10",
-    "current": "49986ebed800acb53bae28617fff461e3cefa291df35c4282a5ba6bc1458ff82"
+    "previous": "49986ebed800acb53bae28617fff461e3cefa291df35c4282a5ba6bc1458ff82",
+    "current": "f6e5a35d2954dc8b2f3d7eb3d6c46786355027d06ddb90f9d6a417d274a2fd21"
   },
   "src/lib/works/visibility.ts": {
     "previous": null,
@@ -802,8 +802,8 @@ export default {
     "current": "c66629073e57b29112758e5633055213855594326c1ce8bf97876c6656367e6e"
   },
   "src/lib/customer-api/member-api-renewal-delivery.ts": {
-    "previous": null,
-    "current": "bd4228658c1e6b2162139b0737d0f797e324638d250efb9b373867a4f6ffde1a"
+    "previous": "bd4228658c1e6b2162139b0737d0f797e324638d250efb9b373867a4f6ffde1a",
+    "current": "818a86d5c1155f6ce9d2318f471f3916b66a31e0867b4101a7bc42b0e9f3a1ae"
   },
   "src/lib/customer-api/member-api-renewal.ts": {
     "previous": null,
@@ -886,5 +886,105 @@ export default {
   "src/lib/works/video-source.ts": {
     "previous": null,
     "current": "c649c7a782975377ac6674a3dcaaf534b13a3a5c9f78f805793e95fb88f609aa"
+  },
+  "package.json": {
+    "previous": "569421e5ecc13f21e4d925e83db69306f18684bae8bf793b6ad7154fda3a8cfe",
+    "current": "93248b032c3a9f63d58a63dd405bae70fc5243e1c3044ffbaf67cbe24ac2a37e"
+  },
+  "package-lock.json": {
+    "previous": "36fc2672a4c04d045c93fc0e461d8378d848b8fddd424bbb56c94850600b6749",
+    "current": "07e1d47df2b39aa62476ba6dd236b48d58047bd3b91ec7452539ca3aa0d68eed"
+  },
+  "scripts/process-periodic-credits.ts": {
+    "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
+    "current": "cd2929460dd2888d477801357c948133fb32a538154c96cf399ab712e14da0af"
+  },
+  "src/lib/works/media.ts": {
+    "previous": "4ee79f1f728808ee6f9307dd49a8161576713729a38f2c702cd4d2f691862283",
+    "current": "dc9027ceff7f536ce50805b4f5b575938a7c2155a818184f8058738ea9befc24"
+  },
+  "src/lib/works/client.ts": {
+    "previous": "0e34c59376307ef8d1cef0960c24562ae54e87fb7f2a0577669a60ca413b4659",
+    "current": "5e16a80167f22446f5b172db7849315cdd35b749d00bf2b734928c6c0e4a39a3"
+  },
+  "src/lib/model3d/schema.ts": {
+    "previous": null,
+    "current": "f2d697e6f2fdab588edf4f2db8267197095b2649e975892f457f265c3d8eeba8"
+  },
+  "src/lib/model3d/contract.ts": {
+    "previous": null,
+    "current": "730e547758342d7519dc31c62a987acf548518abd79f197f3e1d2a055cab4bd5"
+  },
+  "src/lib/model3d/settings.ts": {
+    "previous": null,
+    "current": "1c293ff210f3c143042e6fa81ee511fb8cbcc84e32e54e245a6a9f3efa76de58"
+  },
+  "src/lib/model3d/storage.ts": {
+    "previous": null,
+    "current": "606ba86a3f2a43211a8f053f2770357368bba64c3f9fcbca0c3a55c8dde1eb9d"
+  },
+  "src/lib/model3d/tasks.ts": {
+    "previous": null,
+    "current": "c08b73b1cc7cbc79de800aa5e09e6c99c8c944fdf959211a88b26f416936bbdc"
+  },
+  "src/lib/model3d/runner.ts": {
+    "previous": null,
+    "current": "886a20275a9f23c5a575d6b79262f65e82040fce75f9dda8c16f254fb22115e1"
+  },
+  "src/app/api/v1/3d/tasks/route.ts": {
+    "previous": null,
+    "current": "5abc3006882bc1b392b6b2eaa792e7a4ea0e6c989353eafd907ddc6d66201f79"
+  },
+  "src/app/api/v1/3d/tasks/[id]/route.ts": {
+    "previous": null,
+    "current": "7222bc624ad1e151713fa8ae168846e605e1de71953e3e9f6921f06650f138c8"
+  },
+  "src/app/api/v1/3d/tasks/[id]/cancel/route.ts": {
+    "previous": null,
+    "current": "7a64fd3385510d0b9b41d434d87c4924230efec89da512a0226de78474ef15ec"
+  },
+  "src/app/api/v1/3d/tasks/[id]/files/[format]/route.ts": {
+    "previous": null,
+    "current": "86ac6d0e51bbd6b8c295162b0e42e3422db5a3facf1062a6cfc2d5587b84b2ed"
+  },
+  "src/app/api/v1/3d/quotes/route.ts": {
+    "previous": null,
+    "current": "9b44286190453312f092965ca8bf132fa0e9a1512085d37f3266e2e71332f300"
+  },
+  "src/app/api/v1/3d/models/route.ts": {
+    "previous": null,
+    "current": "3e8be1f2bdd199deb41063a40f9cdcab14f37e2ee56d8fa5705ee3f91c26f406"
+  },
+  "src/app/api/v1/3d/requests/[id]/route.ts": {
+    "previous": null,
+    "current": "6a656fedaa305b21ea3eaab9d9356e4e79283225ed955a5ce3086b2bdc2a4a77"
+  },
+  "src/app/api/internal/model3d-runner/fail/route.ts": {
+    "previous": null,
+    "current": "f72d44dc6317bfa1da945356bf2690633579d09740dd98aa30a708beba1cfb83"
+  },
+  "src/app/api/internal/model3d-runner/complete/route.ts": {
+    "previous": null,
+    "current": "d045b5ae6ad6f25222efba90672d98d24eabf052c524b244e1dbc7c1e7d40ff6"
+  },
+  "src/app/api/internal/model3d-runner/heartbeat/route.ts": {
+    "previous": null,
+    "current": "546e7c1367f50ae4597155adfe2f53c974c4782184a82d1f99a858ac5354b767"
+  },
+  "src/app/api/internal/model3d-runner/claim/route.ts": {
+    "previous": null,
+    "current": "417ed2b0dd8b1d468c0407c35b117b8bb2cce68be0f383834562f76f892e5cb3"
+  },
+  "src/app/api/internal/model3d-runner/inputs/[taskId]/[assetId]/route.ts": {
+    "previous": null,
+    "current": "8f736171f57d375fed35d738eadf2314ff75c7731270235049e8edc8fa5a3a2b"
+  },
+  "src/app/api/admin/model3d/settings/route.ts": {
+    "previous": null,
+    "current": "e73d193c3548ed07e9925a152f2134a9bb73ed1fd04a643d6f93d46df92e839c"
+  },
+  "prisma/migrations/20261210090000_model3d_member_api/migration.sql": {
+    "previous": null,
+    "current": "bd7acac06fc261ca5bf0796bea0d7e3a848c210b05567df2d6cdcf6115420ca5"
   },
 };

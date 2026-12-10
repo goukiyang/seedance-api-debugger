@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { readCreditSummary } from '@/lib/credits/policy';
 import { queueMemberApiApproval, queueMemberApiSubmissionReceipt } from '@/lib/approvals/feishu-notifications';
 import { isInternalApiAccount, memberApiModels } from './account-eligibility';
-import { apiProductScopes, CustomerApiError, MEMBER_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
+import { apiProductScopes, CustomerApiError, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, projectMemberApiRenewal, readMemberApiRenewal } from './member-api-renewal';
 
@@ -56,16 +56,18 @@ export async function memberApiStatus(userId: string) {
   const now = new Date();
   const accountKey = customer?.keys.find(key => key.expires_at > now) ?? customer?.keys[0] ?? null;
   const readEnabled = customer?.read_enabled ?? false;
-  const [video, image] = await Promise.all([
+  const [video, image, model3d] = await Promise.all([
     productStatus(userId, 'video', true, readEnabled, accountKey),
     productStatus(userId, 'image', canUseCompanyTemplates(user), readEnabled, accountKey),
+    productStatus(userId, 'model3d', true, readEnabled, accountKey),
   ]);
   const renewal = projectMemberApiRenewal(currentRenewal);
   if (renewal && renewal.status !== 'active') {
     video.canCreate = false;
     image.canCreate = false;
+    model3d.canCreate = false;
   }
-  return { ...video, accountKey, available: credits.available, products: { video, image }, ...(renewal ? { renewal } : {}) };
+  return { ...video, accountKey, available: credits.available, products: { video, image, model3d }, ...(renewal ? { renewal } : {}) };
 }
 
 export async function requestMemberApi(userId: string, product: ApiProduct = 'video') {
@@ -88,7 +90,7 @@ export async function requestMemberApi(userId: string, product: ApiProduct = 'vi
       } });
     }
     const approval = await tx.approvalRecord.create({ data: {
-      type: MEMBER_API_APPROVAL, requester_user_id: userId, scope_json: JSON.stringify({ customer_id: customer.id, product }),
+      type: product === 'model3d' ? MEMBER_MODEL3D_API_APPROVAL : MEMBER_API_APPROVAL, requester_user_id: userId, scope_json: JSON.stringify({ customer_id: customer.id, product }),
     } });
     await queueMemberApiApproval(tx, approval.id, user);
     await queueMemberApiSubmissionReceipt(tx, approval.id, user.id);

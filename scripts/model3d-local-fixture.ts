@@ -1,0 +1,23 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { prisma } from '../src/lib/prisma';
+import { createSession } from '../src/lib/auth/session';
+import { saveModel3DFile, registerModel3DWork } from '../src/lib/model3d/storage';
+const root = process.env.MODEL3D_LOCAL_TEST_ROOT!;
+if (!root || !process.env.DATABASE_URL?.includes('model3d-local') || process.env.MODEL3D_DRY_RUN_ONLY !== '1') throw new Error('Isolated local dry-run configuration required');
+const keys = JSON.parse(fs.readFileSync(path.join(root, 'member-keys.json'), 'utf8'));
+(async () => {
+ const task = await prisma.model3DTask.findFirstOrThrow({ where: { user_id: keys.memberId, status: 'succeeded' }, orderBy: { created_at: 'desc' } });
+ const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ byteLength: 36 }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [-1,0,0], max: [1,2,0] }] };
+ const raw = Buffer.from(JSON.stringify(json)), size = Math.ceil(raw.length / 4) * 4;
+ const bytes = Buffer.alloc(12 + 8 + size + 8 + 36); bytes.write('glTF'); bytes.writeUInt32LE(2, 4); bytes.writeUInt32LE(bytes.length, 8);
+ bytes.writeUInt32LE(size, 12); bytes.writeUInt32LE(0x4e4f534a, 16); bytes.fill(32, 20, 20 + size); raw.copy(bytes, 20);
+ bytes.writeUInt32LE(36, 20 + size); bytes.writeUInt32LE(0x004e4942, 24 + size);
+ [-1,0,0,1,0,0,0,2,0].forEach((value,index) => bytes.writeFloatLE(value,28+size+index*4));
+ const saved = await saveModel3DFile(task, new File([bytes], 'fixture.glb', { type: 'model/gltf-binary' }));
+ const version = await prisma.model3DVersion.upsert({ where: { task_id_format: { task_id: task.id, format: 'glb' } }, create: { task_id: task.id, owner_id: keys.memberId, ...saved }, update: {} });
+ if (!await prisma.work.findFirst({ where: { source_kind: 'model3d_task', source_id: task.id } })) await prisma.$transaction(tx => registerModel3DWork(tx, task, version));
+ const cookie = await createSession(keys.memberId);
+ fs.writeFileSync(path.join(root,'browser-fixture.json'), JSON.stringify({ token: cookie, userId: keys.memberId, taskId: task.id }), { mode: 0o600 });
+ console.log('local synthetic GLB fixture and member browser identity ready');
+})().finally(() => prisma.$disconnect());
