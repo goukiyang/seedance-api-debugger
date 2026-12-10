@@ -539,7 +539,9 @@ export async function createVideoTask(
       }
     }
     if (hasInlineImages) data = redactInlineImageTransport(data) as Record<string, unknown>;
-    if (!data.id) providerError = providerCreateKnownFailure(data, redactReferenceMedia(response.headers.get('x-request-id') || response.headers.get('x-tt-logid')));
+    const knownFailure = data.id ? undefined : providerCreateKnownFailure(data, redactReferenceMedia(response.headers.get('x-request-id') || response.headers.get('x-tt-logid')));
+    // Private recipes still close on a known rejection, but keep the provider detail out of the diagnostic.
+    if (!sensitiveRecipe) providerError = knownFailure;
 
     console.log(`[Create] HTTP Status: ${response.status}`);
     console.log(`[Create] Response:`, JSON.stringify(sensitiveRecipe
@@ -548,10 +550,10 @@ export async function createVideoTask(
       : data, null, 2));
 
     phase = 'response_validation';
-    if (!response.ok || providerError) {
+    if (!response.ok || knownFailure) {
       const providerErrorMessage = normalizeProviderErrorMessage(data.error ?? data.message ?? data);
       throw Object.assign(new Error(providerErrorMessage || `Seedance 创建任务失败（HTTP ${response.status}）`),
-        { providerCreateRejected: Boolean(providerError) || response.status >= 400 && response.status < 500,
+        { providerCreateRejected: Boolean(knownFailure) || response.status >= 400 && response.status < 500,
           retryFailure: retryFailure(data, response.status, 'create', response.headers.get('retry-after')) });
     }
 

@@ -122,15 +122,16 @@ async function main() {
       vm.runInNewContext(code, context);
       const run = context.module.exports as (...args: unknown[]) => Promise<void>;
       await run(...(name === 'acceptRecoveredTask' ? [task, key] : []));
-      assert.equal(observed.unconfirmed, fixture.expected);
+      // The server now brings every unconfirmed submission to a terminal state, so the composer is never locked on it.
+      assert.equal(observed.unconfirmed, false);
       if (fixture.expected) {
         assert.match(observed.notice, /费用仍待核对/);
         assert.equal(observed.progress?.scopeKey, scope.key);
         assert.equal(observed.progress?.taskId, task.id);
       } else assert.equal(observed.progress, null);
-      assert.equal(storage.has(storageKey), fixture.expected);
+      assert.equal(storage.has(storageKey), false);
       assert.deepEqual(observed.accepted, [`${key}:original-task`]);
-      assert.equal(observed.result === null, fixture.expected);
+      assert.equal(observed.result === null, false);
       assert.equal(observed.requests.length, name === 'checkOriginalGenerationRequest' ? 1 : 0);
       if (observed.requests.length) assert.ok(observed.requests[0].includes(`idempotency_key=${key}`));
       checks++;

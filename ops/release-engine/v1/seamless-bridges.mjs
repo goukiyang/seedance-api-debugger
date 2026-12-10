@@ -398,7 +398,7 @@ export default {
   },
   "src/lib/provider/jimeng.ts": {
     "previous": "8838121b1ca8e7e1de306451841b1bb00dd8d9fc084682c92875502aa0aac320",
-    "current": "37354a909703e9572456c8efa2374dd8fcb760588b962203b1c4f4093bd2063e"
+    "current": "f210734c872b4dbea4ac5b3c1157bc4a54519c51a3ce97d36640294cd0fa3472"
   },
   "src/lib/provider/reference-media-redaction.ts": {
     "previous": "284040507f25703a4138c9959c2d6370e4162c9f7a4852b6c91bf1218135d188",

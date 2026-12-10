@@ -110,12 +110,12 @@ async function main() {
     let captured: any;
     currentResponse = async () => Response.json(providerError, { headers: { 'x-request-id': 'header-request-123' } });
     await assert.rejects(() => jimeng.createVideoTask(input, (value: unknown) => { captured = value; }), (error: any) => {
-      assert.equal(error.providerCreateDiagnostic, captured); assert.equal('retryFailure' in error, false);
+      assert.equal(error.providerCreateDiagnostic, captured); assert.equal(error.providerCreateRejected, true);
       assert.equal(error.message.includes(ticket), false); return true;
     });
     assert.equal(captured.http_status, 200); assert.equal(captured.phase, 'response_validation');
     assert.deepEqual(captured.provider_error, { provider_code: 'InvalidParameter', parameter: 'content[1].video_url', request_id: 'header-request-123', reason: 'reference_unavailable' });
-    assert.match(diagnostic.providerCreateFailureUserMessage(captured), /无法读取参考视频.*费用仍待核对/);
+    assert.match(diagnostic.providerCreateFailureUserMessage(captured), /无法读取参考视频.*本次未受理.*已按原来源结算/);
     const submission = load('src/components/generate/video-submission-state.ts');
     const safeMessage = diagnostic.providerCreateFailureUserMessage(captured);
     assert.equal(submission.videoSubmissionUnknownMessage({ status: 'submission_unknown', error_message: safeMessage }), safeMessage);
@@ -195,7 +195,8 @@ async function main() {
     assertNoCredential(logs, 'SDK console output');
 
     assert.equal(logs.join('\n').includes(ticket), false); checks.push('sdk_logs_do_not_contain_ticket');
-    assert.equal(diagnostic.providerCreateKnownFailure({ error: { code: 'unknown-private-code', message: signed } }), undefined);
+    // Any explicit provider error is a rejection; unknown codes collapse to a generic code with no provider text.
+    assert.deepEqual(diagnostic.providerCreateKnownFailure({ error: { code: 'unknown-private-code', message: signed } }), { provider_code: 'ProviderRejected' });
     const bad = diagnostic.providerCreateKnownFailure({ error: { code: 'InvalidParameter', param: signed, message: 'invalid input' }, request_id: signed });
     assert.deepEqual(bad, { provider_code: 'InvalidParameter', reason: 'invalid_parameter' }); checks.push('allowlisted_fields_only');
   } finally { globalThis.fetch = realFetch; Object.assign(console, realConsole); }

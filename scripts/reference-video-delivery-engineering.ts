@@ -318,36 +318,39 @@ async function main() {
       assert.equal(body.content.filter((item: any) => item.type === 'video_url')[1].video_url.url, input.reference_video_urls[1]);
       return new Response(JSON.stringify({ error: { code: 'InvalidParameter', param: 'content[1].video_url.url', message: `Failed to download ${source}: resource not found` } }), { status: 200 });
     };
-    let pending: InstanceType<typeof video.SafeVideoPending> | undefined;
-    try { await video.dispatchFrozenVideoRetry(unknown, frozen); } catch (error) { assert.ok(error instanceof video.SafeVideoPending); pending = error; }
-    assert.ok(pending);
-    const firstResponse = await runInitialCatch(pending, unknown.id, request.id);
-    assert.equal(firstResponse.status, 202); assert.match((await firstResponse.json()).message, /无法读取参考视频/);
+    // An explicit provider error without a task id is a rejection: close the task once and refund, never resend.
+    let rejected: any;
+    try { await video.dispatchFrozenVideoRetry(unknown, frozen); } catch (error) { rejected = error; }
+    assert.ok(rejected && !(rejected instanceof video.SafeVideoPending) && rejected.providerCreateRejected === true);
     const status = await prisma.videoTask.findUniqueOrThrow({ where: { id: unknown.id } });
-    assert.equal(status.local_status, 'submission_unknown'); assert.match(status.error_message!, /无法读取参考视频/);
-    assert.equal(status.frozen_cost, 5); assert.equal(status.actual_cost, null);
+    assert.equal(status.local_status, 'failed'); assert.equal(status.error_code, 'PROVIDER_CREATE_REJECTED');
+    assert.equal(status.actual_cost, 0); assert.equal(status.refund_amount, 5);
+    assert.deepEqual(await prisma.creditLedger.findMany({ where: { related_task_id: unknown.id }, select: { type: true, amount: true } }), [{ type: 'task_failed_refund', amount: 5 }]);
+    assert.equal((await store.readRetry('video', unknown.id))!.value.state, 'failed');
     const stored = await prisma.providerApiRequest.findUniqueOrThrow({ where: { id: request.id } });
-    assert.equal(stored.status, 'unknown'); assert.match(stored.response_summary_json!, /reference_unavailable/);
     assert.ok(!JSON.stringify(stored).includes('ticket='));
-    const postsAfterUnknown = providerPosts; await video.processVideoRetries(); assert.equal(providerPosts, postsAfterUnknown);
+    const postsAfterReject = providerPosts; await video.processVideoRetries(); assert.equal(providerPosts, postsAfterReject);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: unknown.id } }), 1);
     assert.deepEqual(frozen.input, input); assert.ok(!JSON.stringify(frozen).includes('ticket='));
-    checks.push('known_http200_reason_unknown_fee_protection_durable_no_resend_original_frozen_urls');
+    checks.push('known_http200_provider_error_closes_once_refunds_no_resend_original_frozen_urls');
 
-    await prisma.videoTask.update({ where: { id: unknown.id }, data: { provider_task_id: 'late-accepted', local_status: 'succeeded', error_message: null } });
-    await prisma.providerApiRequest.update({ where: { id: request.id }, data: { status: 'accepted', provider_task_id: 'late-accepted', response_summary_json: '{"accepted":true}' } });
-    await video.retainVideoPendingDiagnostic(unknown.id, pending.state, pending.diagnostic, request.id);
-    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: unknown.id } })).local_status, 'succeeded');
-    assert.equal((await prisma.providerApiRequest.findUniqueOrThrow({ where: { id: request.id } })).response_summary_json, '{"accepted":true}');
+    const late = await task(), lateRequest = await ledger.createProviderApiRequest({ task: late, endpoint: 'seedance.createVideoTask' });
+    await prisma.videoTask.update({ where: { id: late.id }, data: { provider_task_id: 'late-accepted', local_status: 'succeeded', error_message: null } });
+    await prisma.providerApiRequest.update({ where: { id: lateRequest.id }, data: { status: 'accepted', provider_task_id: 'late-accepted', response_summary_json: '{"accepted":true}' } });
+    await video.retainVideoPendingDiagnostic(late.id, 'submission_unknown', undefined, lateRequest.id);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: late.id } })).local_status, 'succeeded');
+    assert.equal((await prisma.providerApiRequest.findUniqueOrThrow({ where: { id: lateRequest.id } })).response_summary_json, '{"accepted":true}');
     checks.push('accepted_success_cas_precedence_over_late_error_projection');
 
     const workerUnknown = await task();
     await video.freezeVideoRetry(workerUnknown, { provider: 'seedance', input, privateOrigins: [], sensitiveRecipe: false, referenceVideoDelivery: plan });
     await prisma.videoTask.update({ where: { id: workerUnknown.id }, data: { updated_at: new Date(0) } });
     await video.processVideoRetries();
-    const workerRequest = await prisma.providerApiRequest.findFirstOrThrow({ where: { task_id: workerUnknown.id } });
-    assert.equal(workerRequest.status, 'unknown'); assert.match(workerRequest.response_summary_json!, /reference_unavailable/);
-    assert.match((await prisma.videoTask.findUniqueOrThrow({ where: { id: workerUnknown.id } })).error_message!, /无法读取参考视频/);
-    checks.push('actual_worker_outer_catch_retains_unknown_and_safe_reason');
+    const workerTask = await prisma.videoTask.findUniqueOrThrow({ where: { id: workerUnknown.id } });
+    assert.equal(workerTask.local_status, 'failed'); assert.equal(workerTask.error_code, 'PROVIDER_CREATE_REJECTED'); assert.equal(workerTask.refund_amount, 5);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: workerUnknown.id } }), 1);
+    assert.ok(await prisma.providerApiRequest.findFirst({ where: { task_id: workerUnknown.id } }));
+    checks.push('actual_worker_provider_rejection_closes_once_and_refunds');
 
     const sourceHashes = Object.fromEntries(await Promise.all(['src/lib/provider/reference-video-delivery.server.ts', 'src/lib/provider/reference-video-delivery-build-mode.ts',
       'src/app/api/provider/reference-media/route.ts', 'src/app/api/tasks/create/route.ts', 'src/lib/video/ip-create.ts', 'src/lib/generation-retry/video.ts', 'src/lib/provider/ip-reference-media-metadata.ts']
