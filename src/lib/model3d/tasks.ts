@@ -3,7 +3,7 @@ import type { Model3DTask } from '@prisma/client';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { allocateTaskCredits, settleTaskCredits } from '@/lib/credits/policy';
 import { CustomerApiError, requestId, recheckApiContext, type ApiContext, type ApiTx } from '@/lib/customer-api/auth';
-import { assertSingleModelDelivery, estimatedTripoCredits, model3dHash, normalizeModel3DInput, QUEUE_TIMEOUT_MS, sitePoints, type Model3DInput } from './contract';
+import { assertSingleModelDelivery, estimatedTripoCredits, model3dHash, normalizeModel3DInput, QUEUE_TIMEOUT_MS, sitePoints, type Model3DInput, type Model3DCostEvidence } from './contract';
 import { model3dSettings } from './settings';
 import { model3dSchemaReady } from './schema';
 
@@ -22,7 +22,7 @@ export async function quoteModel3D(context: ApiContext, raw: Record<string, unkn
     const assets = await inputAssets(tx, context.user.id, input.assetIds);
     const settings = await model3dSettings(tx);
     if (!settings.pointsPerCredit) throw new CustomerApiError('PRICING_REQUIRED', '3D 换算率尚未保存。', 503);
-    if (process.env.MODEL3D_DRY_RUN_ONLY === '1' && !input.dryRun) throw new CustomerApiError('DRY_RUN_REQUIRED', '当前服务只接受演练任务。', 403);
+    if (process.env.MODEL3D_DRY_RUN_ONLY !== '0' && !input.dryRun) throw new CustomerApiError('DRY_RUN_REQUIRED', '当前服务只接受演练任务。', 403);
     const estimate = estimatedTripoCredits(input), points = sitePoints(estimate, settings.pointsPerCredit);
     const frozen = sitePoints(input.maxTripoCredits, settings.pointsPerCredit);
     const quote = await tx.apiQuote.create({ data: {
@@ -64,7 +64,7 @@ export async function createModel3DTask(context: ApiContext, raw: Record<string,
     if (settings.revision !== quote.rate_revision) throw new CustomerApiError('PRICING_CHANGED', '价格已变化，请重新报价。', 409);
     const input = JSON.parse(quote.input_json) as Model3DInput;
     assertSingleModelDelivery(input);
-    if (process.env.MODEL3D_DRY_RUN_ONLY === '1' && !input.dryRun) throw new CustomerApiError('DRY_RUN_REQUIRED', '当前服务只接受演练任务。', 403);
+    if (process.env.MODEL3D_DRY_RUN_ONLY !== '0' && !input.dryRun) throw new CustomerApiError('DRY_RUN_REQUIRED', '当前服务只接受演练任务。', 403);
     const assets = await inputAssets(tx, fresh.user.id, input.assetIds);
     if (JSON.stringify(assets) !== quote.asset_versions_json) throw new CustomerApiError('ASSET_CHANGED', '输入图片已变化，请重新报价。', 409);
     const now = new Date(), day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(now);
@@ -88,7 +88,7 @@ export async function createModel3DTask(context: ApiContext, raw: Record<string,
   }));
 }
 /** Called only while holding the task's write transaction; settled_at makes callback replay a no-op. */
-export async function settleModel3DTask(tx: ApiTx, task: Model3DTask, status: string, credits: number, actual: number) {
+export async function settleModel3DTask(tx: ApiTx, task: Model3DTask, status: string, credits: number, actual: number, costEvidence: Model3DCostEvidence | null = null) {
   if (task.settled_at) return task;
   const result = await settleTaskCredits(tx, { taskId: task.id, userId: task.user_id, terminalStatus: status,
     frozenAmount: task.frozen_cost, freezeSnapshot: task.freeze_snapshot, actualCost: actual });
@@ -97,7 +97,7 @@ export async function settleModel3DTask(tx: ApiTx, task: Model3DTask, status: st
     balance_before: result.balanceBefore, balance_after: result.balanceAfter,
     frozen_before: result.frozenBefore, frozen_after: result.frozenAfter, related_task_id: task.id,
     reason: status === 'succeeded' ? '3D API 按实际积分结算' : '3D API 未提交任务退回',
-    metadata_json: JSON.stringify({ product: 'model3d', refunded: result.refundedAmount, dryRun: task.dry_run }) } });
+    metadata_json: JSON.stringify({ product: 'model3d', refunded: result.refundedAmount, dryRun: task.dry_run, ...(costEvidence && { costEvidence }) }) } });
   return tx.model3DTask.update({ where: { id: task.id }, data: { status, actual_cost: result.actualCost,
     tripo_credits: credits, refund_amount: result.refundedAmount, settled_at: new Date(), completed_at: new Date(), lease_until: null } });
 }
