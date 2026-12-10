@@ -5,7 +5,7 @@ import { FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
 import { DeliveryError, feedbackTenantToken } from '@/lib/feedback/delivery';
 import { processFeishuNotifications, readFeishuNotification, type FeishuNotificationDelivery } from '@/lib/feishu/notification-delivery';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
-import { API_PRODUCTS, API_PRODUCT_LABELS, MEMBER_API_APPROVAL, memberApiApproval } from './auth';
+import { API_PRODUCTS, API_PRODUCT_LABELS, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, memberApiApproval } from './auth';
 import { isInternalApiAccount } from './account-eligibility';
 import {
   applyMemberDirectoryObservation, confirmMemberApiRenewal, DIRECTORY_RECHECK_MS, MemberApiRenewalError,
@@ -119,7 +119,7 @@ export async function processMemberApiRenewalDeliveries() {
 
   const users = await feedbackPrisma.user.findMany({
     where: { ...(mode === 'pilot' ? { id: pilot! } : {}), account_type: 'internal', status: 'active',
-      approval_requests: { some: { type: MEMBER_API_APPROVAL, status: 'approved', effect_status: 'applied' } } },
+      approval_requests: { some: { type: { in: [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL] }, status: 'approved', effect_status: 'applied' } } },
     select: { id: true },
   });
   let token: string | undefined;
@@ -199,7 +199,7 @@ export async function recordMemberApiDeparture(tx: Prisma.TransactionClient, use
   const target = matched[0];
   const existing = await readMemberApiRenewal(tx, target.id);
   const enroll = memberApiRenewalAudience(target.id) && Boolean(await tx.approvalRecord.findFirst({
-    where: { requester_user_id: target.id, type: MEMBER_API_APPROVAL, status: 'approved', effect_status: 'applied' }, select: { id: true },
+    where: { requester_user_id: target.id, type: { in: [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL] }, status: 'approved', effect_status: 'applied' }, select: { id: true },
   }));
   if (!existing && !enroll) return;
   const binding = recipientIdentity(target.id, target.feishu_open_id!, config.appId, config.tenant);

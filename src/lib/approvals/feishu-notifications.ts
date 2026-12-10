@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Notification, Prisma } from '@prisma/client';
-import { API_PRODUCT_LABELS, CustomerApiError, MEMBER_API_APPROVAL, memberApiApprovalProduct } from '@/lib/customer-api/auth';
+import { API_PRODUCT_LABELS, CustomerApiError, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, memberApiApprovalProduct } from '@/lib/customer-api/auth';
 import { DeliveryError } from '@/lib/feedback/delivery';
 import { FEEDBACK_SITE, feedbackConfig, feedbackPrisma, recipientIdentity, validFeedbackRecipient } from '@/lib/feedback/notification';
 import { FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
@@ -70,7 +70,7 @@ export async function queueMemberApiApproval(tx: Prisma.TransactionClient, appro
     config: { wide_screen_mode: true },
     header: { title: { tag: 'plain_text', content: `SD2 · ${product} API 使用权限申请` }, template: 'blue' },
     elements: [
-      { tag: 'div', text: { tag: 'plain_text', content: `${requester.name.trim().slice(0, 80) || '站内成员'}申请开通${product} API。费率和额度沿用网页生成规则。` } },
+      { tag: 'div', text: { tag: 'plain_text', content: `${requester.name.trim().slice(0, 80) || '站内成员'}申请开通${product} API。费率和额度按站内已保存规则执行。` } },
       { tag: 'action', actions: [
         viewApplicationButton(approvalId),
         ...(['approve', 'reject'] as const).map(action => ({
@@ -94,7 +94,7 @@ export async function queueMemberApiSubmissionReceipt(tx: Prisma.TransactionClie
   if (!recipient || !validFeedbackRecipient(recipient.user, config)) return false;
   const approval = await tx.approvalRecord.findUnique({ where: { id: approvalId },
     select: { scope_json: true, status: true, type: true, requester_user_id: true } });
-  if (approval?.type !== MEMBER_API_APPROVAL || approval.status !== 'pending' || approval.requester_user_id !== requesterId) return false;
+  if (!approval || ![MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type) || approval.status !== 'pending' || approval.requester_user_id !== requesterId) return false;
   const product = API_PRODUCT_LABELS[memberApiApprovalProduct(approval.scope_json)];
   const title = `${product} API 申请已提交`;
   const content = JSON.stringify({
@@ -117,7 +117,7 @@ async function recoverMissingApprovalDeliveries(limit: number, type: CardType) {
   const primary = await boundApprover(feedbackPrisma, config.recipientId, config);
   if (!primary || !validFeedbackRecipient(primary.user, config)) return 0;
   const where: Prisma.ApprovalRecordWhereInput = {
-    type: MEMBER_API_APPROVAL, status: 'pending',
+    type: { in: [MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL] }, status: 'pending',
     ...(type === SUBMISSION_CARD_TYPE ? { requester_user_id: config.recipientId } : {}),
     requester: { account_type: 'internal', role: { in: ['user', 'admin'] }, status: 'active',
       OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }] },
@@ -147,7 +147,7 @@ async function verifyBinding(tx: Prisma.TransactionClient, job: Notification, me
   const binding = await boundApprover(tx, job.target_user_id, config);
   if (!config.enabled || !binding || binding.identity !== meta.identity
     || (binding.user.id === config.recipientId && !validFeedbackRecipient(binding.user, config))
-    || job.approval_id !== meta.approvalId || approval?.type !== MEMBER_API_APPROVAL
+    || job.approval_id !== meta.approvalId || !approval || ![MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type)
     || job.actor_user_id !== approval.requester_user_id || approval.requester_user_id === binding.user.id) return null;
   return { approval, approver: binding.user };
 }
@@ -175,7 +175,7 @@ export async function processApprovalDeliveries(limit = 3) {
       ]);
       if (!config.enabled || !binding || !validFeedbackRecipient(binding.user, config) || binding.identity !== meta.identity
         || job.approval_id !== meta.approvalId || job.actor_user_id !== binding.user.id
-        || approval?.type !== MEMBER_API_APPROVAL || approval.status !== 'pending' || approval.requester_user_id !== binding.user.id) {
+        || !approval || ![MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL].includes(approval.type) || approval.status !== 'pending' || approval.requester_user_id !== binding.user.id) {
         throw new DeliveryError('approval_submission_feishu_request_unavailable', false, false);
       }
       return binding.user;

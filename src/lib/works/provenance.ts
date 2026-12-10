@@ -13,7 +13,8 @@ import type { WorkProvenance } from './types';
 export async function projectWorkProvenance(user: SessionUser, works: Work[], db: Prisma.TransactionClient,
   nativeWorkIds?: ReadonlySet<string>, includeImageReference = false) {
   const result = new Map<string, WorkProvenance>();
-  for (const work of works) result.set(work.id, { template: null, tool: work.source_kind === 'multiview_work'
+  for (const work of works) result.set(work.id, { template: null, tool: work.source_kind === 'model3d_task'
+    ? { label: '3D API', href: '/works?medium=model3d' } : work.source_kind === 'multiview_work'
     ? { label: '3D多视图', href: '/multiview' } : work.source_kind === 'upload_asset'
       ? { label: '素材上传', href: '/assets' } : work.source_kind === 'video_task'
         ? { label: '视频生成', href: '/generate' } : { label: '图片生成', href: '/template-studio?type=image' } });

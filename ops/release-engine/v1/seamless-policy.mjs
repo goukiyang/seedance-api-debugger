@@ -60,6 +60,7 @@ export const SEAMLESS_STATIC = '/data/video-api-debugger/seamless-static';
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export const CUSTOMER_API_MIGRATION = 'prisma/migrations/20261127200000_customer_api/migration.sql';
 export const IMAGE_API_MIGRATION = 'prisma/migrations/20261204120000_customer_image_api/migration.sql';
+export const MODEL3D_MIGRATION = 'prisma/migrations/20261210090000_model3d_member_api/migration.sql';
 export const WORKS_PLAZA_MIGRATION = 'prisma/migrations/20261204090000_works_plaza_rebuild/migration.sql';
 const retiredWorksFiles = new Set([
   'scripts/works-recommendation-shadow.ts',
@@ -74,6 +75,7 @@ export const STAGED_MIGRATIONS = Object.freeze({
   [CUSTOMER_API_MIGRATION]: 'ops/sd2-customer-api-original.py',
   [IMAGE_API_MIGRATION]: 'ops/sd2-image-api-migrate.py',
   [WORKS_PLAZA_MIGRATION]: 'ops/sd2-works-plaza-migrate.py',
+  [MODEL3D_MIGRATION]: 'ops/sd2-model3d-migrate.py',
 });
 
 function persistedSchema(entry) {
@@ -126,7 +128,10 @@ export function assertSeamlessCompatible(previous, main, guard, read, bridges, v
   for (const file of ['package.json', 'package-lock.json']) {
     const normalize = bytes => { const v = JSON.parse(bytes); delete v.version;
       if (v.packages?.['']) delete v.packages[''].version; return v; };
-    assert.deepEqual(normalize(read(main.root + '/' + file)), normalize(read(old.root + '/' + file)), 'Runtime dependency change needs rolling compatibility');
+    const before = read(old.root + '/' + file), after = read(main.root + '/' + file);
+    const bridge = bridges[file];
+    if (bridge && digest(before) === bridge.previous && digest(after) === bridge.current) continue;
+    assert.deepEqual(normalize(after), normalize(before), 'Runtime dependency change needs rolling compatibility');
   }
   return { schema: 'sd2-seamless-admission.v1', previousSource: old.source, mainSource: main.source,
     guardSource: guard.source, sameSchema: schemaChanges.length === 0, unchangedPersistedContracts: true,

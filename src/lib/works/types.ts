@@ -1,14 +1,15 @@
 export const WORKS_PROTOCOL = 'works.v1' as const;
-export type WorkMedium = 'image' | 'video';
+export type WorkMedium = 'image' | 'video' | 'model3d';
 export type WorkAudience = 'source' | 'team' | 'project' | 'private';
 export type WorkShareAudience = Exclude<WorkAudience, 'source'>;
 export type WorkSharing = { audience: WorkShareAudience; selection?: WorkShareAudience | null; maximum: WorkShareAudience; teamProject: boolean; excluded: boolean };
 export const workShareLabels: Record<WorkShareAudience, string> = { team: '全体同事可看', project: '仅项目组可看', private: '仅自己可看' };
-export type WorkSourceKind = 'image_task' | 'video_task' | 'multiview_work' | 'upload_asset';
+export type WorkSourceKind = 'image_task' | 'video_task' | 'multiview_work' | 'upload_asset' | 'model3d_task';
 export type WorkPersonal = { liked: boolean; favorited: boolean; hidden: boolean; version: number };
 export type WorkActivity = { views: number; reuses: number };
 export type WorkProvenance = { tool: { label: string; href: string }; template: { label: string; href: string; version: string | null; reuseVersion: string | null } | null; videoReferenceHref?: string | null; imageReferenceHref?: string };
 export type WorkCard = {
+  model3d?: { chargedPoints: number | null; tripoCredits: number | null; dryRun: boolean };
   id: string; title: string; medium: WorkMedium; mediaVersion: string; revision: number;
   width: number | null; height: number | null; duration: number | null; completedAt: string;
   author: { id: string; name: string; avatarUrl: string | null };

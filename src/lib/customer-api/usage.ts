@@ -4,6 +4,7 @@ import { readCreditSummary } from '@/lib/credits/policy';
 import { budgetPeriod } from './contracts';
 import type { ApiTx } from './auth';
 import { archivedApiVideoCharge, readArchivedApiVideoCharges } from './tasks';
+import { model3dSchemaReady } from '@/lib/model3d/schema';
 import { isVideoDeliveryJobExhausted } from '@/lib/video/delivery-queue';
 
 type Client = ApiTx | typeof prisma;
@@ -75,7 +76,8 @@ export async function publicUsage(context: { customer: ApiCustomer; user: { id: 
       ...(archivedCharge !== undefined ? { settlement_source: 'archived_test_receipt' } : {}),
       created_at: r.created_at.toISOString() }; }),
     next_cursor: records.length > 50 ? records[49].id : null,
-    image_records: await imageUsageRecords(context.customer.id, context.user.id, agentId) };
+    image_records: await imageUsageRecords(context.customer.id, context.user.id, agentId),
+    model3d_records: await model3dUsageRecords(context.customer.id, context.user.id, agentId) };
 }
 
 /** Image requests share the customer's account; each record is one site image batch. */
@@ -92,4 +94,14 @@ async function imageUsageRecords(customerId: string, userId: string, agentId?: s
       charged_points: ledgers.filter(l => l.related_task_id && ids.has(l.related_task_id)).reduce((sum, l) => sum + Math.abs(l.amount), 0),
       created_at: r.created_at.toISOString() };
   });
+}
+
+async function model3dUsageRecords(customerId: string, userId: string, agentId?: string) {
+  if (!await model3dSchemaReady()) return [];
+  const keys = agentId ? await prisma.apiKey.findMany({ where: { customer_id: customerId, agent_id: agentId }, select: { id: true } }) : null;
+  const rows = await prisma.model3DTask.findMany({ where: { user_id: userId, ...(keys ? { key_id: { in: keys.map(key => key.id) } } : {}) },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: 50 });
+  return rows.map(task => ({ id: task.id, request_id: task.request_id, key_id: task.key_id, status: task.status,
+    reserved_points: task.frozen_cost, charged_points: task.actual_cost ?? 0, refunded_points: task.refund_amount,
+    tripo_credits: task.tripo_credits, review_required: task.review_required, dry_run: task.dry_run, created_at: task.created_at.toISOString() }));
 }
