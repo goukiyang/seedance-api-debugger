@@ -1,4 +1,5 @@
 import { settleVideoCreationBatch } from '@/lib/creation/settlement';
+import { recordVideoRefundNotice } from './refund-notice';
 import { handleVideoRetryFailure } from '@/lib/generation-retry/video';
 import { retryFailure } from '@/lib/generation-retry/contracts';
 import { readRetry, finishRetry } from '@/lib/generation-retry/store';
@@ -381,6 +382,7 @@ export async function settleTask(
       });
 
       await recordTaskCostSettlement(tx, settledTask, terminalStatus, userId);
+      if (terminalStatus === 'failed') await recordVideoRefundNotice(tx, settledTask, userId, settlement.refundedAmount, settlement.balanceAfter);
     }
   };
   if (transaction) await settle(transaction);

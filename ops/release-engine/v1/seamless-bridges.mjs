@@ -105,7 +105,7 @@ export default {
   // charge twice; status responses only drop callback data.
   "src/lib/video/task-finalizer.ts": {
     "previous": "d5eea0726fc47aa7c5d93ee238a675757434c094b17f9038c54068bbae9c3e71",
-    "current": "488bdec84eb51e538e90c4892a42814eff234e80fd99980a26973b404005c566"
+    "current": "670f12c4a69eb6009b0f62d5fad24e7ae7b5a6b9c764fc4296a38298ae64bb80"
   },
   "scripts/finalize-pending-videos.ts": {
     "previous": "d83e096c40273eea87a670c2bdd82729311775550df5f77cb37b2c00d61e3e83",
@@ -596,7 +596,7 @@ export default {
   // Member API approval and feedback transport share the existing persisted schema.
   "scripts/process-feedback-deliveries.ts": {
     "previous": "bcc9bb54aa1bad6fa6907a3a37c669b8c1504f99179a366e1b9ad307c3ff3d5a",
-    "current": "cd68dfdee3f1a52c1f16064340af882a97b37202cdc5ebd8900baeabbf797d8c"
+    "current": "9130e35ea4ebc99df3b0d3509a5ee9a850b173240dd55ec38489a6d848f58642"
   },
   "src/app/api/feishu/feedback-actions/route.ts": {
     "previous": "d53a77c5257aa272cf44fd5818c86cc2b2d59976d6b157d8bfddab3efcb431c1",
@@ -930,6 +930,10 @@ export default {
   "src/lib/provider/reference-image-transport.ts": {
     "previous": "a7c621039e31cef13cd8986125c1801d6d82820db6e07a93c64dc1b88f890fdd",
     "current": "c448f6f069f096bb219b549e5c2927c24bcde1f218cf26f1f649e25d07dedce4"
+  },
+  "src/lib/video/refund-notice.ts": {
+    "previous": null,
+    "current": "7df7a01e47ea9d9d5bac0f864694b78970aa5b840cbef5fe733c9d240a8603a8"
   },
   "src/lib/video/task-attention.ts": {
     "previous": null,

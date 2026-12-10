@@ -55,6 +55,10 @@ async function main() {
       assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: t.user_id! } })).frozen_credits, 0);
       assert.equal(await prisma.creditLedger.count({ where: { related_task_id: t.id, type: 'task_failed_refund' } }), 1);
       assert.equal((await store.readRetry('video', t.id))!.value.state, 'failed');
+      // Refund notice: exactly one per refund, unbound owners stay in-app only and never enter the Feishu queue.
+      await (await import('../src/lib/video/task-finalizer')).settleTask(t.id, t.user_id!, 5, 'failed');
+      const notices = await prisma.notification.findMany({ where: { type: 'video_refund_notice_v1', target_user_id: t.user_id! } });
+      assert.equal(notices.length, 1); assert.equal(notices[0].channel, 'in_app'); assert.match(notices[0].title, /已退回 5 点/);
     }
     const lost = await task();
     const frozen = await video.freezeVideoRetry(lost, { provider: 'seedance', input: { model: lost.model, generation_mode: 'all_in_one_reference', prompt: 'fixture' }, privateOrigins: [], sensitiveRecipe: false });
