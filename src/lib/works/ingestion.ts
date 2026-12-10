@@ -8,6 +8,7 @@ import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
 import { worksRegistrationPaused, worksSchemaReady } from './source-policy';
 import { backfillWorkContexts, indexWorkContext, worksContextSchemaReady } from './context-index';
 import { workVideoSourceRevision } from './source-revision';
+import { workVideoStorageSql } from './video-source';
 
 type SourceKind = 'image_task' | 'video_task' | 'multiview_work';
 const sourceKinds: SourceKind[] = ['image_task', 'video_task', 'multiview_work'];
@@ -121,6 +122,7 @@ export const WORK_PREVIEW_BACKFILL_KIND = 'media_preview_backfill';
 const previewJobKind = (kind: string) => kind === 'media_preview' || kind === WORK_PREVIEW_BACKFILL_KIND;
 
 export async function enqueueWorkPreviewBackfill(db: typeof prisma = prisma, now = new Date()) {
+  const storage = workVideoStorageSql('t');
   return db.$executeRaw`INSERT INTO WorkRegistrationJob
     (id,source_kind,source_id,source_revision,source_updated_at,status,attempts,run_after,created_at,updated_at)
     SELECT ${randomUUID()},${WORK_PREVIEW_BACKFILL_KIND},v.id,v.id,v.source_updated_at,'pending',0,${now},${now},${now}
@@ -131,12 +133,12 @@ export async function enqueueWorkPreviewBackfill(db: typeof prisma = prisma, now
       AND COALESCE(t.owner_user_id,t.user_id)=w.author_id AND t.project_id IS w.project_id
       AND COALESCE(NULLIF(t.local_video_path,''),t.public_video_url)=v.source_url
       AND COALESCE(t.public_video_cached_at,t.delivery_completed_at)=v.source_updated_at
-      AND (t.local_video_path LIKE '/videos/%' OR (t.public_video_storage_provider IN ('r2','tos','local-public')
-        AND t.public_video_cached_at IS NOT NULL AND t.public_video_file_size > 0))
+      AND ${storage} IS NOT NULL
       AND v.preview_url IS NULL AND v.preview_status IN ('pending','unavailable')
       AND NOT EXISTS (SELECT 1 FROM WorkRegistrationJob current_job WHERE current_job.source_id=v.id AND current_job.source_kind='media_preview'
         AND (v.preview_status='pending' OR current_job.status<>'unavailable'
-          OR current_job.error_code NOT IN ('WORKS_PREVIEW_DEFERRED','WORKS_LEASE_EXHAUSTED')))
+          OR (current_job.error_code NOT IN ('WORKS_PREVIEW_DEFERRED','WORKS_LEASE_EXHAUSTED')
+            AND NOT (current_job.error_code = 'WORKS_PREVIEW_SOURCE_CHANGED' AND ${storage} = 'api-private'))))
       AND NOT EXISTS (SELECT 1 FROM WorkRegistrationJob prior WHERE prior.source_kind=${WORK_PREVIEW_BACKFILL_KIND}
         AND (prior.source_id=v.id OR prior.status IN ('pending','running') OR prior.updated_at > ${new Date(now.getTime() - 60_000)}))
     ORDER BY CASE v.preview_status WHEN 'unavailable' THEN 0 ELSE 1 END, v.created_at,v.id LIMIT 1

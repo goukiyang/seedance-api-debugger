@@ -6,6 +6,7 @@ import { directoryPermissionsSql, jsonField, validJson } from '@/lib/assets/dire
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { studioViewableOutputSql } from '@/lib/image-studio/output-task-sql';
 import { WorkError } from './types';
+import { workVideoStorageSql } from './video-source';
 import { workVisibilitySql } from './visibility';
 
 export type WorkAccess = {
@@ -44,9 +45,10 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
   const nativeAssetView = Prisma.sql`(${assetOwner} OR ${album('view')})`;
   const nativeAssetDownload = Prisma.sql`(${assetOwner} OR ${album('download')})`;
   const nativeAssetUse = Prisma.sql`(${assetOwner} OR ${album('use')})`;
-  const nativeVideo = Prisma.sql`(${user.role === 'admin' ? 1 : 0} = 1 OR
-    (video_source.project_id IS NOT NULL AND ${permission.projectView(Prisma.sql`video_source.project_id`)}) OR
-    (video_source.project_id IS NULL AND ${owner}))`;
+  const nativeVideo = Prisma.sql`(${user.role === 'admin' ? 1 : 0} = 1 OR CASE
+    WHEN video_source.source_type = 'customer_api' THEN video_source.user_id = ${user.id}
+    WHEN video_source.project_id IS NOT NULL THEN ${permission.projectView(Prisma.sql`video_source.project_id`)}
+    ELSE ${owner} END)`;
   const nativePreview = Prisma.sql`CASE WHEN w.source_kind = 'video_task' THEN ${nativeVideo}
     WHEN w.source_kind = 'multiview_work' THEN (${owner} OR ${internalAdmin} = 1 OR ${album('view')})
     ELSE (${nativeAssetView} OR (w.source_kind = 'image_task' AND ${pinned})) END`;
@@ -69,8 +71,7 @@ export async function workAccessSql(db: Prisma.TransactionClient, session: Sessi
       AND video_source.retention_status IN ('active','retained') AND COALESCE(video_source.owner_user_id,video_source.user_id) = w.author_id
       AND video_source.project_id IS w.project_id AND ${currentVideoUrl} = v.source_url
       AND COALESCE(video_source.public_video_cached_at,video_source.delivery_completed_at) = v.source_updated_at
-      AND (video_source.local_video_path IS NOT NULL OR (video_source.public_video_storage_provider IN ('r2','tos','local-public')
-        AND video_source.public_video_cached_at IS NOT NULL AND video_source.public_video_file_size > 0))
+      AND ${workVideoStorageSql('video_source')} IS NOT NULL
     WHEN w.source_kind = 'multiview_work' THEN ${validAsset} AND multiview_source.owner_id = w.author_id
       AND multiview_source.project_id IS w.project_id AND multiview_source.status = 'ready' AND multiview_source.save_state <> 'intent'
       AND multiview_source.removed_at IS NULL AND CAST(multiview_source.ready_revision AS TEXT) = v.source_revision

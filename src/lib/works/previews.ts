@@ -4,14 +4,15 @@ import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import type { Prisma, VideoTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { isTaskHiddenFromRegularUsers } from '@/lib/tasks/retention';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { assertMultiviewWorkConsumerLock, multiviewWorkAdmission } from '@/lib/video/multiview-work-render';
 import { WORKS_PLAZA_RANKING_ENABLED } from './build-mode';
 import { claimWorkRegistrationJob, enqueueWorkPreviewBackfill, failWorkRegistrationJob, WORK_PREVIEW_BACKFILL_KIND, workRegistrationLeaseWhere } from './ingestion';
 import { worksRegistrationPaused, worksSchemaReady } from './source-policy';
-import { openWorkStoredVideo, type WorkStoredVideoOrigin, type WorkStoredVideoTask } from './video-storage';
+import { openWorkStoredVideo, type WorkStoredVideoOrigin } from './video-storage';
+import { workVideoStorageSql, type WorkVideoStorage } from './video-source';
 import { resolveExistingWorkVideoPoster, WORK_PREVIEW_MAX_BYTES as MAX_BYTES, workPreviewRootPath as rootPath } from './preview-files';
 export { resolveWorkPreviewFile } from './preview-files';
 
@@ -33,6 +34,9 @@ async function localSource(reference: string) {
   const actual = await fs.realpath(candidate);
   const roots = await Promise.all(['videos', 'uploads'].map(name => fs.realpath(path.join(process.cwd(), 'public', name)).catch(() => null)));
   if (!roots.some(root => root && actual.startsWith(root + path.sep))) throw new Error('WORKS_PREVIEW_SOURCE_INVALID');
+  return openPreviewSource(actual);
+}
+async function openPreviewSource(actual: string) {
   const entry = await fs.lstat(actual);
   if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink !== 1 || entry.size < 1 || entry.size > 2 * 1024 ** 3) throw new Error('WORKS_PREVIEW_SOURCE_INVALID');
   const handle = await fs.open(actual, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -40,6 +44,24 @@ async function localSource(reference: string) {
   if (entry.ino !== opened.ino || entry.dev !== opened.dev || entry.size !== opened.size) { await handle.close(); throw new Error('WORKS_PREVIEW_SOURCE_CHANGED'); }
   return { handle, before: opened };
 }
+
+async function currentPreviewVideo(db: Prisma.TransactionClient, versionId: string, sourceUrl: string, sourceUpdatedAt: Date | null) {
+  if (!sourceUpdatedAt) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
+  const storage = workVideoStorageSql('t');
+  const [task] = await db.$queryRaw<Array<VideoTask & { work_storage: WorkVideoStorage }>>`SELECT t.*, ${storage} AS work_storage
+    FROM WorkMediaVersion v JOIN Work w ON w.id = v.work_id AND w.current_version_id = v.id
+    JOIN VideoTask t ON t.id = v.video_task_id AND t.id = w.source_id
+    WHERE v.id = ${versionId} AND v.source_url = ${sourceUrl} AND v.source_updated_at = ${sourceUpdatedAt}
+      AND w.source_kind = 'video_task' AND w.withdrawn_at IS NULL
+      AND t.local_status = 'succeeded' AND t.retention_status IN ('active','retained')
+      AND COALESCE(t.owner_user_id,t.user_id) = w.author_id AND t.project_id IS w.project_id
+      AND COALESCE(NULLIF(t.local_video_path,''),t.public_video_url) = v.source_url
+      AND COALESCE(t.public_video_cached_at,t.delivery_completed_at) = v.source_updated_at
+      AND ${storage} IS NOT NULL`;
+  if (!task) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
+  return task;
+}
+
 async function run(binary: string, args: string[], fd: number, signal: AbortSignal, timeout: number) {
   return new Promise<string>((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe', fd], signal });
@@ -160,13 +182,14 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
   }, 20_000);
   let source: Awaited<ReturnType<typeof localSource>> | null = null;
   let temporary: string | null = null, stagedOriginal: string | null = null;
-  let remote: WorkStoredVideoOrigin | null = null, remoteTask: WorkStoredVideoTask | null = null;
+  let remote: WorkStoredVideoOrigin | null = null;
   try {
     const version = await prisma.workMediaVersion.findUnique({ where: { id: lease.source_id }, include: { work: true } });
     if (!version || version.preview_status === 'ready' || !version.source_url || version.work.current_version_id !== version.id || !version.video_task_id && !version.asset_id) {
       await prisma.workRegistrationJob.updateMany({ where: workRegistrationLeaseWhere(lease), data: { status: 'superseded', lease_token: null, lease_until: null } });
       return { state: 'superseded' };
     }
+    const sourceUrl = version.source_url;
     await multiviewWorkAdmission(); // Reuse the single consumer's load/memory/data-mount/free-space policy.
     const root = rootPath();
     await secureDirectory(root);
@@ -174,18 +197,23 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
     if (disk.bavail * disk.bsize < 5 * 1024 ** 3 + MAX_BYTES) throw new Error('WORKS_PREVIEW_RESOURCE_WAIT');
     const directory = path.join(root, version.id);
     await secureDirectory(directory);
-    try { source = await localSource(version.source_url); }
-    catch (error) {
+    const videoTask = version.video_task_id
+      ? await currentPreviewVideo(prisma, version.id, sourceUrl, version.source_updated_at) : null;
+    try {
+      if (videoTask?.work_storage === 'api-private') {
+        const { apiOutputFile } = await import('@/lib/customer-api/output');
+        const output = await apiOutputFile(videoTask.id);
+        if (!output || output.url !== sourceUrl) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
+        source = await openPreviewSource(output.file);
+        if (source.before.size !== output.bytes) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
+      } else {
+        source = await localSource(sourceUrl);
+      }
+    } catch (error) {
       const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
-      if (version.work.medium !== 'video' || !version.video_task_id
-        || !missing && (!(error instanceof Error) || error.message !== 'WORKS_PREVIEW_LOCAL_SOURCE_REQUIRED')) throw error;
-      const fresh = await prisma.workMediaVersion.findUnique({ where: { id: version.id }, include: { work: true } });
-      const task = await prisma.videoTask.findUnique({ where: { id: version.video_task_id } });
-      if (!fresh || fresh.work.current_version_id !== version.id || fresh.source_url !== version.source_url
-        || fresh.source_updated_at?.getTime() !== version.source_updated_at?.getTime() || !task || !version.source_updated_at
-        || !missing && (task.local_video_path !== null || task.public_video_url !== version.source_url)) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
-      remoteTask = task;
-      remote = await openWorkStoredVideo(task, { videoTaskId: version.video_task_id, sourceUrl: version.source_url, sourceUpdatedAt: version.source_updated_at }, controller.signal);
+      if (!videoTask || !version.source_updated_at || videoTask.work_storage === 'api-private'
+        || !missing && (videoTask.work_storage !== 'stored' || !(error instanceof Error) || error.message !== 'WORKS_PREVIEW_LOCAL_SOURCE_REQUIRED')) throw error;
+      remote = await openWorkStoredVideo(videoTask, { videoTaskId: videoTask.id, sourceUrl, sourceUpdatedAt: version.source_updated_at }, controller.signal);
       const capacity = await fs.statfs(root);
       if (remote.size > 2 * 1024 ** 3 || capacity.bavail * capacity.bsize < 5 * 1024 ** 3 + MAX_BYTES + remote.size) throw new Error('WORKS_PREVIEW_RESOURCE_WAIT');
       stagedOriginal = path.join(directory, `.original-${randomUUID()}.mp4`);
@@ -278,14 +306,13 @@ export async function processNextWorkPreview(options: { signal?: AbortSignal } =
       if (!await db.workRegistrationJob.findFirst({ where: workRegistrationLeaseWhere(lease) })) throw new Error('WORKS_PREVIEW_LEASE_LOST');
       const current = await db.work.findUnique({ where: { id: version.work_id }, select: { current_version_id: true } });
       if (current?.current_version_id !== version.id) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
-      if (version.video_task_id) {
-        const task = await db.videoTask.findUnique({ where: { id: version.video_task_id } });
-        const stamp = task?.public_video_cached_at || task?.delivery_completed_at;
-        if (!task || isTaskHiddenFromRegularUsers(task) || task.local_status !== 'succeeded'
-          || (task.local_video_path || task.public_video_url) !== version.source_url || stamp?.getTime() !== version.source_updated_at?.getTime()
-          || remoteTask && (task.public_video_storage_provider !== remoteTask.public_video_storage_provider || task.public_video_storage_key !== remoteTask.public_video_storage_key
-            || task.public_video_url !== remoteTask.public_video_url || task.public_video_file_size !== remoteTask.public_video_file_size
-            || task.public_video_cached_at?.getTime() !== remoteTask.public_video_cached_at?.getTime())) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
+      if (videoTask) {
+        const task = await currentPreviewVideo(db, version.id, sourceUrl, version.source_updated_at);
+        if (task.id !== videoTask.id || task.work_storage !== videoTask.work_storage
+          || task.work_storage === 'api-private' && task.user_id !== videoTask.user_id
+          || remote && (task.public_video_storage_provider !== videoTask.public_video_storage_provider || task.public_video_storage_key !== videoTask.public_video_storage_key
+            || task.public_video_url !== videoTask.public_video_url || task.public_video_file_size !== videoTask.public_video_file_size
+            || task.public_video_cached_at?.getTime() !== videoTask.public_video_cached_at?.getTime())) throw new Error('WORKS_PREVIEW_SOURCE_CHANGED');
       } else {
         const asset = await db.asset.findUnique({ where: { id: version.asset_id! } });
         if (!asset || asset.type !== 'video' || asset.status !== 'active' || asset.owner_id !== version.work.author_id

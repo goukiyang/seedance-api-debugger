@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { authorizedImageResponse, type ImageVariant } from '@/lib/media/authorized-image-response';
 import { mediaPreviewResponse, parsePreviewRange, previewMime } from '@/lib/media/preview-response';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
+import { assertCanViewTask } from '@/lib/projects/permissions';
 import { getWorkAccess, type WorkAccess } from './access';
 import { resolveExistingWorkVideoPoster, resolveWorkPreviewFile } from './preview-files';
 import { WorkError } from './types';
@@ -39,7 +40,7 @@ async function storedPreview(request: Request, source: string) {
   return mediaPreviewResponse(request, source, previewMime(source, 'image/webp'));
 }
 
-async function originalVideo(request: Request, access: WorkAccess) {
+async function originalVideo(request: Request, user: SessionUser, access: WorkAccess) {
   const { media } = access;
   if (!access.canDownload || !media.source_url) throw new WorkError('未获得原件权限', 403);
   const local = siteUploadPathFromUrl(media.source_url) || (media.source_url.startsWith('/videos/') ? media.source_url : null);
@@ -50,6 +51,18 @@ async function originalVideo(request: Request, access: WorkAccess) {
   if (!media.video_task_id || exists) return mediaPreviewResponse(request, media.source_url, 'video/mp4');
   const task = await prisma.videoTask.findUnique({ where: { id: media.video_task_id } });
   if (!task || !media.source_updated_at) throw new WorkError('原视频保存记录暂不可用', 409);
+  if (task.source_type === 'customer_api') {
+    await assertCanViewTask(user, task);
+    if (task.local_status !== 'succeeded' || task.local_video_path !== media.source_url
+      || (task.public_video_cached_at || task.delivery_completed_at)?.getTime() !== media.source_updated_at.getTime()) {
+      throw new WorkError('原视频版本已变化，请重新打开当前作品', 409, 'WORKS_VERSION_CHANGED');
+    }
+    const { apiOutputFile } = await import('@/lib/customer-api/output');
+    const output = await apiOutputFile(task.id);
+    if (!output || output.url !== media.source_url) throw new WorkError('原视频保存记录暂不可用', 409);
+    const { privateFileResponse } = await import('@/lib/customer-api/file-response');
+    return privateFileResponse(request, output.file, output.bytes, 'video/mp4', undefined, 'Cookie');
+  }
   // SDK access is reached only after original permission and exact Work-version checks.
   const { openWorkStoredVideo } = await import('./video-storage');
   const source = await openWorkStoredVideo(task, { videoTaskId: task.id, sourceUrl: media.source_url, sourceUpdatedAt: media.source_updated_at }, request.signal);
@@ -99,7 +112,7 @@ export async function workMediaResponse(request: Request, user: SessionUser, wor
     if (!access.canDownload || !media.source_url) throw new WorkError('当前仅可预览成品，未获得原件下载权限', 403);
     const asset = media.asset_id ? await prisma.asset.findUnique({ where: { id: media.asset_id }, select: { mime_type: true, file_name: true } }) : null;
     response = work.medium === 'image' ? await authorizedImageResponse(request, media.source_url, 'download', asset?.mime_type || 'image/png', asset?.file_name || `${work.title}.png`, started)
-      : await originalVideo(request, access);
+      : await originalVideo(request, user, access);
     if (work.medium === 'video') response.headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${work.title.replace(/[\r\n]/g, '')}.mp4`).replace(/'/g, '%27')}`);
   } else if (work.medium === 'image') {
     if (variant === 'detail' && (access.canDownload || access.reuse) && media.source_url) {
@@ -109,7 +122,7 @@ export async function workMediaResponse(request: Request, user: SessionUser, wor
       if (!media.thumbnail_url) throw new WorkError('成品预览仍在准备', 409);
       response = await storedPreview(request, media.thumbnail_url);
     }
-  } else if (variant === 'detail' && access.canDownload && media.source_url) response = await originalVideo(request, access);
+  } else if (variant === 'detail' && access.canDownload && media.source_url) response = await originalVideo(request, user, access);
   else if (media.preview_status === 'ready' && media.preview_url) response = await storedPreview(request, media.preview_url);
   else throw new WorkError('视频预览仍在后台准备，原作品已保留', 409);
   for (const [name, value] of Object.entries(workHeaders)) response.headers.set(name, value);

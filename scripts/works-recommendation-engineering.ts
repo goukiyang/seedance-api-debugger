@@ -173,6 +173,25 @@ export async function runRecommendationEngineering(db: PrismaClient, owner: Sess
   assert.equal(await enqueueWorkPreviewBackfill(db), 0);
   assert.equal(await db.workRegistrationJob.count({ where: { source_kind: WORK_PREVIEW_BACKFILL_KIND } }), 1);
 
+  const apiVideo = await db.videoTask.create({ data: { provider: 'synthetic', model: 'synthetic', generation_mode: 'text-to-video',
+    project_id: projectId, user_id: owner.id, owner_user_id: owner.id, prompt: 'fixture', local_status: 'succeeded',
+    source_type: 'customer_api', local_video_path: `api-private://videos/${'a'.repeat(64)}/${'b'.repeat(64)}.mp4`,
+    delivery_completed_at: readyAt, retention_status: 'active' } });
+  const apiWork = await db.work.create({ data: { source_kind: 'video_task', source_id: apiVideo.id, author_id: owner.id, project_id: projectId,
+    medium: 'video', title: 'Synthetic API media', completed_at: readyAt } });
+  const apiMedia = await db.workMediaVersion.create({ data: { work_id: apiWork.id, source_revision: 'legacy-api-preview',
+    video_task_id: apiVideo.id, source_url: apiVideo.local_video_path, source_updated_at: readyAt, preview_status: 'unavailable' } });
+  await db.work.update({ where: { id: apiWork.id }, data: { current_version_id: apiMedia.id } });
+  await db.workRegistrationJob.create({ data: { source_kind: 'media_preview', source_id: apiMedia.id, source_revision: apiMedia.id,
+    source_updated_at: readyAt, status: 'unavailable', attempts: 6, error_code: 'WORKS_PREVIEW_SOURCE_CHANGED' } });
+  assert.equal((await getWorkAccess(owner, apiWork.id, db))?.canDownload, true);
+  assert.equal(await getWorkAccess(colleague, apiWork.id, db), null, 'Project access alone does not grant a private API original');
+  await db.workRegistrationJob.updateMany({ where: { source_kind: WORK_PREVIEW_BACKFILL_KIND }, data: { status: 'done', updated_at: readyAt } });
+  const nextSlot = new Date(readyAt.getTime() + 60_000);
+  assert.equal(await enqueueWorkPreviewBackfill(db, nextSlot), 1);
+  assert.equal(await enqueueWorkPreviewBackfill(db, nextSlot), 0);
+  assert.equal(await db.workRegistrationJob.count({ where: { source_kind: WORK_PREVIEW_BACKFILL_KIND, source_id: apiMedia.id, status: 'pending' } }), 1);
+
   const many: Image[] = [];
   const pageAuthors = new Map<string, SessionUser>();
   const rankedAt = new Date(Date.now() - 60_000);
