@@ -9,7 +9,9 @@ import { isSafeTaskId, localPublicVideoPath } from './thumbnail';
 import { isVideoDeliveryFastPathTask } from './delivery-policy';
 import { ingestTaskMediaFromProvider } from './media-ingest';
 import { videoFeishuRemoteLocation } from './feishu-source';
-import { assertVideoSaveOwnership, commitVideoSaveTask, withVideoSaveProcess, type VideoSaveOptions } from './save-lock';
+import { assertVideoSaveOwnership, commitVideoSaveTask, withVideoSaveProcess, videoSaveSignal, type VideoSaveOptions } from './save-lock';
+import { verifyDeliveryOriginal } from './original-proof';
+import type { VideoDeliveryDiagnostic } from './delivery-diagnostic';
 
 const VIDEO_MIME_TYPE = 'video/mp4';
 const LOCAL_FALLBACK_PROVIDER = 'not_configured';
@@ -56,6 +58,8 @@ export type PublicVideoDeliveryResult = {
   warning?: string;
   error?: string;
   message?: string;
+  diagnostic?: VideoDeliveryDiagnostic;
+  original?: Awaited<ReturnType<typeof verifyDeliveryOriginal>>;
 };
 
 function hasR2Config() {
@@ -192,6 +196,9 @@ async function ensurePublicVideoDeliveryInner(task: PublicVideoDeliveryTask | Vi
   }
 
   await assertVideoSaveOwnership(task);
+  const original = options.saveFence
+    ? await verifyDeliveryOriginal(localVideo.absolutePath, { bytes: localVideo.size }, videoSaveSignal())
+    : undefined;
   const uploadResult = await uploadPublicVideoFile({
     filePath: localVideo.absolutePath,
     fileName: `seedance-video-${task.id}.mp4`,
@@ -229,6 +236,7 @@ async function ensurePublicVideoDeliveryInner(task: PublicVideoDeliveryTask | Vi
   return {
     success: true,
     public_video_url: uploadResult.publicUrl,
+    original,
     storage_provider: uploadResult.storageProvider,
     storage_key: uploadResult.storageKey || null,
     file_size: uploadResult.size,

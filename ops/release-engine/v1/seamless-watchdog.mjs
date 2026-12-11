@@ -60,12 +60,13 @@ export async function checkDeliveryTimers({ timers, prior = {}, now, monotonicNo
   write({ observed, notified });
 }
 
-export async function checkMissingVideoOriginals({ now, query, hasLocalOriginal, prior, write, send }) {
-  const cutoff = now - videoOriginalWaitMs;
+export async function checkMissingVideoOriginals({ now, query, hasLocalOriginal, prior, write, send, reconcile }) {
+  const cutoff = now - (reconcile?.deliveryTimeoutMs || videoOriginalWaitMs);
   assert.ok(Number.isSafeInteger(cutoff));
   const rows = query(`SELECT t.id, t.source_type, t.local_video_path
     FROM VideoTask t LEFT JOIN ApiRequest r ON r.task_id = t.id
     WHERE t.local_status = 'succeeded' AND t.retention_status IN ('active', 'retained')
+      ${reconcile ? "AND COALESCE(t.delivery_status, '') <> 'failed'" : ''}
       AND CASE WHEN typeof(COALESCE(t.completed_at, t.updated_at)) IN ('integer', 'real')
         THEN COALESCE(t.completed_at, t.updated_at)
         ELSE 1000 * unixepoch(COALESCE(t.completed_at, t.updated_at)) END <= ${cutoff}
@@ -75,6 +76,14 @@ export async function checkMissingVideoOriginals({ now, query, hasLocalOriginal,
     ORDER BY t.id`);
   const missing = rows.filter(row => row.source_type === 'customer_api' || !hasLocalOriginal(row.local_video_path))
     .map(row => row.id);
+  if (reconcile?.observedAt && reconcile.intervalMs >= 60_000) {
+    const stoppedSince = now - reconcile.observedAt >= 3 * reconcile.intervalMs ? reconcile.observedAt : null;
+    const since = reconcile.stalledSince ?? stoppedSince;
+    const incident = missing.length && since && now - since >= 3 * reconcile.intervalMs ? prior?.reconcileAlert || since : null;
+    if (incident && !prior?.reconcileAlert) await send({ key: 'video-reconcile-stalled', missingCount: missing.length, since: incident });
+    if ((prior?.reconcileAlert ?? null) !== incident) write({ ...prior, reconcileAlert: incident });
+    return { missing: missing.length, newlyNotified: incident && !prior?.reconcileAlert ? 1 : 0 };
+  }
   const previous = new Set(prior?.notified ?? []);
   const pending = missing.filter(id => !previous.has(id)).slice(0, 100);
   if (pending.length) {
@@ -155,13 +164,16 @@ async function sendFeishuAlert(alert) {
   }
   const auth = await post('auth/v3/tenant_access_token/internal', { app_id: app, app_secret: secret });
   const videoAlarm = alert.key === 'video-original-missing';
+  const reconcileAlarm = alert.key === 'video-reconcile-stalled';
   const message = videoAlarm
     ? 'SD2｜视频成功后仍缺原片\n生成已成功超过 30 分钟，本次发现 ' + alert.tasks.length
       + ' 笔待核对（当前共 ' + alert.missingCount + ' 笔）。\n任务号\n' + alert.tasks.join('\n')
+    : reconcileAlarm ? 'SD2｜视频交付对账连续三个周期无进展\n当前缺原片 ' + alert.missingCount + ' 笔，请查看视频待处理。'
     : alert.key === 'delivery-timer-stopped' ? 'SD2｜后台定时任务已停止超过5分钟\n' + alert.timer
     : 'SD2｜发布需要处理\n' + (alert.key === 'release-failed' ? '发布未完成。' : '原本运行的定时器已停超过 15 分钟。')
       + '\n发布编号 ' + alert.runId + (alert.inactive.length ? '\n未运行 ' + alert.inactive.join('、') : '');
-  const alertId = alert.key === 'delivery-timer-stopped' ? alert.key + ':' + alert.timer + ':' + Math.floor(Date.now() / 300000) : videoAlarm ? alert.key + ':' + alert.tasks.join(',') : alert.runId + ':' + alert.key;
+  const alertId = alert.key === 'delivery-timer-stopped' ? alert.key + ':' + alert.timer + ':' + Math.floor(Date.now() / 300000)
+    : videoAlarm ? alert.key + ':' + alert.tasks.join(',') : reconcileAlarm ? alert.key + ':' + alert.since : alert.runId + ':' + alert.key;
   await post('im/v1/messages?receive_id_type=open_id', {
     receive_id: openId, msg_type: 'text', content: JSON.stringify({ text: message }),
     uuid: createHash('sha256').update(alertId).digest('hex').slice(0, 32),
@@ -201,8 +213,10 @@ async function runWatchdog() {
       write: value => writeWatchRecord(watchDir + '/delivery-timers.json', value), send: sendFeishuAlert });
   } catch { failed = true; console.error('SD2 delivery timer watchdog check failed'); }
   try {
+    const query = sql => JSON.parse(nativeCall('/usr/bin/sqlite3', ['-readonly', '-json', PROJECT + '/var-lib/dev.db', sql]) || '[]');
+    const marker = query("SELECT value_json FROM PlatformSetting WHERE key = 'video-delivery-reconcile:v1'")[0];
     await checkMissingVideoOriginals({ now: Date.now(), prior: readOptional(videoAlertFile),
-      query: sql => JSON.parse(nativeCall('/usr/bin/sqlite3', ['-readonly', '-json', PROJECT + '/var-lib/dev.db', sql]) || '[]'),
+      query, reconcile: marker ? JSON.parse(marker.value_json) : undefined,
       hasLocalOriginal: hasLocalVideoOriginal, write: value => writeWatchRecord(videoAlertFile, value), send: sendFeishuAlert });
   } catch {
     failed = true;

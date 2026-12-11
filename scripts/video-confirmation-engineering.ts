@@ -14,7 +14,6 @@ async function main() {
   process.env.SEEDANCE_BASE_URL = 'https://supplier.fixture.invalid/api';
   process.env.SEEDANCE_API_KEY = 'synthetic';
   Reflect.set(process.env, 'NODE_ENV', 'test');
-  process.env.VIDEO_EMPTY_LOOKUP_RECHECK_MS = '1';
   execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'db', 'push', '--skip-generate'], { stdio: 'pipe' });
   const { prisma } = await import('../src/lib/prisma');
   const video = await import('../src/lib/generation-retry/video');
@@ -70,13 +69,14 @@ async function main() {
     const before = creates;
     const old = await task(49);
     reply = async () => Response.json({ code: -1, message: 'task not found' });
-    assert.equal(await reconcile.reconcileVideoSubmission(old), true);
-    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } })).refund_amount, 5);
+    assert.equal(await reconcile.reconcileVideoSubmission(old), false);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } })).frozen_cost, 5);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } })).error_code, 'VIDEO_SUBMISSION_NEEDS_REVIEW');
     assert.equal(await reconcile.resolveVideoSubmission(old.id, { reason: 'repeat' }), false);
     const explicit404 = await task(49);
     reply = async () => Response.json({ error: { code: 'TaskNotFound' } }, { status: 404 });
-    assert.equal(await reconcile.reconcileVideoSubmission(explicit404), true);
-    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: explicit404.id } })).refund_amount, 5);
+    assert.equal(await reconcile.reconcileVideoSubmission(explicit404), false);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: explicit404.id } })).frozen_cost, 5);
     const young = await task(47);
     assert.equal(await reconcile.reconcileVideoSubmission(young), false);
     const outage = await task(49);
@@ -96,17 +96,19 @@ async function main() {
       assert.equal(await reconcile.reconcileVideoSubmission(uncertain), false);
       assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: uncertain.id } })).frozen_cost, 5);
     }
-    // Relay "no record" is HTTP 200 + empty body: closed only when a second query agrees, never before 48h.
+    // Repeated blank replies cannot close the original or release its reservation.
     const blank = await task(49);
     reply = async () => new Response('', { status: 200 });
-    assert.equal(await reconcile.reconcileVideoSubmission(blank), true);
-    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: blank.id } })).refund_amount, 5);
+    assert.equal(await reconcile.reconcileVideoSubmission(blank), false);
+    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: blank.id } })), false);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: blank.id } })).frozen_cost, 5);
     const youngBlank = await task(47);
     assert.equal(await reconcile.reconcileVideoSubmission(youngBlank), false);
     const flicker = await task(49);
     let flickerCalls = 0;
     reply = async () => ++flickerCalls === 1 ? new Response('', { status: 200 }) : Response.json({ id: 'provider-late', client_request_id: flicker.id, status: 'running' });
-    assert.equal(await reconcile.reconcileVideoSubmission(flicker), true);
+    assert.equal(await reconcile.reconcileVideoSubmission(flicker), false);
+    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: flicker.id } })), true);
     const flickerSaved = await prisma.videoTask.findUniqueOrThrow({ where: { id: flicker.id } });
     assert.equal(flickerSaved.provider_task_id, 'provider-late'); assert.equal(flickerSaved.frozen_cost, 5);
     const blankThenOutage = await task(49);
@@ -116,8 +118,8 @@ async function main() {
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: blankThenOutage.id } })).frozen_cost, 5);
     const definiteFailure = await task(49);
     reply = async () => Response.json({ status: 'failed', client_request_id: definiteFailure.id });
-    assert.equal(await reconcile.reconcileVideoSubmission(definiteFailure), true);
-    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: definiteFailure.id } })).refund_amount, 5);
+    assert.equal(await reconcile.reconcileVideoSubmission(definiteFailure), false);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: definiteFailure.id } })).frozen_cost, 5);
     const recovered = await task(49);
     reply = async () => Response.json({ id: 'provider-original', client_request_id: recovered.id, status: 'running' });
     assert.equal(await reconcile.reconcileVideoSubmission(recovered), true);
@@ -125,23 +127,23 @@ async function main() {
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: recovered.id } })).frozen_cost, 5);
     const legacy = await task(49, 'volcengine_ark');
     await prisma.videoTask.update({ where: { id: legacy.id }, data: { local_status: 'submitted', error_code: 'IP_SUBMISSION_UNCONFIRMED' } });
-    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })), true);
-    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })).refund_amount, 5);
+    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })), false);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: legacy.id } })).frozen_cost, 5);
     const youngIp = await task(47, 'volcengine_ark');
     await prisma.videoTask.update({ where: { id: youngIp.id }, data: { local_status: 'submitted', error_code: 'IP_SUBMISSION_UNCONFIRMED' } });
     assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: youngIp.id } })), false);
     const callbackTask = await task(49);
     reply = async () => { throw new Error('callback status outage'); };
-    await assert.rejects(video.observeRetryCallback(callbackTask, 'provider-callback'));
+    await video.observeRetryCallback(callbackTask, 'provider-callback');
     const receiptTask = await prisma.videoTask.findUniqueOrThrow({ where: { id: callbackTask.id } });
     assert.equal(JSON.parse(receiptTask.raw_status_response!).submission_callback_received, true);
-    await assert.rejects(reconcile.reconcileVideoSubmission(receiptTask));
+    assert.equal(await reconcile.reconcileVideoSubmission(receiptTask), false);
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: callbackTask.id } })).frozen_cost, 5);
     reply = async () => Response.json({ id: 'provider-callback', client_request_id: callbackTask.id, status: 'running' });
-    assert.equal(await reconcile.reconcileVideoSubmission(receiptTask), true);
+    assert.equal(await reconcile.reconcileVideoSubmission(await prisma.videoTask.findUniqueOrThrow({ where: { id: callbackTask.id } })), true);
     const rollback = await task(49);
     await prisma.creditAccount.update({ where: { user_id: rollback.user_id! }, data: { frozen_credits: 4 } });
-    await assert.rejects(reconcile.resolveVideoSubmission(rollback.id, { reason: 'fixture' }));
+    assert.equal(await reconcile.resolveVideoSubmission(rollback.id, { reason: 'missing affirmative evidence' }), false);
     assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: rollback.id } })).local_status, 'submission_unknown');
     assert.equal(await prisma.operationLog.count({ where: { target_id: rollback.id } }), 0);
     assert.equal(creates, before, 'Reconciliation must never submit another generation');
@@ -157,6 +159,18 @@ async function main() {
       await prisma.user.create({ data: { id, role, name: 'fixture', username: id, email: id + '@fixture.invalid', password_hash: 'fixture',
         feishu_open_id: openId, feishu_tenant_key: 'fixture-tenant' } });
     }
+    const confirmedEnd = { reason: 'synthetic authoritative supplier rejection', operatorId: admin, providerConfirmedNotAccepted: true };
+    await assert.rejects(reconcile.resolveVideoSubmission(rollback.id, confirmedEnd));
+    const stops = await Promise.all([reconcile.resolveVideoSubmission(old.id, confirmedEnd), reconcile.resolveVideoSubmission(old.id, confirmedEnd)]);
+    assert.equal(stops.filter(Boolean).length, 1);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: old.id, type: 'task_failed_refund' } }), 1);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } })).error_code, 'VIDEO_SUBMISSION_ENDED');
+    const sealed = await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } });
+    assert.equal(await video.observeRetryCallback(sealed, 'supplier-after-close'), true);
+    assert.equal(await video.observeRetryCallback(sealed, 'supplier-after-close'), true);
+    assert.equal(await prisma.platformSetting.count({ where: { key: { startsWith: `video-ended-late-receipt:v1:${old.id}:` } } }), 1);
+    assert.equal((await prisma.videoTask.findUniqueOrThrow({ where: { id: old.id } })).provider_task_id, null);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: old.id, type: 'task_failed_refund' } }), 1);
     const notification = await import('../src/lib/feedback/notification');
     const lifecycle = await import('../src/lib/feedback/lifecycle');
     const f = await prisma.feedback.create({ data: { user_id: author, content: 'fixture issue', pathname: '/generate' } });
@@ -183,15 +197,19 @@ async function main() {
     const deliveryJob = await prisma.videoDeliveryJob.create({ data: { task_id: failedDelivery.id, status: 'failed', attempts: 5, max_attempts: 5,
       last_error: 'fixture save failed', completed_at: new Date() } });
     await attention.enqueueExhaustedVideoDeliveryAlerts();
+    const queuedAttention = await prisma.notification.count({ where: { type: attention.VIDEO_DELIVERY_ATTENTION_TYPE } });
+    assert.ok(queuedAttention > 1);
     await attention.enqueueExhaustedVideoDeliveryAlerts();
-    assert.equal(await prisma.notification.count({ where: { type: attention.VIDEO_DELIVERY_ATTENTION_TYPE } }), 1);
+    assert.equal(await prisma.notification.count({ where: { type: attention.VIDEO_DELIVERY_ATTENTION_TYPE } }), queuedAttention);
     const savedAccount = await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: failedDelivery.user_id! } });
     globalThis.fetch = async url => {
       assert.ok(String(url).startsWith('https://open.feishu.cn/open-apis/'));
       return String(url).includes('tenant_access_token') ? Response.json({ code: 0, tenant_access_token: 'fixture-token' })
         : Response.json({ code: 0, data: { message_id: 'fixture-delivery-reminder' } });
     };
-    assert.equal((await attention.processVideoDeliveryAttentionAlerts()).sent, 1);
+    let sent = 0;
+    for (let offset = 0; offset < queuedAttention; offset += 3) sent += (await attention.processVideoDeliveryAttentionAlerts()).sent;
+    assert.equal(sent, queuedAttention);
     assert.equal((await attention.processVideoDeliveryAttentionAlerts()).sent, 0);
     assert.equal((await attention.retryExhaustedVideoDelivery(failedDelivery.id, admin, 5, 5)).queued, true);
     assert.equal((await attention.retryExhaustedVideoDelivery(failedDelivery.id, admin, 5, 5)).queued, true);
@@ -204,7 +222,7 @@ async function main() {
     await notification.feedbackPrisma.$disconnect();
     console.log('PASS C original-recipient authorization, ack reviewed, fixed resolved and one retest round on repeated callbacks');
     console.log('PASS A1 six actual rejection/4xx samples, partial body unknown, same-transaction refund and rollback');
-    console.log('PASS A2 original ID recovery, 48h expiry, legacy IP, no-resend, young outage reserve, 48h query faults retained, repeated settlement');
+    console.log('PASS A2 original ID recovery, 48h manual escalation, legacy IP, no resend, reservation preserved until affirmative evidence, one settlement, no duplicate alerts');
   } finally { await prisma.$disconnect(); process.chdir(root); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

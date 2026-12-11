@@ -4,6 +4,7 @@ import { uploadPublicVideoFile, type PublicUploadResult } from '@/lib/assets/pub
 import { cacheTaskVideoToLocal, type CacheableVideoTask, type LocalVideoCacheResult, validateLocalMp4 } from './local-cache';
 import { isVideoDeliveryFastPathTask } from './delivery-policy';
 import { videoDeliveryDiagnostic, type VideoDeliveryDiagnostic } from './delivery-diagnostic';
+import { verifyDeliveryOriginal } from './original-proof';
 import {
   ensureTaskThumbnail,
   localPublicVideoPath,
@@ -40,6 +41,7 @@ export type MediaIngestResult = {
   error?: string;
   message?: string;
   diagnostic?: VideoDeliveryDiagnostic;
+  original?: Awaited<ReturnType<typeof verifyDeliveryOriginal>>;
 };
 
 function hasR2Config() {
@@ -176,8 +178,10 @@ async function ingestTaskMediaFromProviderInner(task: MediaIngestTask, options: 
     };
   }
 
+  let original: MediaIngestResult['original'];
   try {
-    await validateLocalMp4(localVideo.absolutePath);
+    if (options.saveFence) original = await verifyDeliveryOriginal(localVideo.absolutePath, { bytes: localVideo.fileSize }, videoSaveSignal());
+    else await validateLocalMp4(localVideo.absolutePath);
   } catch (error) {
     // Preserve the existing original; a probe failure never deletes a previously published file.
     return {
@@ -279,6 +283,7 @@ async function ingestTaskMediaFromProviderInner(task: MediaIngestTask, options: 
     local_video_path: localVideo.localPath,
     cacheResult: localVideo.cacheResult,
     thumbnailResult,
+    original,
     warning: uploadResult.warning,
   };
 }

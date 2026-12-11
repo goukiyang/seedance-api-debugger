@@ -6,6 +6,7 @@ export type VideoDeliveryStageTask = {
   result_video_url?: string | null;
   result_last_frame_url?: string | null;
   delivery_status?: string | null;
+  public_video_storage_provider?: string | null;
 };
 
 export type VideoDeliveryStage = {
@@ -38,8 +39,13 @@ export function videoDetailDeliveryPending(task: VideoDeliveryStageTask & {
   public_video_storage_provider?: string | null;
 }) {
   if (task.source_type === 'customer_api') return task.private_api_delivery?.state === 'preparing';
-  return task.local_status === 'succeeded' && !task.public_video_url
+  return task.local_status === 'succeeded' && task.delivery_status !== 'failed' && !task.public_video_url
     && Boolean(task.local_video_path || task.result_video_url) && !task.public_video_storage_provider;
+}
+
+export function hasVerifiedLocalVideoDelivery(task: VideoDeliveryStageTask) {
+  return task.local_status === 'succeeded' && task.delivery_status === 'succeeded'
+    && task.public_video_storage_provider === 'local-original' && Boolean(task.local_video_path);
 }
 
 const H3_INTERNAL_OUTPUT_SCHEME = 'h3-internal-output://';
@@ -90,11 +96,12 @@ export function videoDeliveryStageForTask(task: VideoDeliveryStageTask, privateD
   }
 
   const apiVideo = task.source_type === 'customer_api';
-  if (apiVideo ? previewAvailable : task.public_video_url || task.delivery_status === 'succeeded') {
+  const stable = apiVideo ? previewAvailable : Boolean(task.public_video_url) || hasVerifiedLocalVideoDelivery(task);
+  if (stable) {
     return {
       key: 'ready',
       label: '稳定下载已就绪',
-      stableDownloadReady: apiVideo || Boolean(task.public_video_url),
+      stableDownloadReady: true,
       previewAvailable: true,
     };
   }

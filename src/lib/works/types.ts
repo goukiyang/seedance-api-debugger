@@ -51,6 +51,7 @@ export type WorkEditorialMutation = WorkMutationIdentity & {
   action: 'feature' | 'nominate'; active: boolean; expectedVersion: number; expectedMediaVersion: string;
 };
 export type WorkOperationReceipt = { requestId: string; state: 'committed'; result: Record<string, unknown> };
+export type EndedWorkOperation = { requestId: string; state: 'ended'; result: null };
 export class WorkError extends Error {
   constructor(message: string, public status = 400, public code = 'WORKS_INVALID') { super(message); }
 }

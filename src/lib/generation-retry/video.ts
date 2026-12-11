@@ -325,6 +325,16 @@ export async function processVideoRetries(shouldStop: () => boolean = () => fals
 
 export async function observeRetryCallback(task: VideoTask, providerTaskId: string | null) {
   if (!providerTaskId) return false;
+  const { VIDEO_SUBMISSION_ENDED, VIDEO_ENDED_WITH_LATE_RECEIPT } = await import('@/lib/video/reconciliation-policy');
+  if (task.error_code === VIDEO_SUBMISSION_ENDED) {
+    await prisma.$transaction(async tx => {
+      await tx.videoTask.updateMany({ where: { id: task.id, error_code: VIDEO_SUBMISSION_ENDED,
+        error_message: { not: VIDEO_ENDED_WITH_LATE_RECEIPT } }, data: { error_message: VIDEO_ENDED_WITH_LATE_RECEIPT } });
+      const key = `video-ended-late-receipt:v1:${task.id}:${providerTaskId}`;
+      await tx.platformSetting.upsert({ where: { key }, update: {}, create: { key, value_json: JSON.stringify({ providerTaskId }) } });
+    });
+    return true;
+  }
   const record = await readRetry('video', task.id);
   if (task.local_status === 'submission_unknown' && !task.provider_task_id) {
     // This function is called only after the per-task callback token was verified.

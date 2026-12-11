@@ -1,5 +1,5 @@
 'use client';
-import { videoDetailDeliveryPending, type PrivateApiVideoDelivery } from '@/lib/video/delivery-status';
+import { hasVerifiedLocalVideoDelivery, videoDetailDeliveryPending, type PrivateApiVideoDelivery } from '@/lib/video/delivery-status';
 import { isVideoSubmissionUnconfirmed, pendingVideoNewTaskHref, videoPendingStatusLabel } from '@/components/generate/video-submission-state';
 import SafeRetryStatus from '@/components/generation-retry/SafeRetryStatus';
 import { ProjectSelector } from '@/components/ProjectSelector';
@@ -1516,7 +1516,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
         downloadHref = task.private_api_delivery?.state === 'ready' ? task.private_api_delivery.downloadUrl : '';
       } else if (task.protected_module) {
         downloadHref = taskVideoSource(task) ? task.download_url || task.play_url || '' : '';
-      } else if (task.public_video_url) {
+      } else if (task.public_video_url || hasVerifiedLocalVideoDelivery(task)) {
         downloadHref = attachmentPath;
       }
       if (!downloadHref) {
@@ -1699,6 +1699,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
   const isVideoPreparing = deliveryPending;
   const isSlowFallbackVideo = !privateApiTask && task.local_status === 'succeeded'
     && !hasPublicVideo
+    && !hasVerifiedLocalVideoDelivery(task)
     && hasFallbackVideo
     && Boolean(task.public_video_storage_provider);
 

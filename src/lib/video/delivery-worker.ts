@@ -7,7 +7,11 @@ import {
   renewVideoDeliveryJob,
   type VideoDeliveryJobRecord,
 } from './delivery-queue';
-import { ensurePublicVideoDeliveryFromProvider } from './public-delivery';
+import { ensurePublicVideoDelivery, ensurePublicVideoDeliveryFromProvider } from './public-delivery';
+import { isVideoDeliveryFastPathTask } from './delivery-policy';
+import { savedVideoOriginal } from './saved-original';
+import { verifyDeliveryOriginal } from './original-proof';
+import { getProviderTaskStatus } from '@/lib/provider/video-task-status';
 import { cacheTaskVideoToLocal } from './local-cache';
 import { wakeMultiviewWorkForTask } from './multiview-works';
 import { VIDEO_SAVE_TOTAL_TIMEOUT_MS } from './save-lock';
@@ -59,7 +63,7 @@ function reportDeliveryFailure(job: VideoDeliveryJobRecord, diagnostic: VideoDel
 }
 
 export async function processVideoDeliveryJob(job: VideoDeliveryJobRecord) {
-  const task = await loadTaskForDelivery(job.task_id);
+  let task = await loadTaskForDelivery(job.task_id);
   if (!task) {
     throw new Error(`视频交付任务 ${job.id} 对应的 VideoTask 不存在`);
   }
@@ -78,6 +82,17 @@ export async function processVideoDeliveryJob(job: VideoDeliveryJobRecord) {
     signal: controller.signal };
   let details: Parameters<typeof completeVideoDeliveryJob>[1];
   try {
+    if (!task.result_video_url && !task.local_video_path && !task.public_video_url && task.provider_task_id) {
+      const status = await getProviderTaskStatus(task, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]) });
+      if (status.local_status !== 'succeeded' || !status.result_video_url
+        || status.provider_task_id && status.provider_task_id !== task.provider_task_id) throw new Error('服务商尚未提供可核对的原片回执');
+      const saved = await prisma.videoTask.updateMany({ where: { id: task.id, local_status: 'succeeded', result_video_url: null,
+        provider_task_id: task.provider_task_id, video_delivery_jobs: { some: {
+          id: job.id, status: 'running', attempts: job.attempts, locked_by: job.locked_by,
+        } } }, data: { result_video_url: status.result_video_url } });
+      if (!saved.count) throw new Error('VIDEO_SAVE_SOURCE_CHANGED');
+      task = { ...task, result_video_url: status.result_video_url };
+    }
     if (privateOutput) {
       const saveStartedAt = Date.now();
       const result = await cacheTaskVideoToLocal(task, { ...saveOptions, timeoutMs: VIDEO_SAVE_TOTAL_TIMEOUT_MS });
@@ -90,13 +105,21 @@ export async function processVideoDeliveryJob(job: VideoDeliveryJobRecord) {
       details = { privateVideoPath: ready.url,
         source: { provider_task_id: task.provider_task_id, result_video_url: result.result_video_url || task.result_video_url } };
     } else {
-      const result = await ensurePublicVideoDeliveryFromProvider(task, { ...saveOptions, cacheTimeoutMs: VIDEO_SAVE_TOTAL_TIMEOUT_MS });
-      if (!result.success || !result.public_video_url) {
+      const save = isVideoDeliveryFastPathTask(task) ? ensurePublicVideoDeliveryFromProvider : ensurePublicVideoDelivery;
+      const result = await save(task, { ...saveOptions, cacheTimeoutMs: VIDEO_SAVE_TOTAL_TIMEOUT_MS });
+      const canDeliverLocal = result.fallback === true;
+      if ((!result.success || !result.public_video_url) && !canDeliverLocal) {
         if (result.diagnostic) reportDeliveryFailure(job, result.diagnostic);
         throw new Error(result.message || result.error || '稳定视频交付未完成');
       }
-      details = { publicVideoUrl: result.public_video_url,
-        storageProvider: result.storage_provider ?? null, storageKey: result.storage_key ?? null, fileSize: result.file_size ?? null,
+      const localPath = result.cacheResult?.local_video_path || task.local_video_path;
+      const local = !result.original && await savedVideoOriginal(localPath);
+      const original = result.original || (local && await verifyDeliveryOriginal(local.path, { bytes: result.file_size ?? local.bytes }, controller.signal));
+      if (!original) throw new Error('公开原片缺少可核验证据');
+      details = { publicVideoUrl: result.public_video_url || null, original,
+        ...(canDeliverLocal && localPath ? { localOriginalPath: localPath } : {}),
+        storageProvider: canDeliverLocal ? 'local-original' : result.storage_provider ?? null,
+        storageKey: canDeliverLocal ? null : result.storage_key ?? null, fileSize: original.bytes,
         source: { provider_task_id: task.provider_task_id, result_video_url: result.cacheResult?.result_video_url || task.result_video_url } };
     }
   } finally { clearInterval(timer); if (renewal) await renewal; }
