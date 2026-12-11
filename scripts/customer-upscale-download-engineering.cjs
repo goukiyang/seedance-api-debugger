@@ -158,6 +158,14 @@ async function main() {
     await assertError('legacy-source', upscaleSession, 404, 'TASK_NOT_FOUND', { variant: 'original' });
     await assertError('legacy-source', upscaleSession, 400, 'INVALID_DOWNLOAD_REQUEST', { variant: 'other' });
 
+    await prisma.videoTask.create({ data: { id: 'web-only-original', source_type: 'web',
+      user_id: originalOwner.id, project_id: customer.project_id, provider: 'seedance',
+      model: 'seedance-2.0', generation_mode: 'text_to_video', prompt: 'Fixture',
+      local_status: 'succeeded', local_video_path: '/videos/legacy-upscale.mp4' } });
+    await assertError('web-only-original', null, 404, 'TASK_NOT_FOUND', { variant: 'original', key: creatorKey });
+    const apiOriginal = await call('legacy-source', null, { variant: 'original', key: creatorKey });
+    assert.equal(apiOriginal.status, 200);
+    assert.equal(digest(Buffer.from(await apiOriginal.arrayBuffer())), originalHash);
     const original = await call('legacy-receipt', originalSession, { variant: 'original' });
     assert.equal(original.status, 200);
     assert.equal(digest(Buffer.from(await original.arrayBuffer())), originalHash);

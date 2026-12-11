@@ -47,7 +47,7 @@ python3 client.py --state ./request.json --file ./reference.png --mime image/png
 
 ## 按编号下载原片或超分片
 
-`GET /api/v1/video/download/{id}` 返回 MP4 文件流。`HEAD` 返回相同的文件名与总长度。使用 SD2 登录 Cookie 或带 `content:read` 权限的 Bearer Key。原片仍需原片属主和相应查看权限。超分订单的属主可依原权限取件，已从订单关联核对并登记的原片创建者也可以直接取该超分文件。授权仅限该文件，原片、项目和订单其他操作分别按原权限处理。Bearer 按回执查单时需使用该回执所属客户的 Key。使用其他账号代跑的成片时，可以直接传超分订单号。
+`GET /api/v1/video/download/{id}` 返回 MP4 文件流。`HEAD` 返回相同的文件名与总长度。使用 SD2 登录 Cookie 或带 `content:read` 权限的 Bearer Key。原片仍需原片属主和相应查看权限。超分订单的属主可依原权限取件，已从订单关联核对并登记的原片创建者也可以直接取该超分文件。授权仅限该文件，原片、项目和订单其他操作分别按原权限处理。Bearer 按回执查单时需使用该回执所属客户的 Key。Bearer 取原片也须核对同一客户的原受理回执。使用其他账号代跑的成片时，可以直接传超分订单号。
 
 | 参数 | 位置 | 说明 |
 | --- | --- | --- |

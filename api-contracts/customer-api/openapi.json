@@ -1661,7 +1661,7 @@
       ],
       "get": {
         "operationId": "downloadOwnedVideoVariant",
-        "description": "Stream the owned original or upscale, or an upscale granted to the original creator. Accept a signed-in session or a Bearer Key with content:read.",
+        "description": "Stream the owned original or upscale, or an upscale granted to the original creator. Accept a signed-in session or a Bearer Key with content:read. Bearer original downloads require the original API receipt to belong to the key's customer.",
         "security": [{ "sessionCookie": [] }, { "bearerAuth": [] }],
         "parameters": [{ "name": "Range", "in": "header", "schema": { "type": "string" } }],
         "responses": {

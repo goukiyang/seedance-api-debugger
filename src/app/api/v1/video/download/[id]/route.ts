@@ -65,6 +65,13 @@ export async function GET(request: Request, { params }: { params: { id: string }
     }
 
     if (!await canDownload(task, actor)) throw notFound();
+    if (api && variant === 'original') {
+      const apiOriginal = task.source_type === 'customer_api' && await prisma.apiRequest.findFirst({
+        where: { task_id: task.id, customer_id: api.customer.id },
+        select: { id: true },
+      });
+      if (!apiOriginal) throw notFound();
+    }
     if (task.local_status !== 'succeeded') {
       throw new CustomerApiError('CONTENT_NOT_READY', '指定的视频尚未生成可下载成品。', 409);
     }
