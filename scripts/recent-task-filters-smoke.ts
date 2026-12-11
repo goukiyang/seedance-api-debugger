@@ -1,14 +1,15 @@
 import './server-runtime.cjs';
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { mock } from 'node:test';
-import { NextRequest } from 'next/server';
 
 const require = createRequire(import.meta.url);
+Reflect.set(globalThis, 'AsyncLocalStorage', AsyncLocalStorage);
 
 async function main() {
   const scratch = mkdtempSync(path.join(tmpdir(), 'sd2-recent-task-filters-'));
@@ -26,11 +27,13 @@ async function main() {
       const { createSession } = await import('../src/lib/auth/session');
       const { initializeCatalogRevisions } = await import('../src/lib/image-studio/catalog-revision');
       const { GET, POST } = await import('../src/app/api/video/list/route');
+      const { NextRequest } = await import('next/server');
       const { requestAsyncStorage } = require('next/dist/client/components/request-async-storage.external');
       const { RequestCookies } = require('next/dist/compiled/@edge-runtime/cookies');
 
       const user = (id: string) => prisma.user.create({ data: {
         id, name: id, username: id, email: `${id}@fixture.invalid`, password_hash: 'fixture',
+        feishu_user_id: `synthetic-${id}`, feishu_tenant_key: 'synthetic-tenant',
       } });
       const viewer = await user('fixture-viewer');
       const other = await user('fixture-other');
@@ -99,7 +102,7 @@ async function main() {
       }
 
       assert.equal((await list({ mode: 'liked' }, 1, 2, null)).status, 401);
-      assert.deepEqual((await list()).ids, ['protected', 'legacy']);
+      assert.deepEqual(await list(), { status: 200, ids: ['protected', 'legacy'], total: 444, error: undefined });
       assert.deepEqual(await list({ mode: 'liked' }, 2, 1), { status: 200, ids: ['old-match'], total: 2, error: undefined });
       assert.deepEqual((await list({ mode: 'liked' })).ids, ['new-match', 'old-match']);
       assert.deepEqual(await list({ mode: 'references', keys: ['asset:fixture-b', 'asset:fixture-a'] }, 2, 1),

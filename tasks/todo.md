@@ -1,6 +1,6 @@
 ## 生成页最近任务筛选
 
-候选 `codex/generate-task-filters` 基于正式站 0.162.0，后端筛选及本人素材库选择分支已写入，筛选条布局待选定。验收和叠加边界见[工单](todo/2026-12-11-generate-task-filters.md)。
+候选 `codex/generate-task-filters` 基于正式站 0.162.0，后端隔离验证通过，已叠加终态、对账与超分下载，筛选条布局待选定。验收和叠加边界见[工单](todo/2026-12-11-generate-task-filters.md)。
 
 ## 私有参考图签名链接 A3（候选准备，未部署）
 
