@@ -1694,12 +1694,13 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     || Boolean(task.protected_module && task.playable_available && task.play_url);
   const hasPublicVideo = !!task.public_video_url;
   const hasLocalVideo = !!task.local_video_path;
+  const hasVerifiedLocalOriginal = hasVerifiedLocalVideoDelivery(task);
   const hasFallbackVideo = !!(task.local_video_path || task.result_video_url);
   const hasPlayableVideo = !!videoSrc;
   const isVideoPreparing = deliveryPending;
   const isSlowFallbackVideo = !privateApiTask && task.local_status === 'succeeded'
     && !hasPublicVideo
-    && !hasVerifiedLocalVideoDelivery(task)
+    && !hasVerifiedLocalOriginal
     && hasFallbackVideo
     && Boolean(task.public_video_storage_provider);
 
@@ -1792,6 +1793,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
           : '暂时没有可播放链接，可以重新查询结果。';
   const resultStorageText = hasProtectedPlayback ? '视频已就绪' : hasPublicVideo
     ? '对象存储已就绪'
+    : hasVerifiedLocalOriginal ? '原片可取件'
     : isVideoPreparing
       ? '视频准备中'
       : isSlowFallbackVideo

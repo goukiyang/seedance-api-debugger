@@ -90,6 +90,7 @@ export const VIDEO_CLOSURE_CONTRACT_FILES = [
   'src/app/api/admin/tasks/[id]/submission/route.ts',
   'src/lib/video/delivery-queue.ts',
   'src/lib/video/delivery-worker.ts',
+  'src/lib/video/task-finalizer.ts',
   'src/lib/customer-api/output.ts',
   'src/lib/works/operations.ts',
   'src/lib/works/project-audience.ts',

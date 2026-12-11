@@ -315,7 +315,8 @@ export async function processVideoRetries(shouldStop: () => boolean = () => fals
     const value = JSON.parse(row.value_json) as import('./store').RetryRecord;
     if (value.attempts.at(-1)?.state !== 'accepted') continue;
     const result = await (await import('@/lib/video/task-finalizer')).finalizeVideoTaskStatus(value.taskId,
-      { cacheOnSuccess: false, generateThumbnail: false, providerSignal: AbortSignal.timeout(30000) });
+      { cacheOnSuccess: false, generateThumbnail: false, providerSignal: AbortSignal.timeout(30000),
+        delivery: { source: 'safe_retry_worker', priority: 5 } });
     if (result.task?.local_status === 'succeeded') {
       await enqueueVideoDeliveryJob(value.taskId, { priority: 5, payload: { source: 'safe_retry_worker' } });
     }

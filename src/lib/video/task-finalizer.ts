@@ -75,6 +75,7 @@ export type FinalizeVideoTaskOptions = {
   generateThumbnail?: boolean;
   cacheTimeoutMs?: number;
   createdBy?: string | null;
+  delivery?: { source: string; priority: number };
 };
 
 export type FinalizeVideoTaskResult = {
@@ -808,8 +809,10 @@ export async function finalizeVideoTaskStatus(
     const changed = await prisma.$transaction(async tx => {
       const result = await tx.videoTask.updateMany({ where: { id: taskId, local_status: task.local_status, provider_task_id: task.provider_task_id, updated_at: task.updated_at }, data: updateData });
       if (result.count && statusResult.local_status === 'succeeded') {
-        await enqueueVideoDeliveryJob(taskId, { priority: task.source_type === 'customer_api' ? 5 : 0,
-          fromReconciliation: true, payload: { source: 'provider_success' } }, tx);
+        await enqueueVideoDeliveryJob(taskId, {
+          priority: options.delivery?.priority ?? (task.source_type === 'customer_api' ? 5 : 0),
+          fromReconciliation: true, payload: { source: options.delivery?.source || 'provider_success' },
+        }, tx);
       }
       if (result.count && isTerminal && !shouldDeferH3Settlement) {
         await settleVideoCreationBatch(tx, taskId);

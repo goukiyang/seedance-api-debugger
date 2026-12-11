@@ -101,23 +101,23 @@ export default {
     "current": "d3e58cc1c4ff3c46877f0f1f6499d0df93ae72b5fa47cb40b8a8d77afedee32f"
   },
   "src/app/api/provider/seedance/callback/route.ts": {
-    "previous": "658e11b8d7b329f1e5347667a68a1247a15ea3bf3cfef9830bccd79920809941",
-    "current": "ed8dd73c4e00ab1b0199304b103f9f1705281db7fc4c0ab6f80f896b0e3a512b"
+    "previous": "ed8dd73c4e00ab1b0199304b103f9f1705281db7fc4c0ab6f80f896b0e3a512b",
+    "current": "3ddcfff28e75e80c0b0c9ee8c3e0db33f038bdc18d968855e7132e111c1d9274"
   },
   // 0.153.1 status and settlement in one guarded transaction (audit A4) and 403 for refused access (A12). Settlement
   // still reads the frozen amount inside its own transaction, so an old and a new finalizer racing on one task cannot
   // charge twice; status responses only drop callback data.
   "src/lib/video/task-finalizer.ts": {
     "previous": "27bf4803fd3336f947651593a2b68722e02846aa2216b1aa5b5770ab23b10e92",
-    "current": "9b0ac698853c94592d8b824b394efc6a3339a74fb5b748ad3634197f927c0561"
+    "current": "a7928323b92c521b8e9286876d131a54860c7b2960196967da90420a17e3ad7f"
   },
   "scripts/finalize-pending-videos.ts": {
     "previous": "d83e096c40273eea87a670c2bdd82729311775550df5f77cb37b2c00d61e3e83",
     "current": "bbeffcacf1e686931f6683dd022c6a3d41e0d05b7b330e021a75bf56724f66d4"
   },
   "src/app/api/video/status/[id]/route.ts": {
-    "previous": "6954bdb62aaffd0ba9a9aa0748e47182721d45496011b2202ffa63b4d3d1bb94",
-    "current": "f7154df141e0a83627f9536545eef1a6d859cd57e0d700dd71568f69f4aa7547"
+    "previous": "f7154df141e0a83627f9536545eef1a6d859cd57e0d700dd71568f69f4aa7547",
+    "current": "ee530d9772c654bf48417df7871a0d2e21172e225febbd75cf264d0e59f3b80f"
   },
   "src/app/api/video/retry/[id]/route.ts": {
     "previous": "9e788e1b82fad7dd52391520d5e90a320ca877123a4fdcff544fb9abfc4d7d2e",
@@ -374,7 +374,7 @@ export default {
   },
   "src/lib/generation-retry/video.ts": {
     "previous": "be744c373acd2bdf908803f5e48be04ff9cc4ddb8d3fbf27e7646b312292cb2b",
-    "current": "763a0838b65eac31caa180c0eb1aaf3a2f836cb2bccafb57992255823e039da4"
+    "current": "f284d0a05396db1d16b5cb0757996e503cbf407bcf59d5e632c459a6b4c6e73a"
   },
   "src/lib/hooks/useWorkspace.ts": {
     "previous": "49d9611855fcdca853f541bd37ab339ec1bf69e8299f1e79d1762d87c670f01d",
