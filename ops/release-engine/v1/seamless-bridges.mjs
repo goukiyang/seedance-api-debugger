@@ -1,5 +1,9 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/app/api/admin/model3d/access/route.ts": {
+    "previous": null,
+    "current": "07ba74e015d15f4ae59fc038e076fdd7d9b515cd683cc4a1ed41fbd2cab1a29e"
+  },
   "src/lib/integrations/fluxport-image-models.ts": {
     "previous": null,
     "current": "dc116b7e7c1403ef135f9e4ea5dca62d8ae3097870742063f216d691b0986b42"
@@ -112,8 +116,8 @@ export default {
     "current": "bbeffcacf1e686931f6683dd022c6a3d41e0d05b7b330e021a75bf56724f66d4"
   },
   "src/app/api/video/status/[id]/route.ts": {
-    "previous": "439b8a0ee6c0a7fa0da681b1a0839710179d8d74580f78bfee7bc9c38930028a",
-    "current": "6954bdb62aaffd0ba9a9aa0748e47182721d45496011b2202ffa63b4d3d1bb94"
+    "previous": "6954bdb62aaffd0ba9a9aa0748e47182721d45496011b2202ffa63b4d3d1bb94",
+    "current": "f7154df141e0a83627f9536545eef1a6d859cd57e0d700dd71568f69f4aa7547"
   },
   "src/app/api/video/retry/[id]/route.ts": {
     "previous": "9e788e1b82fad7dd52391520d5e90a320ca877123a4fdcff544fb9abfc4d7d2e",
@@ -526,8 +530,8 @@ export default {
     "current": "51dc7d2c77e80020796c48588cc3220750c466729a25fb4461801edf2e5d417e"
   },
   "src/lib/customer-api/output.ts": {
-    "previous": null,
-    "current": "683f32013cab8ada0d56ad8d5d48c075dc55e87c096b72d685f77090d245e82e"
+    "previous": "683f32013cab8ada0d56ad8d5d48c075dc55e87c096b72d685f77090d245e82e",
+    "current": "6094e7fac378ef0d019f56035e0dbf9fae82f0269b3b3c4e9337d37797ba9eef"
   },
   "src/lib/customer-api/private-media.ts": {
     "previous": null,
@@ -538,8 +542,8 @@ export default {
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
   "src/lib/customer-api/api-links.ts": {
-    "previous": "9d157a8f4725b2a667e1238ba5383b8b60f1eac7b98799ed5cf62352e843b289",
-    "current": "30aad7b9a93e903fa014bbf7c2663545c4f77f534b9c6e003c24f4acfc88425a"
+    "previous": "30aad7b9a93e903fa014bbf7c2663545c4f77f534b9c6e003c24f4acfc88425a",
+    "current": "84105f2ba8f7e7f0b00effdebfd1e39527bc5f7fc3cd8067335fa28085bdbb21"
   },
   "src/lib/customer-api/tasks.ts": {
     "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
@@ -566,8 +570,8 @@ export default {
     "current": "d704ee9e0efb8cbd2e2d73327caadc7a2c5d7bb16dc0d682a5b61e2023dd8ff7"
   },
   "src/lib/video/delivery-status.ts": {
-    "previous": "fe116e2630c90317aad6b8e9eaad0f7f88a96dfa629f54b8798565144613fff7",
-    "current": "a4969e40ff0779452ef884884fcb07d4122a4c149f230100d667218247b755cf"
+    "previous": "a4969e40ff0779452ef884884fcb07d4122a4c149f230100d667218247b755cf",
+    "current": "a0e89082d670c4a01910fad654655bc4f1e3fe2a7820aa8b10ac01046deae785"
   },
   "src/lib/video/finalize-pending-candidates.ts": {
     "previous": "ae0facabc5c2d6ea8a6207d5d07b35247f91c58b14a7786e3cf026942c3aede8",
@@ -936,12 +940,12 @@ export default {
     "current": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd"
   },
   "package.json": {
-    "previous": "791034b6c2814523ee8da3fa54a2f07b978d1fc095dc22ef3a21bc230138e478",
-    "current": "02eb135aad0f9cf1c5117c8c5dd17f3ef1afc6ccb6e6876e06c4e3f2a503bb6c"
+    "previous": "02eb135aad0f9cf1c5117c8c5dd17f3ef1afc6ccb6e6876e06c4e3f2a503bb6c",
+    "current": "e1404071d92da9ad454b0e2f14e773dd5c279d6e438fd0064b22690cde17c4e1"
   },
   "package-lock.json": {
-    "previous": "e16b0759e005daf9dae67adc8b3b78935c34ec284b9f91aa350cf6ddbdb77622",
-    "current": "497a9263b68ea23f5dc529fcc6a161f38b7743e76df7c92b38cf748a1a41d2fe"
+    "previous": "497a9263b68ea23f5dc529fcc6a161f38b7743e76df7c92b38cf748a1a41d2fe",
+    "current": "5d73406c01f0bd7bc1c19f5bb156903a8e4b086ccfc213fb58bb295f04c7f0a8"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
@@ -960,12 +964,12 @@ export default {
     "current": "f2d697e6f2fdab588edf4f2db8267197095b2649e975892f457f265c3d8eeba8"
   },
   "src/lib/model3d/contract.ts": {
-    "previous": null,
-    "current": "2415d754c174eb0d6f788d8481516bbee390f44f03517cb592924ce1032b405a"
+    "previous": "2415d754c174eb0d6f788d8481516bbee390f44f03517cb592924ce1032b405a",
+    "current": "17228b2c8519333fce6cab0754e708b5cf877124323bb9a3c592df321d51501d"
   },
   "src/lib/model3d/settings.ts": {
-    "previous": null,
-    "current": "1c293ff210f3c143042e6fa81ee511fb8cbcc84e32e54e245a6a9f3efa76de58"
+    "previous": "1c293ff210f3c143042e6fa81ee511fb8cbcc84e32e54e245a6a9f3efa76de58",
+    "current": "25261c5e1bae678a72f8bc6536f04929eb9aaaccfb85e15ae525adbc200e9c48"
   },
   "src/lib/model3d/storage.ts": {
     "previous": null,
@@ -976,8 +980,8 @@ export default {
     "current": "d0525e74a864792ddaa904f2af122a9f222788f65234f903f0cdcc8ffcaf9e45"
   },
   "src/lib/model3d/runner.ts": {
-    "previous": null,
-    "current": "d047d3bdd3eda80daed6421d4b7b7d75c8878d6b7396904516783cf46d9e795c"
+    "previous": "d047d3bdd3eda80daed6421d4b7b7d75c8878d6b7396904516783cf46d9e795c",
+    "current": "90a2dcc4a79b76cee0927ff93baff4fbbae5c573ab0dfce9548236397d9d2e95"
   },
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,
@@ -1000,8 +1004,8 @@ export default {
     "current": "9b44286190453312f092965ca8bf132fa0e9a1512085d37f3266e2e71332f300"
   },
   "src/app/api/v1/3d/models/route.ts": {
-    "previous": null,
-    "current": "3e8be1f2bdd199deb41063a40f9cdcab14f37e2ee56d8fa5705ee3f91c26f406"
+    "previous": "3e8be1f2bdd199deb41063a40f9cdcab14f37e2ee56d8fa5705ee3f91c26f406",
+    "current": "c8b42b260745066fcae4894ebe5e949d3034bf7a76cc40c8cb58ddb8f3cf1133"
   },
   "src/app/api/v1/3d/requests/[id]/route.ts": {
     "previous": null,
@@ -1039,6 +1043,18 @@ export default {
     "previous": "99b23583b5b7c5f62b2869f6f8f7554659ee09980f949a1d42a15e795660c287",
     "current": "79799dfa544d9840f8c4b6fdbb08b5f3e5552b6260357e5ea6976291de423de6"
   },
+  "src/app/api/tasks/[id]/versions/route.ts": {
+    "previous": "326b068548f46058ae1db921dd5532edd714dffb38b97be132f24664737fa937",
+    "current": "33e9095af277a3c8c567622f16a18a9f3b6eeba0300632ec1b4c512f4a3497af"
+  },
+  "src/lib/creation/lineage.ts": {
+    "previous": "c02f4af02374732e4d3e08ad8ee447caa058bd90011dcb524432091d00115546",
+    "current": "fdb7c9561d5bdca58c136c9bc2489abf2fd69e473890c0206e41c5f7087931ff"
+  },
+  "src/lib/video/task-thumbnail-projection.ts": {
+    "previous": "9244b1d34439e9009c6379346b86cbe3ae227c3bf2a1b136a0ef00cd645531bc",
+    "current": "d2822363486a2b90d6ca2fe40fb0b5facf21de9fcabda1813763e74d2cb86eff"
+  },
   "src/lib/provider/reference-image-transport.ts": {
     "previous": "a7c621039e31cef13cd8986125c1801d6d82820db6e07a93c64dc1b88f890fdd",
     "current": "07d7fc24169a3f2443c906da344ee8632e3c6d5bba8a7e98bfcc1d4b6991cc70"
@@ -1046,5 +1062,5 @@ export default {
   "src/lib/provider/reference-image-delivery.server.ts": {
     "previous": null,
     "current": "60414cdb85752c5d7ebe90eb18d96a468fecc09a63e65ae277724a23bd7d5fb4"
-  },
+  }
 };

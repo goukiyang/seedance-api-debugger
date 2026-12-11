@@ -1,4 +1,5 @@
 import { videoDeliveryStageForTask } from '@/lib/video/delivery-status';
+import { readPrivateApiVideoDelivery } from '@/lib/customer-api/output';
 import type { VideoTask } from '@prisma/client';
 import type { SessionUser } from '@/lib/auth/session';
 import { assertCanViewTask, getProjectAccess } from '@/lib/projects/permissions';
@@ -52,11 +53,15 @@ export async function creationTaskLineage(db: CreationDb, user: SessionUser, spe
     derivation_kind: source.parentId ? spec.action === 'generate' ? 'continue' : spec.action : 'new',
     lineage_root_task_id: source.rootId || taskId };
 }
-export function creationVersionSummary(task: VideoTask) {
+export async function creationVersionSummary(task: VideoTask) {
+  const privateDelivery = await readPrivateApiVideoDelivery(task);
+  const playUrl = privateDelivery
+    ? privateDelivery.state === 'ready' ? privateDelivery.playUrl : null
+    : task.local_video_path ? `/api/video/play/${task.id}` : task.public_video_url || null;
   // Relations do not grant prompts, provider payloads, costs or private recipe fields.
   return { id: task.id, project_id: task.project_id, local_status: task.local_status, model: task.model,
-    created_at: task.created_at, play_url: task.local_video_path ? `/api/video/play/${task.id}` : task.public_video_url || null,
-    stable_download_ready: videoDeliveryStageForTask(task).stableDownloadReady, derivation_kind: task.derivation_kind || null,
+    created_at: task.created_at, play_url: playUrl,
+    stable_download_ready: videoDeliveryStageForTask(task, privateDelivery).stableDownloadReady, derivation_kind: task.derivation_kind || null,
     isIndependent: !task.lineage_root_task_id || task.lineage_root_task_id === task.id };
 }
 

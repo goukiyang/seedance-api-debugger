@@ -21,6 +21,8 @@ async function create(ctx: ApiContext) {
   return createModel3DTask(ctx, { quoteId: quote.quoteId }, randomUUID());
 }
 async function main() {
+  // Finish the real client's connection setup before timing fixture writes.
+  await prisma.$queryRawUnsafe('SELECT 1');
   const normalArgs = normalizeModel3DInput(input).args;
   assert.equal(normalArgs.part_precision, undefined);
   const oldArgs = normalizeModel3DInput({ ...input, args: { ...input.args, ai_model: 'H2.5' } }).args;
