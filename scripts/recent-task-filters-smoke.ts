@@ -90,7 +90,7 @@ async function main() {
         { user_id: viewer.id, content_key: 'video_task:different', favorited: true, category: 'video' },
       ] });
 
-      async function list(filter?: object, page = 1, limit = 2, token: string | null = session) {
+      const list = async (filter?: object, page = 1, limit = 2, token: string | null = session) => {
         const headers = new Headers(token ? { cookie: `session=${token}` } : {});
         const request = new NextRequest(`https://site.fixture.invalid/api/video/list?page=${page}&limit=${limit}`, {
           headers, ...(filter ? { method: 'POST', body: JSON.stringify(filter) } : {}),
@@ -99,7 +99,7 @@ async function main() {
           filter ? POST(request) : GET(request));
         const body = await response.json();
         return { status: response.status, ids: body.tasks?.map((item: { id: string }) => item.id), total: body.pagination?.total, error: body.error };
-      }
+      };
 
       assert.equal((await list({ mode: 'liked' }, 1, 2, null)).status, 401);
       assert.deepEqual(await list(), { status: 200, ids: ['protected', 'legacy'], total: 444, error: undefined });
