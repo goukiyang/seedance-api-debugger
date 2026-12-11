@@ -357,8 +357,8 @@ export default {
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
   "src/app/api/tasks/create/route.ts": {
-    "previous": "798ac5c68a7d27a14dbbb1c42fb3455a2706d2a968d908a0a1674d81291157ad",
-    "current": "78075d22ca9ffa054c59f55970ab90cd5211ee11c23d2c3ddf8601a14a9a34aa"
+    "previous": "78075d22ca9ffa054c59f55970ab90cd5211ee11c23d2c3ddf8601a14a9a34aa",
+    "current": "de9ee9c8258d97895e65470ea00f3926df56a2218e2f596f6179204e5290785b"
   },
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
@@ -421,16 +421,16 @@ export default {
     "current": "dc3b43e44ec5ec6b5971091818df6a22e8a3d6ff4a9fcaea21649ad197b48178"
   },
   "src/app/api/assets/picker/route.ts": {
-    "previous": "3b9b537584c58ccac17e40ac80852da908d811113414fb8237d30681e31925de",
-    "current": "cb3e3e7f143f2bf575d8ee6413ccb4cd558457ee207d8994e05d40d9b886fd6d"
+    "previous": "cb3e3e7f143f2bf575d8ee6413ccb4cd558457ee207d8994e05d40d9b886fd6d",
+    "current": "bf0fa76dd1c563c2260d57b765dace41db730b5383af5df04d2db616f792ba90"
   },
   "src/lib/assets/picker-directory.ts": {
-    "previous": "402600692ece66070f5a235672550bea8fa3dbcb83efce47d168c2f6dbecb231",
-    "current": "2d97039774165f86a450a9138aafe05345477c9c098f26d9db343a070201b845"
+    "previous": "2d97039774165f86a450a9138aafe05345477c9c098f26d9db343a070201b845",
+    "current": "f2d2ae7bf186120804848236372a652d46e5b06c10fb122b7147a31b347fecba"
   },
   "src/lib/assets/picker-types.ts": {
-    "previous": "d168af82085aaa9a1038d2471ad82034bf456c255d5839080c8252d2d8fbc754",
-    "current": "ba4e4797e012f570b56b75d2bdf384750a6fa66bf13f7d4912109ffeb7844cdf"
+    "previous": "ba4e4797e012f570b56b75d2bdf384750a6fa66bf13f7d4912109ffeb7844cdf",
+    "current": "aee00719a642f6069cd3ba59b365b20946618e0df3380ec479de01d8b5853e89"
   },
   // Member video API. The paired guard reads the same private results and staged additive schema.
   "prisma/migrations/20261127200000_customer_api/migration.sql": {
@@ -470,8 +470,8 @@ export default {
     "current": "037cea28f1ded1705481737e66dd5ae0818c0fe3664c0d3c26e0498207b8364b"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "4a175a20f40af3943157030cd41bbd334d5a518a99544a4bd76d599a38479e86",
-    "current": "ce5fef764fb37f8fb820727eea9cd1b2249d4c872d4b13f63d922c91310e32b3"
+    "previous": "ce5fef764fb37f8fb820727eea9cd1b2249d4c872d4b13f63d922c91310e32b3",
+    "current": "8b6e1c729d1fd6083fca3b6fb2bd83b936053e55af530574e755b0dbc6cbe0e7"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
@@ -1098,5 +1098,17 @@ export default {
   "src/lib/works/operations.ts": {
     "previous": "028d6a4935759667cc01dac65decc816bc4756b5387828597c024c4fb16e96cd",
     "current": "8dd8a3ce13864b8d086320368aa339af88941bcaffeb839e0b7db4a2d5eefaa0"
+  },
+  "src/app/api/video/list/route.ts": {
+    "previous": "268e61d753c397509831a9c55770fb8284d9f696d2c7586c989849e5ad4e6bef",
+    "current": "7f432e674be7e8c21130cc34f0ef3bbdc85078c3bfe7284f068f3da0f03ea748"
+  },
+  "src/lib/customer-api/video-create-errors.ts": {
+    "previous": null,
+    "current": "874226fd818cabe9c55b6c2fdc59b3e93c4e5c3d773a744e681094303a7d5c42"
+  },
+  "src/lib/video/recent-task-filters.ts": {
+    "previous": null,
+    "current": "766465206ca8f5975ff86337791da1941496ed2fb07ef372e7b1e0774730eb3b"
   },
 };
