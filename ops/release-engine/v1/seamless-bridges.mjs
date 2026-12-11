@@ -1068,8 +1068,8 @@ export default {
     "current": "196a60c913cd002610b82d7bfb42281dac5f3d6ab0d9770e76b58187c8d78f7f"
   },
   "src/app/api/v1/video/download/[id]/route.ts": {
-    "previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "current": "1cf8f59ba061520a9f6db17a24ddd106bb6e14f3a1887aae560fcb214ffb85a2"
+    "previous": null,
+    "current": "1fb217284635c38e6b7762516154a6b5d9a118b84c7e4c2ab3d7a27ee0e23f96"
   },
   "src/lib/video/upscale-download-grants.ts": {
     "previous": null,
