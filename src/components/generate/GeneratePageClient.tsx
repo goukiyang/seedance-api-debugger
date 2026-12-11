@@ -48,6 +48,8 @@ import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelLabel, volcengineIpModelR
 import { SEEDANCE_2_5_MODEL_ID, SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
 import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { usePricingModelAvailability } from '@/lib/pricing/use-model-availability';
+import { RecentTaskFilters } from './RecentTaskFilters';
+import type { RecentTaskFilter } from '@/lib/video/recent-task-filters';
 import { orderRecentTaskCards, recentTaskHasVisualPreview } from '@/lib/video/recent-task-card-order';
 import type { StudioGenerationHandoff } from '@/lib/template-studio/types';
 import { stableGenerationPayloadJson } from '@/lib/template-studio-video-handoff';
@@ -617,6 +619,9 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   const preferenceWriteQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   // ---- Recent Tasks ----
+  const [recentTaskFilter, setRecentTaskFilter] = useState<RecentTaskFilter | null>(null);
+  const recentTaskFilterRef = useRef<RecentTaskFilter | null>(null);
+  const [filterResetCount, setFilterResetCount] = useState(0);
   const [recentTasks, setRecentTasks] = useState<TaskItem[]>([]);
   const [recentTasksPage, setRecentTasksPage] = useState(0);
   const [recentTasksHasMore, setRecentTasksHasMore] = useState(false);
@@ -626,7 +631,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   const [deletingRecentTaskId, setDeletingRecentTaskId] = useState<string | null>(null);
   const [retryingDeliveryId, setRetryingDeliveryId] = useState<string | null>(null);
   const recentTasksSentinelRef = useRef<HTMLDivElement | null>(null);
-  const recentTasksLoadingRef = useRef(false);
+  const recentTasksRequestRef = useRef<AbortController | null>(null);
   const recentTasksPageRef = useRef(0);
   const recentTasksHasMoreRef = useRef(false);
   const lastH3AutoCheckAtRef = useRef(0);
@@ -2484,8 +2489,10 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     page: number,
     mode: 'replace' | 'append' | 'merge-head' = 'append',
   ) => {
-    if (recentTasksLoadingRef.current) return;
-    recentTasksLoadingRef.current = true;
+    if (recentTasksRequestRef.current) return;
+    const request = new AbortController();
+    recentTasksRequestRef.current = request;
+    const filter = isIpSurface ? null : recentTaskFilterRef.current;
     setRecentTasksError('');
     if (mode === 'replace') {
       setRecentTasksLoadingInitial(true);
@@ -2498,6 +2505,12 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
       const fetchPage = async (targetPage: number) => {
         const res = await fetch(`${listEndpoint}?page=${targetPage}&limit=${RECENT_TASK_PAGE_SIZE}`, {
           cache: 'no-store',
+          signal: request.signal,
+          ...(filter ? {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(filter),
+          } : {}),
         });
         const data = await res.json() as TaskListResponse;
         if (!res.ok) {
@@ -2523,6 +2536,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
           fetchedPages += 1;
         }
       }
+      if (request.signal.aborted) return;
       const pollableTaskIds = collectPollableTaskIds(tasks, isIpSurface);
       if (mode === 'replace') {
         setRecentTasks(tasks);
@@ -2546,16 +2560,32 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
         setActivePollingTaskIds((current) => mergePollingTaskIds(pollableTaskIds, current));
       }
     } catch (err) {
-      setRecentTasksError(err instanceof Error ? err.message : '最近任务加载失败');
+      if (!request.signal.aborted) setRecentTasksError(err instanceof Error ? err.message : '最近任务加载失败');
     } finally {
-      recentTasksLoadingRef.current = false;
-      setRecentTasksLoadingInitial(false);
-      setRecentTasksLoadingMore(false);
+      if (recentTasksRequestRef.current === request) {
+        recentTasksRequestRef.current = null;
+        setRecentTasksLoadingInitial(false);
+        setRecentTasksLoadingMore(false);
+      }
     }
   }, [isIpSurface]);
 
+  const applyRecentTaskFilter = useCallback((filter: RecentTaskFilter | null) => {
+    recentTasksRequestRef.current?.abort();
+    recentTasksRequestRef.current = null;
+    recentTaskFilterRef.current = filter;
+    recentTasksPageRef.current = 0;
+    recentTasksHasMoreRef.current = false;
+    setRecentTaskFilter(filter);
+    setRecentTasks([]);
+    setRecentTasksPage(0);
+    setRecentTasksHasMore(false);
+    setRecentTasksLoadingMore(false);
+    void loadRecentTasksPage(1, 'replace');
+  }, [loadRecentTasksPage]);
+
   const loadMoreRecentTasks = useCallback(() => {
-    if (recentTasksLoadingRef.current || !recentTasksHasMoreRef.current) return;
+    if (recentTasksRequestRef.current || !recentTasksHasMoreRef.current) return;
     void loadRecentTasksPage(recentTasksPageRef.current + 1, 'append');
   }, [loadRecentTasksPage]);
 
@@ -2640,8 +2670,20 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   }, [draftUpgradeTaskId, isIpSurface, loadRecentTasksPage, seedanceDraftCapability.upgrade_enabled, confirm, currentUser?.id]);
 
   useEffect(() => {
-    void loadRecentTasksPage(1, 'replace');
-  }, [loadRecentTasksPage]);
+    if (!currentUser?.id) return;
+    applyRecentTaskFilter(null);
+    const resetRestoredFilters = (event: PageTransitionEvent) => {
+      if (!event.persisted || isIpSurface) return;
+      setFilterResetCount(count => count + 1);
+      applyRecentTaskFilter(null);
+    };
+    window.addEventListener('pageshow', resetRestoredFilters);
+    return () => {
+      window.removeEventListener('pageshow', resetRestoredFilters);
+      recentTasksRequestRef.current?.abort();
+      recentTasksRequestRef.current = null;
+    };
+  }, [currentUser?.id, isIpSurface, applyRecentTaskFilter]);
 
   useEffect(() => {
     const sentinel = recentTasksSentinelRef.current;
@@ -3122,7 +3164,9 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
         data.id,
         ...current.filter((id) => id !== data.id),
       ].slice(0, MAX_ACTIVE_POLLING_TASKS));
-      setRecentTasks((current) => [
+      if (recentTaskFilterRef.current) {
+        void loadRecentTasksPage(1, 'merge-head');
+      } else setRecentTasks((current) => [
         {
           id: data.id,
           prompt: params.prompt,
@@ -3364,10 +3408,23 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     : selectedProjectId && videoCards.length === 0 && !loadingVideoCards
       ? '直接保存到项目，视频卡可选'
       : '展开后可切换或创建视频卡';
-  const showRecentTaskSurface = recentTasksLoadingInitial || recentTasks.length > 0 || Boolean(recentTasksError || unconfirmedGenerationRequest || submitting);
+  const showRecentTaskFilters = !isIpSurface && currentUser && !isExternalUser(currentUser);
+  const hasPendingRecentTask = unconfirmedGenerationRequest || submitting;
+  const showRecentTaskSurface = currentUser && (showRecentTaskFilters || recentTasksLoadingInitial || recentTasks.length > 0 || recentTasksError || hasPendingRecentTask);
   const normalVideoRedesign = !studioHandoff && !imageResultHandoff;
   const recordedTaskId = normalVideoRedesign && !isIpSurface && submitting && !unconfirmedGenerationRequest
     && submissionProgress?.scopeKey === generationScopeKey ? submissionProgress.taskId : undefined;
+  const pendingRecentTask = hasPendingRecentTask && (
+    <article className="composer-task-card" aria-busy={submitting && !recordedTaskId}>
+      <div className="composer-task-card-preview sd2-result-handoff" role="status">
+        {unconfirmedGenerationRequest ? '提交结果待确认' : submissionProgress?.scopeKey === generationScopeKey ? '已记录原任务，等待本次提交返回' : '正在提交视频任务…'}
+      </div>
+      {submitting && submissionProgress?.scopeKey === generationScopeKey && <Link className="composer-task-card-reuse"
+        href={taskDetailHref(submissionProgress.taskId, null)} target="_blank" rel="noopener noreferrer">查看原任务</Link>}
+      {unconfirmedGenerationRequest && <button type="button" className="composer-task-card-reuse" disabled={submitting}
+        onClick={() => void checkOriginalGenerationRequest()}>核对原请求</button>}
+    </article>
+  );
   const originalVideoTaskPending = (unconfirmedGenerationRequest && submissionProgress?.scopeKey === generationScopeKey)
     || (reuseIntent && reuseIntent.accountId === currentUser?.id
       && recentTasks.some(task => task.id === reuseIntent.taskId && isVideoSubmissionUnconfirmed(task)));
@@ -3834,19 +3891,13 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
 
         {/* 最近任务 */}
         {showRecentTaskSurface && (
-          <div className="composer-recent">
+          <section className="composer-recent" aria-label="最近任务">
+            {recentTaskFilter && pendingRecentTask && <div className="composer-recent-grid">{pendingRecentTask}</div>}
+            {showRecentTaskFilters && <RecentTaskFilters key={`${currentUser.id}:${filterResetCount}`} filter={recentTaskFilter} onChange={applyRecentTaskFilter} />}
             <div className="composer-recent-title">最近任务</div>
-            {(recentTasks.length > 0 || unconfirmedGenerationRequest || submitting) && (
+            {(recentTasks.length > 0 || !recentTaskFilter && hasPendingRecentTask) && (
               <div className="composer-recent-grid">
-                {(unconfirmedGenerationRequest || submitting) && <article className="composer-task-card" aria-busy={submitting && !recordedTaskId}>
-                  <div className="composer-task-card-preview sd2-result-handoff" role="status">
-                    {unconfirmedGenerationRequest ? '提交结果待确认' : submissionProgress?.scopeKey === generationScopeKey ? '已记录原任务，等待本次提交返回' : '正在提交视频任务…'}
-                  </div>
-                  {submitting && submissionProgress?.scopeKey === generationScopeKey && <Link className="composer-task-card-reuse"
-                    href={taskDetailHref(submissionProgress.taskId, null)} target="_blank" rel="noopener noreferrer">查看原任务</Link>}
-                  {unconfirmedGenerationRequest && <button type="button" className="composer-task-card-reuse" disabled={submitting}
-                    onClick={() => void checkOriginalGenerationRequest()}>核对原请求</button>}
-                </article>}
+                {!recentTaskFilter && pendingRecentTask}
                 {displayRecentTasks.map((task) => {
                   const chargeText = formatProviderUsdCharge(task);
                   const recentTaskChargeText = chargeText ? formatRecentTaskChargeText(chargeText) : null;
@@ -3993,7 +4044,11 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
               </div>
             )}
             <div ref={recentTasksSentinelRef} className="composer-recent-sentinel" aria-hidden="true" />
-            <div className="composer-recent-footer">
+            <div className="composer-recent-footer" aria-live="polite">
+              {!recentTasksLoadingInitial && !recentTasksLoadingMore && !recentTasksError && recentTasks.length === 0
+                && (recentTaskFilter || !hasPendingRecentTask) && (
+                  <span className="composer-recent-done">{recentTaskFilter ? '暂无符合条件的任务' : '暂无最近任务'}</span>
+                )}
               {recentTasks.length > 0 && (
                 <span className="composer-recent-count">
                   已显示 {recentTasks.length} 条{recentTasksPage > 0 ? ` · 第 ${recentTasksPage} 页` : ''}
@@ -4024,7 +4079,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
                 <span className="composer-recent-done">已加载全部最近任务</span>
               )}
             </div>
-          </div>
+          </section>
         )}
       </main>
     </div>
