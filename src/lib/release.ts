@@ -1,10 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '参考图传输更稳更安全',
+  title: '原片创建者可取超分成片',
   outline: [
-    '参考图改用私有限时链接交给生成服务，大图不再拖垮请求',
-    '内部模板图和私有原图不会外露'
+    '原片创建者可按订单编号下载已授权的超分成片',
+    '超分取件支持登录会话及有取件权限的 API Key'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

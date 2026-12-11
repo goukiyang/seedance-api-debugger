@@ -1062,5 +1062,17 @@ export default {
   "src/lib/provider/reference-image-delivery.server.ts": {
     "previous": null,
     "current": "60414cdb85752c5d7ebe90eb18d96a468fecc09a63e65ae277724a23bd7d5fb4"
-  }
+  },
+  "src/app/api/tasks/enhance-video/create/route.ts": {
+    "previous": "0b494af7e7eb3aa46f3e4b1fbe3b67f42b61f748c2d59416337eb89a46c02149",
+    "current": "196a60c913cd002610b82d7bfb42281dac5f3d6ab0d9770e76b58187c8d78f7f"
+  },
+  "src/app/api/v1/video/download/[id]/route.ts": {
+    "previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "current": "1cf8f59ba061520a9f6db17a24ddd106bb6e14f3a1887aae560fcb214ffb85a2"
+  },
+  "src/lib/video/upscale-download-grants.ts": {
+    "previous": null,
+    "current": "d4cc842090f001315113a2dfc33640c8d6a07009068a07bb3246b7e8a12a4e80"
+  },
 };

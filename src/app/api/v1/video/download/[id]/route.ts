@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
-import { getSession, AuthError } from '@/lib/auth/session';
-import { apiError, CustomerApiError } from '@/lib/customer-api/auth';
+import { getSession, AuthError, type SessionUser } from '@/lib/auth/session';
+import { apiError, authenticateCustomerApi, CustomerApiError } from '@/lib/customer-api/auth';
 import { privateFileResponse } from '@/lib/customer-api/file-response';
 import { apiOutputFile } from '@/lib/customer-api/output';
 import { prisma } from '@/lib/prisma';
@@ -8,11 +8,13 @@ import { assertCanViewTask } from '@/lib/projects/permissions';
 import { isTaskHiddenFromRegularUsers, USER_VISIBLE_TASK_RETENTION_STATUSES } from '@/lib/tasks/retention';
 import { savedVideoOriginal } from '@/lib/video/saved-original';
 
+import { canOriginalCreatorDownloadUpscale, upscaleDownloadSourceId } from '@/lib/video/upscale-download-grants';
+
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const taskSelect = {
-  id: true, user_id: true, owner_user_id: true, project_id: true,
+  id: true, provider: true, user_id: true, owner_user_id: true, project_id: true,
   source_type: true, retention_status: true, generation_mode: true,
   derived_from_task_id: true, source_metadata_json: true,
   local_status: true, local_video_path: true,
@@ -26,7 +28,10 @@ const isOwned = (task: DownloadTask, actorId: string) =>
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
-    const actor = await getSession();
+    const api = request.headers.has('authorization')
+      ? await authenticateCustomerApi(request, 'content:read')
+      : null;
+    const actor = api?.user ?? await getSession();
     if (!actor) throw new CustomerApiError('LOGIN_REQUIRED', '请先登录 SD2。', 401);
     const variants = new URL(request.url).searchParams.getAll('variant');
     const variant = variants[0] ?? 'upscale';
@@ -35,21 +40,22 @@ export async function GET(request: Request, { params }: { params: { id: string }
       throw new CustomerApiError('INVALID_DOWNLOAD_REQUEST', '编号或 variant 参数无效。');
     }
 
-    const receipt = await prisma.apiRequest.findUnique({ where: { id: params.id }, select: { task_id: true } });
+    const receipt = await prisma.apiRequest.findUnique({ where: { id: params.id }, select: { task_id: true, customer_id: true } });
+    if (api && receipt && receipt.customer_id !== api.customer.id) throw notFound();
     const source = await findTask(receipt?.task_id ?? params.id);
     if (!source || isTaskHiddenFromRegularUsers(source)) throw notFound();
 
     let task = source;
     if (source.generation_mode === 'enhance_video') {
-      if (!isOwned(source, actor.id)) throw notFound();
       if (variant === 'original') {
-        const originalId = upscaleSourceId(source);
+        if (!await canDownload(source, actor)) throw notFound();
+        const originalId = upscaleDownloadSourceId(source);
         const original = originalId && await findTask(originalId);
         if (!original || original.generation_mode === 'enhance_video') throw notFound();
         task = original;
       }
     } else if (variant === 'upscale') {
-      const result = await findOwnedUpscale(source.id, actor.id);
+      const result = await findDownloadableUpscale(source.id, actor);
       if (!result) {
         if (!isOwned(source, actor.id)) throw notFound();
         await assertCanViewTask(actor, source);
@@ -58,8 +64,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       task = result;
     }
 
-    if (!isOwned(task, actor.id) || isTaskHiddenFromRegularUsers(task)) throw notFound();
-    await assertCanViewTask(actor, task);
+    if (!await canDownload(task, actor)) throw notFound();
     if (task.local_status !== 'succeeded') {
       throw new CustomerApiError('CONTENT_NOT_READY', '指定的视频尚未生成可下载成品。', 409);
     }
@@ -67,49 +72,52 @@ export async function GET(request: Request, { params }: { params: { id: string }
     if (!output) throw new CustomerApiError('CONTENT_UNAVAILABLE', '指定的视频文件暂不可用。', 409);
 
     const filename = `${task.id}${variant === 'upscale' ? '_upscale' : ''}.mp4`;
-    const response = await privateFileResponse(request, output.file, output.bytes, 'video/mp4', filename, 'Cookie');
+    const response = await privateFileResponse(request, output.file, output.bytes, 'video/mp4', filename, 'Cookie, Authorization');
     if (variant === 'upscale') {
       response.headers.set('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${task.id}_%E8%B6%85%E5%88%86.mp4`);
     }
     return response;
   } catch (error) {
     const response = apiError(error instanceof AuthError ? notFound() : error);
-    response.headers.set('Vary', 'Cookie');
+    response.headers.set('Vary', 'Cookie, Authorization');
     return response;
   }
 }
 
 export const HEAD = GET;
 
-function upscaleSourceId(task: DownloadTask): string | null {
-  if (task.derived_from_task_id) return task.derived_from_task_id;
-  if (!task.source_metadata_json) return null;
+async function canDownload(task: DownloadTask, actor: SessionUser) {
+  if (isTaskHiddenFromRegularUsers(task)) return false;
+  if (!isOwned(task, actor.id)) return canOriginalCreatorDownloadUpscale(prisma, task, actor);
   try {
-    const source = JSON.parse(task.source_metadata_json)?.source_task_id;
-    return typeof source === 'string' ? source : null;
-  } catch {
-    return null;
+    await assertCanViewTask(actor, task);
+    return true;
+  } catch (error) {
+    if (error instanceof AuthError) return false;
+    throw error;
   }
 }
 
-async function findOwnedUpscale(sourceId: string, actorId: string) {
+async function findDownloadableUpscale(sourceId: string, actor: SessionUser) {
   const candidates = await prisma.videoTask.findMany({
     where: {
       generation_mode: 'enhance_video',
       retention_status: { in: [...USER_VISIBLE_TASK_RETENTION_STATUSES] },
-      AND: [
-        { OR: [{ owner_user_id: actorId }, { owner_user_id: null, user_id: actorId }] },
-        { OR: [
-          { derived_from_task_id: sourceId },
-          { derived_from_task_id: null, source_metadata_json: { contains: sourceId } },
-        ] },
+      OR: [
+        { derived_from_task_id: sourceId },
+        { derived_from_task_id: null, source_metadata_json: { contains: sourceId } },
       ],
     },
     select: taskSelect,
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
   });
-  const matches = candidates.filter(candidate => isOwned(candidate, actorId) && upscaleSourceId(candidate) === sourceId);
-  return matches.find(candidate => candidate.local_status === 'succeeded') ?? matches[0];
+  let pending: DownloadTask | undefined;
+  for (const candidate of candidates) {
+    if (upscaleDownloadSourceId(candidate) !== sourceId || !await canDownload(candidate, actor)) continue;
+    if (candidate.local_status === 'succeeded') return candidate;
+    pending ??= candidate;
+  }
+  return pending;
 }
 
 async function downloadFile(task: DownloadTask) {

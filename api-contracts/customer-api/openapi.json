@@ -1655,14 +1655,14 @@
         {
           "name": "variant",
           "in": "query",
-          "description": "Download the owned original or upscale. A missing upscale returns an error.",
+          "description": "Download an authorized original or upscale. A missing upscale returns an error.",
           "schema": { "type": "string", "enum": ["original", "upscale"], "default": "upscale" }
         }
       ],
       "get": {
         "operationId": "downloadOwnedVideoVariant",
-        "description": "Stream an original or upscale through the signed-in account that owns the selected task. With an original ID, upscale selects the latest successful upscale owned by this account.",
-        "security": [{ "sessionCookie": [] }],
+        "description": "Stream the owned original or upscale, or an upscale granted to the original creator. Accept a signed-in session or a Bearer Key with content:read.",
+        "security": [{ "sessionCookie": [] }, { "bearerAuth": [] }],
         "parameters": [{ "name": "Range", "in": "header", "schema": { "type": "string" } }],
         "responses": {
           "200": {
@@ -1675,7 +1675,8 @@
           },
           "206": { "description": "Partial MP4 attachment; includes Content-Range, Content-Disposition and Content-Length." },
           "400": { "description": "INVALID_DOWNLOAD_REQUEST" },
-          "401": { "description": "LOGIN_REQUIRED" },
+          "401": { "description": "LOGIN_REQUIRED or INVALID_KEY" },
+          "403": { "description": "SCOPE_DENIED or CUSTOMER_BLOCKED" },
           "404": { "description": "TASK_NOT_FOUND or UPSCALE_NOT_FOUND" },
           "409": { "description": "CONTENT_NOT_READY or CONTENT_UNAVAILABLE" },
           "416": { "description": "Range not satisfiable" }
@@ -1683,8 +1684,8 @@
       },
       "head": {
         "operationId": "headOwnedVideoVariant",
-        "description": "Read the full file length and attachment name using the selected task owner's SD2 login session.",
-        "security": [{ "sessionCookie": [] }],
+        "description": "Read file length and attachment name with the same authorization as GET.",
+        "security": [{ "sessionCookie": [] }, { "bearerAuth": [] }],
         "responses": {
           "200": {
             "description": "MP4 attachment metadata",
@@ -1694,7 +1695,8 @@
             }
           },
           "400": { "description": "Invalid request" },
-          "401": { "description": "SD2 login required" },
+          "401": { "description": "SD2 session or valid Bearer Key required" },
+          "403": { "description": "SCOPE_DENIED or CUSTOMER_BLOCKED" },
           "404": { "description": "Video not found or not owned" },
           "409": { "description": "Video not available" }
         }

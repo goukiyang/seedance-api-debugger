@@ -1,3 +1,4 @@
+import { recordUpscaleCreatorDownload } from '@/lib/video/upscale-download-grants';
 import { CreationError, isCreationV2 } from '@/lib/creation/contract';
 import { assertVideoCreationReady } from '@/lib/creation/context';
 import { acceptVideoCreationIntent } from '@/lib/creation/intents';
@@ -533,6 +534,7 @@ export async function POST(request: NextRequest) {
       });
       await acceptVideoCreationIntent(tx, user, { ...creationBody, action: 'enhance', entry: 'enhance', provider: 'volcengine_mediakit', model: 'enhance-video',
         source_task_id: sourceTask?.id, project_id: project.id, video_card_id: videoCardId, tool_version: body.toolVersion, resolution: body.resolution, fps: body.fps, duration }, { taskId: task.id, cost: estimatedCost, pricingRevision: priceQuote.revision });
+      if (sourceTask) await recordUpscaleCreatorDownload(tx, updatedTask.id);
       await recordTaskCostEstimate(tx, updatedTask, pricing, user.id);
       return updatedTask;
     });
