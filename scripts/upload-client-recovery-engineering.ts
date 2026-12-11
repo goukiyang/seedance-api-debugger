@@ -422,7 +422,7 @@ function pickerHarness(onUploadFile: (file: File) => Promise<string | { id?: str
   const module = evaluate(`export const upload = ${uploadArrow!.getText(pickerAst)};\nexport const effect = ${directoryEffect!.getText(pickerAst)};`, {
     locked, session, active, sessionReady, browseRevision, sequence, readingMore, restoring,
     defaults: pickerHelpers.defaults, pickerFilterKey: pickerHelpers.pickerFilterKey,
-    types: ['image'], labels: { image: '图片' }, selected: [], target: 'workspace', typesKey: 'image', confirmLabel: '添加到参考区',
+    types: ['image'], labels: { image: '图片' }, selected: [], target: 'workspace', referenceFilter: false, typesKey: 'image', confirmLabel: '添加到参考区',
     uniqueUploadFiles: async (files: File[]) => ({ files, duplicates: 0 }), canSelect: () => '', existing: () => false,
     failedUploadIds: { current: new WeakMap<File, string>() }, crypto: { randomUUID: crypto.randomUUID },
     describeUploadFileError: unknown.module.describeUploadFileError,
