@@ -146,7 +146,31 @@ api -o result.mp4 "$CONTENT_URL"
 api "$SD2_API_BASE/api/v1/usage"
 ```
 
-错误正文固定为 `{"error":{"code":"...","message":"..."}}`。400 参数无效，401 Key 无效/过期，403 范围或访问停用，402 余额不足，404 对象不可见，409 原号冲突/报价变化/交付未就绪，413 文件超限，429 频率/预算/并发/容量限制，503 服务或配置未就绪。不要把错误状态当成可以创建另一笔订单的证明。
+### 视频下单错误码
+
+错误正文固定为 `{"error":{"code":"...","message":"..."}}`。客户 API 返回公开错误码和可读提示。提示词引用失败时，消息带本次输入缺失的图号。
+
+| HTTP | 错误码 | 含义 |
+| --- | --- | --- |
+| 400 | `PROMPT_REFERENCE_ERROR` | 提示词引用的图号不存在。 |
+| 400 | `INVALID_SPECIFICATION`、`REFERENCE_MODE`、`REFERENCE_LIMIT` | 规格不受支持、素材槽位与模式冲突或素材数量超限。 |
+| 400 | `IMAGE_DIMENSIONS`、`REFERENCE_MEDIA_DIMENSIONS_UNSUPPORTED`、`REFERENCE_MEDIA_ASPECT_RATIO_UNSUPPORTED`、`REFERENCE_MEDIA_TOO_SMALL` | 参考素材尺寸或宽高比不符合要求。 |
+| 400 | `REFERENCE_MEDIA_METADATA_UNAVAILABLE`、`REFERENCE_VIDEO_DURATION_UNSUPPORTED`、`REFERENCE_AUDIO_DURATION_UNSUPPORTED`、`REFERENCE_VIDEO_FORMAT_UNSUPPORTED`、`REFERENCE_AUDIO_FORMAT_UNSUPPORTED` | 无法读取参考素材信息，或视频、音频的时长或格式不受支持。 |
+| 401 | `INVALID_KEY` | Key 无效、过期或失效。 |
+| 402 | `INSUFFICIENT_BALANCE` | 可用积分不足。 |
+| 403 | `SCOPE_DENIED`、`MODEL_DENIED`、`CUSTOMER_BLOCKED`、`CREATION_DISABLED`、`GENERATION_FORBIDDEN` | 当前 Key、账号、型号或生成配置未获相应权限。 |
+| 403 | `PAID_GENERATION_AUTH_REQUIRED` | 缺少有效的真实扣费生成声明。 |
+| 404 | `ASSET_NOT_FOUND` | 当前账号无可用的对应素材。 |
+| 409 | `ASSET_UNAVAILABLE`、`QUOTE_CHANGED`、`IDEMPOTENCY_CONFLICT` | 素材原件暂不可用、报价须刷新或原号与请求内容冲突。 |
+| 4xx 或 503 | `REQUEST_NOT_ACCEPTED` | 生成入口未提供已定义的公开校验错误。请按原号查询结果。 |
+
+例如，`POST /api/v1/video/tasks` 可能返回 HTTP 400。
+
+```json
+{"error":{"code":"PROMPT_REFERENCE_ERROR","message":"提示词中引用的图号不存在：图1、图2。"}}
+```
+
+提交结果不明时按原号查询，重试沿用原号与相同输入。修正输入时先确认旧请求是否受理，再按修正后的输入重新报价。
 
 ## 管理与手验交付
 

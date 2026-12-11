@@ -2051,7 +2051,8 @@ export async function POST(request: NextRequest) {
     : await validatePromptReferences(body.prompt, workspaceId);
   if (!promptValidation.valid) {
     return NextResponse.json(
-      { error: 'PROMPT_REFERENCE_ERROR', message: `prompt 中引用的图号不存在: ${promptValidation.missing.join(', ')}` },
+      { error: 'PROMPT_REFERENCE_ERROR', message: `prompt 中引用的图号不存在: ${promptValidation.missing.join(', ')}`,
+        ...(api ? { missing_reference_labels: promptValidation.missing } : {}) },
       { status: 400 },
     );
   }
