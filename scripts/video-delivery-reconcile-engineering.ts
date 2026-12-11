@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 
 async function main() {
+  const root = process.cwd();
   mkdirSync('.role-tests', { recursive: true });
   const fixture = mkdtempSync(path.resolve('.role-tests/video-delivery-reconcile-'));
   writeFileSync(path.join(fixture, 'fixture.db'), '');
@@ -14,6 +15,7 @@ async function main() {
   process.env.SEEDANCE_API_KEY = 'synthetic';
   Reflect.set(process.env, 'NODE_ENV', 'test');
   execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'db', 'push', '--skip-generate'], { stdio: 'pipe' });
+  process.chdir(fixture);
   const { prisma } = await import('../src/lib/prisma');
   const { finalizeVideoTaskStatus } = await import('../src/lib/video/task-finalizer');
   const queue = await import('../src/lib/video/delivery-queue');
@@ -116,6 +118,7 @@ async function main() {
   } finally {
     await prisma.$disconnect();
     mediaNames.forEach(filename => rmSync(filename, { force: true }));
+    process.chdir(root);
     rmSync(fixture, { recursive: true, force: true });
   }
 }
