@@ -83,10 +83,34 @@ function persistedSchema(entry) {
     name === 'prisma/schema.prisma' || name.startsWith('prisma/migrations/')));
 }
 
+export const VIDEO_CLOSURE_CONTRACT_FILES = [
+  'src/lib/video/reconciliation-policy.ts',
+  'src/lib/generation-retry/video-reconciliation.ts',
+  'src/lib/generation-retry/video.ts',
+  'src/app/api/admin/tasks/[id]/submission/route.ts',
+  'src/lib/video/delivery-queue.ts',
+  'src/lib/video/delivery-worker.ts',
+  'src/lib/customer-api/output.ts',
+  'src/lib/works/operations.ts',
+  'src/lib/works/project-audience.ts',
+  'src/app/api/works/project-audience/route.ts',
+];
+
 // Admission precedes any service/configuration effect. A failure keeps the old site.
 export function assertSeamlessCompatible(previous, main, guard, read, bridges, verifiedGuard = previous.releases[1]) {
   assert.deepEqual(guard, verifiedGuard, 'Recovery artifact must match the retained or fully verified compatible guard');
   const old = previous.releases[0]; assert.notEqual(main.source, old.source);
+  const videoContract = VIDEO_CLOSURE_CONTRACT_FILES[0];
+  if (main.sourceFiles[videoContract]) {
+    assert.equal(guard.sourceFiles[videoContract], main.sourceFiles[videoContract],
+      'Recovery artifact must retain video receipt closure and work operation sealing');
+    if (old.sourceFiles[videoContract] !== main.sourceFiles[videoContract] || guard.source !== previous.releases[1].source) {
+      for (const file of VIDEO_CLOSURE_CONTRACT_FILES) {
+        assert.ok(main.sourceFiles[file] && guard.sourceFiles[file] === main.sourceFiles[file],
+          'Recovery artifact must retain video receipt closure and work operation sealing: ' + file);
+      }
+    }
+  }
   const beforeSchema = persistedSchema(old), nextSchema = persistedSchema(main);
   const schemaChanges = [...new Set([...Object.keys(beforeSchema), ...Object.keys(nextSchema)])]
     .filter(file => beforeSchema[file] !== nextSchema[file]).sort();
