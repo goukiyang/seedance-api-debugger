@@ -47,7 +47,10 @@ export default function AssetPlazaBatchShare({ viewerId, itemIds, total, onCompl
           const workId = row.share?.workId;
           const pending = workId && pendingWorkOperations(viewerId).find(item => item.key === `work:${workId}`);
           if (pending && !controller.signal.aborted) {
-            await confirmAssetPlazaShare(viewerId, pending);
+            try { await confirmAssetPlazaShare(viewerId, pending); }
+            catch (error) {
+              if (!(error instanceof WorksClientError) || error.code !== 'WORK_OPERATION_ENDED') throw error;
+            }
             row = await readAssetPlazaShare(viewerId, id, controller.signal);
           }
           return row.share;
@@ -125,6 +128,7 @@ export default function AssetPlazaBatchShare({ viewerId, itemIds, total, onCompl
       : countText(review.targets.length, '将撤回广场分享'),
     countText(review.unchanged, '状态相同'), countText(review.unavailable, '无法操作'),
     countText(review.failed, '读取失败'), countText(review.pending, '待核对'),
+    review.pending ? '可单选待核对的作品结束原操作' : '',
   ].filter(Boolean).join('，') : '';
 
   return <span className={styles.plazaShare}>

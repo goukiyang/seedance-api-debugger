@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkDeliveryTimers } from '../ops/release-engine/v1/seamless-watchdog.mjs';
+import { checkDeliveryTimers, checkMissingVideoOriginals } from '../ops/release-engine/v1/seamless-watchdog.mjs';
 import { createNativeSeamlessDriver } from '../ops/release-engine/v1/seamless-web.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +29,21 @@ const controller = fs.readFileSync(new URL('../ops/release-engine/v1/seamless-re
 assert.match(controller, /finally \{[\s\S]*driver\.restoreTimers\(\)/);
 assert.match(controller, /process\.once\('SIGTERM', interrupted\)/);
 console.log('PASS B three timers 5m threshold, one alert per outage, recovery resets, no-timestamp observation, production finally and signal restoration');
+
+let reconciliationAlert, rows = [{ id: 'original', source_type: 'web' }];
+const reconcileSent = [];
+const inspectQueue = now => checkMissingVideoOriginals({ now, prior: reconciliationAlert, query: () => rows,
+  hasLocalOriginal: () => false, write: value => { reconciliationAlert = value; }, send: async value => reconcileSent.push(value),
+  reconcile: { observedAt: now, stalledSince: 1000, intervalMs: 300_000, deliveryTimeoutMs: 3_600_000 } });
+await inspectQueue(900999);
+assert.equal(reconcileSent.length, 0);
+await inspectQueue(901000);
+await inspectQueue(901001);
+assert.deepEqual(reconcileSent.map(alert => alert.key), ['video-reconcile-stalled']);
+rows = [];
+await inspectQueue(901002);
+assert.equal(reconciliationAlert.reconcileAlert, null);
+console.log('PASS video reconciliation alerts after three periods, once per incident, and clear on recovery');
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'sd2-timer-trap-'));
 try {

@@ -21,6 +21,7 @@ loadEnvConfig(process.cwd());
 let stopping = false;
 let billingWork: Promise<void> | null = null;
 let retryWork: Promise<void> | null = null;
+let videoReconciliationWork: Promise<void> | null = null;
 let worksWork: Promise<unknown> | null = null;
 process.on('SIGTERM', () => { stopping = true; });
 process.on('SIGINT', () => { stopping = true; });
@@ -66,6 +67,14 @@ async function main() {
       console.error('[safe-generation-retry] background pass deferred; original receipts retained');
     }).finally(() => { retryWork = null; });
   }, 5000);
+  const reconciliationTimer = setInterval(() => {
+    const shouldStop = () => stopping || isImageStudioDraining();
+    if (shouldStop() || videoReconciliationWork) return;
+    videoReconciliationWork = import('../src/lib/video/reconcile-delivery')
+      .then(async module => { await module.reconcileVideoDeliveryBatch(new Date(), shouldStop); })
+      .catch(() => console.warn('[video-delivery-reconcile] background pass deferred'))
+      .finally(() => { videoReconciliationWork = null; });
+  }, 60_000);
   const runWorks = () => {
     if (stopping || isImageStudioDraining() || worksWork) return;
     const shouldStop = () => stopping || isImageStudioDraining();
@@ -108,7 +117,9 @@ async function main() {
     clearInterval(worksTimer);
     await worksWork;
     clearInterval(retryTimer);
+    clearInterval(reconciliationTimer);
     await retryWork;
+    await videoReconciliationWork;
     clearInterval(readinessTimer);
     await readinessWork;
     if (pricingCapability) await revokePricingWorkerCapability(prisma, pricingCapability);

@@ -12,7 +12,7 @@ import { classifySynchronousRows, renderRoute, renderShadowUnit, renderRetainedS
 import { checkMissingVideoOriginals, checkSeamlessWatch } from './seamless-watchdog.mjs';
 import { packageSeamlessCandidates } from './package-candidates.mjs';
 import { privateDataBytes, verifyShadowStart } from './seamless-shadow-start.mjs';
-import { assertSeamlessCompatible, CUSTOMER_API_MIGRATION, IMAGE_API_MIGRATION, digest } from './seamless-policy.mjs';
+import { assertSeamlessCompatible, CUSTOMER_API_MIGRATION, IMAGE_API_MIGRATION, VIDEO_CLOSURE_CONTRACT_FILES, digest } from './seamless-policy.mjs';
 import bridges from './seamless-bridges.mjs';
 const checks = [], check = (name, fn) => { fn(); checks.push(name); };
 check('private policy data retains app ownership and mode0600; group-readable copies and foreign owners are refused', () => {
@@ -298,6 +298,17 @@ check('malformed admission refuses drain', () => assert.throws(() => classifySyn
     assert.throws(() => assertSeamlessCompatible(previous, added, guard, read, { ...reviewed, [file]: { previous: null, current: 'wrong-route' } }));
   });
   check('schema and persisted contract mismatch retain current site', () => assert.throws(() => assertSeamlessCompatible(previous, { ...next, sourceFiles: { ...next.sourceFiles, 'prisma/schema.prisma': 'new' } }, guard, read, bridges)));
+  check('video closure cannot activate with an unsafe recovery writer', () => {
+    const files = Object.fromEntries(VIDEO_CLOSURE_CONTRACT_FILES.map(name => [name, 'video-closure']));
+    const main = { ...next, sourceFiles: { ...next.sourceFiles, ...files } };
+    const compatible = { ...guard, source: 'video-guard', sourceFiles: main.sourceFiles };
+    const reviewed = { ...bridges, ...Object.fromEntries(Object.keys(files).map(name => [name, { previous: null, current: files[name] }])) };
+    assert.throws(() => assertSeamlessCompatible(previous, main, guard, read, reviewed), /work operation sealing/);
+    const oldSubmissionWriter = 'src/lib/generation-retry/video-reconciliation.ts';
+    const unsafe = { ...compatible, sourceFiles: { ...compatible.sourceFiles, [oldSubmissionWriter]: 'old-autorefund' } };
+    assert.throws(() => assertSeamlessCompatible(previous, main, unsafe, read, reviewed, unsafe), /work operation sealing/);
+    assert.equal(assertSeamlessCompatible(previous, main, compatible, read, reviewed, compatible).sameSchema, true);
+  });
   check('staged customer API schema requires exact reviewed bytes and a matching new guard', () => {
     const schemaFile = 'prisma/schema.prisma';
     const main = { ...next, sourceFiles: { ...next.sourceFiles, [schemaFile]: 'expanded', [CUSTOMER_API_MIGRATION]: 'additive' } };

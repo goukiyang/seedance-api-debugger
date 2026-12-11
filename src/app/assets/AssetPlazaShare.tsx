@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useState } from 'react';
 import type { AssetWorkShare } from '@/app/api/assets/library/share/route';
-import { pendingWorkOperations, queryWorkOperation, WorksClientError, worksMutate, worksRead, type PendingWorkOperation } from '@/lib/works/client';
+import { endWorkOperation, pendingWorkOperations, queryWorkOperation, WorksClientError, worksMutate, worksRead, type PendingWorkOperation } from '@/lib/works/client';
 import { notifyWorkWithdrawal } from '@/components/works/work-withdrawal';
 import styles from './assets.module.css';
 
@@ -25,6 +25,12 @@ export async function saveAssetPlazaShare(viewerId: string, share: AssetWorkShar
 
 export async function confirmAssetPlazaShare(viewerId: string, pending: PendingWorkOperation) {
   notifyWorkWithdrawal(viewerId, await queryWorkOperation(viewerId, pending));
+}
+
+export async function endAssetPlazaShare(viewerId: string, pending: PendingWorkOperation) {
+  const operation = await endWorkOperation(viewerId, pending);
+  if (operation.state === 'committed') notifyWorkWithdrawal(viewerId, operation.result);
+  return operation.state;
 }
 
 const audienceLabel = { team: '全体同事可预览', project: '项目组可预览' };
@@ -55,13 +61,18 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
   const operationKey = share ? `work:${share.workId}` : '';
   const pending = operationKey ? pendingWorkOperations(viewerId).find(item => item.key === operationKey) : undefined;
 
-  async function save(next?: boolean) {
+  async function save(next?: boolean, end = false) {
     if (busy) return;
     setBusy(true);
     setMessage('');
     try {
       if (pending) {
-        await confirmAssetPlazaShare(viewerId, pending);
+        if (end) {
+          const resolution = await endAssetPlazaShare(viewerId, pending);
+          setMessage(resolution === 'ended' ? '原操作已结束' : '原操作已保存');
+        } else {
+          await confirmAssetPlazaShare(viewerId, pending);
+        }
       } else if (share && next !== undefined) {
         if (next && !share.enableAudience) return;
         const result = await saveAssetPlazaShare(viewerId, share, next);
@@ -70,8 +81,12 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
       setStatus(null);
       setStatus(await readShare());
     } catch (error) {
-      setMessage(error instanceof WorksClientError ? error.message : '分享状态读取失败，请重试');
-      if (error instanceof WorksClientError && ['WORKS_VERSION_CHANGED', 'WORKS_AUDIENCE_CEILING'].includes(error.code)) {
+      setMessage(error instanceof WorksClientError ? error.message
+        : end ? '结束操作尚未确认，请核对原操作' : '分享状态读取失败，请重试');
+      if (error instanceof WorksClientError && error.code === 'WORK_OPERATION_ENDED') {
+        setStatus(null);
+        try { setStatus(await readShare()); } catch { setMessage('原操作已结束，分享状态读取失败'); }
+      } else if (error instanceof WorksClientError && ['WORKS_VERSION_CHANGED', 'WORKS_AUDIENCE_CEILING'].includes(error.code)) {
         setStatus(null);
       }
     } finally {
@@ -108,6 +123,7 @@ export default function AssetPlazaShare({ viewerId, itemId }: { viewerId: string
         : [message, description].filter(Boolean).join('，')}</small>
       {!share.sharedAudience && share.canWithdraw && !pending && <button type="button" onClick={() => void save(false)} disabled={busy}>关闭分享</button>}
       {pending && <button type="button" onClick={() => void save()} disabled={busy}>核对结果</button>}
+      {pending && <button type="button" onClick={() => void save(undefined, true)} disabled={busy}>结束本次操作</button>}
     </span>
   );
 }

@@ -75,6 +75,7 @@ export type FinalizeVideoTaskOptions = {
   generateThumbnail?: boolean;
   cacheTimeoutMs?: number;
   createdBy?: string | null;
+  delivery?: { source: string; priority: number };
 };
 
 export type FinalizeVideoTaskResult = {
@@ -417,9 +418,10 @@ async function cacheAndMaybeThumbnail(
   let taskForThumbnail = task;
 
   if (task.source_type === 'customer_api') {
-    if (options.cacheOnSuccess && task.local_status === 'succeeded' && task.result_video_url && !task.local_video_path?.startsWith('api-private://')) {
-      await enqueueVideoDeliveryJob(task.id, { priority: 5, payload: { source: 'customer_api_finalizer' } });
-    }
+    return { cacheResult, thumbnailResult, publicDeliveryResult };
+  }
+  if (['pending', 'running'].includes(task.delivery_status || '')
+    && await prisma.videoDeliveryJob.findUnique({ where: { task_id: task.id }, select: { id: true } })) {
     return { cacheResult, thumbnailResult, publicDeliveryResult };
   }
 
@@ -631,6 +633,10 @@ export async function finalizeVideoTaskStatus(
   if (['retry_wait', 'retry_submitting'].includes(task.local_status)) {
     return { task, statusRefreshed: false, terminal: false, skippedReason: 'safe_retry_background_owned' };
   }
+  if (!forceProviderRefresh && task.local_status === 'succeeded' && task.delivery_status
+    && await prisma.videoDeliveryJob.findUnique({ where: { task_id: taskId }, select: { id: true } })) {
+    return { task, statusRefreshed: false, terminal: true, skippedReason: 'durable_video_delivery_owned' };
+  }
 
   if (!task.provider_task_id) {
     return {
@@ -656,6 +662,9 @@ export async function finalizeVideoTaskStatus(
 
   try {
     const statusResult = await getProviderTaskStatus(task, options.providerSignal ? { signal: options.providerSignal } : {});
+    if (isTerminalLocalStatus(task.local_status) && statusResult.local_status !== task.local_status) {
+      return { task, statusRefreshed: false, terminal: true, skippedReason: 'terminal_status_preserved' };
+    }
     const extensionRatioFailure = isFailedSeedanceVideoExtensionRatioTask({
       provider: task.provider, local_status: statusResult.local_status,
     }, statusResult.raw);
@@ -665,10 +674,6 @@ export async function finalizeVideoTaskStatus(
       if (await handleVideoRetryFailure(task, failure)) {
         return { task: await prisma.videoTask.findUnique({ where: { id: task.id } }), statusRefreshed: true, terminal: false };
       }
-    }
-    if ((task.provider === 'volcengine_ark' || retry) && isTerminalLocalStatus(task.local_status)
-      && statusResult.local_status !== task.local_status) {
-      return { task, statusRefreshed: false, terminal: true, skippedReason: 'terminal_status_preserved' };
     }
     // Success is only charged for a result we can still fetch: a provider "succeeded" whose file has already expired
     // (late recovery, long outage) becomes a refunded failure instead of a charge for nothing.
@@ -803,6 +808,12 @@ export async function finalizeVideoTaskStatus(
     // Callback, polling, localization and the sweeper can all arrive at once.
     const changed = await prisma.$transaction(async tx => {
       const result = await tx.videoTask.updateMany({ where: { id: taskId, local_status: task.local_status, provider_task_id: task.provider_task_id, updated_at: task.updated_at }, data: updateData });
+      if (result.count && statusResult.local_status === 'succeeded') {
+        await enqueueVideoDeliveryJob(taskId, {
+          priority: options.delivery?.priority ?? (task.source_type === 'customer_api' ? 5 : 0),
+          fromReconciliation: true, payload: { source: options.delivery?.source || 'provider_success' },
+        }, tx);
+      }
       if (result.count && isTerminal && !shouldDeferH3Settlement) {
         await settleVideoCreationBatch(tx, taskId);
         if (shouldSettleTerminalCosts(task)) await settleTask(taskId, task.user_id as string, task.frozen_cost ?? 0, statusResult.local_status, tx);
@@ -816,21 +827,22 @@ export async function finalizeVideoTaskStatus(
     if (retry && isTerminal) await finishRetry('video', task.id, statusResult.local_status === 'succeeded' ? 'succeeded' : 'failed');
 
     const createdBy = options.createdBy || task.user_id || task.owner_user_id || null;
-    if (!shouldDeferH3Settlement) {
-      try {
-        await recordOfficialProviderCharge(taskId, createdBy, statusResult);
-      } catch (error) {
-        console.warn('[VideoFinalizer] Provider charge record skipped:', {
-          taskId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+    try {
+      await recordOfficialProviderCharge(taskId, createdBy, statusResult);
+    } catch (error) {
+      console.warn('[VideoFinalizer] Provider charge record skipped:', {
+        taskId,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
 
     const updatedTask = await prisma.videoTask.findUnique({ where: { id: taskId } });
     let cacheResult: LocalVideoCacheResult | undefined;
     let thumbnailResult: EnsureTaskThumbnailResult | undefined;
     if (updatedTask && updatedTask.local_status === 'succeeded') {
+      if (['pending', 'running'].includes(updatedTask.delivery_status || '')) {
+        return { task: updatedTask, statusRefreshed: true, terminal: true };
+      }
       const localResult = await cacheAndMaybeThumbnail(updatedTask, { cacheOnSuccess, generateThumbnail, cacheTimeoutMs });
       cacheResult = localResult.cacheResult;
       thumbnailResult = localResult.thumbnailResult;

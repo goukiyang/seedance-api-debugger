@@ -8,6 +8,7 @@ import { assertCanViewTask } from '@/lib/projects/permissions';
 import { cacheTaskVideoToLocal } from '@/lib/video/local-cache';
 import { enqueueVideoDeliveryJob, videoDeliveryProjection } from '@/lib/video/delivery-queue';
 import { isVideoDeliveryFastPathTask } from '@/lib/video/delivery-policy';
+import { hasVerifiedLocalVideoDelivery } from '@/lib/video/delivery-status';
 import { startTaskLocalization } from '@/lib/video/task-localization-runner';
 import { savedVideoOriginal } from '@/lib/video/saved-original';
 import { VIDEO_SAVE_TOTAL_TIMEOUT_MS } from '@/lib/video/save-lock';
@@ -189,6 +190,11 @@ export async function POST(
         return apiError(error);
       }
     }
+    if (hasVerifiedLocalVideoDelivery(task)) {
+      const original = await savedVideoOriginal(task.local_video_path);
+      if (original) return NextResponse.json({ success: true, stable_download_ready: true,
+        download_url: `/api/video/download/${encodeURIComponent(task.id)}`, ...videoDeliveryProjection(task) });
+    }
     if (task.public_video_url) {
       return NextResponse.json({
         success: true,
@@ -207,6 +213,13 @@ export async function POST(
     }
 
     if (task.provider === 'volcengine_ark') {
+      const durable = await prisma.videoDeliveryJob.findUnique({ where: { task_id: task.id }, select: { status: true } });
+      if (durable?.status === 'pending' || durable?.status === 'running') {
+        return NextResponse.json({ success: false, message: '正在保存已有视频。', ...videoDeliveryProjection(task) }, { status: 202 });
+      }
+      if (durable) {
+        return NextResponse.json({ success: false, message: '原片交付需核对，请联系管理员。', ...videoDeliveryProjection(task) }, { status: 409 });
+      }
       await prisma.videoTask.updateMany({
         where: { id: task.id, OR: [{ delivery_status: null }, { delivery_status: { not: 'running' } }] },
         data: { delivery_status: 'pending', delivery_started_at: null, delivery_error: null },
