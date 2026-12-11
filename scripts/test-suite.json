@@ -3,6 +3,8 @@
   "tests": [
     "scripts/reference-image-signed-delivery-engineering.ts",
     "scripts/video-confirmation-engineering.ts",
+    "scripts/video-delivery-reconcile-engineering.ts",
+    "scripts/works-operation-end-engineering.ts",
     "scripts/video-result-file-engineering.ts",
     "scripts/video-delivery-timers-engineering.mjs",
     "scripts/aimediakit-enhance-video-smoke.ts",

@@ -6,6 +6,7 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { AdminVideoSubmissionResolution } from '@/components/AdminVideoSubmissionResolution';
 
 type Item = { id: string; provider: string; local_status: string; error_code: string | null; created_at: string; frozen_cost: number | null;
+  error_message: string | null; delivery_error: string | null; delivery_status: string | null;
   user: { name: string; username: string } | null; video_delivery_jobs: Array<{ id: string; status: string; attempts: number; max_attempts: number }> };
 export default function VideoAttentionClient() {
   const [items, setItems] = useState<Item[]>([]);
@@ -42,10 +43,12 @@ export default function VideoAttentionClient() {
     {items.map(item => {
       const exhausted = item.video_delivery_jobs[0]?.status === 'failed' && item.video_delivery_jobs[0].attempts >= item.video_delivery_jobs[0].max_attempts;
       const unknown = item.local_status === 'submission_unknown' || item.error_code === 'IP_SUBMISSION_UNCONFIRMED';
+      const ended = item.error_code === 'VIDEO_SUBMISSION_ENDED';
       return <section className="card" key={item.id} style={{ marginTop: 16, padding: 16 }}>
-        <h2>{unknown ? '提交结果待确认' : '交付重试已耗尽'}</h2>
+        <h2>{ended ? '已结束后收到服务商回执' : item.error_code === 'VIDEO_SUBMISSION_NEEDS_REVIEW' ? '提交待人工核对' : unknown ? '提交结果待确认' : '交付异常待人工'}</h2>
         <p>{item.user?.name || item.user?.username || '原账号'} · {item.provider} · <RelativeTime value={item.created_at} /></p>
-        <p><Link href={`/tasks/${item.id}`}>{item.id}</Link>{unknown && ` · 预留 ${item.frozen_cost || 0} 点`}</p>
+        <p><Link href={`/tasks/${item.id}`}>{item.id}</Link> · <strong>冻结 {item.frozen_cost ?? 0} 点</strong></p>
+        <p>{unknown || ended ? item.error_message || '等待可核验的服务商原回执' : item.delivery_error || '交付保存已用完重试次数'}</p>
         {unknown && <AdminVideoSubmissionResolution taskId={item.id} refresh={() => void load()} />}
         {exhausted && <button className="btn btn-primary" disabled={busy === item.id} onClick={() => void retry(item)}>{busy === item.id ? '正在重新交付…' : '重新交付原视频'}</button>}
       </section>;

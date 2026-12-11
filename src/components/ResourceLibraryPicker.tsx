@@ -31,7 +31,7 @@ export type PickerFocusIntent = { id: string; scopeKey: string; revision: number
 export interface ResourceLibraryPickerProps {
   open: boolean;
   imageOnly?: boolean;
-  target?: 'image-studio' | 'workspace' | 'assets';
+  target?: 'image-studio' | 'workspace' | 'assets' | 'video-task-filter';
   title?: string;
   confirmLabel?: string;
   purpose?: string;
@@ -50,7 +50,7 @@ export interface ResourceLibraryPickerProps {
   portalContainer?: Element | null;
   onClose: () => void;
   renderImagePreview?: (props: { src: string; alt: string; onClose: () => void }) => ReactNode;
-  onUploadFile: (file: File, onProgress?: UploadProgressHandler) => Promise<string | UploadedAssetPayload>;
+  onUploadFile?: (file: File, onProgress?: UploadProgressHandler) => Promise<string | UploadedAssetPayload>;
   onConfirm: (ids: string[], assets?: UploadedAssetSelection[]) => Promise<UploadedImagePickerConfirmResult>;
   onConfirmSelection?: (items: PickerItem[]) => Promise<UploadedImagePickerConfirmResult>;
   onUploadedAssetsConfirmed?: (assets: UploadedAssetPayload[]) => void;
@@ -134,6 +134,7 @@ function rememberTemplateChoice(prefsKey: string, templateId: string, value: 'te
 }
 export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'image-studio' : 'assets', title = '添加参考素材', confirmLabel = '添加到参考区', purpose = 'reference', contextKey, focusIntent, onFocusIntentConsumed, initialSource = 'all', contextTemplateId, maxSelection, typeLimits, acceptedTypes, currentCount, currentAssetIds, currentReferenceImageIds = [], portalContainer, onClose, renderImagePreview, onUploadFile, onConfirm, onConfirmSelection, onUploadedAssetsConfirmed, avatarTarget, onAvatarApplied, onAvatarConfirm }: ResourceLibraryPickerProps) {
   const { user, loadingUser, hasLoadedUser, userLoadError, sessionChanged, refreshUser } = useAppSession();
+  const referenceFilter = target === 'video-task-filter';
   const pickerId = useId();
   const { confirm: askConfirm, productDialog } = useProductDialog();
   const [removedInSession, setRemovedInSession] = useState(false);
@@ -182,7 +183,7 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
     catch(e){windowRef.close();setError(e instanceof Error?e.message:'人物工具打开失败');}
     finally{locked.current=false;setBusy(false);}
   };
-  const typesKey = (imageOnly ? ['image'] : acceptedTypes || ['image', 'video', 'audio']).join(',');
+  const typesKey = (imageOnly || referenceFilter ? ['image'] : acceptedTypes || ['image', 'video', 'audio']).join(',');
   const types = useMemo(() => typesKey.split(',') as AssetType[], [typesKey]);
   const sessionReady = Boolean(hasLoadedUser && !loadingUser && !userLoadError && !sessionChanged && !isClientSessionBlocked() && user);
   const prefsKey = user ? `sd2:resource-picker:v1:${user.id}:${target}:${purpose}` : '';
@@ -250,7 +251,7 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
     if (importOwner.current !== recentKey) { imports.current.clear(); uploadReceipts.current.clear(); importOwner.current = recentKey; }
     const raw = stored<Partial<Preferences>>(prefsKey, {}), next = { ...defaults, source: initialSource as string };
     if (['library', 'favorites', 'recent'].includes(raw.view || '')) next.view = raw.view!;
-    if (scopes.some(([s]) => s === raw.scope)) next.scope = raw.scope!;
+    if (!referenceFilter && scopes.some(([s]) => s === raw.scope)) next.scope = raw.scope!;
     if (['all', 'uploaded', 'generated', 'other', 'template-image', 'random-person', 'other-generated', 'multiview-output', 'unknown', 'video-generated'].includes(raw.source || '')) next.source = raw.source!;
     if (raw.type === 'all' || types.includes(raw.type as AssetType)) next.type = raw.type!;
     if (typeof raw.query === 'string') next.query = raw.query.slice(0, 160);
@@ -275,7 +276,7 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
     initializedKey.current = ownerKey;
     setReady(true);
     return () => { sequence.current++; session.current++; };
-  }, [open, prefsKey, ready, recentKey, sessionOwner, sessionReady, types, typesKey, user?.id, initialSource, positionScope, templateContextId]);
+  }, [open, prefsKey, ready, recentKey, sessionOwner, sessionReady, types, typesKey, user?.id, initialSource, positionScope, referenceFilter, templateContextId]);
   useEffect(() => {
     if (!open || !ready) return;
     const viewport = window.visualViewport;
@@ -514,7 +515,7 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
   const resetFilterPreferences = () => ({ ...defaults, filtersOpen: prefs.filtersOpen, selectionOpen: prefs.selectionOpen });
   const showAllGenerated = () => refreshDirectory({ ...resetFilterPreferences(), source: 'generated' });
   const upload = async (files: File[]) => {
-    if (!sessionReady || locked.current || !files.length) return;
+    if (referenceFilter || !onUploadFile || !sessionReady || locked.current || !files.length) return;
     if (files.some(file => !types.includes(file.type.split('/')[0] as AssetType))) { setError(`请选择${types.map(t => labels[t]).join('、')}文件`); return; }
     locked.current = true; setBusy(true); setError(''); setNotice(''); const token = session.current;
     const operationRevision = ++browseRevision.current; sequence.current++; readingMore.current = false; restoring.current = false; setNavigation(null);
@@ -585,7 +586,7 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
     const confirmationSession = session.current;
     try {
       const validated: PickerItem[] = [];
-      for (const scope of scopes.map(([s]) => s)) {
+      for (const scope of referenceFilter ? ['mine'] : scopes.map(([s]) => s)) {
         const params = new URLSearchParams({ target, scope, types: typesKey, keys: selected.map(i => i.referenceImageId ? `reference_image:${i.referenceImageId}` : i.key).join(',') });
         for (let p = 1; ; p++) {
           params.set('page', String(p)); const response = await fetch(`/api/assets/picker?${params}`, { cache: 'no-store' });
@@ -594,6 +595,16 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
         }
       }
       const ordered = selected.map(i => validated.find(v => v.identity === i.identity && (!i.referenceImageId || v.referenceImageId === i.referenceImageId)));
+      if (referenceFilter) {
+        if (!active.current || confirmationSession !== session.current) return;
+        if (ordered.some(item => !item)) throw new Error('部分参考图已不可访问，请重新选择');
+        const confirmed = ordered.filter((item): item is PickerItem => Boolean(item));
+        const result = onConfirmSelection ? await onConfirmSelection(confirmed) : await onConfirm(confirmed.map(item => item.key), confirmed);
+        const message = failure(result);
+        if (message) throw new Error(message);
+        if (active.current && confirmationSession === session.current) onClose();
+        return;
+      }
       if (ordered.some(i => !i)) {
         const missing = selected.filter((_, index) => !ordered[index]);
         const lookup = await fetch(`/api/assets/library/removal?identities=${encodeURIComponent(missing.map(item => item.identity).join(','))}`, { cache: 'no-store' });
@@ -630,6 +641,7 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
         const blob = await response.blob();
         if (!blob.size || !blob.type.startsWith(`${item.type}/`)) throw new Error('原素材文件不可用，请重试');
         if (!active.current || confirmationSession !== session.current) return;
+        if (!onUploadFile) throw new Error('此入口不支持导入素材');
         const result = await onUploadFile(new File([blob], item.fileName, { type: blob.type }), p => setProgress(p));
         const id = typeof result === 'string' ? result : result.id;
         if (!id) throw new Error('素材导入结果缺少编号');
@@ -685,7 +697,7 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
   }
   const scopedAlbums = albums.filter(a => a.scope === prefs.scope), projects = Array.from(new Map(scopedAlbums.flatMap(a => a.project ? [[a.project.id, a.project] as const] : [])).values());
   const selectedCounts = { image: selected.filter(i => i.type === 'image').length, video: selected.filter(i => i.type === 'video').length, audio: selected.filter(i => i.type === 'audio').length };
-  const availableScopes = scopes.filter(([s]) => s === 'mine' || albums.some(a => a.scope === s));
+  const availableScopes = scopes.filter(([s]) => s === 'mine' || !referenceFilter && albums.some(a => a.scope === s));
   const generatedLabel = '生成的';
   const generatedViewNotice = prefs.source === 'generated' && prefs.view !== 'library'
     ? prefs.view === 'favorites' ? '当前仅显示我喜欢的生成素材' : '当前仅显示本账号在本浏览器最近用过的生成素材' : '';
@@ -791,10 +803,10 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
             <div className={styles.cover} data-reaction-surface>
             <PickerThumbnailSelection item={item} busy={busy} inUse={inUse} order={order} state={thumbnailState}
               onStateChange={setThumbnailStatus} onToggle={() => toggle(item)} onRetry={retryThumbnail} />
-            {item.canRemoveFromLibrary && <button type="button" className={styles.removeButton} title="从我的素材库删除" aria-label={`从我的素材库删除：${selectionName(item)}`} disabled={busy} onClick={() => void removeItem(item)}><Trash2 size={17} /></button>}
+            {!referenceFilter && item.canRemoveFromLibrary && <button type="button" className={styles.removeButton} title="从我的素材库删除" aria-label={`从我的素材库删除：${selectionName(item)}`} disabled={busy} onClick={() => void removeItem(item)}><Trash2 size={17} /></button>}
             <button type="button" className={styles.preview} title={item.type === 'image' ? '放大图片' : `播放${labels[item.type]}`} aria-label={`${item.type === 'image' ? '放大' : '播放'}${item.fileName}`} onClick={() => setPreview(item)}>{item.type === 'image' ? <ZoomIn size={17} /> : <Play size={20} fill="currentColor" />}</button>
             {item.type !== 'image' && <span className={styles.duration}>{item.duration != null ? durationText(item.duration) : '时长未知'}</span>}
-            <span className={styles.cardReactions}><ContentReactions contentKey={item.key} favoriteOnly imageSharing={false} onChange={() => { if (prefs.view === 'favorites') setEpoch(v => v + 1); }} /></span>
+            {!referenceFilter && <span className={styles.cardReactions}><ContentReactions contentKey={item.key} favoriteOnly imageSharing={false} onChange={() => { if (prefs.view === 'favorites') setEpoch(v => v + 1); }} /></span>}
             </div>
             <div className={styles.meta}><strong title={selectionName(item)}>{selectionName(item)}</strong>{item.unavailableReason && <small className={styles.compatibility}>{item.unavailableReason}</small>}
               <small>{item.generationOrigin?.label || (item.source === 'uploaded' ? '上传的' : '其他素材')}</small>
@@ -814,11 +826,11 @@ export function ResourceLibraryPicker({ open, imageOnly, target = imageOnly ? 'i
           </nav></div>
         </div>
       </section></div>
-      <footer className={styles.footer}><button type="button" className={styles.uploadAction} disabled={busy || maxSelection === 0} onClick={() => input.current?.click()}><Upload size={18} /><span>上传素材</span></button><div className={styles.count}><strong>已选 {selected.length} 项</strong><small>{selectionDetails}</small></div>
+      <footer className={styles.footer}>{!referenceFilter && <button type="button" className={styles.uploadAction} disabled={busy || maxSelection === 0} onClick={() => input.current?.click()}><Upload size={18} /><span>上传素材</span></button>}<div className={styles.count}><strong>已选 {selected.length} 项</strong><small>{selectionDetails}</small></div>
         {types.some(type => typeLimits?.[type] !== undefined) && <small className={styles.mobileLimits}>{types.filter(type => typeLimits?.[type] !== undefined).map(type => `${labels[type]} ${selectedCounts[type]}/${typeLimits![type]}`).join(' · ')}</small>}
         <button type="button" className={styles.selectionToggle} aria-expanded={prefs.selectionOpen} aria-controls={`${pickerId}-selection`} onClick={() => setPrefs(p => ({ ...p, selectionOpen: !p.selectionOpen }))}><span>已选 {selected.length}</span><ChevronDown size={16} /></button>
         <div id={`${pickerId}-selection`} className={`${styles.selectionPanel} ${prefs.selectionOpen ? styles.selectionPanelOpen : ''}`}><small className={styles.selectionDetails}>{selectionDetails}</small><div className={styles.selection}>{selected.map((item, index) => <div key={item.identity} className={styles.selectedThumb} title={item.fileName}><Thumbnail item={item} /><span>{index + 1}</span><button type="button" disabled={busy} aria-label={`移除${item.fileName}`} onClick={() => toggle(item)}><X size={13} /></button></div>)}</div></div>
-        <div className={`${styles.footerActions} exp-dialog-actions`}><button type="button" className={styles.cancelAction} disabled={busy} onClick={close}>取消</button><button type="button" className={styles.primary} disabled={busy || !selected.length || !!canSelect(selected)} onClick={() => void confirm()}>{busy && !uploadLabel ? '正在添加' : `${confirmLabel}${selected.length ? `（${selected.length}）` : ''}`}</button></div>
+        <div className={`${styles.footerActions} exp-dialog-actions`}><button type="button" className={styles.cancelAction} disabled={busy} onClick={close}>取消</button><button type="button" className={styles.primary} disabled={busy || !selected.length || !!canSelect(selected)} onClick={() => void confirm()}>{busy && !uploadLabel ? referenceFilter ? '正在核对' : '正在添加' : `${confirmLabel}${selected.length ? `（${selected.length}）` : ''}`}</button></div>
       </footer>
     </div>
     {preview && (preview.type === 'image' ? renderImagePreview ? renderImagePreview({ src: preview.previewUrl || preview.originalUrl, alt: selectionName(preview), onClose: () => setPreview(null) }) : <ZoomableImagePreview contentKey={preview.key} src={preview.previewUrl || preview.originalUrl} thumbnailSrc={preview.thumbnailUrl || undefined} alt={selectionName(preview)} fileName={preview.fileName} safeDetails={{ width: preview.width || undefined, height: preview.height || undefined, fileSize: preview.fileSize ?? undefined }} onClose={() => setPreview(null)} /> : <MediaPreview contentKey={preview.key} src={preview.previewUrl || preview.originalUrl} type={preview.type} title={preview.fileName} poster={preview.thumbnailUrl || undefined} onClose={() => setPreview(null)} />)}

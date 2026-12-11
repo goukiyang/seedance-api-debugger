@@ -26,9 +26,10 @@ export async function readPickerDirectory(db: Prisma.TransactionClient, session:
   const batchAssetIds = batch?.keys.filter(key => key.startsWith('asset:')).map(key => key.slice(6)) || [];
   const batchReferenceIds = batch?.keys.filter(key => key.startsWith('reference_image:')).map(key => key.slice('reference_image:'.length)) || [];
   const batchVideoIds = batch?.keys.filter(key => key.startsWith('video_task:')).map(key => key.slice('video_task:'.length)) || [];
+  const ownReferenceFilter = p.get('target') === 'video-task-filter';
   const scope = ['mine', 'project', 'shared', 'public'].includes(p.get('scope') || '') ? p.get('scope')! : 'mine';
   const imageStudio = p.get('target') === 'image-studio', album = p.get('album'), project = p.get('project'), keyword = (p.get('q') || '').trim().slice(0, 160);
-  const types = imageStudio ? ['image'] : (p.get('types') || 'image,video,audio').split(',').filter(type => ['image', 'video', 'audio'].includes(type));
+  const types = imageStudio || ownReferenceFilter ? ['image'] : (p.get('types') || 'image,video,audio').split(',').filter(type => ['image', 'video', 'audio'].includes(type));
   const typeCondition = (column: Prisma.Sql) => types.length ? Prisma.sql`${column} IN (${Prisma.join(types)})` : Prisma.sql`0 = 1`;
   const referenceVisible = Prisma.sql`${access.visibility.visible(Prisma.sql`r."url"`)} AND (a."id" IS NULL OR ${access.visibility.visible(Prisma.sql`a."original_url"`)})`;
   const revisionQuery = new URLSearchParams(p); for (const field of ['page', 'after', 'directory_revision']) revisionQuery.delete(field);
@@ -47,6 +48,8 @@ export async function readPickerDirectory(db: Prisma.TransactionClient, session:
         a."file_name", a."type", a."metadata_json", albums."name" AS album_name
       FROM "ReferenceImage" r JOIN usable_albums albums ON albums."id" = r."album_id" LEFT JOIN "Asset" a ON a."id" = r."asset_id"
       WHERE r."status" = 'active' AND ${referenceVisible}
+        AND (${ownReferenceFilter ? Prisma.sql`r."owner_user_id" = ${user.id} AND
+          (r."asset_id" IS NULL OR a."owner_id" = ${user.id} AND ${materialAssetSql(Prisma.sql`a."metadata_json"`, Prisma.sql`a."id"`, legacyIds)})` : Prisma.sql`1 = 1`})
         AND (${batch ? Prisma.sql`${catalogIdsSql(Prisma.sql`r."asset_id"`, batchAssetIds)} OR r."asset_id" IS NULL AND ${catalogIdsSql(Prisma.sql`r."id"`, batchReferenceIds)}` : Prisma.sql`1 = 1`})
         AND (EXISTS (SELECT 1 FROM permitted_albums permitted WHERE permitted."id" = r."album_id")
           OR ${ownFiles ? Prisma.sql`r."owner_user_id" = ${user.id} AND r."asset_id" IS NULL` : Prisma.sql`0 = 1`})

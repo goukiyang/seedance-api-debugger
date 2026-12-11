@@ -9,7 +9,7 @@ import { getAlbumAccess, assertCanViewReferenceImage, canDownloadOriginal } from
 import { studioHiddenAssetUrls, studioVisibleReferenceWhere } from '@/lib/image-studio/protected-assets';
 import { sameOriginPublicUrlForSiteUpload } from '@/lib/assets/site-url';
 import type { PickerAlbum, PickerItem, PickerScope, PickerTemplate } from '@/lib/assets/picker-types';
-import { isImageShareAlbum, templateFilterId } from '@/lib/assets/picker-types';
+import { isImageShareAlbum, ownReferencePickerParams, templateFilterId } from '@/lib/assets/picker-types';
 import { comparisonOriginalVersion } from '@/lib/media/image-comparison-version';
 import { removedLibraryResources } from '@/lib/assets/library-removal';
 import { generationOrigins } from '@/lib/assets/generation-origin';
@@ -39,6 +39,13 @@ export async function GET(request: NextRequest) {
     let user = await getSession();
     if (!user) return NextResponse.json({ error: '未登录' }, { status: 401 });
     let p = request.nextUrl.searchParams;
+    const ownReferenceFilter = p.get('target') === ownReferencePickerParams.target;
+    if (ownReferenceFilter) {
+      p = new URLSearchParams(p);
+      p.set('scope', ownReferencePickerParams.scope);
+      p.set('types', ownReferencePickerParams.types);
+      p.set('protocol', 'catalog-paged-v2');
+    }
     const observed = observeOperation('assets.picker');
     let exactKeys = p.has('keys') ? Array.from(new Set(p.getAll('keys').flatMap(value => value.split(',')))).filter(Boolean) : null;
     if (exactKeys && (exactKeys.length > 80 || exactKeys.some(key => !/^(asset|reference_image|video_task):[a-zA-Z0-9_-]{1,100}$/.test(key)))) {
@@ -49,6 +56,9 @@ export async function GET(request: NextRequest) {
       try { directory = await readPickerDirectory(prisma, user, p, exactKeys); }
       catch (error) { if (!(error instanceof CatalogSqlCompatibilityError)) throw error; }
     }
+    if (ownReferenceFilter && !directory) {
+      return NextResponse.json({ error: '本人参考图目录暂不可用，请重试' }, { status: 503 });
+    }
     if (directory) {
       user = directory.user; exactKeys = directory.keys;
       p = new URLSearchParams(p); for (const field of ['q', 'source', 'template', 'view', 'after']) p.delete(field);
@@ -57,7 +67,7 @@ export async function GET(request: NextRequest) {
     const exactIds = (kind: string) => exactKeys?.filter(key => key.startsWith(`${kind}:`)).map(key => key.slice(kind.length + 1));
     const scope: PickerScope = scopes.includes(p.get('scope') as PickerScope) ? p.get('scope') as PickerScope : 'mine';
     const imageStudio = p.get('target') === 'image-studio';
-    const assetOnly = p.get('target') !== 'workspace';
+    const assetOnly = p.get('target') !== 'workspace' && !ownReferenceFilter;
     const q = (p.get('q') || '').trim().slice(0, 160);
     const types = (p.get('types') || 'image,video,audio').split(',').filter(t => ['image', 'video', 'audio'].includes(t));
     const requestedPage = Number(p.get('page'));

@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
 import { workAccessSql } from './access';
+import { endedWorkOperation } from './operations';
 import { audienceRank, projectAudienceMaximum } from './visibility';
 import { requireCanonicalWorksAudienceWriter } from './rollout.server';
 import { WorkError, type WorkShareAudience } from './types';
@@ -31,6 +32,7 @@ export async function mutateProjectWorkAudience(user: SessionUser, body: {
     if (!actor || actor.status !== 'active' || actor.account_type !== 'internal' || actor.expires_at && actor.expires_at <= new Date()) throw new WorkError('当前账号不能修改项目范围', 403, 'WORKS_PROJECT_FORBIDDEN');
     const receipt = await db.workOperation.findUnique({ where: { owner_id_request_id: { owner_id: user.id, request_id: requestId } } });
     if (receipt) {
+      if (endedWorkOperation(requestId, receipt.fingerprint)) throw new WorkError('此原操作已结束', 409, 'WORK_OPERATION_ENDED');
       if (receipt.fingerprint !== fingerprint) throw new WorkError('原操作编号已用于不同内容，请核对原回执', 409, 'WORKS_OPERATION_CONFLICT');
       return { ...JSON.parse(receipt.result_json), operation: projectAudienceReceipt(requestId, receipt.result_json) };
     }

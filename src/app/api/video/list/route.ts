@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth/session';
@@ -8,7 +9,11 @@ import { getTaskWhereForUser } from '@/lib/projects/permissions';
 import { assertCanViewVideoCard } from '@/lib/video-cards/permissions';
 import { taskThumbnailProjection } from '@/lib/video/task-thumbnail-projection';
 import { visibleProviderErrorMessage } from '@/lib/provider/error-message';
-import { projectSelectedMultiviewTask, type TaskProtectionSource } from '@/lib/video/multiview-task-privacy';
+import { ordinaryVideoTaskWhere, projectSelectedMultiviewTask, type TaskProtectionSource } from '@/lib/video/multiview-task-privacy';
+
+import { CatalogSqlCompatibilityError } from '@/lib/assets/catalog-visibility-sql';
+import { StudioSharingError } from '@/lib/image-studio/shared-contract';
+import { canFilterByReferenceImages, readRecentTaskFilter, readRecentTaskFilterPage, recentTaskOrder } from '@/lib/video/recent-task-filters';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +42,15 @@ function serializeTaskListItem<T extends {
   });
 }
 
-export async function GET(request: NextRequest) {
+export function GET(request: NextRequest) {
+  return listRecentTasks(request, false);
+}
+
+export function POST(request: NextRequest) {
+  return listRecentTasks(request, true);
+}
+
+async function listRecentTasks(request: NextRequest, filtered: boolean) {
   try {
     const user = await getSession();
     if (!user) {
@@ -61,7 +74,7 @@ export async function GET(request: NextRequest) {
       includeDeleted,
     });
     if (videoCardId) await assertCanViewVideoCard(user, videoCardId);
-    const where = {
+    const where: { AND: Prisma.VideoTaskWhereInput[] } = {
       AND: [
         baseWhere,
         { provider: { not: VOLCENGINE_IP_VIDEO_PROVIDER } },
@@ -69,12 +82,29 @@ export async function GET(request: NextRequest) {
       ],
     };
 
-    const total = await prisma.videoTask.count({ where });
+    const filter = filtered ? readRecentTaskFilter(await request.json().catch(() => null)) : null;
+    if (filtered && (!filter || !Number.isSafeInteger(skip) || page < 1 || limit < 1 || limit > 100)) {
+      return NextResponse.json({ error: 'INVALID_RECENT_TASK_FILTER', message: '筛选条件或分页参数无效' }, { status: 400 });
+    }
+    if (filter?.mode === 'references' && !await canFilterByReferenceImages(user, filter.keys)) {
+      return NextResponse.json({ error: 'FILTER_REFERENCE_UNAVAILABLE', message: '部分参考图已不可访问，请重新选择' }, { status: 403 });
+    }
+
+    if (filter?.mode === 'prompt') {
+      where.AND.push(ordinaryVideoTaskWhere(), { prompt: { equals: filter.prompt } });
+    }
+    if (filter?.mode === 'references') {
+      where.AND.push(ordinaryVideoTaskWhere(), { reference_image_ids: { not: null } });
+    }
+    const matchedPage = filter && filter.mode !== 'prompt'
+      ? await readRecentTaskFilterPage(where, filter, user.id, skip, limit)
+      : null;
+    const total = matchedPage?.total ?? await prisma.videoTask.count({ where });
 
     const tasks = await prisma.videoTask.findMany({
-      where,
-      orderBy: { created_at: 'desc' },
-      skip,
+      where: matchedPage ? { AND: [where, { id: { in: matchedPage.ids } }] } : where,
+      orderBy: recentTaskOrder,
+      skip: matchedPage ? 0 : skip,
       take: limit,
       select: {
         id: true,
@@ -157,6 +187,10 @@ export async function GET(request: NextRequest) {
         { error: 'Forbidden', message: error.message },
         { status: error.status },
       );
+    }
+    if (error instanceof CatalogSqlCompatibilityError || error instanceof StudioSharingError) {
+      return NextResponse.json({ error: 'FILTER_REFERENCE_UNAVAILABLE', message: '参考图目录暂不可用，请重新选择或重试' },
+        { status: error instanceof StudioSharingError ? error.status : 503 });
     }
     console.error('List tasks error:', error);
     return NextResponse.json(

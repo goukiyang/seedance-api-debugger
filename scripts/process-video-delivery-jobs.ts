@@ -1,6 +1,7 @@
 import { loadEnvConfig } from '@next/env';
 import { processVideoDeliveryQueueBatch } from '../src/lib/video/delivery-worker';
 import { prisma } from '../src/lib/prisma';
+import { reconcileVideoDeliveryBatch } from '../src/lib/video/reconcile-delivery';
 
 loadEnvConfig(process.cwd());
 
@@ -26,6 +27,12 @@ async function main() {
   const workerId = `video-delivery-script-${process.pid}`;
 
   do {
+    try {
+      const reconciled = await reconcileVideoDeliveryBatch();
+      if (reconciled) console.log('[video-delivery-reconcile] batch', reconciled);
+    } catch (error) {
+      console.warn('[video-delivery-reconcile] scan deferred', error instanceof Error ? error.name : 'unknown');
+    }
     const result = await processVideoDeliveryQueueBatch({ workerId, limit });
     console.log('[video-delivery-worker] batch', result);
     if (once) break;

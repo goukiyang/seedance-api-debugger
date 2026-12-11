@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { isVideoSubmissionUnconfirmed, videoPendingStatusLabel } from '../src/components/generate/video-submission-state';
 import { multiviewActionPrivateTaskMarker, multiviewPrivateTaskMarker, projectPrivateMultiviewTask } from '../src/lib/video/multiview-task-privacy';
+import { hasVerifiedLocalVideoDelivery, videoDetailDeliveryPending } from '../src/lib/video/delivery-status';
 
 const file = 'src/app/tasks/[id]/page.tsx';
 const source = process.env.PAGE_REV
@@ -20,8 +21,8 @@ function visit(node: ts.Node) {
 }
 visit(ast);
 const names = ['taskPlaybackUrl', 'taskVideoSource', 'handleCopyUrl', 'handleOpenVideo', 'handleBrowserDownloadVideo'];
-const conditions = ['hasPublicVideo', 'hasLocalVideo', 'hasFallbackVideo', 'hasPlayableVideo',
-  'isPublicVideoPreparing', 'isSlowFallbackVideo', 'hasResultVideo', 'canUseVideoActions',
+const conditions = ['hasPublicVideo', 'hasLocalVideo', 'hasVerifiedLocalOriginal', 'hasFallbackVideo', 'hasPlayableVideo',
+  'isVideoPreparing', 'isSlowFallbackVideo', 'hasResultVideo', 'canUseVideoActions',
   'isSubmissionUnknown', 'isProcessing', 'resultStateTitle', 'resultStorageText'];
 const compile = (text: string) => ts.transpileModule(text, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -32,6 +33,7 @@ async function inspect(task: Record<string, unknown>, actions = false) {
   const context: Record<string, any> = {
     task, URL, Boolean, isEnhanceTask: false, activePageRef: { current: true },
     isVideoSubmissionUnconfirmed, videoPendingStatusLabel,
+    hasVerifiedLocalVideoDelivery, videoDetailDeliveryPending,
     window: { location: { origin: 'https://fixture.invalid', assign: (url: string) => opened.push(url) } },
     navigator: { clipboard: { writeText: async (url: string) => copied.push(url) } },
     document: { body: { appendChild() {} }, createElement: () => ({ href: '', click() { downloads.push(this.href); }, remove() {} }) },
@@ -41,6 +43,9 @@ async function inspect(task: Record<string, unknown>, actions = false) {
   };
   const code = names.map(name => `const ${name} = ${declarations.get(name)};`).join('\n')
     + '\nconst videoSrc = taskVideoSource(task);\n'
+    + `const deliveryPending = videoDetailDeliveryPending(task);
+        const privateApiTask = ${declarations.get('privateApiTask')};
+        const privateApiDeliveryFailed = ${declarations.get('privateApiDeliveryFailed')};\n`
     + `const hasProtectedPlayback = ${declarations.get('hasProtectedPlayback') || 'false'};\n`
     + conditions.map(name => `const ${name} = ${declarations.get(name)};`).join('\n')
     + '\nglobalThis.result = { videoSrc, hasResultVideo, canUseVideoActions, resultStateTitle, resultStorageText };'
@@ -100,6 +105,11 @@ async function main() {
     }
     cases++;
   }
+  const verifiedLocal = await inspect({ id: 'saved', local_status: 'succeeded', delivery_status: 'succeeded',
+    public_video_storage_provider: 'local-original', local_video_path: '/videos/saved.mp4' }, true);
+  assert.equal(verifiedLocal.resultStorageText, '原片可取件');
+  assert.deepEqual(verifiedLocal.downloads, ['/api/video/download/saved']);
+  cases++;
   console.log(JSON.stringify({ passed: true, cases, realPrivateProjection: true, actualPageConsumersAndActions: true,
     networkCalls: 0, databaseWrites: 0, paidCalls: 0, browserTests: 0 }));
 }

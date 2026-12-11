@@ -1,11 +1,10 @@
 import type { Prisma, VideoTask } from '@prisma/client';
-import { prisma } from '@/lib/prisma';
+import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { getVideoTaskStatusByClientRequestId } from '@/lib/provider/jimeng';
 import { enqueueVideoDeliveryJob } from '@/lib/video/delivery-queue';
+import { VIDEO_SUBMISSION_ENDED, VIDEO_SUBMISSION_NEEDS_REVIEW, videoReconciliationPolicy } from '@/lib/video/reconciliation-policy';
 import { readRetry, writeRetry } from './store';
 
-export const VIDEO_SUBMISSION_MAX_AGE_MS = 48 * 3600_000;
-export const VIDEO_EMPTY_LOOKUP_RECHECK_MS = Number(process.env.VIDEO_EMPTY_LOOKUP_RECHECK_MS || 5000);
 export function isUnknownVideoSubmission(task: Pick<VideoTask, 'local_status' | 'error_code'>) {
   return task.local_status === 'submission_unknown' || task.error_code === 'IP_SUBMISSION_UNCONFIRMED';
 }
@@ -22,14 +21,17 @@ export async function releaseVideoSubmissionApprovals(tx: Prisma.TransactionClie
 
 // A recovered provider identity wins over a concurrent expiry/manual decision.
 export async function resolveVideoSubmission(taskId: string, input: {
-  providerTaskId?: string; reason: string; operatorId?: string; expectedUpdatedAt?: Date;
+  providerTaskId?: string; providerConfirmedNotAccepted?: boolean; reason: string; operatorId?: string; expectedUpdatedAt?: Date;
 }) {
+  if (!input.providerTaskId && (!input.providerConfirmedNotAccepted || !input.operatorId)) return false;
   const { settleTask } = await import('@/lib/video/task-finalizer');
-  return prisma.$transaction(async tx => {
+  return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const task = await tx.videoTask.findUnique({ where: { id: taskId } });
     if (!task || !isUnknownVideoSubmission(task) || task.provider_task_id
       || task.actual_cost !== null || task.refund_amount !== null
       || input.expectedUpdatedAt && task.updated_at.getTime() !== input.expectedUpdatedAt.getTime()) return false;
+    if (input.providerTaskId && await tx.videoTask.findFirst({ where: { provider: task.provider,
+      id: { not: task.id }, provider_task_id: input.providerTaskId }, select: { id: true } })) return false;
     const prior = await readRetry('video', taskId, tx);
     if (prior?.value.attempts.some(attempt => attempt.providerTaskId)) return false;
     if (prior) {
@@ -43,7 +45,7 @@ export async function resolveVideoSubmission(taskId: string, input: {
     }
     await tx.videoTask.update({ where: { id: taskId }, data: input.providerTaskId
       ? { provider_task_id: input.providerTaskId, local_status: 'submitted', error_code: null, error_message: null }
-      : { local_status: 'failed', error_code: input.operatorId ? 'ADMIN_SUBMISSION_FAILED' : input.reason, error_message: '原提交已核对结束，预留点数已按原来源结算。', completed_at: new Date() } });
+      : { local_status: 'failed', error_code: VIDEO_SUBMISSION_ENDED, error_message: '原提交已核对结束，预留点数已按原来源结算。', completed_at: new Date() } });
     if (!input.providerTaskId) await releaseVideoSubmissionApprovals(tx, task);
     if (!input.providerTaskId) await settleTask(taskId, task.user_id || task.owner_user_id!, task.frozen_cost || 0, 'failed', tx);
     if (input.operatorId) await tx.operationLog.create({ data: { operator_id: input.operatorId, action: 'video_submission_resolved',
@@ -53,10 +55,10 @@ export async function resolveVideoSubmission(taskId: string, input: {
       create: { key: `video-submission-resolution:v1:${taskId}`, value_json: JSON.stringify({ reason: input.reason, operatorId: input.operatorId || null, at: new Date().toISOString(), providerTaskId: input.providerTaskId || null }) },
       update: {} });
     return true;
-  });
+  }));
 }
 
-export async function reconcileVideoSubmission(task: VideoTask) {
+export async function reconcileVideoSubmission(task: VideoTask, now = new Date()) {
   if (!isUnknownVideoSubmission(task) || task.error_code === 'SAFE_RETRY_LATE_RESULT') return false;
   const retry = await readRetry('video', task.id);
   const last = retry?.value.attempts.at(-1);
@@ -69,47 +71,50 @@ export async function reconcileVideoSubmission(task: VideoTask) {
   try { callback = task.raw_status_response ? JSON.parse(task.raw_status_response) : null; }
   catch { /* Older diagnostic text does not establish a callback receipt. */ }
   const callbackId = callback?.provider_task_id || callback?.id;
-  if (callbackId) {
-    const { getProviderTaskStatus } = await import('@/lib/provider/video-task-status');
-    const status = await getProviderTaskStatus({ ...task, provider_task_id: callbackId }, { signal: AbortSignal.timeout(30000) });
-    if (status.client_request_id && status.client_request_id !== (last?.key || task.provider_client_request_id || task.id)) throw new Error('Callback original request mismatch');
-    return resolveVideoSubmission(task.id, { providerTaskId: callbackId, reason: 'verified_provider_callback', expectedUpdatedAt: task.updated_at });
-  }
-  const expired = Date.now() - startedAt >= VIDEO_SUBMISSION_MAX_AGE_MS;
-  // IP (Ark) has no lookup by original request; its tasks expire upstream after 48h, so a request with no task id and
-  // no callback by then can never deliver a video.
-  if (task.provider !== 'seedance') {
-    if (!expired || callback?.submission_callback_received) return false;
-    return resolveVideoSubmission(task.id, { reason: 'SUBMISSION_NEVER_ACKNOWLEDGED', expectedUpdatedAt: task.updated_at });
-  }
   const key = last?.key || task.provider_client_request_id || task.id;
-  let status;
-  try { status = await getVideoTaskStatusByClientRequestId(key, AbortSignal.timeout(30000)); }
-  catch { return false; }
-  let lookup = status.submission_lookup;
-  if (lookup === 'indeterminate' && status.empty_response && expired && !callback?.submission_callback_received) {
-    // Confirm "no record" with a second query so one blank reply from a relay hiccup cannot close a task.
-    await new Promise(resolve => setTimeout(resolve, VIDEO_EMPTY_LOOKUP_RECHECK_MS));
-    try { status = await getVideoTaskStatusByClientRequestId(key, AbortSignal.timeout(30000)); }
-    catch { return false; }
-    lookup = status.submission_lookup === 'indeterminate' && status.empty_response ? 'not_found' : status.submission_lookup;
-  }
-  if (status.client_request_id && status.client_request_id !== key) throw new Error('Original provider request identity mismatch');
-  if (lookup === 'failed' && !expired) return false;
-  if (status.provider_task_id) {
-    const recovered = await resolveVideoSubmission(task.id, { providerTaskId: status.provider_task_id, reason: 'original_request_lookup', expectedUpdatedAt: task.updated_at });
-    if (recovered) {
-      const result = await (await import('@/lib/video/task-finalizer')).finalizeVideoTaskStatus(task.id, { cacheOnSuccess: false, generateThumbnail: false });
-      if (result.task?.local_status === 'succeeded') await enqueueVideoDeliveryJob(task.id, { payload: { source: 'submission_reconciliation' } });
+  const elapsed = now.getTime() - startedAt;
+  const policy = videoReconciliationPolicy();
+  let waitingReason = '服务商暂无可确认的原提交回执';
+  try {
+    const signal = AbortSignal.timeout(30_000);
+    const status = callbackId
+      ? await (await import('@/lib/provider/video-task-status')).getProviderTaskStatus({ ...task, provider_task_id: callbackId }, { signal })
+      : task.provider === 'seedance' ? await getVideoTaskStatusByClientRequestId(key, signal) : null;
+    if (!status) waitingReason = '该线路无法按原请求号查单，尚未收到服务商回执';
+    else if (status.client_request_id && status.client_request_id !== key) waitingReason = '服务商回执与原请求号不匹配';
+    else if (callbackId && status.provider_task_id !== callbackId && status.client_request_id !== key) {
+      waitingReason = '已收到回调，服务商尚未返回可核实的原号';
+    } else if (status.provider_task_id || callbackId) {
+      const recovered = await resolveVideoSubmission(task.id, {
+        providerTaskId: status.provider_task_id || callbackId,
+        reason: callbackId ? 'verified_provider_callback' : 'original_request_lookup',
+        expectedUpdatedAt: task.updated_at,
+      });
+      if (recovered) {
+        const result = await (await import('@/lib/video/task-finalizer')).finalizeVideoTaskStatus(task.id, { cacheOnSuccess: false, generateThumbnail: false });
+        if (result.task?.local_status === 'succeeded') await enqueueVideoDeliveryJob(task.id, { payload: { source: 'submission_reconciliation' } });
+      }
+      return recovered;
     }
-    return recovered;
+  } catch {
+    waitingReason = '服务商查单暂不可用，尚未确认是否受理';
   }
-  if (!expired || callback?.submission_callback_received || !['not_found', 'failed'].includes(lookup)) return false;
-  return resolveVideoSubmission(task.id, { reason: lookup === 'failed' ? 'SUBMISSION_LOOKUP_CONFIRMED_FAILED' : 'SUBMISSION_LOOKUP_CONFIRMED_NOT_FOUND', expectedUpdatedAt: task.updated_at });
+  if (elapsed < policy.submissionTimeoutMs || task.error_code === VIDEO_SUBMISSION_NEEDS_REVIEW) return false;
+  // Time and an empty lookup cannot authorize either closing or resending an original request.
+  const escalated = elapsed >= policy.submissionEscalationMs;
+  await prisma.videoTask.updateMany({
+    where: { id: task.id, local_status: task.local_status, provider_task_id: null, updated_at: task.updated_at },
+    data: { ...(escalated ? { local_status: 'submission_unknown', error_code: VIDEO_SUBMISSION_NEEDS_REVIEW } : {}),
+      error_message: waitingReason },
+  });
+  return false;
 }
 
 export async function reconcileUnknownVideoSubmissions(shouldStop: () => boolean) {
-  const rows = await prisma.videoTask.findMany({ where: { OR: [{ local_status: 'submission_unknown' },
+  if (shouldStop()) return;
+  const due = new Date(Date.now() - videoReconciliationPolicy().intervalMs);
+  const rows = await prisma.videoTask.findMany({ where: { updated_at: { lte: due }, OR: [{ local_status: 'submission_unknown',
+    OR: [{ error_code: null }, { error_code: { notIn: [VIDEO_SUBMISSION_NEEDS_REVIEW, 'SAFE_RETRY_LATE_RESULT'] } }] },
     { error_code: 'IP_SUBMISSION_UNCONFIRMED', local_status: { notIn: ['succeeded', 'failed', 'cancelled'] } }] },
     orderBy: { updated_at: 'asc' }, take: 20 });
   for (const task of rows) {

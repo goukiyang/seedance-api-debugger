@@ -167,6 +167,7 @@ export async function GET(
           cacheOnSuccess: !fastPathDelivery,
           generateThumbnail: !fastPathDelivery,
           createdBy: user.id,
+          ...(fastPathDelivery ? { delivery: { source: 'status_route', priority: shouldRefreshProvider ? 8 : 3 } } : {}),
         })
       : {
           task,

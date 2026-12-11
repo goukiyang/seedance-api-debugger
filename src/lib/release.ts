@@ -1,10 +1,11 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '原片创建者可取超分成片',
+  title: '生成页筛选与视频交付改进',
   outline: [
-    '原片创建者可按订单编号下载已授权的超分成片',
-    '超分取件支持登录会话及有取件权限的 API Key'
+    '按点赞、参考图和完整提示词筛选最近任务',
+    '自动核对交付中的视频与待确认的原请求',
+    '下单 API 显示具体校验错误和缺失图号'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

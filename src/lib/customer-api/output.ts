@@ -3,12 +3,13 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { inspectUpload, uploadFileHash, uploadFileVersion } from '@/lib/assets/verified-upload';
+import { inspectUpload, uploadFileVersion } from '@/lib/assets/verified-upload';
 import { apiMediaRoot, privateMediaPath, publishPrivateMedia } from './private-media';
 import { apiError, CustomerApiError, digest } from './auth';
-import { commitVideoSaveTask } from '@/lib/video/save-lock';
+import { commitVideoSaveTask, videoSaveSignal } from '@/lib/video/save-lock';
 import { privateApiVideoDeliveryForTask, type VideoDeliveryStageTask } from '@/lib/video/delivery-status';
 import { privateFileResponse } from './file-response';
+import { verifyDeliveryOriginal } from '@/lib/video/original-proof';
 
 type OutputDb = Pick<Prisma.TransactionClient, 'apiRequest' | 'videoTask'>;
 
@@ -52,7 +53,8 @@ export async function preparePrivateApiOutput(taskId: string) {
 }
 
 export async function finishPrivateApiOutput(task: Parameters<typeof commitVideoSaveTask>[0], ownerId: string, file: string, bytes: number) {
-  const proof = await inspectUpload(file, 'video/mp4', await uploadFileHash(file), bytes);
+  const original = await verifyDeliveryOriginal(file, { bytes }, videoSaveSignal());
+  const proof = await inspectUpload(file, 'video/mp4', original.sha256, bytes);
   const saved = await publishPrivateMedia(proof, digest(ownerId), 'videos');
   await commitVideoSaveTask(task, { local_video_path: saved.url }, async tx => {
     const receipt = await tx.apiRequest.findUnique({ where: { task_id: task.id } });
