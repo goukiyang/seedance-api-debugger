@@ -17,8 +17,8 @@ export function publicVideoCreateError(status: number, response: unknown, ordina
   const codes = [fields.code, fields.error];
   if (status === 400 && codes.includes('PROMPT_REFERENCE_ERROR')) {
     const missing = Array.isArray(fields.missing_reference_labels)
-      ? [...new Set(fields.missing_reference_labels.filter((label): label is string =>
-        typeof label === 'string' && label === label.trim() && /^图[0-9]{1,6}$/u.test(label)))].slice(0, 9)
+      ? Array.from(new Set(fields.missing_reference_labels.filter((label): label is string =>
+        typeof label === 'string' && label === label.trim() && /^图[0-9]{1,6}$/.test(label)))).slice(0, 9)
       : [];
     const message = missing.length ? `提示词中引用的图号不存在：${missing.join('、')}。` : '提示词引用了不存在的参考图，请核对图号。';
     return new CustomerApiError('PROMPT_REFERENCE_ERROR', message, 400);
