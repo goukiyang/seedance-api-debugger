@@ -378,6 +378,64 @@ async function main() {
     'content-type': 'image/png', 'upload-nonce': abandoned.body.transfer_nonce,
   })).status, 409);
   const assetId = transfer.body.asset.id;
+  if (process.argv[2] === '--video-validation-only') {
+    phase = 'customer video validation at the submission entry point';
+    const privateDiagnostic = 'internal workspace diagnostic id and path';
+    const safePromptError = publicVideoCreateError(400, { error: 'PROMPT_REFERENCE_ERROR', message: privateDiagnostic,
+      stack: privateDiagnostic, missing_reference_labels: ['图1', privateDiagnostic, '图2\n'] }, true);
+    assert.equal(safePromptError.message, '提示词中引用的图号不存在：图1。');
+    const unknownCreateError = publicVideoCreateError(503, { code: 'PROMPT_REFERENCE_ERROR', message: privateDiagnostic }, true);
+    assert.equal(unknownCreateError.code, 'REQUEST_NOT_ACCEPTED');
+    assert.ok(!unknownCreateError.message.includes(privateDiagnostic));
+
+    const numberedPrompt = process.argv[3] ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')).prompt
+      : '以参考图1作为开场姿势，以参考图2收尾。';
+    const correctedPrompt = numberedPrompt.replaceAll('参考图1', '第一张参考图').replaceAll('参考图2', '第二张参考图');
+    const numberedInput = { model: 'seedance-2.0', duration: 4, resolution: '480p', ratio: '1:1',
+      generation_mode: 'all_in_one_reference', image_assets: [assetId], prompt: numberedPrompt };
+    await setWebPrice('0.4', { ...standardWebPriceInput, resolution: numberedInput.resolution, duration: numberedInput.duration });
+    await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: 30 } });
+
+    const assertError = (result, status, code) => {
+      assert.equal(result.code, status, JSON.stringify(result));
+      assert.equal(result.body.error.code, code, JSON.stringify(result));
+    };
+    const quoteBody = { input: numberedInput, max_cost_points: 20 };
+    const unusedQuoteId = 'not-accepted-fixture-quote';
+    assertError(await read(await call('POST', 'video/tasks', first, { quote_id: unusedQuoteId,
+      input: { ...numberedInput, duration: 1 } }, 'ordinary-invalid-specification')), 400, 'INVALID_SPECIFICATION');
+    assertError(await read(await call('POST', 'video/quotes', stranger, { input: { ...numberedInput, model: 'seedance-2.5-ip', resolution: '720p' },
+      max_cost_points: 20 })), 404, 'ASSET_NOT_FOUND');
+    assertError(await read(await call('POST', 'video/quotes', stranger, quoteBody)), 403, 'MODEL_DENIED');
+    const numberedQuote = await read(await call('POST', 'video/quotes', first, quoteBody));
+    assert.equal(numberedQuote.code, 200, JSON.stringify(numberedQuote));
+    const numberedRequest = 'ordinary-missing-prompt-reference';
+    const missingReference = await read(await call('POST', 'video/tasks', first,
+      { input: numberedQuote.body.input, quote_id: numberedQuote.body.id }, numberedRequest));
+    assert.deepEqual(missingReference, { code: 400,
+      body: { error: { code: 'PROMPT_REFERENCE_ERROR', message: '提示词中引用的图号不存在：图1、图2。' } } });
+    assert.equal((await call('GET', 'video/requests/' + numberedRequest, first)).status, 404);
+    assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } }), 0);
+    assert.equal(standardCreates, 0);
+
+    const revisedQuote = await read(await call('POST', 'video/quotes', first,
+      { input: { ...numberedInput, prompt: correctedPrompt }, max_cost_points: 20 }));
+    assert.equal(revisedQuote.code, 200, JSON.stringify(revisedQuote));
+    const revisedBody = { input: revisedQuote.body.input, quote_id: revisedQuote.body.id };
+    await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: 0 } });
+    assertError(await read(await call('POST', 'video/tasks', first, revisedBody, 'ordinary-balance-insufficient')), 402, 'INSUFFICIENT_BALANCE');
+    assert.equal(standardCreates, 0);
+    await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: 30 } });
+    const correctedRequest = 'ordinary-corrected-prompt-reference';
+    const corrected = await read(await call('POST', 'video/tasks', first, revisedBody, correctedRequest));
+    assert.equal(corrected.code, 202, JSON.stringify(corrected));
+    const receipt = await prisma.apiRequest.findUniqueOrThrow({ where: { id: corrected.body.id } });
+    assert.equal(receipt.request_id, correctedRequest);
+    assert.equal(standardCreates, 1);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: receipt.task_id, type: 'task_freeze' } }), 1);
+    console.log('PASS original 400 PROMPT_REFERENCE_ERROR (图1、图2) without receipt/freeze; corrected 202 with one provider call; asset, specification, permission and balance errors');
+    return;
+  }
   const input = { model: 'seedance-2.5-ip', duration: 5, resolution: '720p', prompt: 'synthetic camera movement',
     image_assets: [assetId] };
   async function quote(key) {
@@ -602,13 +660,6 @@ async function main() {
   assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, 1);
 
   phase = 'ordinary member video quote, submission and private delivery';
-  const privateDiagnostic = 'internal workspace diagnostic id and path';
-  const safePromptError = publicVideoCreateError(400, { error: 'PROMPT_REFERENCE_ERROR', message: privateDiagnostic,
-    stack: privateDiagnostic, missing_reference_labels: ['图1', privateDiagnostic, '图2\n'] }, true);
-  assert.equal(safePromptError.message, '提示词中引用的图号不存在：图1。');
-  const unknownCreateError = publicVideoCreateError(503, { code: 'PROMPT_REFERENCE_ERROR', message: privateDiagnostic }, true);
-  assert.equal(unknownCreateError.code, 'REQUEST_NOT_ACCEPTED');
-  assert.ok(!unknownCreateError.message.includes(privateDiagnostic));
   await setWebPrice('0.4', standardWebPriceInput);
   await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: { increment: 10 } } });
   await prisma.apiKey.update({ where: { id: replacement.key.id }, data: { window_start: new Date(Date.now() - 61_000) } });
@@ -618,7 +669,7 @@ async function main() {
   assert.equal(memberModels[1].durations.at(-1), 15);
   const externalModels = (await read(await call('GET', 'models', stranger))).body.models;
   assert.deepEqual(externalModels.map(model => model.id), ['seedance-2.5-ip']);
-  const standardInput = { ...input, model: 'seedance-2.0', prompt: '以第一张参考图作为开场姿势。' };
+  const standardInput = { ...input, model: 'seedance-2.0' };
   const standardQuoteBody = { input: standardInput, max_cost_points: 10 };
   const outsideStandard = await read(await call('POST', 'video/quotes', stranger, standardQuoteBody));
   assert.equal(outsideStandard.body.error.code, 'MODEL_DENIED');
@@ -627,29 +678,11 @@ async function main() {
   const ordinaryPrice = await quoteVideoPricing(standardWebPriceInput);
   assert.equal(quoteStandard.body.points, ordinaryPrice.pricing.estimatedCost);
   const ordinaryBody = { quote_id: quoteStandard.body.id, input: quoteStandard.body.input, folder_id: folder.body.id };
-  const numberedInput = { ...standardInput, prompt: '以参考图1作为开场姿势，同一参考图1也用于收尾。' };
-  const numberedQuote = await read(await call('POST', 'video/quotes', replacement, { input: numberedInput, max_cost_points: 10 }));
-  assert.equal(numberedQuote.code, 200, JSON.stringify(numberedQuote));
-  const numberedRequest = 'ordinary-missing-prompt-reference';
-  const frozenBefore = await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } });
-  const missingReference = await read(await call('POST', 'video/tasks', replacement,
-    { input: numberedQuote.body.input, quote_id: numberedQuote.body.id }, numberedRequest));
-  assert.equal(missingReference.code, 400);
-  assert.deepEqual(missingReference.body, { error: { code: 'PROMPT_REFERENCE_ERROR', message: '提示词中引用的图号不存在：图1。' } });
-  assert.equal((await call('GET', 'video/requests/' + numberedRequest, replacement)).status, 404);
-  assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } }), frozenBefore);
-  const creditBefore = await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } });
-  await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: creditBefore.frozen_credits } });
-  const insufficient = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-balance-insufficient'));
-  await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: creditBefore.balance } });
-  assert.equal(insufficient.code, 402, JSON.stringify(insufficient));
-  assert.equal(insufficient.body.error.code, 'INSUFFICIENT_BALANCE');
   const disallowed = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-not-authorized', { 'x-paid-generation-intent': '' }));
   assert.equal(disallowed.body.error.code, 'PAID_GENERATION_AUTH_REQUIRED');
   assert.equal(standardCreates, 0);
   const ordinary = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-fixture-original'));
   assert.equal(ordinary.code, 202, JSON.stringify(ordinary));
-  console.log('PASS original 400 PROMPT_REFERENCE_ERROR (图1) without receipt/freeze; corrected 202; asset, specification, permission and balance errors');
   assert.equal(ordinary.body.folder_id, folder.body.id);
   const ordinaryReceipt = await prisma.apiRequest.findUniqueOrThrow({ where: { id: ordinary.body.id } });
   const ordinaryTask = await prisma.videoTask.findUniqueOrThrow({ where: { id: ordinaryReceipt.task_id } });

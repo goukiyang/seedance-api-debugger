@@ -182,6 +182,8 @@ api "$SD2_API_BASE/api/v1/usage"
 
 隔离联调用实际 API 路由、临时 SQLite 和 Linux 私有媒体，验证单 Key 受理、重复发 Key 拒绝、原号接续、跨客户拒绝、Agent 用量归因和原成品恢复。复跑用仓库根的 `scripts/customer-api-http-engineering.cjs`，传入指向专用 Linux 数据卷的 `CUSTOMER_API_TEST_STORAGE_ROOT`，也可传入 `CUSTOMER_API_BASELINE_SCHEMA` 从旧库结构应用增量迁移。测试只使用临时账户和合成上游，无真实费用。
 
+单独核对视频下单校验时，运行 `node --import tsx scripts/customer-api-http-engineering.cjs --video-validation-only`。可在最后附上一个包含 `prompt` 的请求 JSON 文件，使用指定原文做隔离对照。
+
 生产手验沿原工单 A01–A10，包括实际代理的跨客户隔离和 Key 轮换、真实线路原号和费用回执、改价与预算边界、素材和下载、后台管理、站内入口兼容、发布及相容回退。
 
 W08 未开始。发布前必须增量应用新表，备份现有数据库和私有媒体目录，核查磁盘与 ffmpeg、HTTPS 签名地址、足够强的服务端 SESSION_SECRET，以及全部在途消费者。新任务持久保存独立的原上游配置/凭据引用；凭据存于服务端数据库，不对客户返回，数据库备份必须按秘密管理。私有媒体位于既有受保护上传存储下的 `api-clients` 子目录，须作为永久媒体一同备份，不纳入临时上传清理。
