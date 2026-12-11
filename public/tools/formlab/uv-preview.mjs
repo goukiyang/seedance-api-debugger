@@ -1,3 +1,35 @@
+export const checkerSizes = [64, 48, 40, 32, 26, 20, 16, 12, 8];
+export const defaultCheckerSize = 5;
+export const checkerCells = size => checkerSizes[size - 1] ?? checkerSizes[defaultCheckerSize - 1];
+
+export function createUvChecker() {
+  let pattern;
+  return (size) => {
+    const cells = checkerCells(size);
+    if (pattern?.cells === cells) return pattern;
+    const canvas = pattern?.canvas ?? document.createElement("canvas");
+    const edge = canvas.width = canvas.height = 1024;
+    const context = canvas.getContext("2d");
+    const boundaries = Array.from({ length: cells + 1 }, (_, i) => Math.round(i * edge / cells));
+    context.fillStyle = "#c7c7c7";
+    context.fillRect(0, 0, edge, edge);
+    context.fillStyle = "#969696";
+    for (let row = 0; row < cells; row++) {
+      for (let col = row % 2; col < cells; col += 2) {
+        context.fillRect(boundaries[col], boundaries[row],
+          boundaries[col + 1] - boundaries[col], boundaries[row + 1] - boundaries[row]);
+      }
+    }
+    context.fillStyle = "#646464a6";
+    for (let guide = 0; guide < edge; guide += edge / 4) {
+      context.fillRect(guide, 0, 1, edge);
+      context.fillRect(0, guide, edge, 1);
+    }
+    pattern = { canvas, cells };
+    return pattern;
+  };
+}
+
 export function setupUvPreview(canvas) {
   const context = canvas.getContext("2d");
   const map = document.createElement("canvas");
@@ -52,7 +84,7 @@ export function setupUvPreview(canvas) {
     dispose: () => observer.disconnect(),
     export: (callback) => map.toBlob(callback),
     reset() { zoom = 1; x = y = 0; render(); },
-    set(meshes, mode, selected, overlay, checker = false) {
+    set(meshes, mode, selected, overlay, checker) {
       const list = meshes.filter(([mesh]) => mesh.geometry.getAttribute("uv"));
       hasMap = !!list.length;
       if (!hasMap) { render(); return { available: false }; }
@@ -64,6 +96,7 @@ export function setupUvPreview(canvas) {
         layout.fillStyle = (row + col) % 2 ? "#263241" : "#b5c3cd";
         layout.fillRect(col * size / 16, row * size / 16, size / 16, size / 16);
       }
+      if (checker) layout.drawImage(checker.canvas, 0, 0, size, size);
       let hasTexture = false;
       if (!checker && !["white", "checker"].includes(mode) && texture?.image) {
         try {

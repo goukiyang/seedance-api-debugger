@@ -1,6 +1,6 @@
 {
   "name": "video-api-debugger",
-  "version": "0.163.0",
+  "version": "0.164.0",
   "private": true,
   "scripts": {
     "dev": "NEXT_DIST_DIR=.next-dev next dev",

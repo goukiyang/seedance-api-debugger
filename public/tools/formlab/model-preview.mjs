@@ -1,7 +1,7 @@
 import { esc, icon } from "./icons.mjs";
 import { inspectGlb } from "./generation.mjs";
 import { names, roles } from "./routing.mjs";
-import { setupUvPreview } from "./uv-preview.mjs";
+import { checkerCells, checkerSizes, createUvChecker, defaultCheckerSize, setupUvPreview } from "./uv-preview.mjs?v=2";
 
 const initialView = {
   orbit: "25deg 74deg auto",
@@ -14,7 +14,7 @@ const settingsDefaults = {
   background: "#252730", environment: "solid", skyExposure: 1, skyAngle: 0, grid: false,
   lens: true, tone: "neutral", contrast: 1, vignette: 0, sharpen: 0,
   light: 0, lightColor: "#fff2db", ambient: 1, wire: false, wireColor: "#171717",
-  uvWire: true, uvChecker: false,
+  uvWire: true, uvChecker: false, uvCheckerSize: defaultCheckerSize,
 };
 const presetKey = "formlab-preview-settings-v1";
 const control = (key, label, min, max, step, value, suffix = "") =>
@@ -150,7 +150,7 @@ function assemblyControls(assembly, demo) {
   );
 }
 
-function layout(model, mode, lighting) {
+function layout(model, mode, lighting, tuanjie) {
   return (
     '<div class="preview-workspace"><section class="preview-stage" aria-label="实时 3D 预览">' +
     '<model-viewer camera-controls touch-action="pan-y" interaction-prompt="none" alt="' +
@@ -199,11 +199,13 @@ function layout(model, mode, lighting) {
         button("restore-defaults", "恢复默认", "undo") + '</div>' +
         '<div class="preview-lighting" role="group" aria-label="视口布局">' +
         modeButtons("viewport", [["3d", "3D"], ["split", "3D + UV"], ["uv", "UV"]], "3d") + '</div>' +
-        toggle("uvWire", "叠加 UV 线框") + toggle("uvChecker", "UV 棋盘底图"),
+        toggle("uvWire", "叠加 UV 线框") + toggle("uvChecker", "UV 棋盘底图") +
+        '<div data-checker-size hidden>' +
+        control("uvCheckerSize", "方格大小", 1, checkerSizes.length, 1, defaultCheckerSize) + '</div>',
       true,
     ) +
     card("环境与灯光", "wand",
-      select("environment", "天空盒", [["solid", "纯色"], ["studio", "工作室 HDRI"], ["outdoor", "室外 HDRI"],
+      select("environment", "天空盒", [["solid", "纯色"], ["softbox", "棚拍 HDRI"], ["studio", "工作室 HDRI"], ["outdoor", "室外 HDRI"],
         ["night", "夜晚 HDRI"], ["custom", "自定义天空盒"]]) +
       color("background", "纯色背景") +
       '<label class="preview-material-choice"><span>本地天空盒图片</span><input type="file" data-preview-environment accept=".hdr,image/png,image/jpeg,image/webp"></label>' +
@@ -215,7 +217,7 @@ function layout(model, mode, lighting) {
     card("摄像机与后处理", "sliders",
       control("field", "视场角", 15, 100, 1, initialView.field, "°") + toggle("spin", "自动旋转") +
       toggle("lens", "启用后处理") +
-      select("tone", "色调模式", [["neutral", "Neutral"], ["aces", "ACES"], ["linear", "Standard"]]) +
+      select("tone", "色调模式", [["neutral", "Neutral"], ["aces", "ACES"], ["agx", "AgX"], ["linear", "Standard"]]) +
       control("exposure", "曝光", 0.1, 3, 0.05, initialView.exposure) +
       control("contrast", "对比度", 0.4, 2, 0.05, 1) +
       control("vignette", "暗角", 0, 1, 0.05, 0) + control("sharpen", "锐化", 0, 1, 0.05, 0),
@@ -252,6 +254,7 @@ function layout(model, mode, lighting) {
         button("process-texture", "重新生成贴图", "image") + button("process-uv", "智能 UV", "views") +
         button("process-rig", "自动绑骨", "cube") + button("process-decimate", "重拓扑与减面", "sliders") +
         button("process-convert", "转换为 FBX", "download") + button("process-assembly", "对齐与组装", "stack") +
+        button("process-smooth", "自动平滑组", "wand") +
         button("texture-tools", "贴图处理", "image") + '</div><div data-preview-process-status></div>',
     ) +
     card(
@@ -259,7 +262,9 @@ function layout(model, mode, lighting) {
       "download",
       '<button type="button" class="preview-export-main" data-action="export-model">' +
         icon("download", 16) +
-        (model.assembly ? "下载组合 GLB" : "下载原始 " + (model.format || "glb").toUpperCase()) + "</button>" +
+        (model.smoothedFrom ? "下载平滑 GLB" : model.assembly ? "下载组合 GLB" : "下载原始 " + (model.format || "glb").toUpperCase()) + "</button>" +
+        (tuanjie ? button("send-tuanjie", "发送到团结引擎", "upload") +
+          '<p class="preview-note" role="status" data-tuanjie-status hidden></p>' : '') +
         button("save-image", "保存预览 PNG", "image") +
         button("save-uv", "导出 UV 检查图", "image"),
     ) +
@@ -278,6 +283,8 @@ export function setupModelPreview(area, api) {
     originals = [],
     materialIndex = 0;
   const openCards = new Map();
+  const uvChecker = createUvChecker();
+  const activeChecker = () => settings.uvChecker ? uvChecker(settings.uvCheckerSize) : null;
   let mode = "texture";
   let lighting = "pbr";
   let defaults = {};
@@ -358,7 +365,9 @@ export function setupModelPreview(area, api) {
   }
   function displayValue(input) {
     const output = input.closest("label")?.querySelector("output");
-    if (output) output.value = input.value + input.dataset.suffix;
+    if (output) output.value = input.dataset.previewSetting === "uvCheckerSize"
+      ? checkerCells(input.valueAsNumber) + " × " + checkerCells(input.valueAsNumber)
+      : input.value + input.dataset.suffix;
   }
   function setField(key, value) {
     const input = get('[data-preview-setting="' + key + '"]');
@@ -374,16 +383,21 @@ export function setupModelPreview(area, api) {
     setField("metal", mat.metallicFactor ?? 0);
   }
   function refreshDisplay() {
-    display?.update(mode, lighting, selectedMaterial());
+    const pattern = activeChecker();
+    const activeMode = pattern ? "checker" : mode;
+    get("[data-checker-size]").hidden = !pattern;
+    for (const choice of area.querySelectorAll('button[data-preview="view-mode"]'))
+      choice.setAttribute("aria-pressed", choice.dataset.value === activeMode);
+    display?.update(activeMode, lighting, selectedMaterial(), pattern);
     viewer.shadowIntensity =
-      !["white", "texture"].includes(mode) || (mode === "texture" && lighting === "unlit")
+      !["white", "texture"].includes(activeMode) || (activeMode === "texture" && lighting === "unlit")
         ? 0
         : settings.shadow;
     refreshUv();
   }
   function refreshUv() {
     if (viewport === "3d" || !display || !uv) return;
-    const result = uv.set(display.meshes(), mode, display.nativeMaterial(selectedMaterial()), settings.uvWire, settings.uvChecker);
+    const result = uv.set(display.meshes(), mode, display.nativeMaterial(selectedMaterial()), settings.uvWire, activeChecker());
     get(".preview-uv-note").textContent = !result.available ? "当前可见网格没有 UV0" :
       result.sampled ? "高面数模型 · 采样显示 UV 线框" : result.texture ? "UV0 · 贴图" : "UV0 · 棋盘底图";
   }
@@ -399,7 +413,7 @@ export function setupModelPreview(area, api) {
   }
   function applySettings() {
     const stage = get(".preview-stage");
-    const environment = ["studio", "outdoor", "night"].includes(settings.environment)
+    const environment = ["softbox", "studio", "outdoor", "night"].includes(settings.environment)
       ? new URL("./assets/preview-environments/" + settings.environment + ".hdr", import.meta.url).href
       : settings.environment === "custom" ? customSky : null;
     viewer.environmentImage = environment;
@@ -408,7 +422,9 @@ export function setupModelPreview(area, api) {
     viewer.exposure = settings.lens ? settings.exposure : 1;
     viewer.fieldOfView = settings.field + "deg";
     viewer.autoRotate = settings.spin;
-    stage.style.background = settings.background || settingsDefaults.background;
+    const background = settings.background || settingsDefaults.background;
+    stage.style.background = environment ? background : "#" + background.slice(1).match(/../g)
+      .map((value) => toHex(toLinear(parseInt(value, 16) / 255) * settings.skyExposure)).join("");
     const amount = settings.lens ? settings.sharpen : 0;
     get(".preview-filter feConvolveMatrix").setAttribute("kernelMatrix",
       "0 " + -amount + " 0 " + -amount + " " + (1 + 4 * amount) + " " + -amount + " 0 " + -amount + " 0");
@@ -561,7 +577,7 @@ export function setupModelPreview(area, api) {
       hiddenLayers = new Set(model.assembly.hiddenLayers.filter((index) =>
         Number.isInteger(index) && index >= 0 && index < model.assembly.components.length,
       ));
-    area.innerHTML = layout(model, mode, lighting);
+    area.innerHTML = layout(model, mode, lighting, !!api.sendTuanjie);
     updateModelChoice(model, models);
     area
       .querySelectorAll("details.preview-card")
@@ -595,7 +611,7 @@ export function setupModelPreview(area, api) {
     get('[data-preview="save-image"]').disabled = true;
     try {
       const [{ createModelDisplay }, r] = await Promise.all([
-        import("./model-display.mjs"),
+        import("./model-display.mjs?v=2"),
         fetch(model.src, { signal: ticket.signal }),
       ]);
       if (!r.ok) throw Error("模型文件读取失败");
@@ -637,7 +653,8 @@ export function setupModelPreview(area, api) {
     displayValue(input);
     if (Object.hasOwn(settingsDefaults, key)) {
       settings[key] = input.type === "checkbox" ? input.checked : input.type === "range" ? value : input.value;
-      if (key === "uvWire" || key === "uvChecker") refreshUv();
+      if (key === "uvChecker" || key === "uvCheckerSize") refreshDisplay();
+      else if (key === "uvWire") refreshUv();
       else applySettings();
       return;
     }
@@ -705,11 +722,30 @@ export function setupModelPreview(area, api) {
         settings = { ...settingsDefaults, ...defaults };
         for (const key of Object.keys(settingsDefaults)) setField(key, settings[key]);
         applySettings();
-        refreshUv();
+        refreshDisplay();
         return api.notice("已恢复默认预览配置");
       } catch (error) { return api.notice(error.message); }
     }
     if (action === "toggle-animation") return viewer.paused ? viewer.play() : viewer.pause();
+    if (action === "send-tuanjie") {
+      const status = get("[data-tuanjie-status]");
+      button.disabled = true;
+      const showStatus = (message) => {
+        status.hidden = false;
+        status.textContent = message;
+      };
+      try { await api.sendTuanjie(current, showStatus); }
+      catch (error) { showStatus(error.message); }
+      finally { button.disabled = false; }
+      return;
+    }
+    if (action === "process-smooth") {
+      button.disabled = true;
+      try { await api.process?.(action, current); }
+      catch (error) { api.notice(error.message); }
+      finally { button.disabled = false; }
+      return;
+    }
     if (action === "import-model" || action === "generate-model" || action.startsWith("process-"))
       return Promise.resolve(api.process?.(action, current)).catch((error) => api.notice(error.message));
     if (action === "texture-tools") {
@@ -732,8 +768,11 @@ export function setupModelPreview(area, api) {
       return viewAssembly(null);
     }
     if (action === "view-mode" || action === "lighting") {
-      if (action === "view-mode") mode = button.dataset.value;
-      else lighting = button.dataset.value;
+      if (action === "view-mode") {
+        settings.uvChecker = button.dataset.value === "checker";
+        if (!settings.uvChecker) mode = button.dataset.value;
+        setField("uvChecker", settings.uvChecker);
+      } else lighting = button.dataset.value;
       for (const choice of area.querySelectorAll(
         'button[data-preview="' + action + '"]',
       ))

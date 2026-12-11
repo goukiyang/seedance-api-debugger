@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth/session';
 import { isExternalUser } from '@/lib/access/external-role';
 import { handleAPI } from '@/lib/tools/formlab/api.mjs';
+import { downloadTuanjieConnector } from '@/lib/tools/formlab/connector-archive.mjs';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -15,7 +16,13 @@ async function handle(request: NextRequest, { params }: { params: { action: stri
   if (!user) return json({ error: '请先登录' }, 401);
   if (isExternalUser(user)) return json({ error: '无权使用该工具' }, 403);
   const action = params.action;
-  if (action === 'services') return json({ configured: {} }, 200);
+  const tuanjie = process.env.FORMLAB_TUANJIE_ENABLED === '1';
+  if (action === 'services') return json({ configured: {}, tuanjie }, 200);
+  if (action === 'dcc-session' || action === 'dcc-connector') {
+    if (request.method !== 'GET') return json({ error: '请求方式无效' }, 405);
+    if (!tuanjie) return json({ error: '团结连接器暂未启用' }, 404);
+    return action === 'dcc-session' ? json({ account: user.id }, 200) : downloadTuanjieConnector();
+  }
   if (action === 'market') return json({ error: '公开评测暂时无法读取，继续使用最近一次有效数据' }, 503);
   if (request.method !== 'POST' || request.headers.get('x-formlab-request') !== '1') return json({ error: '请求方式无效' }, 405);
 

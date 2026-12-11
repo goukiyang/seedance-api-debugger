@@ -28,7 +28,7 @@ import { partImageReference, finishPartImage, alignedPartCanvas } from './part-i
 import { drawPanels, btn, options } from './panels.mjs';
 import { setupBoard } from './board.mjs';
 import { flowActions } from './flow-actions.mjs';
-import { setupModelPreview } from './model-preview.mjs';
+import { setupModelPreview } from './model-preview.mjs?v=2';
 import { configureProcessing, textureTools } from './workbench-processing.mjs';
 import { robotPreview } from './robot-preview.mjs';
 import { splitGeneration } from './flow-status.mjs';
@@ -59,7 +59,7 @@ import {
 const $ = (s) => document.querySelector(s);
 let project = newProject(),
   market = baseline,
-  envKeys = {},
+  envKeys = {}, tuanjieEnabled = false,
   serviceKeys = {},
   target = 'views',
   panel = null,
@@ -1710,6 +1710,52 @@ async function generateFromPreview() {
       textureSize: reply.textureSize || undefined, format: reply.topology === 'quad' ? 'fbx' : reply.format },
     fromPreview: true });
 }
+async function smoothPreviewModel(model) {
+  const p = project, startingGroup = p.group;
+  const group = model.group || startingGroup || uid();
+  let worker, result;
+  busy = true;
+  notice('正在计算平滑组…');
+  try {
+    const response = await fetch(model.src);
+    if (!response.ok) throw Error('模型文件读取失败');
+    const input = await response.arrayBuffer();
+    if (project !== p) return;
+    worker = new Worker(new URL('./smooth-glb-worker.mjs', import.meta.url), { type: 'module' });
+    const { buffer, skipped } = await new Promise((resolve, reject) => {
+      worker.onmessage = ({ data }) => data.error ? reject(Error(data.error)) : resolve(data);
+      worker.onerror = worker.onmessageerror = () => reject(Error('无法在浏览器内处理此模型'));
+      worker.postMessage(input, [input]);
+    });
+    const smoothed = inspectGlb(buffer);
+    const src = await asData(smoothed.blob);
+    if (project !== p || (model !== robotPreview && !p.models.includes(model))) return;
+    result = {
+      id: uid(), group, name: model.name.replace(/ · 已平滑$/, '') + ' · 已平滑',
+      source: '本机自动平滑组', format: 'glb', src, stats: smoothed.stats,
+      smoothedFrom: model.id, partId: model.partId ?? null,
+      ...(model.assembly && { assembly: structuredClone(model.assembly) }),
+    };
+    p.models.push(result);
+    await saveNow(p);
+    if (project !== p) return;
+    if (p.group === startingGroup && modelId === model.id) {
+      if (p.group !== group) {
+        p.group = group;
+        save();
+      }
+      modelId = result.id;
+    }
+    notice(skipped > 0 ? '已保存派生模型，保留了 ' + skipped + ' 处未能平滑的网格。' : '已另存平滑 GLB。');
+  } catch (error) {
+    if (result) p.models = p.models.filter((item) => item !== result);
+    throw error;
+  } finally {
+    worker?.terminate();
+    busy = false;
+    render();
+  }
+}
 async function importPreviewModel() {
   const p = project;
   const reply = await modal('导入 3D 模型',
@@ -2464,10 +2510,16 @@ async function start() {
   const robotLayers = await getSaved(robotLayerKey).catch(() => null);
   if (Array.isArray(robotLayers)) robotPreview.assembly.hiddenLayers = robotLayers;
   try {
-    envKeys = (await (await fetch('/api/tools/formlab/services')).json()).configured || {};
+    const services = await (await fetch('/api/tools/formlab/services')).json();
+    envKeys = services.configured || {};
+    tuanjieEnabled = services.tuanjie === true && /Windows/.test(navigator.userAgent);
   } catch {}
   serviceKeys = await loadServiceCredentials(connectionProviders);
   modelPreview=setupModelPreview($('#model-area'),{
+    sendTuanjie: tuanjieEnabled ? async (model, status) => {
+      const { sendToTuanjie } = await import('./dcc-handoff.mjs');
+      return sendToTuanjie({ modal, status }, model);
+    } : undefined,
     notice,save:saveFile,models:()=>[...projectModels(),robotPreview],
     selectModel:id=>{modelId=id;render();},
     layersChanged(model, hidden) {
@@ -2491,6 +2543,7 @@ async function start() {
       }
       if (actionName === 'generate-model') return generateFromPreview();
       if (actionName === 'process-assembly') return assembleFromPreview();
+      if (actionName === 'process-smooth') return smoothPreviewModel(model);
       if (actionName === 'process-result') {
         const j = project.jobs.findLast((v) => v.process?.modelId === model.id || (v.fromPreview && v.group === project.group));
         const result = project.models.find((m) => m.id === j?.resultId);

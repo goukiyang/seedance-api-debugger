@@ -880,8 +880,28 @@ export default {
     "current": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8"
   },
   "src/app/api/tools/formlab/[action]/route.ts": {
+    "previous": "110e87e7f42b16fd771ecd96ba2efb7d5f230d548b5347c521b5c96145989fc0",
+    "current": "bb8e0e1bc30a6b04d01db404220971560d8f59f21590223890130902c183def6"
+  },
+  "src/lib/tools/formlab/connector-archive.mjs": {
     "previous": null,
-    "current": "110e87e7f42b16fd771ecd96ba2efb7d5f230d548b5347c521b5c96145989fc0"
+    "current": "bf5d46254ec36b4fcf4d0f7bffe82a6da89e372cd7c5017d7f2106cdfa09df98"
+  },
+  "src/lib/tools/formlab/connector/Start-FormLab-Connector.cmd": {
+    "previous": null,
+    "current": "16f5f5650e8ccb080012fc9b16b97040edc067d09595c1d97cf0c4562eeb4010"
+  },
+  "src/lib/tools/formlab/connector/formlab-tuanjie-connector.mjs": {
+    "previous": null,
+    "current": "bc54387ca7e9bea1070b8c01abdd0b3da96596989bc1cff2d8de07cdc3f49e1f"
+  },
+  "src/lib/tools/formlab/connector/tuanjie-projects.mjs": {
+    "previous": null,
+    "current": "ebd7e2106b607c69508895d67f1faf367a299f31237d4a3ccfd3d705b1a97a9f"
+  },
+  "src/lib/tools/formlab/connector/FormLabSceneImport.cs": {
+    "previous": null,
+    "current": "930e7c6072e1e26cf9ede45b33fe39ca7b345db069ed2861a67c13de67cd313a"
   },
   "src/lib/works/media.ts": {
     "previous": "4ee79f1f728808ee6f9307dd49a8161576713729a38f2c702cd4d2f691862283",

@@ -1,24 +1,9 @@
-const GLB = 0x46546c67, JSON_CHUNK = 0x4e4f534a, BIN_CHUNK = 0x004e4942;
-const blockSize = (length) => Math.ceil(length / 4) * 4;
+import { packGlb, padGlb, readGlb } from './glb-container.mjs';
 const finite3 = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 export const assemblyGroupName = (index) => 'FormLabAssemblyPart' + index;
 
 export function parseAssemblyGlb(buffer) {
-  const view = new DataView(buffer);
-  if (buffer.byteLength < 20 || view.getUint32(0, true) !== GLB ||
-      view.getUint32(4, true) !== 2 || view.getUint32(8, true) !== buffer.byteLength)
-    throw Error('组装需要有效的 GLB 2.0 模型');
-  let doc, bytes = new Uint8Array();
-  for (let offset = 12; offset < buffer.byteLength;) {
-    if (offset + 8 > buffer.byteLength) throw Error('GLB 文件块不完整');
-    const length = view.getUint32(offset, true), type = view.getUint32(offset + 4, true);
-    offset += 8;
-    if (offset + length > buffer.byteLength) throw Error('GLB 文件块不完整');
-    const chunk = new Uint8Array(buffer, offset, length);
-    if (type === JSON_CHUNK) doc = JSON.parse(new TextDecoder().decode(chunk).trim());
-    if (type === BIN_CHUNK) bytes = chunk;
-    offset += length;
-  }
+  const { doc, bytes } = readGlb(buffer, '组装需要有效的 GLB 2.0 模型');
   const roots = doc?.scenes?.[doc.scene ?? 0]?.nodes;
   if (!roots?.length || !doc?.meshes?.length) throw Error('GLB 没有可组装的网格');
   return { doc, bytes, roots };
@@ -187,25 +172,10 @@ export function composeAssemblyGlb(pieces) {
     }
     for (const ext of piece.glb.doc.extensionsUsed || []) if (!omitted.includes(ext)) used.add(ext);
     copyPiece(doc, piece, length, index);
-    length += blockSize(piece.glb.bytes.length);
+    length += padGlb(piece.glb.bytes.length);
   }
   if (used.size || required.size) doc.extensionsUsed = [...new Set([...used, ...required])];
   if (required.size) doc.extensionsRequired = [...required];
-  doc.buffers[0].byteLength = length;
   for (const key of arrays) if (!doc[key].length) delete doc[key];
-  const json = new TextEncoder().encode(JSON.stringify(doc));
-  const jsonLength = blockSize(json.length);
-  const result = new Uint8Array(28 + jsonLength + length), view = new DataView(result.buffer);
-  for (const [offset, value] of [
-    [0, GLB], [4, 2], [8, result.length], [12, jsonLength], [16, JSON_CHUNK],
-    [20 + jsonLength, length], [24 + jsonLength, BIN_CHUNK],
-  ]) view.setUint32(offset, value, true);
-  result.fill(32, 20, 20 + jsonLength);
-  result.set(json, 20);
-  let offset = 28 + jsonLength;
-  for (const { glb } of pieces) {
-    result.set(glb.bytes, offset);
-    offset += blockSize(glb.bytes.length);
-  }
-  return new Blob([result], { type: 'model/gltf-binary' });
+  return new Blob([packGlb(doc, pieces.map(({ glb }) => glb.bytes))], { type: 'model/gltf-binary' });
 }

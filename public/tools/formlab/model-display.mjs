@@ -85,22 +85,6 @@ function scalar(source, channel) {
   return material;
 }
 
-function checkerTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext("2d");
-  ctx.font = "10px sans-serif";
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    ctx.fillStyle = (x + y) % 2 ? "#283747" : "#dce5ed";
-    ctx.fillRect(x * 32, y * 32, 32, 32);
-    ctx.fillStyle = (x + y) % 2 ? "#f4f8fd" : "#243343";
-    ctx.fillText(String.fromCharCode(65 + y) + (x + 1), x * 32 + 6, y * 32 + 15);
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.flipY = false;
-  return texture;
-}
-
 export function createModelDisplay(viewer, components = []) {
   const scene = viewerScene(viewer);
   const layers = components.map((part, index) => {
@@ -116,7 +100,7 @@ export function createModelDisplay(viewer, components = []) {
   const edges = [];
   const wire = new MeshBasicMaterial({ color: 0x171717, wireframe: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  let sphere, sphereMesh, sphereOriginal, checker, grid, light;
+  let sphere, sphereMesh, sphereOriginal, checker, patternCells, grid, light;
 
   function displayMaterial(source, mode) {
     if (mode === "pbr" && source.isMeshStandardMaterial) return source;
@@ -142,7 +126,7 @@ export function createModelDisplay(viewer, components = []) {
         roughness: () => scalar(source, "roughness"),
         metalness: () => scalar(source, "metalness"),
         checker: () => new MeshBasicMaterial({ ...alphaSettings(source),
-          map: checker ??= checkerTexture(), toneMapped: false }),
+          map: checker, toneMapped: false }),
       }[mode]();
       byMode.set(mode, material);
       changedMaterials.add(material);
@@ -181,7 +165,16 @@ export function createModelDisplay(viewer, components = []) {
       return true;
     }),
     nativeMaterial: (pbr) => pbr && nativePbrMaterials(pbr)?.values().next().value,
-    update(mode, lighting, pbr) {
+    update(mode, lighting, pbr, pattern) {
+      if (pattern && patternCells !== pattern.cells) {
+        if (!checker) {
+          checker = new CanvasTexture(pattern.canvas);
+          checker.flipY = false;
+          checker.wrapS = checker.wrapT = 1000; // THREE.RepeatWrapping
+        }
+        checker.needsUpdate = true;
+        patternCells = pattern.cells;
+      }
       const style = mode === "texture" ? lighting : mode === "albedo" ? "unlit" : mode;
       for (const [mesh, source] of meshes) {
         mesh.material = Array.isArray(source)
