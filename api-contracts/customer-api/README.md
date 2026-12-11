@@ -36,6 +36,15 @@ python3 client.py --state ./request.json --file ./reference.png --mime image/png
 
 提交超时先 `GET /api/v1/video/requests/:requestId`，只查原号。404 仅表示当前未找到，不证明请求不会迟到，不允许据此换号重发。`submission_unconfirmed` 表示可能已受理，保留原号及冻结费用，不自动退款或重发。原提交未明确结束时，不更换报价或请求号。明确拒绝回执给出 retry=`same_request` 或 `new_quote` 时，修正原因后沿同一原请求号和标准化输入继续。只有后一种需要新报价。
 
+## 视频交付记录表约定
+
+每条视频保留原请求号 `request_id`、客户 API 回执 ID（响应的 `id`）、站内任务 ID、站内详情链接、操作账号、操作结果、回读时间和证据。超分另记子任务 ID，交付另记原回执的取件入口、字节数与 SHA-256。已登记作品广场的结果需要在广场点赞时，再单列作品 ID。
+
+1. **按编号定位。** 已有 API 回执 ID 时直接 `GET /api/v1/video/tasks/{回执ID}`。只有原请求号时用 `GET /api/v1/video/requests/{request_id}` 取回原回执。核对响应的 `id`、`request_id` 和实际操作账号。公开视频回执使用客户 API 编号，站内任务 ID 由同一条受理记录的 `ApiRequest.task_id` 确定。表里缺站内号时，由有权人员按 `ApiRequest.id` 精确查映射，或在管理员产出查询接口 `GET /api/admin/outputs?keyword={request_id}` 核对同账号、`source_type=customer_api` 和 `source_request_id` 完全匹配后的唯一 `id`。身份不符、找不到或有多条候选时记「待核对」。
+2. **核对详情。** 在已授权的站内会话请求 `GET /api/video/status/{站内任务ID}`，检查返回 `id`、归属和 `local_status`，详情页为 `/tasks/{站内任务ID}`。作品广场用 `Work.source_kind=video_task`、`Work.source_id=站内任务ID` 和当前成片版本核对作品 ID，详情页为 `/works?work={作品ID}`。
+3. **点赞并回读。** 任务详情的点赞对象是 `video_task:{站内任务ID}`。通过 `POST /api/content-reactions/state` 按内容键读取当前账号状态。尚未点赞时用 `PUT /api/content-reactions` 提交 `action: "like"`、`active: true`、读到的 `expectedVersion`、同一 `viewerId` 和本次 `requestId`。再按同一内容键回读 `liked: true`，把目标编号、账号、结果和回读时间填回原行。作品广场点赞走作品自己的详情与状态接口，核对作品和媒体版本后回读 `personal.liked`。写入结果不明时先回读原对象和原操作，再决定是否沿原操作号接续。
+4. **超分与交付。** 超分使用核对后的站内任务 ID 作为 `source_task_id`，先核对源任务已经成功并取得报价。获授权提交后另记超分子任务回执。API 交付沿原 API 回执的 `links.content` 取件，确认 `delivery_status=ready`，验收下载字节数与 SHA-256 后记录完成。
+
 ## 轮询与下载
 
 视频任务用 `phase` 表达当前阶段，用 `next_action` 决定下一步。结算仍看 `fee_status`。按 OpenAPI 拼地址时，用 `servers[0].url` 加合同中的路径，例如 `/video/tasks/{id}`。任务返回的 `links` 已经包含完整 HTTPS 地址，直接请求。只向合同公布的正式域名发送 Bearer Key。
