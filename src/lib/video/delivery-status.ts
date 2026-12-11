@@ -15,6 +15,33 @@ export type VideoDeliveryStage = {
   previewAvailable: boolean;
 };
 
+export type PrivateApiVideoDelivery =
+  | { state: 'ready'; playUrl: string; downloadUrl: string }
+  | { state: 'preparing' | 'failed' | 'unavailable' };
+
+export function privateApiVideoDeliveryForTask(
+  task: Pick<VideoDeliveryStageTask, 'local_status' | 'delivery_status'> & { id: string },
+  verifiedOriginal: boolean,
+): PrivateApiVideoDelivery {
+  if (task.local_status !== 'succeeded') return { state: 'unavailable' };
+  if (verifiedOriginal) {
+    const id = encodeURIComponent(task.id);
+    return { state: 'ready', playUrl: `/api/video/play/${id}`, downloadUrl: `/api/video/download/${id}` };
+  }
+  if (task.delivery_status === 'pending' || task.delivery_status === 'running') return { state: 'preparing' };
+  if (task.delivery_status === 'failed' || task.delivery_status === 'succeeded') return { state: 'failed' };
+  return { state: 'unavailable' };
+}
+
+export function videoDetailDeliveryPending(task: VideoDeliveryStageTask & {
+  private_api_delivery?: PrivateApiVideoDelivery;
+  public_video_storage_provider?: string | null;
+}) {
+  if (task.source_type === 'customer_api') return task.private_api_delivery?.state === 'preparing';
+  return task.local_status === 'succeeded' && !task.public_video_url
+    && Boolean(task.local_video_path || task.result_video_url) && !task.public_video_storage_provider;
+}
+
 const H3_INTERNAL_OUTPUT_SCHEME = 'h3-internal-output://';
 
 function isInternalOnlyResultUrl(value: string | null | undefined) {
@@ -42,13 +69,14 @@ export function videoPlayableAvailableForTask(task: VideoDeliveryStageTask) {
   );
 }
 
-export function videoDeliveryStageForTask(task: VideoDeliveryStageTask): VideoDeliveryStage {
+export function videoDeliveryStageForTask(task: VideoDeliveryStageTask, privateDelivery?: PrivateApiVideoDelivery): VideoDeliveryStage {
+  const previewAvailable = privateDelivery ? privateDelivery.state === 'ready' : hasPreview(task);
   if (task.local_status === 'submission_unknown') {
     return {
       key: 'unavailable',
       label: '等待提交确认，暂无可下载视频',
       stableDownloadReady: false,
-      previewAvailable: hasPreview(task),
+      previewAvailable,
     };
   }
 
@@ -57,12 +85,12 @@ export function videoDeliveryStageForTask(task: VideoDeliveryStageTask): VideoDe
       key: 'generating',
       label: '生成中',
       stableDownloadReady: false,
-      previewAvailable: hasPreview(task),
+      previewAvailable,
     };
   }
 
   const apiVideo = task.source_type === 'customer_api';
-  if (apiVideo ? videoPlayableAvailableForTask(task) : task.public_video_url || task.delivery_status === 'succeeded') {
+  if (apiVideo ? previewAvailable : task.public_video_url || task.delivery_status === 'succeeded') {
     return {
       key: 'ready',
       label: '稳定下载已就绪',
@@ -71,21 +99,21 @@ export function videoDeliveryStageForTask(task: VideoDeliveryStageTask): VideoDe
     };
   }
 
-  if (task.delivery_status === 'failed') {
+  if (privateDelivery ? privateDelivery.state === 'failed' : task.delivery_status === 'failed') {
     return {
       key: 'failed',
       label: '稳定下载准备失败，可重试',
       stableDownloadReady: false,
-      previewAvailable: hasPreview(task),
+      previewAvailable,
     };
   }
 
-  if (hasPreview(task) || task.delivery_status === 'pending' || task.delivery_status === 'running') {
+  if (privateDelivery ? privateDelivery.state === 'preparing' : previewAvailable || task.delivery_status === 'pending' || task.delivery_status === 'running') {
     return {
       key: 'preparing',
       label: '已生成，正在准备稳定下载',
       stableDownloadReady: false,
-      previewAvailable: hasPreview(task),
+      previewAvailable,
     };
   }
 

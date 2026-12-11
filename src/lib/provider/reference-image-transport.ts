@@ -2,6 +2,7 @@ import type { CreateVideoInput } from '@/types';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { buildSeedanceVideoPayload, SEEDANCE_INLINE_REQUEST_MAX_BYTES } from './jimeng';
 
 export type AuthorizedImage = { url: string; asset?: {
@@ -19,6 +20,7 @@ type LocalReferenceTransportPolicy = {
   metadataReserveBytes?: number;
   encodedSizeDelta?: (url: string, mimeType: string, fileSize: number) => number;
   requestSizeMessage: string;
+  boundedInline?: boolean;
 };
 
 async function readLocalOriginal(url: string): Promise<Buffer> {
@@ -105,7 +107,34 @@ export async function authorizedLocalReferenceTransport(input: CreateVideoInput,
     }
     predictedBytes += 4 * Math.ceil(image.bytes.length / 3) + 64;
   }
-  if (predictedBytes > policy.maxRequestBytes) throw Error(policy.requestSizeMessage);
+  if (!policy.boundedInline && predictedBytes > policy.maxRequestBytes) throw Error(policy.requestSizeMessage);
+  const count = inlineSources.length + privateReferences.length;
+  const imageBudget = Math.floor((policy.maxRequestBytes - baseRequestBytes - (policy.metadataReserveBytes || 0)) * 3 / 4 / count) - 256;
+  if (policy.boundedInline && imageBudget <= 0) throw Error(policy.requestSizeMessage);
+  const encode = async (bytes: Buffer, mimeType: string) => {
+    if (policy.boundedInline) {
+      const image = sharp(bytes, { limitInputPixels: 36_000_000 }).rotate();
+      const metadata = await image.metadata();
+      const width = metadata.width || 0, height = metadata.height || 0;
+      if (!width || !height) throw Error('参考图片无法解码，尚未提交视频生成');
+      if (Math.max(width, height) > 6000 || bytes.length > imageBudget) {
+        let scale = Math.min(1, 6000 / Math.max(width, height));
+        const minimum = Math.min(300, width, height);
+        let fitted = false;
+        while (Math.min(width, height) * scale >= minimum) {
+          for (const quality of [85, 70, 55, 40]) {
+            const compressed = await image.clone().resize({ width: Math.max(1, Math.floor(width * scale)),
+              height: Math.max(1, Math.floor(height * scale)), fit: 'inside', withoutEnlargement: true }).webp({ quality }).toBuffer();
+            if (compressed.length <= imageBudget) { bytes = compressed; mimeType = 'image/webp'; fitted = true; break; }
+          }
+          if (fitted) break;
+          scale *= 0.8;
+        }
+        if (!fitted) throw Error(policy.requestSizeMessage);
+      }
+    }
+    return `data:${mimeType};base64,${bytes.toString('base64')}`;
+  };
   const cached = new Map<string, string>();
   const convert = async (url: string) => {
     const local = siteUploadPathFromUrl(url);
@@ -115,7 +144,7 @@ export async function authorizedLocalReferenceTransport(input: CreateVideoInput,
     const mimeType = policy.mimeTypes[asset.mime_type];
     if (!mimeType) throw Error('此原图格式暂不支持直接传给视频服务');
     const bytes = await readCheckedOriginal(asset, read);
-    const value = `data:${mimeType};base64,${bytes.toString('base64')}`;
+    const value = await encode(bytes, mimeType);
     cached.set(local, value);
     return value;
   };
@@ -123,10 +152,10 @@ export async function authorizedLocalReferenceTransport(input: CreateVideoInput,
   if (input.generation_mode === 'all_in_one_reference' && input.reference_image_urls?.length) {
     const values = [];
     for (const url of input.reference_image_urls) values.push(await convert(url));
-    for (const image of privateReferences) values.push(`data:${image.mimeType};base64,${image.bytes.toString('base64')}`);
+    for (const image of privateReferences) values.push(await encode(image.bytes, image.mimeType));
     if (cached.size || privateReferences.length) patch.reference_image_base64_data = values;
   } else if (input.generation_mode === 'all_in_one_reference' && privateReferences.length) {
-    patch.reference_image_base64_data = privateReferences.map(image => `data:${image.mimeType};base64,${image.bytes.toString('base64')}`);
+    patch.reference_image_base64_data = await Promise.all(privateReferences.map(image => encode(image.bytes, image.mimeType)));
   } else if (input.generation_mode === 'first_last_frame') {
     if (input.first_frame_url) {
       const value = await convert(input.first_frame_url);
@@ -154,7 +183,8 @@ export async function seedanceLocalReferenceTransport(input: CreateVideoInput,
     buildPayload: buildSeedanceVideoPayload,
     mimeTypes: { 'image/png': 'image/png', 'image/jpeg': 'image/jpeg', 'image/webp': 'image/webp' },
     maxRequestBytes: SEEDANCE_INLINE_REQUEST_MAX_BYTES,
+    boundedInline: true,
     metadataReserveBytes: TASK_METADATA_RESERVE_BYTES,
-    requestSizeMessage: '原图编码后的请求超过64MB，尚未提交视频生成',
+    requestSizeMessage: '参考图片等比压缩后的请求仍超过8MB，尚未提交视频生成，请减少参考图或更换较小图片',
   }, read, privateReferences);
 }

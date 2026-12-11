@@ -451,7 +451,7 @@ export function buildSeedanceVideoPayload(input: SeedanceProviderInput & { gener
   return payload;
 }
 
-export const SEEDANCE_INLINE_REQUEST_MAX_BYTES = 64_000_000;
+export const SEEDANCE_INLINE_REQUEST_MAX_BYTES = 8_000_000;
 
 export function redactInlineImageTransport(value: unknown): unknown {
   if (typeof value === 'string') return value.replace(/data:[^,\s"'<>]*;base64,[A-Za-z0-9+/=\r\n]+/gi, '[inline image omitted]');
@@ -472,7 +472,11 @@ export async function createVideoTask(
   options: { sensitiveRecipe?: boolean; privateOrigins?: PrivateOrigin[]; signal?: AbortSignal } = {},
 ): Promise<ProviderCreateResponse> {
   const sensitiveRecipe = Boolean(options.sensitiveRecipe || options.privateOrigins?.length);
-  const redactReferenceMedia = createProviderReferenceMediaRedactor(input.reference_video_urls);
+  const redactReferenceMedia = createProviderReferenceMediaRedactor([
+    ...(input.reference_video_urls || []), ...(input.reference_image_base64_data || []), ...(input.reference_image_urls || []),
+    ...(input.frame_image_base64_data || []), ...(input.frame_image_urls || []),
+    input.first_frame_base64_data || '', input.last_frame_base64_data || '', input.first_frame_url || '', input.last_frame_url || '',
+  ].filter(url => url.startsWith('https://')));
   if (!isApiKeyConfigured()) throw new Error('API key not configured');
   const endpoint = `${SEEDANCE_BASE_URL}/call`;
   const payload = buildSeedanceVideoPayload(input);
@@ -485,7 +489,7 @@ export async function createVideoTask(
   const hasInlineImages = content.some(item => item.image_url?.url.startsWith('data:'));
   if (hasInlineImages
     && encodedJsonBytes > SEEDANCE_INLINE_REQUEST_MAX_BYTES) {
-    throw new Error('原图编码后的请求超过64MB，未发送给视频服务');
+    throw new Error('参考图压缩后的请求仍超过8MB，未发送给视频服务');
   }
 
   console.log('\n========== Step1: Create Video Task ==========');

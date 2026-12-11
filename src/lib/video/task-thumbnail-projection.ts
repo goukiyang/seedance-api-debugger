@@ -1,4 +1,4 @@
-import { videoDeliveryStageForTask, videoPlayableAvailableForTask } from '@/lib/video/delivery-status';
+import { videoDeliveryStageForTask, videoPlayableAvailableForTask, type PrivateApiVideoDelivery } from '@/lib/video/delivery-status';
 import { shouldExposeTaskThumbnailUrl } from '@/lib/video/thumbnail-availability';
 
 export type TaskThumbnailProjectionSource = {
@@ -20,9 +20,9 @@ export function retryAfterMsForTaskThumbnailStage(
   return null;
 }
 
-export function taskThumbnailProjection(task: TaskThumbnailProjectionSource) {
-  const deliveryStage = videoDeliveryStageForTask(task);
-  const playableAvailable = videoPlayableAvailableForTask(task);
+export function taskThumbnailProjection(task: TaskThumbnailProjectionSource, privateDelivery?: PrivateApiVideoDelivery) {
+  const deliveryStage = videoDeliveryStageForTask(task, privateDelivery);
+  const playableAvailable = privateDelivery ? privateDelivery.state === 'ready' : videoPlayableAvailableForTask(task);
   const thumbnailUrl = shouldExposeTaskThumbnailUrl({
     publicVideoUrl: task.public_video_url,
     localVideoPath: task.local_video_path,
