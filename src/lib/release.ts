@@ -1,11 +1,10 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '视频卡单处理与退点通知',
+  title: '参考图传输更稳更安全',
   outline: [
-    '长时间没有结果的视频会自动判定失败并退回点数',
-    '退回点数时会通过飞书通知本人',
-    '视频文件已过期的任务不再扣点'
+    '参考图改用私有限时链接交给生成服务，大图不再拖垮请求',
+    '内部模板图和私有原图不会外露'
   ]
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,

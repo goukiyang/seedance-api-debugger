@@ -940,12 +940,12 @@ export default {
     "current": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd"
   },
   "package.json": {
-    "previous": "02eb135aad0f9cf1c5117c8c5dd17f3ef1afc6ccb6e6876e06c4e3f2a503bb6c",
-    "current": "e1404071d92da9ad454b0e2f14e773dd5c279d6e438fd0064b22690cde17c4e1"
+    "previous": "e51dbc2482aef74367dc88aabbdd61f9e4b3d448bc0dd65f2ee8ff4edf18b4d7",
+    "current": "0e7b8d7431a5664ec50b9eb919856d3776421c7712c54d95015ac983353155e2"
   },
   "package-lock.json": {
-    "previous": "497a9263b68ea23f5dc529fcc6a161f38b7743e76df7c92b38cf748a1a41d2fe",
-    "current": "5d73406c01f0bd7bc1c19f5bb156903a8e4b086ccfc213fb58bb295f04c7f0a8"
+    "previous": "7be4724441e09bc099ebf25ae29a3c12d471d67cddc3c0251b0e348f96990a35",
+    "current": "266a269ef68fffbb62d4d4a80fb278ecd946afde1c488b68f9878fc327b00c99"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
@@ -1040,8 +1040,8 @@ export default {
     "current": "bd7acac06fc261ca5bf0796bea0d7e3a848c210b05567df2d6cdcf6115420ca5"
   },
   "src/lib/release.ts": {
-    "previous": "99b23583b5b7c5f62b2869f6f8f7554659ee09980f949a1d42a15e795660c287",
-    "current": "79799dfa544d9840f8c4b6fdbb08b5f3e5552b6260357e5ea6976291de423de6"
+    "previous": "79799dfa544d9840f8c4b6fdbb08b5f3e5552b6260357e5ea6976291de423de6",
+    "current": "198de77de78e9dda2528f9b07b8272840a2d5e0409048ebd82addabda3054f1e"
   },
   "src/app/api/tasks/[id]/versions/route.ts": {
     "previous": "326b068548f46058ae1db921dd5532edd714dffb38b97be132f24664737fa937",
