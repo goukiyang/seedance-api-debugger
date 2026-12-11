@@ -4,7 +4,7 @@
 
 ## 接入
 
-- 地址由管理员提供，必须使用 HTTPS。所有 `/api/v1` 请求使用 `Authorization: Bearer <Key>`，不需要 Cookie，不支持 URL Key 或远程素材 URL 导入，不开放通配 CORS。
+- 地址由管理员提供，必须使用 HTTPS。开放 API 使用 `Authorization: Bearer <Key>`，不支持 URL Key 或远程素材 URL 导入，不开放通配 CORS。按编号下载原片或超分片支持 SD2 登录会话，也支持有 `content:read` 权限的 Bearer Key。
 - 每个客户账号只绑定一把 Key。补发前先吊销原 Key，过期的 Key 也可在后台吊销。吊销不取消已受理任务或退款。Key 明文只在发放时显示一次，示例从 `SD2_API_KEY` 环境变量读取。
 - 型号、时长、分辨率及素材上限以 `GET /api/v1/models` 为准。通过视频 API 审批的站内成员可使用原 Key 选择 `seedance-2.0` 或 `seedance-2.5-ip`，使用站内费率和额度。外部客户使用 `seedance-2.5-ip`。接口自动登记账号归属。
 - 外部客户价格由客户合同设置。报价单位为点。成功按冻结合同扣点，明确失败按原账本退款；提交未知不承诺免费。用量记录保留提交时的 Agent 标识和 Key 编号，可按 agent_id 筛选。
@@ -35,6 +35,55 @@ python3 client.py --state ./request.json --file ./reference.png --mime image/png
 历史验收原单的查单和用量可返回 `settlement_source=archived_test_receipt`，表示 `charged_points` 源于原实扣回执。查阅该记录不会产生新的账户账目或占用活动任务额度。
 
 提交超时先 `GET /api/v1/video/requests/:requestId`，只查原号。404 仅表示当前未找到，不证明请求不会迟到，不允许据此换号重发。`submission_unconfirmed` 表示可能已受理，保留原号及冻结费用，不自动退款或重发。原提交未明确结束时，不更换报价或请求号。明确拒绝回执给出 retry=`same_request` 或 `new_quote` 时，修正原因后沿同一原请求号和标准化输入继续。只有后一种需要新报价。
+
+## 视频交付记录表约定
+
+每条视频保留原请求号 `request_id`、客户 API 回执 ID（响应的 `id`）、站内任务 ID、站内详情链接、操作账号、操作结果、回读时间和证据。超分另记子任务 ID，交付另记原回执的取件入口、字节数与 SHA-256。已登记作品广场的结果需要在广场点赞时，再单列作品 ID。
+
+1. **按编号定位。** 已有 API 回执 ID 时直接 `GET /api/v1/video/tasks/{回执ID}`。只有原请求号时用 `GET /api/v1/video/requests/{request_id}` 取回原回执。核对响应的 `id`、`request_id` 和实际操作账号。公开视频回执使用客户 API 编号，站内任务 ID 由同一条受理记录的 `ApiRequest.task_id` 确定。表里缺站内号时，由有权人员按 `ApiRequest.id` 精确查映射，或在管理员产出查询接口 `GET /api/admin/outputs?keyword={request_id}` 核对同账号、`source_type=customer_api` 和 `source_request_id` 完全匹配后的唯一 `id`。身份不符、找不到或有多条候选时记「待核对」。
+2. **核对详情。** 在已授权的站内会话请求 `GET /api/video/status/{站内任务ID}`，检查返回 `id`、归属和 `local_status`，详情页为 `/tasks/{站内任务ID}`。作品广场用 `Work.source_kind=video_task`、`Work.source_id=站内任务ID` 和当前成片版本核对作品 ID，详情页为 `/works?work={作品ID}`。
+3. **点赞并回读。** 任务详情的点赞对象是 `video_task:{站内任务ID}`。通过 `POST /api/content-reactions/state` 按内容键读取当前账号状态。尚未点赞时用 `PUT /api/content-reactions` 提交 `action: "like"`、`active: true`、读到的 `expectedVersion`、同一 `viewerId` 和本次 `requestId`。再按同一内容键回读 `liked: true`，把目标编号、账号、结果和回读时间填回原行。作品广场点赞走作品自己的详情与状态接口，核对作品和媒体版本后回读 `personal.liked`。写入结果不明时先回读原对象和原操作，再决定是否沿原操作号接续。
+4. **超分与交付。** 超分使用核对后的站内任务 ID 作为 `source_task_id`，先核对源任务已经成功并取得报价。获授权提交后另记超分子任务编号。登录或使用有取件权限的 Key 后可按回执 ID 或站内任务 ID 下载指定版本。只取原片也可沿原回执的 `links.content` 取件，确认 `delivery_status=ready`，验收下载字节数与 SHA-256 后记录完成。
+
+## 按编号下载原片或超分片
+
+`GET /api/v1/video/download/{id}` 返回 MP4 文件流。`HEAD` 返回相同的文件名与总长度。使用 SD2 登录 Cookie 或带 `content:read` 权限的 Bearer Key。原片仍需原片属主和相应查看权限。超分订单的属主可依原权限取件，已从订单关联核对并登记的原片创建者也可以直接取该超分文件。授权仅限该文件，原片、项目和订单其他操作分别按原权限处理。Bearer 按回执查单时需使用该回执所属客户的 Key。Bearer 取原片也须核对同一客户的原受理回执。使用其他账号代跑的成片时，可以直接传超分订单号。
+
+| 参数 | 位置 | 说明 |
+| --- | --- | --- |
+| `id` | 路径 | 外部 API 回执 ID、原片站内任务 ID 或超分订单的站内任务 ID。外部回执由服务端换算成站内任务 ID。 |
+| `variant` | 查询 | `upscale`（默认）或 `original`。使用原片号取超分时，选择当前账号可取的最新已成功超分片。需要指定某个超分订单时直接传它的站内 ID。使用超分订单号取原片时，仍须有该订单和原片的取件权限。 |
+| `Range` | GET 请求头 | 可选。单段字节范围，成功返回 `206` 和 `Content-Range`。 |
+
+成功响应带 `Content-Disposition`、`Content-Length` 和 `Content-Type: video/mp4`。超分附件的 UTF-8 文件名为 `<超分任务ID>_超分.mp4`，原片为 `<原片任务ID>.mp4`。全量 GET 和 HEAD 的 `Content-Length` 是完整文件的长度，`206` 返回所取区间长度。下载响应禁止共享缓存。
+
+| HTTP | 错误码 | 含义 |
+| --- | --- | --- |
+| 400 | `INVALID_DOWNLOAD_REQUEST` | 编号或 `variant` 无效。 |
+| 401 | `LOGIN_REQUIRED` / `INVALID_KEY` | 需要有效登录会话或 Bearer Key。 |
+| 403 | `SCOPE_DENIED` / `CUSTOMER_BLOCKED` | Key 缺少取件权限，或账号 API 访问已停用。 |
+| 404 | `TASK_NOT_FOUND` | 编号不可见，或当前账号无权下载目标视频。 |
+| 404 | `UPSCALE_NOT_FOUND` | 当前账号的原片没有可匹配的超分任务。接口在此情况下返回错误。 |
+| 409 | `CONTENT_NOT_READY` | 找到了指定版本的订单，成品尚未生成成功。 |
+| 409 | `CONTENT_UNAVAILABLE` | 订单已成功，文件暂时无法取件。 |
+| 416 | — | 字节范围无效。 |
+
+将 `SD2_COOKIE_JAR` 指向已有登录会话的本地 Cookie 文件，`VIDEO_RECEIPT_ID` 填外部回执 ID，也可以用站内任务 ID。Cookie 文件只用于正式站或对应的受信隔离环境。
+
+```bash
+curl --fail-with-body --silent --show-error --cookie "$SD2_COOKIE_JAR" \
+  "${SD2_API_BASE}/api/v1/video/download/${VIDEO_RECEIPT_ID}" -o '视频_超分.mp4'
+
+curl --fail-with-body --silent --show-error --cookie "$SD2_COOKIE_JAR" \
+  "${SD2_API_BASE}/api/v1/video/download/${VIDEO_RECEIPT_ID}?variant=original" -o '视频.mp4'
+```
+
+使用已设在环境变量中的 Bearer Key，按超分订单取文件。
+
+```bash
+curl --fail -H "Authorization: Bearer ${SD2_API_KEY}" \
+  "${SD2_API_BASE}/api/v1/video/download/${SD2_UPSCALE_TASK_ID}?variant=upscale" -o '视频_超分.mp4'
+```
 
 ## 轮询与下载
 
@@ -97,7 +146,31 @@ api -o result.mp4 "$CONTENT_URL"
 api "$SD2_API_BASE/api/v1/usage"
 ```
 
-错误正文固定为 `{"error":{"code":"...","message":"..."}}`。400 参数无效，401 Key 无效/过期，403 范围或访问停用，402 余额不足，404 对象不可见，409 原号冲突/报价变化/交付未就绪，413 文件超限，429 频率/预算/并发/容量限制，503 服务或配置未就绪。不要把错误状态当成可以创建另一笔订单的证明。
+### 视频下单错误码
+
+错误正文固定为 `{"error":{"code":"...","message":"..."}}`。客户 API 返回公开错误码和可读提示。提示词引用失败时，消息带本次输入缺失的图号。
+
+| HTTP | 错误码 | 含义 |
+| --- | --- | --- |
+| 400 | `PROMPT_REFERENCE_ERROR` | 提示词引用的图号不存在。 |
+| 400 | `INVALID_SPECIFICATION`、`REFERENCE_MODE`、`REFERENCE_LIMIT` | 规格不受支持、素材槽位与模式冲突或素材数量超限。 |
+| 400 | `IMAGE_DIMENSIONS`、`REFERENCE_MEDIA_DIMENSIONS_UNSUPPORTED`、`REFERENCE_MEDIA_ASPECT_RATIO_UNSUPPORTED`、`REFERENCE_MEDIA_TOO_SMALL` | 参考素材尺寸或宽高比不符合要求。 |
+| 400 | `REFERENCE_MEDIA_METADATA_UNAVAILABLE`、`REFERENCE_VIDEO_DURATION_UNSUPPORTED`、`REFERENCE_AUDIO_DURATION_UNSUPPORTED`、`REFERENCE_VIDEO_FORMAT_UNSUPPORTED`、`REFERENCE_AUDIO_FORMAT_UNSUPPORTED` | 无法读取参考素材信息，或视频、音频的时长或格式不受支持。 |
+| 401 | `INVALID_KEY` | Key 无效、过期或失效。 |
+| 402 | `INSUFFICIENT_BALANCE` | 可用积分不足。 |
+| 403 | `SCOPE_DENIED`、`MODEL_DENIED`、`CUSTOMER_BLOCKED`、`CREATION_DISABLED`、`GENERATION_FORBIDDEN` | 当前 Key、账号、型号或生成配置未获相应权限。 |
+| 403 | `PAID_GENERATION_AUTH_REQUIRED` | 缺少有效的真实扣费生成声明。 |
+| 404 | `ASSET_NOT_FOUND` | 当前账号无可用的对应素材。 |
+| 409 | `ASSET_UNAVAILABLE`、`QUOTE_CHANGED`、`IDEMPOTENCY_CONFLICT` | 素材原件暂不可用、报价须刷新或原号与请求内容冲突。 |
+| 4xx 或 503 | `REQUEST_NOT_ACCEPTED` | 生成入口未提供已定义的公开校验错误。请按原号查询结果。 |
+
+例如，`POST /api/v1/video/tasks` 可能返回 HTTP 400。
+
+```json
+{"error":{"code":"PROMPT_REFERENCE_ERROR","message":"提示词中引用的图号不存在：图1、图2。"}}
+```
+
+提交结果不明时按原号查询，重试沿用原号与相同输入。修正输入时先确认旧请求是否受理，再按修正后的输入重新报价。
 
 ## 管理与手验交付
 

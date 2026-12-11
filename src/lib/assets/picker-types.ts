@@ -12,6 +12,12 @@ export function isImageShareAlbum(id: string) {
   return /^image-share-[a-f0-9]{40}$/.test(id);
 }
 
+export const ownReferencePickerParams = {
+  target: 'video-task-filter',
+  scope: 'mine',
+  types: 'image',
+};
+
 export type PickerScope = 'mine' | 'project' | 'shared' | 'public';
 export type PickerItem = {
   key: ContentKey;

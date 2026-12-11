@@ -153,6 +153,7 @@ export async function POST(request: NextRequest) {
     forceProviderRefresh: true,
     cacheOnSuccess: false,
     generateThumbnail: false,
+    delivery: { source: 'provider_callback', priority: 10 },
   });
   const finalTask = finalizeResult.task || task;
 

@@ -103,6 +103,7 @@ async function main() {
 
   prisma = require('../src/lib/prisma').prisma;
   const { API_SCOPES, authenticateCustomerApi } = require('../src/lib/customer-api/auth');
+  const { publicVideoCreateError } = require('../src/lib/customer-api/video-create-errors');
   const { apiAdminSnapshot, mutateApiAdmin } = require('../src/lib/customer-api/admin');
   const { requestMemberApi, claimMemberApiKey, revokeMemberApiKey } = require('../src/lib/customer-api/members');
   const { decideApproval } = require('../src/lib/approvals');
@@ -388,7 +389,12 @@ async function main() {
   phase = 'quote and single-key admission';
   const models = await read(await call('GET', 'models', first));
   assert.deepEqual(models.body.models[0].resolutions, ['720p']);
-  assert.equal((await call('POST', 'video/quotes', stranger, { input, max_cost_points: 1 })).status, 404);
+  const foreignAsset = await read(await call('POST', 'video/quotes', stranger, { input, max_cost_points: 1 }));
+  assert.equal(foreignAsset.code, 404);
+  assert.equal(foreignAsset.body.error.code, 'ASSET_NOT_FOUND');
+  const invalidSpecification = await read(await call('POST', 'video/quotes', first, { input: { ...input, duration: 1 }, max_cost_points: 1 }));
+  assert.equal(invalidSpecification.code, 400);
+  assert.equal(invalidSpecification.body.error.code, 'INVALID_SPECIFICATION');
   const stale = await quote(first);
   await setWebPrice('0.18');
   const changed = await read(await call('POST', 'video/tasks', first, stale, 'stale-website-fee'));
@@ -596,6 +602,13 @@ async function main() {
   assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, 1);
 
   phase = 'ordinary member video quote, submission and private delivery';
+  const privateDiagnostic = 'internal workspace diagnostic id and path';
+  const safePromptError = publicVideoCreateError(400, { error: 'PROMPT_REFERENCE_ERROR', message: privateDiagnostic,
+    stack: privateDiagnostic, missing_reference_labels: ['图1', privateDiagnostic, '图2\n'] }, true);
+  assert.equal(safePromptError.message, '提示词中引用的图号不存在：图1。');
+  const unknownCreateError = publicVideoCreateError(503, { code: 'PROMPT_REFERENCE_ERROR', message: privateDiagnostic }, true);
+  assert.equal(unknownCreateError.code, 'REQUEST_NOT_ACCEPTED');
+  assert.ok(!unknownCreateError.message.includes(privateDiagnostic));
   await setWebPrice('0.4', standardWebPriceInput);
   await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: { increment: 10 } } });
   await prisma.apiKey.update({ where: { id: replacement.key.id }, data: { window_start: new Date(Date.now() - 61_000) } });
@@ -605,7 +618,7 @@ async function main() {
   assert.equal(memberModels[1].durations.at(-1), 15);
   const externalModels = (await read(await call('GET', 'models', stranger))).body.models;
   assert.deepEqual(externalModels.map(model => model.id), ['seedance-2.5-ip']);
-  const standardInput = { ...input, model: 'seedance-2.0' };
+  const standardInput = { ...input, model: 'seedance-2.0', prompt: '以第一张参考图作为开场姿势。' };
   const standardQuoteBody = { input: standardInput, max_cost_points: 10 };
   const outsideStandard = await read(await call('POST', 'video/quotes', stranger, standardQuoteBody));
   assert.equal(outsideStandard.body.error.code, 'MODEL_DENIED');
@@ -614,11 +627,29 @@ async function main() {
   const ordinaryPrice = await quoteVideoPricing(standardWebPriceInput);
   assert.equal(quoteStandard.body.points, ordinaryPrice.pricing.estimatedCost);
   const ordinaryBody = { quote_id: quoteStandard.body.id, input: quoteStandard.body.input, folder_id: folder.body.id };
+  const numberedInput = { ...standardInput, prompt: '以参考图1作为开场姿势，同一参考图1也用于收尾。' };
+  const numberedQuote = await read(await call('POST', 'video/quotes', replacement, { input: numberedInput, max_cost_points: 10 }));
+  assert.equal(numberedQuote.code, 200, JSON.stringify(numberedQuote));
+  const numberedRequest = 'ordinary-missing-prompt-reference';
+  const frozenBefore = await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } });
+  const missingReference = await read(await call('POST', 'video/tasks', replacement,
+    { input: numberedQuote.body.input, quote_id: numberedQuote.body.id }, numberedRequest));
+  assert.equal(missingReference.code, 400);
+  assert.deepEqual(missingReference.body, { error: { code: 'PROMPT_REFERENCE_ERROR', message: '提示词中引用的图号不存在：图1。' } });
+  assert.equal((await call('GET', 'video/requests/' + numberedRequest, replacement)).status, 404);
+  assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } }), frozenBefore);
+  const creditBefore = await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } });
+  await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: creditBefore.frozen_credits } });
+  const insufficient = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-balance-insufficient'));
+  await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: creditBefore.balance } });
+  assert.equal(insufficient.code, 402, JSON.stringify(insufficient));
+  assert.equal(insufficient.body.error.code, 'INSUFFICIENT_BALANCE');
   const disallowed = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-not-authorized', { 'x-paid-generation-intent': '' }));
   assert.equal(disallowed.body.error.code, 'PAID_GENERATION_AUTH_REQUIRED');
   assert.equal(standardCreates, 0);
   const ordinary = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-fixture-original'));
   assert.equal(ordinary.code, 202, JSON.stringify(ordinary));
+  console.log('PASS original 400 PROMPT_REFERENCE_ERROR (图1) without receipt/freeze; corrected 202; asset, specification, permission and balance errors');
   assert.equal(ordinary.body.folder_id, folder.body.id);
   const ordinaryReceipt = await prisma.apiRequest.findUniqueOrThrow({ where: { id: ordinary.body.id } });
   const ordinaryTask = await prisma.videoTask.findUniqueOrThrow({ where: { id: ordinaryReceipt.task_id } });

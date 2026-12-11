@@ -7,6 +7,7 @@ import { normalizeVideoInput } from '@/lib/customer-api/contracts';
 import { apiRequestFingerprint, availableApiModels, createApiQuote, originalApiRequest, prepareApiAdmission, rememberRejectedApiRequest, submissionRetry } from '@/lib/customer-api/admission';
 import { createIpVideo } from '@/lib/video/ip-create';
 import { createOrdinaryApiVideo, type CustomerVideoSource } from '@/lib/customer-api/ordinary-create.server';
+import { publicVideoCreateError } from '@/lib/customer-api/video-create-errors';
 import { ownApiTask, projectApiTask, recoverApiDelivery } from '@/lib/customer-api/tasks';
 import { beginApiUpload, recoverApiUpload, releaseApiUpload, transferApiUpload } from '@/lib/customer-api/uploads';
 import { publicUsage } from '@/lib/customer-api/usage';
@@ -109,13 +110,7 @@ async function handle(request: NextRequest, { params }: { params: { path: string
           : await createIpVideo(request, context.user, source, prepared.body, prepared.admission);
         const original = await originalApiRequest(context, id, fingerprint);
         if (original) return apiJson(await projectApiTask(context, original), 202);
-        const internal = await response.json().catch(() => ({}));
-        if (internal.error === 'PAID_GENERATION_AUTH_REQUIRED') throw new CustomerApiError('PAID_GENERATION_AUTH_REQUIRED', '请按接入协议显式声明本次为已获授权的真实扣费生成。', 403);
-        if (prepared.kind === 'ordinary' && response.status === 409 && typeof internal.code === 'string' && internal.code.startsWith('pricing_')) {
-          throw new CustomerApiError('QUOTE_CHANGED', '网页报价已变化，请重新报价。', 409);
-        }
-        if (internal.code === 'INSUFFICIENT_CREDITS' || internal.error === 'INSUFFICIENT_CREDITS') throw new CustomerApiError('INSUFFICIENT_BALANCE', '该账号的可用积分不足。', 402);
-        throw new CustomerApiError('REQUEST_NOT_ACCEPTED', '本次尚未受理，请核对参数、素材与客户配置。', response.status >= 400 && response.status < 500 ? response.status : 503);
+        throw publicVideoCreateError(response.status, await response.json().catch(() => null), prepared.kind === 'ordinary');
       } catch (error) {
         const original = await originalApiRequest(context, id, fingerprint);
         if (original) return apiJson(await projectApiTask(context, original), 202);

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@prisma/client';
 import { isVideoDeliveryFastPathTask } from './delivery-policy';
+import { H3_VIDEO_PROVIDER, isH3InternalOutputUrl } from '@/lib/provider/h3';
 
 export const VIDEO_DELIVERY_STATUS_PENDING = 'pending';
 export const VIDEO_DELIVERY_STATUS_RUNNING = 'running';
@@ -40,6 +41,7 @@ export type VideoDeliveryJobRecord = {
 type EnqueueOptions = {
   priority?: number;
   force?: boolean;
+  fromReconciliation?: boolean;
   payload?: Record<string, unknown> | null;
   now?: Date;
 };
@@ -97,11 +99,12 @@ export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOp
     return { queued: false, skippedReason: 'task_not_found' as const };
   }
   const privateOutput = task.source_type === 'customer_api';
-  if (!privateOutput && !isVideoDeliveryFastPathTask(task)) {
+  if (!privateOutput && !options.fromReconciliation && !isVideoDeliveryFastPathTask(task)) {
     return { queued: false, skippedReason: 'not_fast_path_task' as const };
   }
   if (task.local_status !== 'succeeded'
     || !task.result_video_url && !task.public_video_url
+      && !(options.fromReconciliation && task.provider_task_id)
       && !(privateOutput ? task.local_video_path?.startsWith('api-private://') : await savedVideoOriginal(task.local_video_path))) {
     return { queued: false, skippedReason: 'original_not_ready' as const };
   }
@@ -126,8 +129,7 @@ export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOp
         return { queued: false, skippedReason: present.status === VIDEO_DELIVERY_STATUS_FAILED ? 'job_failed_requires_explicit_retry' as const
           : 'job_already_succeeded' as const, job: present, retryable: present.status === VIDEO_DELIVERY_STATUS_FAILED };
       }
-      let prior: Record<string, unknown> = {};
-      try { const parsed = JSON.parse(present.payload_json || '{}'); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) prior = parsed; } catch { /* Preserve the original raw payload below. */ }
+      const prior = deliveryJobPayload(present.payload_json);
       const history = Array.isArray(prior.recoveries) ? prior.recoveries : [];
       const budget = present.attempts + DEFAULT_MAX_ATTEMPTS;
       if (!Number.isSafeInteger(budget) || budget > 2147483647) throw new Error('Video save retry budget unavailable');
@@ -152,6 +154,14 @@ export async function enqueueVideoDeliveryJob(taskId: string, options: EnqueueOp
     const job = await tx.videoDeliveryJob.findUnique({ where: { id: present.id } });
     return { queued: true, job: job!, alreadyExists: Boolean(existing), retryable: false };
   }
+}
+
+function deliveryJobPayload(raw: string | null): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(raw || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch { /* Historical payloads may be free-form text. */ }
+  return {};
 }
 
 export async function claimNextVideoDeliveryJob(options: ClaimOptions) {
@@ -220,24 +230,33 @@ export async function claimNextVideoDeliveryJob(options: ClaimOptions) {
 export async function completeVideoDeliveryJob(job: VideoDeliveryJobRecord, details: {
   now?: Date;
   source?: { provider_task_id: string | null; result_video_url: string | null };
+  original?: { sha256: string; bytes: number; version: string };
 } & ({ privateVideoPath: string } | {
-  publicVideoUrl: string; storageProvider: string | null; storageKey: string | null; fileSize: number | null;
+  publicVideoUrl: string | null; localOriginalPath?: string; storageProvider: string | null; storageKey: string | null; fileSize: number | null;
 })) {
   const now = details.now || new Date();
   return prisma.$transaction(async tx => {
     const changed = await tx.videoDeliveryJob.updateMany({ where: { id: job.id, status: VIDEO_DELIVERY_STATUS_RUNNING,
       locked_at: job.locked_at, locked_by: job.locked_by, attempts: job.attempts },
-    data: { status: VIDEO_DELIVERY_STATUS_SUCCEEDED, locked_at: null, locked_by: null, last_error: null, completed_at: now } });
+    data: { status: VIDEO_DELIVERY_STATUS_SUCCEEDED, locked_at: null, locked_by: null, last_error: null, completed_at: now,
+      ...(details.original ? { payload_json: JSON.stringify({ ...deliveryJobPayload(job.payload_json), original: details.original }) } : {}) } });
     if (changed.count !== 1) throw new Error('VIDEO_SAVE_LEASE_LOST');
     const privateOutput = 'privateVideoPath' in details;
     const saved = await tx.videoTask.updateMany({ where: { id: job.task_id, local_status: 'succeeded', ...details.source,
       ...(privateOutput ? { source_type: 'customer_api', local_video_path: details.privateVideoPath, public_video_url: null }
         : { source_type: { not: 'customer_api' } }) },
       data: { ...(privateOutput ? {} : { public_video_url: details.publicVideoUrl, public_video_storage_provider: details.storageProvider,
+        ...(details.localOriginalPath ? { local_video_path: details.localOriginalPath } : {}),
         public_video_storage_key: details.storageKey, public_video_file_size: details.fileSize, public_video_cached_at: now }),
         delivery_status: VIDEO_DELIVERY_STATUS_SUCCEEDED,
         delivery_completed_at: now, delivery_attempts: job.attempts, delivery_error: null } });
     if (saved.count !== 1) throw new Error('VIDEO_SAVE_SOURCE_CHANGED');
+    const task = await tx.videoTask.findUniqueOrThrow({ where: { id: job.task_id } });
+    if (task.provider === H3_VIDEO_PROVIDER && task.user_id && (task.frozen_cost ?? 0) > 0
+      && isH3InternalOutputUrl(task.result_video_url) && task.actual_cost === null && task.refund_amount === null) {
+      const { settleTask } = await import('./task-finalizer');
+      await settleTask(task.id, task.user_id, task.frozen_cost!, 'succeeded', tx);
+    }
     return (await tx.videoDeliveryJob.findUnique({ where: { id: job.id } }))!;
   });
 }
