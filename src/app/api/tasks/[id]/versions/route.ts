@@ -20,7 +20,10 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         if (!after || after.root !== rootId || typeof after.id !== 'string' || !Number.isFinite(Date.parse(after.created_at))) throw new Error();
       } catch { throw new CreationError('版本页位置已失效，请重新读取', 400); }
     }
-    const visible = await getTaskWhereForUser(user, current.project_id, { includeAdminAll: false });
+    const projectVisible = await getTaskWhereForUser(user, current.project_id, { includeAdminAll: false });
+    const visible = user.role === 'admin' ? projectVisible : {
+      AND: [projectVisible, { OR: [{ source_type: { not: 'customer_api' } }, { user_id: user.id }] }],
+    };
     const where = { AND: [visible, { OR: [{ id: rootId }, { lineage_root_task_id: rootId }] }] };
     const rows = await prisma.videoTask.findMany({ where: { AND: [where, ...(after ? [{ OR: [
       { created_at: { lt: new Date(after.created_at) } }, { created_at: new Date(after.created_at), id: { lt: after.id } },
@@ -32,13 +35,13 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         try { parentId = (await readCreationSource(prisma, user, task.derived_from_task_id)).id; }
         catch { parentUnavailable = true; }
       }
-      return { ...creationVersionSummary(task), parentTaskId: parentId, parentUnavailable };
+      return { ...await creationVersionSummary(task), parentTaskId: parentId, parentUnavailable };
     }));
     const siblingSource = await prisma.canvasVideoBatchChild.findUnique({ where: { task_id: current.id }, select: { batch_id: true } });
     const siblingIds = siblingSource ? await prisma.canvasVideoBatchChild.findMany({ where: { batch_id: siblingSource.batch_id, task_id: { not: null } }, select: { task_id: true } }) : [];
     const siblingRows = siblingIds.length ? await prisma.videoTask.findMany({ where: { AND: [visible, { id: { in: siblingIds.flatMap(child => child.task_id && child.task_id !== current.id ? [child.task_id] : []) } }] } }) : [];
     const sameBatchItems = [];
-    for (const task of siblingRows) { try { await readCreationSource(prisma, user, task.id); sameBatchItems.push(creationVersionSummary(task)); } catch { /* Omit unavailable siblings without disclosing count. */ } }
+    for (const task of siblingRows) { try { await readCreationSource(prisma, user, task.id); sameBatchItems.push(await creationVersionSummary(task)); } catch { /* Omit unavailable siblings without disclosing count. */ } }
     return { items, sameBatchItems, total: await prisma.videoTask.count({ where }), hasMore,
       nextCursor: hasMore && last ? Buffer.from(JSON.stringify({ root: rootId, id: last.id, created_at: last.created_at.toISOString() })).toString('base64url') : null };
   });
