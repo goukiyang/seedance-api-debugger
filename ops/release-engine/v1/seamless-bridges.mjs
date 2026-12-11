@@ -1042,7 +1042,7 @@ export default {
   "src/lib/release.ts": {
     "previous": "99b23583b5b7c5f62b2869f6f8f7554659ee09980f949a1d42a15e795660c287",
     "current": "79799dfa544d9840f8c4b6fdbb08b5f3e5552b6260357e5ea6976291de423de6"
-  }
+  },
   "src/app/api/tasks/[id]/versions/route.ts": {
     "previous": "326b068548f46058ae1db921dd5532edd714dffb38b97be132f24664737fa937",
     "current": "33e9095af277a3c8c567622f16a18a9f3b6eeba0300632ec1b4c512f4a3497af"
