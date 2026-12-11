@@ -4,7 +4,7 @@
 
 ## 生成页最近任务筛选
 
-候选 `codex/generate-task-filters` 已对齐正式站 0.162.1，包含 B 版分段筛选、终态、对账、超分下载与下单 API 校验错误。验收和叠加边界见[工单](todo/2026-12-11-generate-task-filters.md)。
+`codex/generate-task-filters` 联合候选已无感部署为 0.163.0，包含 B 版分段筛选、终态、对账、超分下载与下单 API 校验错误。隔离验证通过，正式站筛选交互待用户手验。见[工单](todo/2026-12-11-generate-task-filters.md)。
 
 ## 私有参考图签名链接 A3（候选准备，未部署）
 
