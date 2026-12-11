@@ -16,4 +16,9 @@
 | 皮皮·胜利跳跃 04 | `cmxih1u8f0251wsfultzouwe4` | 2,951,703 | `ca6527da044772426e20576def50384dc68b9ffb434ce989a75b5ec498a977d2` |
 | 皮皮·失败跳跃 02 | `cmxih1v49025swsfuy1pox5l7` | 3,308,092 | `b4052df3fa74fefba18f276ba4c272781fb6d2705877e88958edb5a7e83e22d4` |
 
-待用户手验。当前未取得邱永恒或杨波的可用正式站登录会话，真实账号的端到端下载尚未回读。
+邱永恒在本人设备上登录 [SD2](https://sd2.youdooart.com/)，用同一浏览器打开下列取件链接。下载后确认两个 `_超分.mp4` 文件都能播放。
+
+- [皮皮·胜利跳跃 04](https://sd2.youdooart.com/api/v1/video/download/cmxih1u8f0251wsfultzouwe4?variant=upscale)
+- [皮皮·失败跳跃 02](https://sd2.youdooart.com/api/v1/video/download/cmxih1v49025swsfuy1pox5l7?variant=upscale)
+
+本人逐条回报成功与否，失败时附错误码或提示。隔离鉴权和哈希验证满足发布要求，待本人回报后完成业务验收。
