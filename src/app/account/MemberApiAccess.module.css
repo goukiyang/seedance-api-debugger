@@ -73,7 +73,8 @@
 }
 
 .keyRow { flex-wrap: wrap; }
-.keyValue { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.keyValue { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.keyActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .keyValue code { overflow-wrap: anywhere; }
 .keyValue button, .secretRow button { flex-shrink: 0; white-space: nowrap; }
 .copyStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
