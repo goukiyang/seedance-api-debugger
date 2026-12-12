@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'handoff_unavailable' }, { status: 503, headers });
   }
   const user = await getSession();
-  if (!user) {
+  if (!user?.feishu?.open_id) {
     const loginUrl = new URL('/api/auth/feishu/authorize', 'https://sd2.youdooart.com');
     loginUrl.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search);
     return NextResponse.redirect(loginUrl, { status: 302, headers });

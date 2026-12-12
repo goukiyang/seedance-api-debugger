@@ -80,6 +80,16 @@ async function main() {
     assert.equal(loginUrl.pathname, '/api/auth/feishu/authorize');
     assert.equal(loginUrl.searchParams.get('next'), startUrl.pathname + startUrl.search);
 
+    // 邮箱/密码签名会话也必须继续飞书授权，不能因已有网站会话直接拒绝。
+    const feishuOpenId = account.feishu_open_id;
+    account.feishu_open_id = '';
+    const passwordSession = await createSession(account.id);
+    const passwordLogin = await start(startUrl, passwordSession);
+    assert.equal(passwordLogin.status, 302);
+    assert.equal(passwordLogin.headers.get('location'), login.headers.get('location'));
+    assert.equal(await prisma.platformSetting.count(), 0);
+    account.feishu_open_id = feishuOpenId;
+
     const redirect = await start(startUrl, session);
     assert.equal(redirect.status, 302);
     assert.equal(redirect.headers.get('cache-control'), 'no-store');
