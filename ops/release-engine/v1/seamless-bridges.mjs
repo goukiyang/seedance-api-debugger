@@ -880,8 +880,12 @@ export default {
     "current": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8"
   },
   "src/app/api/tools/formlab/[action]/route.ts": {
-    "previous": "110e87e7f42b16fd771ecd96ba2efb7d5f230d548b5347c521b5c96145989fc0",
-    "current": "bb8e0e1bc30a6b04d01db404220971560d8f59f21590223890130902c183def6"
+    "previous": "bb8e0e1bc30a6b04d01db404220971560d8f59f21590223890130902c183def6",
+    "current": "e5582b373c8d0860a837c52f3e791c77f0fab4bca59440657f6b9c523847e437"
+  },
+  "src/lib/tools/formlab/member-3d.ts": {
+    "previous": null,
+    "current": "ec2c8b8a55cdea391f17718bf221c8d60d39e30664e1491c655123dc5f2f3047"
   },
   "src/lib/tools/formlab/connector-archive.mjs": {
     "previous": null,

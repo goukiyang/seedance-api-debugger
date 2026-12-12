@@ -12,7 +12,7 @@ export default async function FormLabPage() {
   return (
     <main className="ultimate-canvas-page">
       <section className="ultimate-canvas-frame-shell" aria-label="形场 3D 拆件">
-        <FormLabFrame />
+        <FormLabFrame ownerId={user.id} />
       </section>
     </main>
   );

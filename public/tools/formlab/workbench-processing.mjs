@@ -1,4 +1,5 @@
 import { esc } from "./icons.mjs";
+import { pickImages } from "./sd2-bridge.mjs?v=3";
 import { options } from "./panels.mjs";
 
 const titles = {
@@ -86,15 +87,31 @@ export async function configureProcessing(api, model, type) {
 export async function textureTools(api, model, image) {
   const modes = [["height", "估算高度图"], ["normal", "估算法线图"], ["tile", "四方连续"],
     ["detail", "局部细节增强"], ["age", "做旧"]];
+  let selected;
   const reply = await api.modal("贴图处理",
     field("处理方式", select("mode", modes, "height")) +
     field("处理强度", '<input name="strength" type="number" min="0" max="100" value="55" required>') +
-    field("纹理图片", '<input name="image" type="file" accept="image/png,image/jpeg,image/webp">') +
+    field("纹理图片", '<button type="button" class="btn" data-texture-picker>从素材库选择</button>' +
+      '<small data-texture-name role="status"></small>') +
     '<p class="section-note">' + (image ? '留空使用当前材质的基色贴图。' : '请选择图片作为纹理输入。') +
     '高度和法线从亮度估算，结果保存为 PNG。</p>',
-    [['cancel', '取消', 'btn'], ['ok', '处理并导出', 'primary']]);
+    [['cancel', '取消', 'btn'], ['ok', '处理并导出', 'primary']], () => {
+      const button = document.querySelector("[data-texture-picker]");
+      const status = document.querySelector("[data-texture-name]");
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const [file] = await pickImages(false, "texture");
+          if (file && button.isConnected) {
+            selected = file;
+            status.textContent = file.name;
+          }
+        } catch (error) { status.textContent = error.message; }
+        finally { button.disabled = false; }
+      };
+    });
   if (!reply) return;
-  const own = reply.image?.size ? await createImageBitmap(reply.image) : null;
+  const own = selected ? await createImageBitmap(selected) : null;
   const source = own || image;
   if (!source) throw Error("没有可处理的贴图");
   try {

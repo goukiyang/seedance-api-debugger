@@ -1,4 +1,5 @@
 import { esc, icon } from "./icons.mjs";
+import { pickImages } from "./sd2-bridge.mjs?v=3";
 import { inspectGlb } from "./generation.mjs";
 import { names, roles } from "./routing.mjs";
 import { checkerCells, checkerSizes, createUvChecker, defaultCheckerSize, setupUvPreview } from "./uv-preview.mjs?v=2";
@@ -208,7 +209,8 @@ function layout(model, mode, lighting, tuanjie) {
       select("environment", "天空盒", [["solid", "纯色"], ["softbox", "棚拍 HDRI"], ["studio", "工作室 HDRI"], ["outdoor", "室外 HDRI"],
         ["night", "夜晚 HDRI"], ["custom", "自定义天空盒"]]) +
       color("background", "纯色背景") +
-      '<label class="preview-material-choice"><span>本地天空盒图片</span><input type="file" data-preview-environment accept=".hdr,image/png,image/jpeg,image/webp"></label>' +
+      button("pick-sky", "从素材库选择天空图", "image") +
+      '<label class="preview-material-choice"><span>本地 HDR 天空盒</span><input type="file" data-preview-environment accept=".hdr"></label>' +
       control("skyExposure", "背景曝光", 0.1, 3, 0.05, 1) +
       control("skyAngle", "天空盒旋转", 0, 360, 1, 0, "°") + toggle("grid", "地面网格") +
       control("light", "主灯强度", 0, 6, 0.05, 0) + color("lightColor", "灯光颜色") +
@@ -255,6 +257,7 @@ function layout(model, mode, lighting, tuanjie) {
         button("process-rig", "自动绑骨", "cube") + button("process-decimate", "重拓扑与减面", "sliders") +
         button("process-convert", "转换为 FBX", "download") + button("process-assembly", "对齐与组装", "stack") +
         button("process-smooth", "自动平滑组", "wand") +
+        button("process-member-3d", "站内 3D 演练", "cube") +
         button("texture-tools", "贴图处理", "image") + '</div><div data-preview-process-status></div>',
     ) +
     card(
@@ -671,24 +674,25 @@ export function setupModelPreview(area, api) {
     }
     if (key === "base" || key === "rough" || key === "metal") refreshDisplay();
   });
+  async function setCustomSky(file, trigger) {
+    const hdr = /\.hdr$/i.test(file.name);
+    if (file.size > 12_000_000) throw Error("天空盒图片需小于 12 MB");
+    if (hdr) {
+      const header = await file.slice(0, 100).text();
+      if (!/^#\?(RADIANCE|RGBE)/.test(header)) throw Error("无法识别 HDR 天空盒");
+    } else (await createImageBitmap(file)).close();
+    if (!trigger.isConnected) return;
+    if (customSky) URL.revokeObjectURL(customSky.split("#")[0]);
+    customSky = URL.createObjectURL(file) + (hdr ? "#.hdr" : "");
+    settings.environment = "custom";
+    setField("environment", "custom");
+    applySettings();
+  }
   area.addEventListener("change", async (e) => {
     const el = e.target;
     if (el.hasAttribute("data-preview-environment") && el.files[0]) {
       const file = el.files[0];
-      try {
-        const hdr = /\.hdr$/i.test(file.name);
-        if (file.size > 12_000_000) throw Error("天空盒图片需小于 12 MB");
-        if (hdr) {
-          const header = await file.slice(0, 100).text();
-          if (!/^#\?(RADIANCE|RGBE)/.test(header)) throw Error("无法识别 HDR 天空盒");
-        } else (await createImageBitmap(file)).close();
-        if (!el.isConnected) return;
-        if (customSky) URL.revokeObjectURL(customSky.split("#")[0]);
-        customSky = URL.createObjectURL(file) + (hdr ? "#.hdr" : "");
-        settings.environment = "custom";
-        setField("environment", "custom");
-        applySettings();
-      } catch (error) { api.notice(error.message); }
+      try { await setCustomSky(file, el); } catch (error) { api.notice(error.message); }
       return;
     }
     if (el.dataset.preview === "model-choice") api.selectModel(el.value);
@@ -704,6 +708,15 @@ export function setupModelPreview(area, api) {
     const action = button?.dataset.preview;
     if (!action || !viewer) return;
     if (action === "viewport") return switchViewport(button.dataset.value);
+    if (action === "pick-sky") {
+      button.disabled = true;
+      try {
+        const [file] = await pickImages(false, "sky");
+        if (file) await setCustomSky(file, button);
+      } catch (error) { api.notice(error.message); }
+      finally { button.disabled = false; }
+      return;
+    }
     if (action === "reset-uv") return uv.reset();
     if (action === "save-uv") {
       if (viewport === "3d") switchViewport("uv");

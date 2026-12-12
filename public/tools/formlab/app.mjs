@@ -28,15 +28,15 @@ import { partImageReference, finishPartImage, alignedPartCanvas } from './part-i
 import { drawPanels, btn, options } from './panels.mjs';
 import { setupBoard } from './board.mjs';
 import { flowActions } from './flow-actions.mjs';
-import { setupModelPreview } from './model-preview.mjs?v=2';
-import { configureProcessing, textureTools } from './workbench-processing.mjs';
+import { setupModelPreview } from './model-preview.mjs?v=3';
+import { configureProcessing, textureTools } from './workbench-processing.mjs?v=3';
 import { robotPreview } from './robot-preview.mjs';
 import { splitGeneration } from './flow-status.mjs';
 import { addNode, assetKey, assemblyInputs, connect, inputImages, nodeTypes, removeNode, setEditorOutputs, syncFlow, wiredNodes } from './workflow.mjs';
 import { setupPromptTemplates } from './prompt-templates.mjs';
 import { setupRegionEditor } from './region-editor.mjs';
 import { zipFiles } from './zip.mjs';
-import { pickImages, uploadImages } from './sd2-bridge.mjs';
+import { pickImageAssets, uploadImageAssets } from './sd2-bridge.mjs?v=3';
 import { recognizeImage, semanticCandidates } from './recognition.mjs';
 import {
   matchTargets,
@@ -1365,9 +1365,9 @@ async function imageInfo() {
   if (r.choice === 'remove') return changeImages([a]);
   if (r.choice === 'replace') {
     const p = project;
-    const [file] = await pickImages(false);
-    if (!file || p !== project) return;
-    const im = await readImageFile(file);
+    const [item] = await pickImageAssets(false);
+    if (!item || p !== project) return;
+    const im = await readImageFile(item);
     if (p.assets.includes(a)) changeImages([a], im);
     return;
   }
@@ -1529,7 +1529,7 @@ async function partEdit(id) {
   }
   changed();
 }
-async function readImageFile(f) {
+async function readImageFile({ file: f, assetId }) {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) throw Error('支持 PNG、JPEG 和 WebP 原画');
   if (f.size > 40_000_000) throw Error(f.name + ' 超过 40 MB');
   const src = await asData(f),
@@ -1537,6 +1537,7 @@ async function readImageFile(f) {
   if (im.width * im.height > 60000000) throw Error('图片大于 6,000 万像素，请先缩小');
   return {
     src,
+    sd2AssetId: assetId,
     w: im.width,
     h: im.height,
     ext: f.type.split('/')[1].toUpperCase(),
@@ -1547,10 +1548,11 @@ async function readImageFile(f) {
 function chooseImages() {
   const role = pendingRole;
   pendingRole = null;
-  pickImages(true).then((files) => loadImages(files, role)).catch((err) => notice(err.message));
+  pickImageAssets(true).then((items) => loadImages(items, role)).catch((err) => notice(err.message));
 }
-async function loadImages(files, requested) {
-  if (!files.length) return;
+async function loadImages(items, requested) {
+  if (!items.length) return;
+  const files = items.map(item => item.file);
   const chooseGroup = requested === 'configure';
   if (chooseGroup) requested = null;
   if (files.some((f) => !['image/png', 'image/jpeg', 'image/webp'].includes(f.type)))
@@ -1598,7 +1600,7 @@ async function loadImages(files, requested) {
   }
   if (!r) return;
   const loaded = [];
-  for (const f of files) loaded.push(await readImageFile(f));
+  for (const item of items) loaded.push(await readImageFile(item));
   if (p !== project) return;
   checkpoint();
   const pendingGroup = !p.assets.length && p.canvasView !== 'images' && p.flow?.groups.at(-1);
@@ -2360,7 +2362,7 @@ function bind() {
   for (const ev of ['dragover', 'drop'])
     $('#board').addEventListener(ev, (e) => {
       if (e.dataTransfer.types.includes('Files')) e.preventDefault();
-      if (ev === 'drop') uploadImages([...e.dataTransfer.files]).then(loadImages).catch((err) => notice(err.message));
+      if (ev === 'drop') uploadImageAssets([...e.dataTransfer.files]).then(loadImages).catch((err) => notice(err.message));
     });
   window.addEventListener('keydown', (e) => {
     if ($('#dialog').open || !writing || e.isComposing || e.target.isContentEditable) return;
@@ -2542,6 +2544,10 @@ async function start() {
         return openWorkflow(actionName === 'process-views' ? 'views' : 'split', false);
       }
       if (actionName === 'generate-model') return generateFromPreview();
+      if (actionName === 'process-member-3d') {
+        const { openMember3D } = await import('./member-3d.mjs?v=3');
+        return openMember3D({ modal, notice, project: () => project });
+      }
       if (actionName === 'process-assembly') return assembleFromPreview();
       if (actionName === 'process-smooth') return smoothPreviewModel(model);
       if (actionName === 'process-result') {

@@ -11,7 +11,13 @@ addEventListener('message', (event) => {
   if (!request) return;
   pending.delete(data.requestId);
   if (data.error) request.reject(new Error(data.error));
-  else request.resolve(Array.isArray(data.files) ? data.files : []);
+  else {
+    const files = Array.isArray(data.files) ? data.files : [];
+    request.resolve(files.map((file, index) => ({
+      file,
+      assetId: typeof data.assetIds?.[index] === 'string' ? data.assetIds[index] : null,
+    })));
+  }
 });
 
 function ask(type, extra) {
@@ -23,5 +29,7 @@ function ask(type, extra) {
   });
 }
 
-export const pickImages = (multiple) => ask('sd2-formlab-pick', { multiple });
-export const uploadImages = (files) => ask('sd2-formlab-upload', { files });
+export const pickImageAssets = (multiple, purpose) => ask('sd2-formlab-pick', { multiple, purpose });
+export const uploadImageAssets = (files) => ask('sd2-formlab-upload', { files });
+export const pickImages = async (multiple, purpose) => (await pickImageAssets(multiple, purpose)).map(({ file }) => file);
+export const uploadImages = async (files) => (await uploadImageAssets(files)).map(({ file }) => file);
