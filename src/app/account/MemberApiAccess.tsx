@@ -248,7 +248,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
         {item.status === 'rejected' && item.decisionReason && <p className={styles.note}>原因：{item.decisionReason}</p>}
         {item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
         {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>
-          接口地址 <code>{origin}{product.path}</code> · <a className="link" href={`${endpoint}?contract=1`}>接入协议</a>
+          接口地址 <code>{origin}{product.path}</code> · <a className="link" href="/api/v1/openapi.json">接入协议</a>
         </p>}
       </div>;
     })}

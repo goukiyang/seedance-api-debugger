@@ -466,12 +466,12 @@ export default {
     "current": "ffcaa5ab2ab1cb57cf67a65f53220c3cbcf16c32012747a1199e25b29e33cfc6"
   },
   "src/app/api/me/api-access/route.ts": {
-    "previous": "037cea28f1ded1705481737e66dd5ae0818c0fe3664c0d3c26e0498207b8364b",
-    "current": "b93fa9300fd5bf2dd6c31331648f7700496ea8556de67fd5f35f515edba872c7"
+    "previous": "b93fa9300fd5bf2dd6c31331648f7700496ea8556de67fd5f35f515edba872c7",
+    "current": "e689cba7d2c6042ec1cfaa740116b8f750528373e6f0aae89d9d1daa78bd089d"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "ce5fef764fb37f8fb820727eea9cd1b2249d4c872d4b13f63d922c91310e32b3",
-    "current": "8b6e1c729d1fd6083fca3b6fb2bd83b936053e55af530574e755b0dbc6cbe0e7"
+    "previous": "8b6e1c729d1fd6083fca3b6fb2bd83b936053e55af530574e755b0dbc6cbe0e7",
+    "current": "94fe013f3713e80d3e90b315e1b9bc47ba7ae7dad7073c4f223c923406ba0194"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
@@ -542,8 +542,8 @@ export default {
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
   "src/lib/customer-api/api-links.ts": {
-    "previous": "30aad7b9a93e903fa014bbf7c2663545c4f77f534b9c6e003c24f4acfc88425a",
-    "current": "84105f2ba8f7e7f0b00effdebfd1e39527bc5f7fc3cd8067335fa28085bdbb21"
+    "previous": "84105f2ba8f7e7f0b00effdebfd1e39527bc5f7fc3cd8067335fa28085bdbb21",
+    "current": "d7d83ed996eed14db7f9ab5264b45917335270fa60b4d98a815633c8d1914d69"
   },
   "src/lib/customer-api/tasks.ts": {
     "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
@@ -964,12 +964,12 @@ export default {
     "current": "3d670ad0ba4851156320cba76577d822a7650fe3cb7fd69a41dcdd17ad18bfa5"
   },
   "package.json": {
-    "previous": "95b465755e76cef4e9bf0e9c370d99c6690ea2edbee4ff71a6aa680915e3b592",
-    "current": "10e6956cf0f4a3bda6a7f7fefb9a9572ba3e3d34d59aa6b0d23cc7c4fdf88f5d"
+    "previous": "10e6956cf0f4a3bda6a7f7fefb9a9572ba3e3d34d59aa6b0d23cc7c4fdf88f5d",
+    "current": "74791acd8b89c4c2e3f43d7c3da74edc48524cf84aa2c2ae21440ff7342c48fb"
   },
   "package-lock.json": {
-    "previous": "d71e4163393630351159a9453f09de5f3a0a2c62f2808adccd72ba9b44d6d31b",
-    "current": "8425fd11949b8f9c12132a0d69de41100e571c11eae581260cbe3ac521d1dd75"
+    "previous": "8425fd11949b8f9c12132a0d69de41100e571c11eae581260cbe3ac521d1dd75",
+    "current": "2eec2f458adc69ded4196b0144ca0d4eb182c3d484e69753871ff9fb7a4b6221"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
@@ -1138,5 +1138,21 @@ export default {
   "src/lib/customer-api/member-key-secret.ts": {
     "previous": null,
     "current": "85f94cd5be8b6711620dc297fb9ef5eec3c88501269b62e92a920181e2844484"
+  },
+  "src/app/api/v1/route.ts": {
+    "previous": null,
+    "current": "689463e11ea8091d0141bb3ec5fa34b7cfaec9ff6ffdb043aded4447d9ea7bfa"
+  },
+  "src/app/api/v1/images/route.ts": {
+    "previous": null,
+    "current": "b1fe273576db79187ddb90f6dd9ed450e09ccd645baa55298ecbc3306a84a1a0"
+  },
+  "src/app/api/v1/3d/route.ts": {
+    "previous": null,
+    "current": "b1fe273576db79187ddb90f6dd9ed450e09ccd645baa55298ecbc3306a84a1a0"
+  },
+  "src/app/api/v1/openapi.json/route.ts": {
+    "previous": null,
+    "current": "b1fe273576db79187ddb90f6dd9ed450e09ccd645baa55298ecbc3306a84a1a0"
   }
 };

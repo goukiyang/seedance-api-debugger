@@ -10,10 +10,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    if (request.nextUrl.searchParams.get('contract') === '1') return apiJson(customerApiContract());
     const user = await getSession();
     if (!user) throw new CustomerApiError('LOGIN_REQUIRED', '请先登录。', 401);
     const status = await memberApiStatus(user.id);
-    if (request.nextUrl.searchParams.get('contract') === '1') return apiJson(customerApiContract());
     return apiJson({ ...status, actor_id: user.id });
   } catch (error) {
     return apiError(error);

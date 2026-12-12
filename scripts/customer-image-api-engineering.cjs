@@ -109,7 +109,7 @@ async function main() {
   assert.equal(contract.body.servers[0].url, 'https://site.fixture.invalid/api/v1');
   assert.deepEqual(contract.body.paths['/images/tasks'].post.parameters.map(header => header.name),
     ['Idempotency-Key', 'X-Paid-Generation-Intent', 'X-Paid-Generation-Reason']);
-  assert.equal((await read(await call('GET', 'openapi.json', ''))).body.error.code, 'INVALID_KEY');
+  assert.equal((await call('GET', 'openapi.json', '')).status, 200);
   assert.equal(await prisma.imageStudioTask.count(), 0);
   assert.equal(await prisma.creditLedger.count(), 0);
 
@@ -330,7 +330,8 @@ async function main() {
 
   phase = 'revocation';
   await revokeMemberApiKey(member.id, claimed.key.id);
-  assert.equal((await call('GET', 'openapi.json', key)).status, 401);
+  assert.equal((await call('GET', 'openapi.json', key)).status, 200);
+  assert.equal((await call('GET', 'images/models', key)).status, 401);
   assert.equal((await call('GET', 'images/tasks/' + submitted.body.id, key)).status, 401);
   assert.equal((await call('GET', 'video/requests/original-video-fixture', key)).status, 401);
   assert.equal(await prisma.imageStudioTask.count({ where: { batch_id: receipt.batch_id, status: { not: 'cancelled' } } }), 2,

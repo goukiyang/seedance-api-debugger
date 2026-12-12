@@ -28,8 +28,7 @@ export const runtime = 'nodejs';
 async function handle(request: NextRequest, { params }: { params: { path: string[] } }) {
   try {
     const p = params.path, route = p.join('/'), method = request.method;
-    if (route === 'openapi.json' && method === 'GET') {
-      await authenticateCustomerApi(request, 'models:read', BOTH);
+    if (route === 'openapi.json' && ['GET', 'HEAD'].includes(method)) {
       return apiJson(customerApiContract());
     }
     if (route === 'models' && method === 'GET') return apiJson({ models: await availableApiModels(await authenticateCustomerApi(request, 'models:read')) });

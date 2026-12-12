@@ -8,12 +8,20 @@ function customerApiBaseUrl() {
 }
 
 export function customerApiContract() {
-  return { ...contract, servers: [{ url: customerApiBaseUrl() }], paths: { ...contract.paths, ...model3dPaths } };
+  return { ...contract, servers: [{ url: customerApiBaseUrl() }], paths: { ...contract.paths, ...publicContractPaths, ...model3dPaths } };
 }
 
 export function customerApiTaskUrl(product: 'video' | 'images', id: string) {
   return `${customerApiBaseUrl()}/${product}/tasks/${encodeURIComponent(id)}`;
 }
+
+const publicContractPaths = Object.fromEntries([
+  ['/', 'getVideoApiIntroduction'], ['/images', 'getImageApiIntroduction'], ['/3d', 'getModel3dApiIntroduction'],
+].map(([path, operationId]) => [path, { get: { operationId, security: [],
+  summary: '读取完整接入协议，无需登录或 Key，不生成、不扣点',
+  responses: { '200': { description: '视频、图片和 3D 共用的 OpenAPI 接入协议',
+    content: { 'application/json': { schema: { type: 'object' } } } } },
+} }]));
 
 const model3dPaths = Object.fromEntries([
   ['get', '/3d/models', '3D 参数目录'], ['post', '/3d/quotes', '3D 报价（10 分钟）'],

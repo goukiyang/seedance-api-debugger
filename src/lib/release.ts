@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '个人 API Key 一键复制',
-  outline: ['视频、图片和 3D 共用的个人 Key 支持一键复制', '旧 Key 可核对原文后补存，沿用原 Key 和权限']
+  title: 'API 地址直接读取接入协议',
+  outline: ['视频、图片和 3D 的 API 地址直接提供完整接入说明', '无需网页登录即可读取协议，生成和数据仍按原权限鉴权']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

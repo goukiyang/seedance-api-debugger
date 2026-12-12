@@ -3,7 +3,7 @@
   "info": {
     "title": "Customer Video & Image API",
     "version": "1.0.0",
-    "description": "使用 Bearer Key 鉴权。通过审批的站内成员按账号开通权限使用图片和视频 API，外部客户仅使用视频 API。路径按 `servers[0].url + OpenAPI paths 中的键` 组合，任务返回的 `links` 已经是完整 HTTPS 地址，直接使用。\n\n## 轮询与下载\n\n以视频任务的 `next_action` 为准。`poll` 等待 `retry_after_seconds` 后 GET `links.self`。`download` 直接 GET `links.content` 并校验字节数和 SHA-256。`recover_delivery` 向 `links.recover_delivery` POST 一次，继续使用返回的原任务。`stop` 停止轮询，若 `phase=needs_review` 保留原请求号联系管理员。后续操作沿用原任务及其授权。图片通过 `images[n].links.content` 逐张取件。"
+    "description": "## Agent 快速接入\n\n直接 GET 视频 /api/v1、图片 /api/v1/images、3D /api/v1/3d 或 /api/v1/openapi.json，即可读取同一份完整协议，无需网页 Cookie 或 API Key。读取协议不会创建任务或扣点。\n\n业务接口使用 Authorization: Bearer <API_KEY>。先按实际开通类型读取 /models、/images/models 或 /3d/models，再报价，最后按对应 schema 创建任务并查询原号。不要把图片或 3D 前缀重复拼到 servers[0].url 上。\n\n图片和视频的真实生成 POST /images/tasks、POST /video/tasks 必须同时提供以下请求头：\nIdempotency-Key: 每次独立生成使用唯一的8至128位原请求号，首位为字母或数字，其余为字母、数字或 . _ : -\nX-Paid-Generation-Intent: user_authorized_real_provider\nX-Paid-Generation-Reason: customer_authorized_generation\nReason 使用至少8个字符的 ASCII 说明；只在用户已授权本次真实扣费生成时声明。报价和重试规则见具体接口；提交结果未知时按原请求号查询，不换号重发。读取协议不等于授权生成。\n\n3D 按 /3d/quotes 返回的 quoteId 创建 /3d/tasks，携带 Idempotency-Key；需要演练时在报价请求中设置 dryRun:true。真实费用和任务结果仅本人有效 Key 可读。\n\n使用 Bearer Key 鉴权。通过审批的站内成员按账号开通权限使用图片和视频 API，外部客户仅使用视频 API。路径按 `servers[0].url + OpenAPI paths 中的键` 组合，任务返回的 `links` 已经是完整 HTTPS 地址，直接使用。\n\n## 轮询与下载\n\n以视频任务的 `next_action` 为准。`poll` 等待 `retry_after_seconds` 后 GET `links.self`。`download` 直接 GET `links.content` 并校验字节数和 SHA-256。`recover_delivery` 向 `links.recover_delivery` POST 一次，继续使用返回的原任务。`stop` 停止轮询，若 `phase=needs_review` 保留原请求号联系管理员。后续操作沿用原任务及其授权。图片通过 `images[n].links.content` 逐张取件。"
   },
   "servers": [
     {
@@ -20,7 +20,8 @@
     "/openapi.json": {
       "get": {
         "operationId": "getCustomerApiContract",
-        "description": "Read this OpenAPI document with a valid image or video key and models:read scope. This call does not generate media or charge points.",
+        "description": "Public OpenAPI document. No browser login, Cookie or API key is required. Reading does not generate media or charge points.",
+        "security": [],
         "responses": {
           "200": {
             "description": "OpenAPI document",
@@ -2678,6 +2679,7 @@
             "required": true,
             "schema": {
               "type": "string",
+              "minLength": 8,
               "example": "customer_authorized_image_generation"
             }
           }
