@@ -53,7 +53,8 @@ async function main() {
     const start = async (url: URL, token = '') => {
       const headers = new Headers(token ? { cookie: `session=${token}` } : {});
       const request = new NextRequest(url, { headers });
-      const store = { cookies: new RequestCookies(headers) } as Parameters<typeof requestAsyncStorage.run>[0];
+      // 这条离线路由只从 Next 请求上下文读取 cookies。
+      const store = { cookies: new RequestCookies(headers) } as unknown as Parameters<typeof requestAsyncStorage.run>[0];
       return requestAsyncStorage.run(store, () => GET(request));
     };
 
