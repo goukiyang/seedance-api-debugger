@@ -50,20 +50,20 @@ async function main() {
     const session = await createSession(account.id);
 
     // 由 Next 的请求作用域提供 cookie，保留真实 SD2 会话校验。
-    async function start(url: URL, token = '') {
+    const start = async (url: URL, token = '') => {
       const headers = new Headers(token ? { cookie: `session=${token}` } : {});
       const request = new NextRequest(url, { headers });
       const store = { cookies: new RequestCookies(headers) } as Parameters<typeof requestAsyncStorage.run>[0];
       return requestAsyncStorage.run(store, () => GET(request));
-    }
+    };
 
     /** 按双方约定的服务端请求头调用真实兑换入口。 */
-    async function redeem(code: string, secret = process.env.CX_HANDOFF_SECRET!) {
+    const redeem = async (code: string, secret = process.env.CX_HANDOFF_SECRET!) => {
       return POST(new NextRequest('https://sd2.youdooart.com/api/auth/cx-handoff/redeem', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CX-Handoff-Secret': secret },
         body: JSON.stringify({ code }),
       }));
-    }
+    };
 
     for (const unsafe of [
       'https://evil.invalid/', 'http://cx.youdooart.com/', 'https://cx.youdooart.com.evil.invalid/',
