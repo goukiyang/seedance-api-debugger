@@ -510,8 +510,8 @@ export default {
     "current": "a959881483598d7152875a63adf80b3f07356cf06d482e2dc52ca133c2ae9a6f"
   },
   "src/lib/customer-api/auth.ts": {
-    "previous": "f1b6281014a8ac07ad1a3f5589bee61d9fed4b69809760e2d81a7b19b74a38f4",
-    "current": "17164f1d4b2cb3cf596d33a460a532ab03c0f13efa0cac5715ecc50594cdbe7f"
+    "previous": "17164f1d4b2cb3cf596d33a460a532ab03c0f13efa0cac5715ecc50594cdbe7f",
+    "current": "b366891ab1a8d1a94682fe40bf562346b277eef79e492bdc8499aeeacff9de93"
   },
   "src/lib/customer-api/contracts.ts": {
     "previous": "fbd678a530bf61617b08e954c9b164e84eabf914e3692eebfbbcfbac7cab3cfe",
@@ -542,8 +542,8 @@ export default {
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
   "src/lib/customer-api/api-links.ts": {
-    "previous": "84105f2ba8f7e7f0b00effdebfd1e39527bc5f7fc3cd8067335fa28085bdbb21",
-    "current": "d7d83ed996eed14db7f9ab5264b45917335270fa60b4d98a815633c8d1914d69"
+    "previous": "d7d83ed996eed14db7f9ab5264b45917335270fa60b4d98a815633c8d1914d69",
+    "current": "6956938746b20b39a61cccc71976ab77220b0f6ae358a973b6041e5f77d9757f"
   },
   "src/lib/customer-api/tasks.ts": {
     "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
@@ -670,8 +670,8 @@ export default {
     "current": "aab6e17a8af22bd38fb945f2c06fb145ffd4b90327ef55e858e840f98eed402a"
   },
   "src/lib/image-studio/headless-source.ts": {
-    "previous": null,
-    "current": "429d9f4277c9110d1204c0e782c5b68b31164a393d8f53d056eb849a20fe5adf"
+    "previous": "429d9f4277c9110d1204c0e782c5b68b31164a393d8f53d056eb849a20fe5adf",
+    "current": "ca2a929ea92a80e4e9c616f4b925a2944fcb3bcb805ecf6b00748c1545b7c81b"
   },
   "src/lib/ui-design/generation.ts": {
     "previous": "f6c0a3ee0276ca6daab385dc74128292699371f9105993f1a8b253cc50458ddc",

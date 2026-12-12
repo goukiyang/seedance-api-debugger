@@ -35,7 +35,7 @@ const model3dPaths = Object.fromEntries([
     requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['quoteId'], properties: { quoteId: { type: 'string' } } } } } } } : {}),
   ...(path === '/3d/quotes' ? { requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['args'], additionalProperties: false, properties: {
       tool: { type: 'string', enum: ['tripo_text_to_3d', 'tripo_image_to_3d'] },
-      args: { type: 'object', description: '型号和枚举见 GET /3d/models；文字输入必填 prompt，图片输入不带 prompt。', properties: {
+      args: { type: 'object', description: '型号和枚举见 GET /3d/models；文字输入必填 prompt，图片输入不带 prompt。smart_mesh 仅支持 model_type、ai_model、topology、face_limit，以及 P2.0 的 quantity=1；不传 texture（即使 false）、texture_quality、pbr、delight、part_generation、part_precision、ultra_geometry、ai_enhance、t_pose。', properties: {
         prompt: { type: 'string', minLength: 1, maxLength: 4000 }, model_type: { type: 'string', enum: ['hd', 'smart_mesh'] },
         ai_model: { type: 'string' }, texture: { type: 'boolean' }, texture_quality: { type: 'string', enum: ['2K', '4K', '8K'] },
         part_generation: { type: 'boolean', description: '与纹理生成互斥' }, part_precision: { type: 'string', description: '仅分部件启用时可设置' },

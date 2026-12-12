@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { UiTaskSource } from '@/lib/ui-design/task-source';
+import { loadApiContext } from '@/lib/customer-api/auth';
 import { StudioError } from './tasks';
 
 /**
@@ -23,9 +24,8 @@ export function headlessFingerprint(source: StudioHeadlessSource | undefined) {
 export async function resolveCustomerApiStudioSource(source: Extract<StudioHeadlessSource, { kind: 'customer_api' }>,
   ownerId: string, body: Record<string, unknown>, tx: Prisma.TransactionClient) {
   if (source.ownerId !== ownerId || source.requestId !== body.requestId) throw new StudioError('API 来源与本次提交不匹配', 403);
-  const key = await tx.apiKey.findUnique({ where: { id: source.keyId }, include: { customer: true } });
-  if (!key || !key.active || key.product !== 'image' || key.expires_at <= new Date() || key.customer_id !== source.customerId
-    || key.customer.user_id !== ownerId || !key.customer.read_enabled) throw new StudioError('图片 API Key 已失效，本次未受理', 403);
+  const context = await loadApiContext(tx, source.keyId, 'image:write', ['image']);
+  if (context.customer.id !== source.customerId || context.user.id !== ownerId) throw new StudioError('API 来源与本次提交不匹配', 403);
   const ids = Array.isArray(body.referenceIds) ? body.referenceIds as string[] : [];
   if (ids.length) {
     const owned = await tx.asset.count({ where: { id: { in: ids }, owner_id: ownerId, status: 'active', type: 'image' } });

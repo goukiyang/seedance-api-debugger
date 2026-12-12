@@ -94,7 +94,7 @@ async function main() {
   const claimed = await claimMemberApiKey(member.id, 'image');
   assert.match(claimed.token, /^sd2_img_[A-Za-z0-9_-]{43}$/);
   await assert.rejects(() => claimMemberApiKey(member.id, 'image'), { code: 'KEY_ALREADY_BOUND' });
-  const key = claimed.token;
+  let key = claimed.token;
   status = await memberApiStatus(member.id);
   assert.equal(status.products.image.key.id, claimed.key.id);
   assert.equal(status.key, null, 'Top-level status stays the video status for existing clients');
@@ -143,6 +143,30 @@ async function main() {
   await prisma.approvalRecord.update({ where: { id: videoApproval.id }, data: { effect_status: 'pending' } });
   await assert.rejects(() => prisma.$transaction(tx => recheckApiContext(tx, videoContext, 'video:write')), { code: 'KEY_PRODUCT_MISMATCH' });
   await prisma.approvalRecord.update({ where: { id: videoApproval.id }, data: { effect_status: 'applied' } });
+
+  phase = 'video-issued shared key image admission';
+  const { newApiKey, apiProductScopes } = require('../src/lib/customer-api/auth');
+  const sharedKey = newApiKey('video');
+  await prisma.apiKey.update({ where: { id: claimed.key.id }, data: { product: 'video', digest: sharedKey.digest,
+    prefix: sharedKey.prefix, scopes_json: JSON.stringify(apiProductScopes('video')) } });
+  key = sharedKey.token;
+  const { resolveCustomerApiStudioSource } = require('../src/lib/image-studio/headless-source');
+  const source = { kind: 'customer_api', ownerId: member.id, requestId: 'shared-key-source',
+    customerId: context.customer.id, keyId: claimed.key.id, agentId: claimed.key.agent_id };
+  const resolveSource = () => prisma.$transaction(tx => resolveCustomerApiStudioSource(source, member.id,
+    { requestId: source.requestId, referenceIds: [] }, tx));
+  assert.equal((await resolveSource()).snapshot.keyId, claimed.key.id);
+  await prisma.apiKey.update({ where: { id: claimed.key.id }, data: { active: false } });
+  await assert.rejects(resolveSource, { code: 'INVALID_KEY' });
+  await prisma.apiKey.update({ where: { id: claimed.key.id }, data: { active: true, expires_at: new Date(0) } });
+  await assert.rejects(resolveSource, { code: 'INVALID_KEY' });
+  await prisma.apiKey.update({ where: { id: claimed.key.id }, data: { expires_at: new Date(Date.now() + 86400_000), scopes_json: '[]' } });
+  await assert.rejects(resolveSource, { code: 'SCOPE_DENIED' });
+  await prisma.apiKey.update({ where: { id: claimed.key.id }, data: { scopes_json: JSON.stringify(apiProductScopes('video')) } });
+  await prisma.approvalRecord.update({ where: { id: approval.id }, data: { effect_status: 'pending' } });
+  await assert.rejects(resolveSource, { code: 'KEY_PRODUCT_MISMATCH' });
+  await prisma.approvalRecord.update({ where: { id: approval.id }, data: { effect_status: 'applied' } });
+  console.log('PASS video-issued shared image source; disabled, expired, scopeless and unapproved keys refused.');
 
   phase = 'models';
   const models = await read(await call('GET', 'images/models', key));

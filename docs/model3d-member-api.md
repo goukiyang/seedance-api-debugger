@@ -35,6 +35,21 @@
 
 图片工具改为 `tripo_image_to_3d`，在 args 外三选一：`image_asset_id`、`image_asset_ids`（当前只接受 1 张）、`view_asset_ids`（front/left/right/back 四项）。参数名和枚举见 models；高精度和智能网格不混用。当前回传合同一次只交付一个 GLB，批量多图和 quantity=2/4 暂不开放；可分别提交独立任务，四视图仍是一个模型。
 
+### smart_mesh 实际可用参数
+
+`args` 只传 `model_type: "smart_mesh"`、`ai_model`、`topology`、`face_limit`；文字工具另需 `prompt`，图片工具使用上述图片输入，不传 `prompt`。
+
+| 参数 | P2.0 | P1.0 |
+| --- | --- | --- |
+| `ai_model` | `P2.0` | `P1.0` |
+| `topology` | `quad`（默认）或 `triangle` | 只支持 `triangle`（默认） |
+| `face_limit` | 500–25000，默认 5000 | 500–25000，默认 5000 |
+| `quantity` | 只支持 `1`，可省略 | 不传 |
+
+不要传 `texture`（包括 `false`）、`texture_quality`、`pbr`、`delight`、`part_generation`、`part_precision`、`ultra_geometry`、`ai_enhance`、`t_pose`。这些参数属于高精度模式，传入任一项都会返回「智能网格与高精度参数不能混用」。需要显式控制纹理时使用 `hd`。
+
+图片输入的最小 `args` 示例：`{"model_type":"smart_mesh","ai_model":"P2.0","topology":"triangle","face_limit":5000,"quantity":1}`。`dryRun`、`maxTripoCredits` 和图片素材字段仍放在 `args` 外。
+
 ## Runner 与费用
 
 内部 `/api/internal/model3d-runner/*` 只认单独的 `MODEL3D_RUNNER_TOKEN` Bearer，成员 Key 无权使用。第 3 节协议保持 claim / heartbeat / complete multipart / fail；输入地址绑定当前租约、有效期与 runner token，成员响应不暴露内部地址或租约。

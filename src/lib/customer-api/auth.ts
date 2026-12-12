@@ -92,7 +92,7 @@ export function newApiKey(product: ApiProduct = 'video') {
   return { token, digest: digest(token), prefix: token.slice(0, 17) };
 }
 
-async function loadContext(tx: ApiTx, keyId: string, scope: ApiScope, products: readonly ApiProduct[]) {
+export async function loadApiContext(tx: ApiTx, keyId: string, scope: ApiScope, products: readonly ApiProduct[]) {
   const key = await tx.apiKey.findUnique({ where: { id: keyId }, include: { customer: { include: { user: true } } } });
   if (!key || !key.active || key.expires_at.getTime() <= Date.now() || !isApiProduct(key.product)) throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
   const customer = key.customer;
@@ -137,10 +137,10 @@ function productMismatch(products: readonly ApiProduct[]) {
   return new CustomerApiError('KEY_PRODUCT_MISMATCH', `此账号尚未开通${products.map(p => API_PRODUCT_LABELS[p]).join('或')} API。`, 403);
 }
 
-export type ApiContext = Awaited<ReturnType<typeof loadContext>>;
+export type ApiContext = Awaited<ReturnType<typeof loadApiContext>>;
 
 export async function recheckApiContext(tx: ApiTx, context: ApiContext, scope: ApiScope) {
-  const fresh = await loadContext(tx, context.key.id, scope, [context.product]);
+  const fresh = await loadApiContext(tx, context.key.id, scope, [context.product]);
   if (fresh.customer.id !== context.customer.id || fresh.user.id !== context.user.id) throw new CustomerApiError('INVALID_KEY', 'Key 归属已变化。', 401);
   return fresh;
 }
@@ -160,7 +160,7 @@ export async function authenticateCustomerApi(request: Request, scope: ApiScope,
   return prisma.$transaction(async tx => {
     // Acquire the SQLite writer before reading the window; all processes share this limit.
     await tx.apiKey.update({ where: { id: key.id }, data: { window_count: { increment: 0 } } });
-    const context = await loadContext(tx, key.id, scope, products);
+    const context = await loadApiContext(tx, key.id, scope, products);
     const now = new Date();
     const sameWindow = context.key.window_start && now.getTime() - context.key.window_start.getTime() < 60_000;
     const count = sameWindow ? context.key.window_count : 0;
