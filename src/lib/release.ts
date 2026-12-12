@@ -1,12 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '生成页筛选与视频交付改进',
-  outline: [
-    '按点赞、参考图和完整提示词筛选最近任务',
-    '自动核对交付中的视频与待确认的原请求',
-    '下单 API 显示具体校验错误和缺失图号'
-  ]
+  title: '个人 API Key 一键复制',
+  outline: ['视频、图片和 3D 共用的个人 Key 支持一键复制', '旧 Key 可核对原文后补存，沿用原 Key 和权限']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

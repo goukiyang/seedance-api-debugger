@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Copy } from 'lucide-react';
 import { isClientSessionBlocked } from '@/lib/auth/client-session-boundary';
 import { useProductDialog } from '@/components/useProductDialog';
 import styles from './MemberApiAccess.module.css';
 
 type Product = 'video' | 'image' | 'model3d';
-type AccountKey = { id: string; prefix: string; expires_at: string };
+type AccountKey = { id: string; prefix: string; expires_at: string; copyable?: boolean };
 type ProductStatus = {
   eligible: boolean;
   status: string;
@@ -42,6 +43,10 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState('');
+  const [copying, setCopying] = useState(false);
+  const [keyError, setKeyError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [originalKey, setOriginalKey] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Product, string>>>({});
   const [busy, setBusy] = useState<{ product: Product; action: Action } | null>(null);
   const [renewing, setRenewing] = useState(false);
@@ -49,13 +54,17 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   const active = useRef(true);
   const running = useRef(new Set<Product>());
   const secretInput = useRef<HTMLInputElement>(null);
+  const currentActor = useRef(actorId);
+  currentActor.current = actorId;
+  const currentKey = useRef(snapshot?.accountKey?.id);
+  currentKey.current = snapshot?.accountKey?.id;
   const { confirm, productDialog } = useProductDialog();
 
   const load = useCallback(async () => {
     try {
       const response = await fetch(endpoint, { cache: 'no-store' });
       const data = await response.json();
-      if (!active.current || isClientSessionBlocked()) return;
+      if (!active.current || currentActor.current !== actorId || isClientSessionBlocked()) return;
       if (!response.ok || data.actor_id !== actorId || !data.products) throw new Error();
       setSnapshot(data);
       setLoadFailed(false);
@@ -67,9 +76,18 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
 
   useEffect(() => {
     active.current = true;
+    setSnapshot(null);
+    setSecret(null);
+    setOriginalKey('');
+    setImporting(false);
+    setCopied('');
+    setKeyError('');
+    setCopying(false);
     void load();
     return () => { active.current = false; };
   }, [load]);
+
+  useEffect(() => { if (secret) secretInput.current?.select(); }, [secret]);
 
   async function update(product: Product, action: Action, keyId?: string) {
     if (running.current.has(product) || isClientSessionBlocked()) return;
@@ -84,10 +102,10 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
         body: JSON.stringify({ action, product, key_id: keyId }),
       });
       const data = await response.json();
-      if (!active.current || isClientSessionBlocked()) return;
+      if (!active.current || currentActor.current !== actorId || isClientSessionBlocked()) return;
       if (!response.ok || data.actor_id !== actorId) throw new Error(data.error?.message || '请重新打开个人页核对。');
       if (action === 'claim') {
-        setSecret(data.token);
+        setSecret(null);
         setCopied('');
         await load();
       } else if (data.products) setSnapshot(data);
@@ -132,14 +150,54 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
     }
   }
 
-  function copySecret(token: string) {
-    void navigator.clipboard.writeText(token).then(() => {
-      setCopied('已复制');
-      window.setTimeout(() => { if (active.current) setCopied(''); }, 2000);
-    }, () => {
-      secretInput.current?.select();
-      setCopied('请手动复制（已选中）');
+  async function copyKey(original?: string) {
+    const keyId = snapshot?.accountKey?.id;
+    if (!keyId || copying || isClientSessionBlocked()) return;
+    const current = () => active.current && currentActor.current === actorId
+      && currentKey.current === keyId && !isClientSessionBlocked();
+    setCopying(true);
+    setCopied('');
+    setKeyError('');
+    const token = fetch(endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-session-user': actorId },
+      body: JSON.stringify({ action: original === undefined ? 'copy-key' : 'save-original-key', key_id: keyId, ...(original === undefined ? {} : { token: original }) }),
+    }).then(async response => {
+      const data = await response.json();
+      if (!current()) throw new Error();
+      if (!response.ok) {
+        if (['KEY_ORIGINAL_REQUIRED', 'KEY_COPY_UNAVAILABLE'].includes(data.error?.code)) setImporting(true);
+        throw new Error(data.error?.message || '暂时无法复制，请重试。');
+      }
+      if (data.actor_id !== actorId || data.key?.id !== keyId || typeof data.token !== 'string') throw new Error('账号状态已变化，请刷新个人页。');
+      setImporting(false);
+      setOriginalKey('');
+      setSnapshot(value => value && ({ ...value, accountKey: data.key }));
+      return data.token as string;
     });
+    try {
+      try {
+        // Safari requires the clipboard request to start within the original click.
+        if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': token.then(value => new Blob([value], { type: 'text/plain' })) })]);
+        } else {
+          const value = await token;
+          if (!navigator.clipboard?.writeText) throw new Error();
+          await navigator.clipboard.writeText(value);
+        }
+        if (current()) {
+          setSecret(null);
+          setCopied('已复制');
+          window.setTimeout(() => { if (current()) setCopied(''); }, 2000);
+        }
+      } catch {
+        const value = await token;
+        if (current()) { setSecret(value); setCopied('复制受限，请手动复制（已选中）'); }
+      }
+    } catch (error) {
+      if (current()) setKeyError(error instanceof Error ? error.message : '暂时无法复制，请重试。');
+    } finally {
+      if (current()) setCopying(false);
+    }
   }
 
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
@@ -195,10 +253,15 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
       </div>;
     })}
     {(key || claimProduct) && <div className={styles.product}>
-      <div className={styles.row}>
+      <div className={`${styles.row} ${styles.keyRow}`}>
         <span className={styles.name}>API Key</span>
+        {key && <div className={styles.keyValue}>
+          <code>{key.prefix}…</code>
+          <button type="button" className="btn btn-secondary" disabled={copying || Boolean(busy) || !keyReady || Boolean(renewal && renewal.status !== 'active')}
+            onClick={() => void copyKey()}><Copy size={15} aria-hidden="true" />{copying ? '复制中…' : copied === '已复制' ? '已复制' : '复制 Key'}</button>
+        </div>}
         {key && <span className={styles.note}>
-          <code>{key.prefix}…</code> · {expired ? '已过期' : '有效期至'} {new Date(key.expires_at).toLocaleDateString('zh-CN')}
+          {expired ? '已过期' : '有效期至'} {new Date(key.expires_at).toLocaleDateString('zh-CN')}
         </span>}
         {!keyReady && claimProduct && <button type="button" className={`btn btn-primary ${styles.action}`}
           disabled={Boolean(busy)} onClick={() => void update(claimProduct.id, 'claim')}>
@@ -209,15 +272,24 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
             {busy?.action === 'revoke' ? RUNNING.revoke : '吊销'}
           </button>}
       </div>
-      {shownSecret && <div className={styles.secret}>
-        <p className={styles.note}>只显示这一次，离开页面后只剩前缀。</p>
+      {keyError && <p className={styles.note} role="status">{keyError}</p>}
+      {importing && <form className={styles.secret} onSubmit={event => { event.preventDefault(); void copyKey(originalKey); }}>
+        <p className={styles.note}>旧 Key 未留存可复制的原文。粘贴原 Key 核对并保存，原 Key 不会改变。</p>
         <div className={styles.secretRow}>
-          <input ref={secretInput} className={`input ${styles.secretInput}`} aria-label="新 API Key" readOnly value={shownSecret} />
-          <button type="button" className="btn btn-primary" onClick={() => copySecret(shownSecret)}>{copied === '已复制' ? '已复制' : '复制'}</button>
+          <input className={`input ${styles.secretInput}`} aria-label="原 API Key" type="password" autoComplete="new-password" maxLength={200}
+            required value={originalKey} disabled={copying} onChange={event => setOriginalKey(event.target.value)} />
+          <button type="submit" className="btn btn-secondary" disabled={copying || !originalKey.trim()}>保存并复制</button>
+        </div>
+        <button type="button" className={styles.textButton} onClick={() => { setImporting(false); setOriginalKey(''); }}>取消</button>
+      </form>}
+      {shownSecret && <div className={styles.secret}>
+        <div className={styles.secretRow}>
+          <input ref={secretInput} className={`input ${styles.secretInput}`} aria-label="手动复制 API Key" readOnly value={shownSecret} />
         </div>
         {copied && copied !== '已复制' && <p className={styles.note} role="status">{copied}</p>}
         <button type="button" className={styles.textButton} onClick={() => setSecret(null)}>收起</button>
       </div>}
+      {copied === '已复制' && <span className={styles.copyStatus} role="status">Key 已复制</span>}
     </div>}
     {Object.entries(errors).map(([product, message]) => message && <p key={product} className={styles.error} role="status">{message}</p>)}
     {productDialog}

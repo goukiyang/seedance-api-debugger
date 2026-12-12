@@ -466,8 +466,8 @@ export default {
     "current": "ffcaa5ab2ab1cb57cf67a65f53220c3cbcf16c32012747a1199e25b29e33cfc6"
   },
   "src/app/api/me/api-access/route.ts": {
-    "previous": "62bee13d05dfe4a7d9b644dbd384a5a6de0bfdd499f4c7f53696da8288ecaa4f",
-    "current": "037cea28f1ded1705481737e66dd5ae0818c0fe3664c0d3c26e0498207b8364b"
+    "previous": "037cea28f1ded1705481737e66dd5ae0818c0fe3664c0d3c26e0498207b8364b",
+    "current": "b93fa9300fd5bf2dd6c31331648f7700496ea8556de67fd5f35f515edba872c7"
   },
   "src/app/api/v1/[...path]/route.ts": {
     "previous": "ce5fef764fb37f8fb820727eea9cd1b2249d4c872d4b13f63d922c91310e32b3",
@@ -526,8 +526,8 @@ export default {
     "current": "81c86be10db8e263dd19741eacca7961872fa13a0646a41a8a4ad386ea3e53d2"
   },
   "src/lib/customer-api/members.ts": {
-    "previous": "5bca993e5872c5167405caba721677702a64525e5c1d33411257086b4a9261a9",
-    "current": "51dc7d2c77e80020796c48588cc3220750c466729a25fb4461801edf2e5d417e"
+    "previous": "51dc7d2c77e80020796c48588cc3220750c466729a25fb4461801edf2e5d417e",
+    "current": "8c00f5dc3ed257e365198fa2f24e6821a81369dc3955656802bce3799182d2e5"
   },
   "src/lib/customer-api/output.ts": {
     "previous": "6094e7fac378ef0d019f56035e0dbf9fae82f0269b3b3c4e9337d37797ba9eef",
@@ -964,12 +964,12 @@ export default {
     "current": "3d670ad0ba4851156320cba76577d822a7650fe3cb7fd69a41dcdd17ad18bfa5"
   },
   "package.json": {
-    "previous": "10f5ed1ad79e672cdb572ab9152d6594ece96b0f78792469c36f04233baf52e5",
-    "current": "6c0a62c760e3dbc1691744eb81f1727aee4b702d464482226e1a9409f34d5bf7"
+    "previous": "95b465755e76cef4e9bf0e9c370d99c6690ea2edbee4ff71a6aa680915e3b592",
+    "current": "10e6956cf0f4a3bda6a7f7fefb9a9572ba3e3d34d59aa6b0d23cc7c4fdf88f5d"
   },
   "package-lock.json": {
-    "previous": "22dc3e65db2c6548039cd6deec9d4d02e75683be3e1b966462cbdb7427520dc5",
-    "current": "46c342b774765883aeb9d1ce119aab3e60fe3ce91d950084fad3798372e43be0"
+    "previous": "d71e4163393630351159a9453f09de5f3a0a2c62f2808adccd72ba9b44d6d31b",
+    "current": "8425fd11949b8f9c12132a0d69de41100e571c11eae581260cbe3ac521d1dd75"
   },
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
@@ -1135,4 +1135,8 @@ export default {
     "previous": null,
     "current": "766465206ca8f5975ff86337791da1941496ed2fb07ef372e7b1e0774730eb3b"
   },
+  "src/lib/customer-api/member-key-secret.ts": {
+    "previous": null,
+    "current": "85f94cd5be8b6711620dc297fb9ef5eec3c88501269b62e92a920181e2844484"
+  }
 };

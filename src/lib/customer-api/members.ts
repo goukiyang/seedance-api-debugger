@@ -2,9 +2,10 @@ import { prisma } from '@/lib/prisma';
 import { readCreditSummary } from '@/lib/credits/policy';
 import { queueMemberApiApproval, queueMemberApiSubmissionReceipt } from '@/lib/approvals/feishu-notifications';
 import { isInternalApiAccount, memberApiModels } from './account-eligibility';
-import { apiProductScopes, CustomerApiError, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
+import { apiProductScopes, CustomerApiError, digest, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, projectMemberApiRenewal, readMemberApiRenewal } from './member-api-renewal';
+import { memberKeySecretSetting, readMemberKeySecret, saveMemberKeySecret } from './member-key-secret';
 
 const boundKeyFields = { id: true, prefix: true, expires_at: true } as const;
 type BoundKey = { id: string; prefix: string; expires_at: Date };
@@ -54,7 +55,9 @@ export async function memberApiStatus(userId: string) {
     readMemberApiRenewal(prisma, userId),
   ]);
   const now = new Date();
-  const accountKey = customer?.keys.find(key => key.expires_at > now) ?? customer?.keys[0] ?? null;
+  const boundKey = customer?.keys.find(key => key.expires_at > now) ?? customer?.keys[0] ?? null;
+  const saved = boundKey && await prisma.platformSetting.findUnique({ where: { key: memberKeySecretSetting(boundKey.id) }, select: { key: true } });
+  const accountKey = boundKey ? { ...boundKey, copyable: Boolean(saved) } : null;
   const readEnabled = customer?.read_enabled ?? false;
   const [video, image, model3d] = await Promise.all([
     productStatus(userId, 'video', true, readEnabled, accountKey),
@@ -145,11 +148,32 @@ export function claimMemberApiKey(userId: string, product: ApiProduct = 'video')
       expires_at: expiresAt, scopes_json: JSON.stringify(apiProductScopes(product)),
       models_json: JSON.stringify(memberApiModels(product)), requests_per_minute: 30,
     }, select: boundKeyFields });
+    await saveMemberKeySecret(tx, userId, key.id, secret.token);
     await tx.operationLog.create({ data: {
       operator_id: userId, action: 'customer_api_member_issue_key', target_type: 'ApiKey', target_id: key.id,
       detail: JSON.stringify({ product }),
     } });
     return { token: secret.token, key };
+  });
+}
+
+/** The signed-in owner can copy or restore the same key, never issue a replacement here. */
+export function copyMemberApiKey(userId: string, keyId: string, original?: unknown) {
+  return prisma.$transaction(async tx => {
+    await activeMember(tx, userId);
+    await assertMemberApiRenewal(tx, userId);
+    const customer = await requireMemberApiAccount(tx, userId);
+    const key = await tx.apiKey.findFirst({ where: { id: keyId, customer_id: customer.id, active: true, expires_at: { gt: new Date() } } });
+    if (!key) throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效，请刷新个人页核对。', 409);
+    if (original !== undefined) {
+      if (typeof original !== 'string' || original.length > 200 || digest(original.trim()) !== key.digest) {
+        throw new CustomerApiError('KEY_ORIGINAL_MISMATCH', '原 Key 与当前账号绑定的 Key 不一致。');
+      }
+      await saveMemberKeySecret(tx, userId, key.id, original.trim());
+    }
+    const token = await readMemberKeySecret(tx, userId, key.id);
+    if (digest(token) !== key.digest) throw new CustomerApiError('KEY_COPY_UNAVAILABLE', '原 Key 核对失败，请重新补录原 Key。', 409);
+    return { token, key: { id: key.id, prefix: key.prefix, expires_at: key.expires_at, copyable: true } };
   });
 }
 
@@ -159,8 +183,11 @@ export function revokeMemberApiKey(userId: string, keyId: string) {
     const changed = await tx.apiKey.updateMany({
       where: { id: keyId, active: true, customer: { user_id: userId } }, data: { active: false },
     });
-    if (changed.count) await tx.operationLog.create({ data: {
-      operator_id: userId, action: 'customer_api_member_revoke_key', target_type: 'ApiKey', target_id: keyId,
-    } });
+    if (changed.count) {
+      await tx.platformSetting.deleteMany({ where: { key: memberKeySecretSetting(keyId) } });
+      await tx.operationLog.create({ data: {
+        operator_id: userId, action: 'customer_api_member_revoke_key', target_type: 'ApiKey', target_id: keyId,
+      } });
+    }
   });
 }

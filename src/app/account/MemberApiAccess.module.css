@@ -72,6 +72,12 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.keyRow { flex-wrap: wrap; }
+.keyValue { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.keyValue code { overflow-wrap: anywhere; }
+.keyValue button, .secretRow button { flex-shrink: 0; white-space: nowrap; }
+.copyStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 .textButton {
   background: none;
   border: 0;
