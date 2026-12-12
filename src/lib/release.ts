@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'API 地址直接读取接入协议',
-  outline: ['视频、图片和 3D 的 API 地址直接提供完整接入说明', '无需网页登录即可读取协议，生成和数据仍按原权限鉴权']
+  title: '支持用飞书登录桥 App',
+  outline: ['桥 App 和网页可以复用 SD2 的飞书登录', '同事在桥里只看到管理员为他开放的对话']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

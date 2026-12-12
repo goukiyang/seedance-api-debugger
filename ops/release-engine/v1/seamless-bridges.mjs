@@ -1154,5 +1154,18 @@ export default {
   "src/app/api/v1/openapi.json/route.ts": {
     "previous": null,
     "current": "b1fe273576db79187ddb90f6dd9ed450e09ccd645baa55298ecbc3306a84a1a0"
+  },
+  // CX 飞书身份转交复用现有会话和数据表；旧进程无需读取新凭证。
+  "src/app/api/auth/cx-handoff/route.ts": {
+    "previous": null,
+    "current": "e2fcfd17b016f19fd13df4b07812c680ef43a00463145f485aa8b5038661f628"
+  },
+  "src/app/api/auth/cx-handoff/redeem/route.ts": {
+    "previous": null,
+    "current": "013ba01227bc44d027841be3b5584efae68883535fcaa5893865a35d5abd5cc0"
+  },
+  "src/lib/auth/cx-handoff.ts": {
+    "previous": null,
+    "current": "be036a0d33fd189ee773b8fbfbaf080a5649207ca886a0108921f23c9329c6d8"
   }
 };
