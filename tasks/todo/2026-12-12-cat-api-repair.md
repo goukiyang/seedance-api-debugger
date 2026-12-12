@@ -33,4 +33,19 @@ CodeGraph 初始化有界等待未返回，转定向源码核查，不以索引�
 
 ## 发布
 
-图片/API文档候选已通过针对性工程检查；提交推送、正式构建和无感部署继续，实际版本结果待追加。3D问题尚未解决，不将工程健康冒功能验收。
+图片/API文档修复已无感部署 0.169.1。实际源 0cd499d69fe46fcc17b3bdbd312afd81b5ca6bd3，BUILD -p3ofCiC9Qd1cP2SKJZXl。分支 codex/cat-api-repair-20261212 已推送并核远端。完整候选 Next 构建含类型/lint、内置检查和相容 guard 检查通过，只执行一轮。
+
+发布 run 7b3fd356-e085-4bb8-aaec-d8c4e0d59055 八阶段 complete，无强杀，保静态资源，没有恢复数据库。七常驻角色实际工作目录均为新源，四原 active timer 已恢复。现有 guard 99bc0acbd30d400f7de7c4ddc7e70c7fd13821d8 保留。3302 与公网 /api/release 均返回 0.169.1。
+
+用调用方项目 .env 内当前 ON1E… Key（只在进程内使用，未打印/持久转存）经过公网 HTTPS 调用，两个 1K、1:1、count=1 无参考图报价均 HTTP200：
+
+| 型号 | 报价点数 | 原报价号 |
+| --- | ---: | --- |
+| gemini-3-pro-image-preview | 0.7 | cmxkoan3e000gj512rqgpmdzf |
+| gemini-nano-banana-2.1 | 0.6 | cmxkoao47000mj512slq3mwjv |
+
+报价未创建图片任务，没有为验证花图片生成点数；真实供应商出图不冒已验。最初本机公网 TLS 握手失败，改在现有服务器调用同一公网入口成功，不把前次握手失败写作业务失败。
+
+发布产物与回执 /data/video-api-debugger/release-staging/cat-api-repair-01691-0cd499d6，正式发布状态在上述 run 目录。发布后读库，四单仍为 review_required / actual_cost=null / refund_amount=null / tripo_task_id=null，共370点原预留保持。**3D根因、四单退款/交付及一个收费GLB自测未完成，待搬砖控制连接恢复取得本机逐单证据。** 原接单会话已要求完成后原路回执；用户行动请求已发，不以受理冒执行。
+
+图片/API修复已部署；页面效果待用户手动验收。原单其他未完成项继续保留。
