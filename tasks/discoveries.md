@@ -271,3 +271,5 @@ SEAMLESS01本次标准curl等待阶段1854条采样中有16次在8秒内没有HT
 
 - 待核线索：本轮通过既有稳连 SSH ProxyCommand 传输归档时，远端文件只收到65536字节后连接断开；本机公网HTTPS也发生一次TLS EOF。改用8418字节Git差量并逐文件核对hash后完成发布。没有查明是否同一网络原因，未扩改连接器。
 - 本轮业务缺陷与剩余3D证据缺口记在[原工单](todo/2026-12-12-cat-api-repair.md)，不重复建业务台账。
+
+- 文档差异待修：sd2-pipeline 技能把 topology 列入 smart_mesh 不可用参数，但正式合同及项目文档支持 P2.0 quad/triangle、P1.0 triangle。本轮未修改该项目外技能。
