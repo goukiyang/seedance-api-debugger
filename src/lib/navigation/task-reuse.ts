@@ -1,6 +1,6 @@
 import type { GenerationMode } from '@/types';
 import { sanitizeOptionalReturnTo } from './return-to';
-import { issueTaskReuseNavigationIntent } from './task-reuse-intent';
+import { issueTaskReuseNavigationIntent, TASK_REUSE_WORKSPACE_PARAM } from './task-reuse-intent';
 
 const GENERATION_MODES = new Set<GenerationMode>([
   'all_in_one_reference',
@@ -83,11 +83,13 @@ export function enhanceWorkspaceHref(returnTo: string | null | undefined, source
 }
 
 // Call only from an explicit current-tab click, not render/prefetch.
-export function authorizeTaskReuseHref(href: string, accountId: string): string | null {
+export function authorizeTaskReuseHref(href: string, accountId: string, options: { newDraft?: boolean } = {}): string | null {
   if (typeof window === 'undefined') return null;
   try {
     const url = new URL(href, window.location.origin);
-    if (url.origin !== window.location.origin || !issueTaskReuseNavigationIntent(url, accountId)) return null;
+    if (url.origin !== window.location.origin) return null;
+    if (options.newDraft) url.searchParams.set(TASK_REUSE_WORKSPACE_PARAM, `reuse-${crypto.randomUUID()}`);
+    if (!issueTaskReuseNavigationIntent(url, accountId)) return null;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch { return null; }
 }

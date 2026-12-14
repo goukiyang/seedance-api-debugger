@@ -371,6 +371,7 @@ interface GenerateSurfaceConfig {
 
 interface GeneratePageClientProps {
   surface?: GenerateSurface;
+  reuseWorkspaceTabId?: string;
 }
 
 const GENERATE_SURFACE_CONFIG: Record<GenerateSurface, GenerateSurfaceConfig> = {
@@ -563,7 +564,7 @@ function VideoRelatedTools({ children }: { children: ReactNode }) {
   </div>;
 }
 
-export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientProps) {
+export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }: GeneratePageClientProps) {
   const { isAvailable: modelAvailable, reason: modelAvailabilityReason } = usePricingModelAvailability();
   const { confirm, productDialog } = useProductDialog();
   const {
@@ -675,7 +676,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   const submissionTraceRef = useRef<{ scopeKey: string; requestId: string } | null>(null);
   const studioHandoffRequestRef = useRef<string | null>(null);
   const unconfirmedGenerationParamsRef = useRef<GenerationSubmitParams | null>(null);
-  const activeGenerationRequestStorageKey = `sd2-generation-request-v1:${currentUser?.id || 'session'}:${surface}:${imageResultHandoff?.receiptId || studioRunId || 'standard'}`;
+  const activeGenerationRequestStorageKey = `sd2-generation-request-v1:${currentUser?.id || 'session'}:${surface}:${imageResultHandoff?.receiptId || studioRunId || reuseWorkspaceTabId || 'standard'}`;
   useEffect(() => {
     if (!currentUser?.id) { setUnconfirmedGenerationRequest(false); return; }
     try { setUnconfirmedGenerationRequest(Boolean(sessionStorage.getItem(activeGenerationRequestStorageKey))); }
@@ -854,7 +855,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   const [workspaceRefreshReadyKey, setWorkspaceRefreshReadyKey] = useState('');
 
   const creation = useCreationContext({ ownerId: currentUser?.id, entry: isIpSurface ? 'ip' : studioRunId ? 'template' : 'ordinary',
-    draftId: surface, projectId: selectedProjectId, legacyCardId: selectedVideoCardId, enabled: !loadingProjects, onProjectChange: setSelectedProjectId });
+    draftId: surface, workspaceTabId: reuseWorkspaceTabId, projectId: selectedProjectId, legacyCardId: selectedVideoCardId, enabled: !loadingProjects, onProjectChange: setSelectedProjectId });
   const [creationBaselineId, setCreationBaselineId] = useState('');
   const creationDraftBodyRef = useRef<Record<string, unknown> | null>(null);
   const generationScopeKey = JSON.stringify([currentUser?.id, creation.contextKey, selectedProjectId, selectedVideoCardId,
@@ -873,7 +874,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   selectedProjectIdRef.current = selectedProjectId;
   selectedVideoCardIdRef.current = selectedVideoCardId;
   selectedVideoBranchIdRef.current = selectedVideoBranchId;
-  const workspaceBridgeKey = `${currentUser?.id || 'anonymous'}:${studioWorkspaceTabId || 'standard'}:${surface}`;
+  const workspaceBridgeKey = `${currentUser?.id || 'anonymous'}:${reuseWorkspaceTabId || studioWorkspaceTabId || 'standard'}:${surface}`;
   workspaceBridgeKeyRef.current = workspaceBridgeKey;
   const workspaceBusy = workspaceBusySnapshot.key !== workspaceBridgeKey || workspaceBusySnapshot.busy;
   const reuseUiLocked = reusePreflightPending || reuseLoading || reuseOutcomeUnknown || reuseIntent?.phase === 'applying';
@@ -922,7 +923,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   reuseContextRef.current = {
     accountId: currentUser?.id || null,
     workspaceBridgeKey,
-    tabId: typeof window === 'undefined' ? '' : readTaskReuseTabId(() => sessionStorage.getItem('workspace_tab_id')) || '',
+    tabId: reuseWorkspaceTabId || (typeof window === 'undefined' ? '' : readTaskReuseTabId(() => sessionStorage.getItem('workspace_tab_id')) || ''),
     projectId: selectedProjectId,
     videoCardId: selectedVideoCardId,
     videoBranchId: selectedVideoBranchId,
@@ -955,14 +956,14 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     const composerConflict = reason === 'recovery-pending';
     return {
       ...current,
-      tabId: readTaskReuseTabId(() => sessionStorage.getItem('workspace_tab_id')) || '',
+      tabId: reuseWorkspaceTabId || readTaskReuseTabId(() => sessionStorage.getItem('workspace_tab_id')) || '',
       editEpoch: reuseEditEpochRef.current,
       busy: current.busy || workspaceBusyNow || reason !== null,
       reason,
       initializing: current.initializing || composer.key !== current.workspaceBridgeKey || composer.initializing,
       conflict: current.conflict || (composerConflict ? taskReuseReasonMessage(reason) : null),
     };
-  }, []);
+  }, [reuseWorkspaceTabId]);
 
   const reportComposerReuseState = useCallback((next: ComposerReuseState) => {
     if (workspaceBridgeKeyRef.current !== workspaceBridgeKey) return;
@@ -2904,7 +2905,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     setGenerationNotice('');
     setResult(null);
 
-    const requestStorageKey = `sd2-generation-request-v1:${currentUser?.id || 'session'}:${surface}:${params.imageResultReceiptId || params.templateStudioRunId || 'standard'}`;
+    const requestStorageKey = `sd2-generation-request-v1:${currentUser?.id || 'session'}:${surface}:${params.imageResultReceiptId || params.templateStudioRunId || reuseWorkspaceTabId || 'standard'}`;
     const recoverAcceptedRequest = async (key: string, signal?: AbortSignal) => {
       const query = new URLSearchParams({ idempotency_key: key });
       if (params.templateStudioRunId) query.set('template_studio_run_id', params.templateStudioRunId);
@@ -3091,7 +3092,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
           headers: {
             'Content-Type': 'application/json',
             ...(currentUser?.id ? { 'x-app-session-user': currentUser.id } : {}),
-            'x-tab-id': sessionStorage.getItem('workspace_tab_id') || 'default',
+            'x-tab-id': reuseWorkspaceTabId || sessionStorage.getItem('workspace_tab_id') || 'default',
           },
           body: JSON.stringify(acceptedBody),
         });
@@ -3257,6 +3258,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     creation.prepare,
     creation.acceptTask,
     creationBaselineId,
+    reuseWorkspaceTabId,
   ]);
 
   // ============================================================================
@@ -3266,7 +3268,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
   const handleCollectionLoad = useCallback(async (collectionId: string) => {
     const accountId = currentUser?.id || null;
     if (!accountId || activeAccountIdRef.current !== accountId) throw new Error('登录账号尚未确认，未读取图集。');
-    const tabId = sessionStorage.getItem('workspace_tab_id') || 'default';
+    const tabId = reuseWorkspaceTabId || sessionStorage.getItem('workspace_tab_id') || 'default';
     const response = await fetch(`/api/collections/${encodeURIComponent(collectionId)}/load`, {
       method: 'POST',
       headers: { 'x-tab-id': tabId },
@@ -3278,12 +3280,12 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     }
     const data = await readJsonResponse<{ error?: string; message?: string }>(response);
     if (!response.ok) throw new Error(data.message || data.error || '加载图集失败');
-  }, [currentUser?.id]);
+  }, [currentUser?.id, reuseWorkspaceTabId]);
 
   const handleCollectionSave = useCallback(async (name: string) => {
     const accountId = currentUser?.id || null;
     if (!accountId || activeAccountIdRef.current !== accountId) throw new Error('登录账号尚未确认，未保存图集。');
-    const tabId = sessionStorage.getItem('workspace_tab_id') || 'default';
+    const tabId = reuseWorkspaceTabId || sessionStorage.getItem('workspace_tab_id') || 'default';
     const res = await fetch('/api/collections', {
       method: 'POST',
       headers: {
@@ -3301,12 +3303,12 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     if (!res.ok) throw new Error(data.message || data.error || '图集保存失败');
     if (!data.collection?.id) throw new Error('图集保存结果尚未确认，请先刷新图集核对。');
     setCollections((current) => [data.collection!, ...current]);
-  }, [currentUser?.id]);
+  }, [currentUser?.id, reuseWorkspaceTabId]);
 
   const handleCollectionNew = useCallback(async (name: string) => {
     const accountId = currentUser?.id || null;
     if (!accountId || activeAccountIdRef.current !== accountId) throw new Error('登录账号尚未确认，未创建图集。');
-    const tabId = sessionStorage.getItem('workspace_tab_id') || 'default';
+    const tabId = reuseWorkspaceTabId || sessionStorage.getItem('workspace_tab_id') || 'default';
     const res = await fetch('/api/collections', {
       method: 'POST',
       headers: {
@@ -3324,7 +3326,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     if (!res.ok) throw new Error(data.message || data.error || '图集创建失败');
     if (!data.collection?.id) throw new Error('图集创建结果尚未确认，请先刷新图集核对。');
     setCollections((current) => [data.collection!, ...current]);
-  }, [currentUser?.id]);
+  }, [currentUser?.id, reuseWorkspaceTabId]);
 
   const handleReset = useCallback(() => {
     setResult(null);
@@ -3426,7 +3428,7 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
     </article>
   );
   const originalVideoTaskPending = (unconfirmedGenerationRequest && submissionProgress?.scopeKey === generationScopeKey)
-    || (reuseIntent && reuseIntent.accountId === currentUser?.id
+    || (!reuseWorkspaceTabId && reuseIntent && reuseIntent.accountId === currentUser?.id
       && recentTasks.some(task => task.id === reuseIntent.taskId && isVideoSubmissionUnconfirmed(task)));
   const newVideoTaskHref = surface === 'standard' && !studioRunId && imageResultRequested === false
     && currentUser && !isExternalUser(currentUser) && selectedProjectId && originalVideoTaskPending && !submitting
@@ -3819,7 +3821,8 @@ export function GeneratePageClient({ surface = 'standard' }: GeneratePageClientP
           settingsContent={normalVideoRedesign && !hideExternalIpInternalControls ? videoCardSettings : undefined}
           settingsOpen={videoCardPanelOpen}
           onSettingsOpenChange={setVideoCardPanelOpen}
-          key={`${currentUser?.id || 'anonymous'}:${studioHandoff?.runId || 'standard'}:${studioWorkspaceTabId || 'workspace'}`}
+          key={`${currentUser?.id || 'anonymous'}:${studioHandoff?.runId || 'standard'}:${reuseWorkspaceTabId || studioWorkspaceTabId || 'workspace'}`}
+          reuseWorkspaceTabId={reuseWorkspaceTabId}
           collections={collections}
           initialSettings={generationDefaults}
           preferencesReady={generationDefaultsReady}

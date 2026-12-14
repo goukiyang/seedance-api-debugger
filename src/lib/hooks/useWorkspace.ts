@@ -139,7 +139,7 @@ export class WorkspaceInputRecoveryError extends Error {
 export type WorkspaceReadResult = { applied: boolean; workspace: Workspace | null; error: string | null };
 type WorkspaceScope = { ownerId: string; epoch: number; tabId: string; workspaceId: string | null; mutation: number };
 
-export function useWorkspace(): UseWorkspaceResult {
+export function useWorkspace(workspaceTabId?: string): UseWorkspaceResult {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +147,7 @@ export function useWorkspace(): UseWorkspaceResult {
   const [pendingWorkspaceAttach, setPendingWorkspaceAttach] = useState<PendingWorkspaceAttach | null>(null);
   const pendingWorkspaceAttachRef = useRef(pendingWorkspaceAttach); pendingWorkspaceAttachRef.current = pendingWorkspaceAttach;
   const activeHistoryUpload = useRef<object | null>(null);
-  const tabIdRef = useRef<string>(getOrCreateTabId());
+  const tabIdRef = useRef<string>(workspaceTabId || getOrCreateTabId());
   const workspaceRef = useRef(workspace); workspaceRef.current = workspace;
   const mounted = useRef(true), readSequence = useRef(0), mutationRevision = useRef(0);
   const pendingMutations = useRef(0);

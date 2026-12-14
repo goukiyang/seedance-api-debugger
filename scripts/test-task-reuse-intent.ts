@@ -8,6 +8,8 @@ import {
   shouldConsumeTaskReuseQuery,
   taskReuseReceiptKey,
   readTaskReuseTabId,
+  readTaskReuseWorkspaceTabId,
+  TASK_REUSE_WORKSPACE_PARAM,
   transitionTaskReuseQuery,
   validTaskReuseNavigationIntent,
   taskReuseNavigationTarget,
@@ -120,6 +122,34 @@ try {
   assert.ok(url.searchParams.get('reuse_intent'));
   assert.equal(claimTaskReuseNavigationIntent(url, 'fixture-owner', 'default'), true);
   assert.equal(claimTaskReuseNavigationIntent(url, 'fixture-owner', 'default'), false, 'a consumed URL is not replayable after refresh');
+  const originalTab = 'working-tab-with-old-request';
+  storage.set('workspace_tab_id', originalTab);
+  const oldReceipt = taskReuseReceiptKey('fixture-owner', originalTab, 'real-task');
+  storage.set(oldReceipt, 'unconfirmed');
+  const freshHref = authorizeTaskReuseHref(normalHref!, 'fixture-owner', { newDraft: true });
+  assert.ok(freshHref);
+  const freshUrl = new URL(freshHref, 'https://fixture.invalid');
+  const freshTab = readTaskReuseWorkspaceTabId(freshUrl.searchParams.get(TASK_REUSE_WORKSPACE_PARAM));
+  assert.ok(freshTab);
+  assert.equal(storage.get('workspace_tab_id'), originalTab);
+  assert.equal(storage.get(oldReceipt), 'unconfirmed');
+  const modifiedTarget = new URL(freshUrl);
+  modifiedTarget.searchParams.delete(TASK_REUSE_WORKSPACE_PARAM);
+  const ticket: unknown = JSON.parse(storage.get('sd2:task-reuse-explicit:v1')!);
+  assert.equal(validTaskReuseNavigationIntent(ticket, modifiedTarget, 'fixture-owner', freshTab, Date.now()), false);
+  assert.equal(claimTaskReuseNavigationIntent(freshUrl, 'fixture-owner', freshTab), true);
+  assert.equal(transitionTaskReuseQuery(freshUrl, 'real-task', 'consumed'), true);
+  assert.equal(freshUrl.searchParams.get(TASK_REUSE_WORKSPACE_PARAM), freshTab, 'refresh keeps the new draft');
+  assert.equal(claimTaskReuseNavigationIntent(freshUrl, 'fixture-owner', freshTab), false);
+  storage.delete('workspace_tab_id');
+  const nextHref = authorizeTaskReuseHref(normalHref!, 'fixture-owner', { newDraft: true });
+  assert.ok(nextHref);
+  const nextUrl = new URL(nextHref, 'https://fixture.invalid');
+  const nextTab = readTaskReuseWorkspaceTabId(nextUrl.searchParams.get(TASK_REUSE_WORKSPACE_PARAM));
+  assert.ok(nextTab);
+  assert.notEqual(nextTab, freshTab);
+  assert.equal(storage.has('workspace_tab_id'), false, 'the first visit needs no pre-existing workspace');
+  assert.equal(claimTaskReuseNavigationIntent(nextUrl, 'fixture-owner', nextTab), true);
   assert.equal(authorizeTaskReuseHref('https://outside.invalid/generate?reuse_task_id=task', 'fixture-owner'), null);
   const imageHref = '/template-studio?type=image&moduleId=fixture-module&reuse_task_id=fixture-image';
   const imageUrl = () => new URL(imageHref, 'https://fixture.invalid');

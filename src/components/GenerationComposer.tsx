@@ -46,6 +46,7 @@ import { SEEDANCE_2_5_MODEL_ID, isSeedanceVideoDuration, seedanceVideoMaxDuratio
 import { SEEDANCE_DRAFT_RESOLUTION } from '@/lib/provider/seedance-draft';
 import type { GenerationDefaults } from '@/lib/preferences/generation';
 import { readImageResultVideoDraft, saveImageResultVideoDraft, type ImageResultVideoHandoff } from '@/lib/image-result-next/video-draft';
+import { TASK_REUSE_WORKSPACE_PARAM } from '@/lib/navigation/task-reuse-intent';
 import { isVolcengineIpModelId, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 import type { SerializedGenerationTemplate, TemplateModuleKey, TemplateModuleUsage } from '@/lib/templates/workbench';
 import type { AgentPlan } from '@/lib/agent-plans/template-plans';
@@ -409,6 +410,7 @@ interface Props {
   feishuEnabled?: boolean;
   collections: AssetCollection[];
   creationContextKey?: string;
+  reuseWorkspaceTabId?: string;
   initialSettings?: GenerationDefaults | null;
   preferencesReady?: boolean;
   onSettingsChange?: (settings: Omit<GenerationDefaults, 'projectId' | 'seedMode'>) => void;
@@ -552,6 +554,7 @@ export function GenerationComposer({
   feishuEnabled = false,
   collections,
   creationContextKey,
+  reuseWorkspaceTabId,
   initialSettings,
   preferencesReady = false,
   onSettingsChange,
@@ -621,7 +624,7 @@ export function GenerationComposer({
   },
 }: Props) {
   const { isAvailable: modelAvailable, reason: modelAvailabilityReason } = usePricingModelAvailability();
-  const workspace = useWorkspace();
+  const workspace = useWorkspace(reuseWorkspaceTabId);
   const generationComposerRef = React.useRef<HTMLDivElement | null>(null);
   const workspaceOperationCountRef = React.useRef(0);
   const workspaceReadCountRef = React.useRef(0);
@@ -860,7 +863,8 @@ export function GenerationComposer({
     if (!current || workspace.loading || current.owner_id !== session.ownerId || restoredBackupScope.current === current.id) return;
     restoredBackupScope.current = current.id;
     try {
-      const tab = sessionStorage.getItem('workspace_tab_id') || 'default', backup = readTaskReuseInputBackup(current.owner_id, tab);
+      const tab = reuseWorkspaceTabId || sessionStorage.getItem('workspace_tab_id') || 'default';
+      const backup = readTaskReuseInputBackup(current.owner_id, tab);
       if (!backup || backup.workspace.workspaceId !== current.id || !hasTaskReuseInput(backup)) return;
       const value = backup.fields;
       if (!['all_in_one_reference', 'first_last_frame', 'smart_multi_frame'].includes(value.generationMode) || typeof value.ratio !== 'string'
@@ -881,7 +885,7 @@ export function GenerationComposer({
       if (completed?.applied.inputReplaced) setRecoveryBinding({ record: completed, side: 'undo', signature: '' });
       setInputRecoveryMessage('');
     } catch { /* Optional recovery never replaces current input during initialization. */ }
-  }, [workspace.workspace, workspace.loading, onModelChange, onProviderChange, onAuxiliaryChange, onCaptureInputRecoveryTarget, videoSurface, restoreReferenceInputs]);
+  }, [workspace.workspace, workspace.loading, onModelChange, onProviderChange, onAuxiliaryChange, onCaptureInputRecoveryTarget, videoSurface, restoreReferenceInputs, reuseWorkspaceTabId]);
   useEffect(() => {
     if (!completedTaskReuse || !inputRecovery || !completedTaskReuse.applied.inputReplaced
       || inputRecovery.workspace.ownerId !== completedTaskReuse.accountId
@@ -1776,6 +1780,7 @@ export function GenerationComposer({
       if (now.ownerId !== before.workspace.ownerId || now.epoch !== before.workspace.epoch || reuseEditRevisionRef.current !== revision) throw new Error('账号或当前输入已变化，未切换线路。');
       const url = new URL(window.location.href); url.pathname = choice.surface === 'ip' ? '/generate/ip' : '/generate';
       url.search = '';
+      if (reuseWorkspaceTabId) url.searchParams.set(TASK_REUSE_WORKSPACE_PARAM, reuseWorkspaceTabId);
       url.searchParams.set('mode_switch', handoff.nonce); url.searchParams.set('mode_switch_from', videoSurface);
       for (const [key, value] of [['project_id', before.backup.fields.projectId], ['video_card_id', before.backup.fields.videoCardId], ['video_branch_id', before.backup.fields.videoBranchId]] as const) if (value) url.searchParams.set(key, value);
       window.location.assign(`${url.pathname}${url.search}`);

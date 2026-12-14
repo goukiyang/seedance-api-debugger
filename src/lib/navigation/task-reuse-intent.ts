@@ -93,8 +93,19 @@ export interface TaskReuseNavigationIntent {
   expiresAt: number;
 }
 
+export const TASK_REUSE_WORKSPACE_PARAM = 'reuse_workspace';
+
+export function readTaskReuseWorkspaceTabId(value: unknown): string | undefined {
+  return typeof value === 'string' && /^reuse-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+    ? value
+    : undefined;
+}
+
 export function taskReuseNavigationTarget(url: URL): string {
-  return JSON.stringify([url.pathname, ...['project_id', 'video_card_id', 'video_branch_id'].map(key => url.searchParams.get(key) || '')]);
+  const target = [url.pathname, ...['project_id', 'video_card_id', 'video_branch_id'].map(key => url.searchParams.get(key) || '')];
+  const workspace = url.searchParams.get(TASK_REUSE_WORKSPACE_PARAM);
+  if (workspace) target.push(workspace);
+  return JSON.stringify(target);
 }
 
 export function validTaskReuseNavigationIntent(value: unknown, url: URL, accountId: string, tabId: string, now: number): value is TaskReuseNavigationIntent {
@@ -112,7 +123,8 @@ export function issueTaskReuseNavigationIntent(url: URL, accountId: string): boo
   const taskId = url.searchParams.get('reuse_task_id');
   if (!taskId || !accountId || !['/generate', '/generate/ip'].includes(url.pathname)) return false;
   try {
-    const tabId = readTaskReuseTabId(() => sessionStorage.getItem('workspace_tab_id'));
+    const tabId = readTaskReuseWorkspaceTabId(url.searchParams.get(TASK_REUSE_WORKSPACE_PARAM))
+      || readTaskReuseTabId(() => sessionStorage.getItem('workspace_tab_id'));
     if (!tabId) return false;
     const token = crypto.randomUUID();
     const intent: TaskReuseNavigationIntent = {

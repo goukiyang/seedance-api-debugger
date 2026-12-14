@@ -28,10 +28,21 @@ async function read<T>(url: string, init?: RequestInit): Promise<T> {
 }
 /** Browsing another project never writes this destination. All late responses are scoped to actor/draft/revision. */
 export function useCreationContext(options: { ownerId?: string | null; entry: CreationEntry; draftId: string;
-  projectId?: string | null; legacyCardId?: string | null; enabled?: boolean; onProjectChange?: (id: string) => void }) {
-  const { ownerId, entry, draftId, projectId, legacyCardId, enabled = true } = options;
-  const [tabId, setTabId] = useState<string | null>(null);
-  useEffect(() => { try { let tab = sessionStorage.getItem('workspace_tab_id'); if (!tab) { tab = crypto.randomUUID(); sessionStorage.setItem('workspace_tab_id', tab); } setTabId(tab); } catch { setTabId(null); } }, []);
+  projectId?: string | null; legacyCardId?: string | null; workspaceTabId?: string; enabled?: boolean; onProjectChange?: (id: string) => void }) {
+  const { ownerId, entry, draftId, projectId, legacyCardId, workspaceTabId, enabled = true } = options;
+  const [browserTabId, setBrowserTabId] = useState<string | null>(null);
+  useEffect(() => {
+    if (workspaceTabId) return;
+    try {
+      let tab = sessionStorage.getItem('workspace_tab_id');
+      if (!tab) {
+        tab = crypto.randomUUID();
+        sessionStorage.setItem('workspace_tab_id', tab);
+      }
+      setBrowserTabId(tab);
+    } catch { setBrowserTabId(null); }
+  }, [workspaceTabId]);
+  const tabId = workspaceTabId || browserTabId;
   const effectiveDraftId = `${draftId}:tab:${tabId || 'pending'}`;
   const scope = JSON.stringify([ownerId, entry, effectiveDraftId, projectId || '', legacyCardId || '']);
   const current = useRef({ scope });

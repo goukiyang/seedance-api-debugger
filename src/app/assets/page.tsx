@@ -2657,7 +2657,7 @@ function AssetsPageContent() {
             {reuseEntryError && <span role="status">{reuseEntryError}</span>}
             {activeReuseHref ? <button type="button" className="btn btn-primary" onClick={() => {
               if (!user?.id) return;
-              const href = authorizeTaskReuseHref(activeReuseHref, user.id);
+              const href = authorizeTaskReuseHref(activeReuseHref, user.id, { newDraft: true });
               if (!href) { setReuseEntryError('复用入口暂时无法准备，当前资产和输入未改动，请重试。'); return; }
               previewRestoreGeneration.current += 1;
               previewNavigationGeneration.current += 1;
