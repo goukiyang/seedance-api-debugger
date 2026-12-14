@@ -18,7 +18,7 @@ async function handle(request: NextRequest, { params }: { params: { action: stri
   if (isExternalUser(user)) return json({ error: '无权使用该工具' }, 403);
   const action = params.action;
   if (action === 'member-3d') return handleFormLabMember3D(request, user.id);
-  const tuanjie = process.env.FORMLAB_TUANJIE_ENABLED === '1';
+  const tuanjie = (process.env.FORMLAB_TUANJIE_ENABLED ?? '1') === '1';
   if (action === 'services') return json({ configured: {}, tuanjie }, 200);
   if (action === 'dcc-session' || action === 'dcc-connector') {
     if (request.method !== 'GET') return json({ error: '请求方式无效' }, 405);
