@@ -1022,6 +1022,96 @@
         }
       }
     },
+    "/video/enhance/quotes": {
+      "post": {
+        "operationId": "quoteVideoEnhance",
+        "summary": "报价：已保存的本人 API 原片超分",
+        "description": "仅限已获批的站内视频客户，使用 video:write。原片必须来自同一 API 客户且已可下载。时长和原帧率来自原片记录。报价不冻结点数。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["input", "max_cost_points"],
+                "properties": {
+                  "input": { "$ref": "#/components/schemas/VideoEnhanceInput" },
+                  "max_cost_points": { "type": "number", "minimum": 0, "exclusiveMinimum": true, "maximum": 10000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "有效期十分钟的独立超分报价，点数为本次预估冻结金额",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "input", "points", "max_cost_points", "expires_at"],
+                  "properties": {
+                    "id": { "type": "string" },
+                    "input": { "$ref": "#/components/schemas/VideoEnhanceInput" },
+                    "points": { "type": "number" },
+                    "max_cost_points": { "type": "number" },
+                    "expires_at": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "输入字段、规格或费用上限有误" },
+          "401": { "description": "Key 无效或已过期" },
+          "403": { "description": "无 video:write 权限或不是站内视频客户" },
+          "404": { "description": "原片不存在或不属于当前客户" },
+          "409": { "description": "原片、帧率、费率或费用上限无法满足报价" },
+          "429": { "description": "请求频率超限" },
+          "503": { "description": "超分服务暂未就绪" }
+        }
+      }
+    },
+    "/video/enhance/tasks": {
+      "post": {
+        "operationId": "submitVideoEnhance",
+        "summary": "按报价提交独立视频超分任务",
+        "description": "要求 video:write。首次受理返回 API 回执及站内超分任务号。超时按 /video/requests/{requestId} 查原请求，不换号重发。下载沿 /video/download/{id}?variant=upscale。",
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$" } },
+          { "name": "X-Paid-Generation-Intent", "in": "header", "required": true, "schema": { "type": "string", "enum": ["user_authorized_real_provider"] } },
+          { "name": "X-Paid-Generation-Reason", "in": "header", "required": true, "schema": { "type": "string", "minLength": 8, "example": "customer_authorized_video_enhancement" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["quote_id", "input"],
+                "properties": {
+                  "quote_id": { "type": "string" },
+                  "input": { "$ref": "#/components/schemas/VideoEnhanceInput" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "同一原操作的现有回执", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Task" } } } },
+          "202": { "description": "已保存原操作和费用预留", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Task" } } } },
+          "400": { "description": "请求字段或源任务类型无效" },
+          "401": { "description": "Key 无效或已过期" },
+          "402": { "description": "账号积分不足，未受理" },
+          "403": { "description": "未声明扣费授权或没有超分操作权限" },
+          "404": { "description": "找不到当前客户的原片或超分报价" },
+          "409": { "description": "原片不可读、报价变更或原号绑定了不同内容" },
+          "429": { "description": "请求频率超限" },
+          "503": { "description": "超分服务暂不可用；若没有收到回执，请查询原号" }
+        }
+      }
+    },
     "/video/quotes": {
       "post": {
         "operationId": "quoteVideo",
@@ -3295,6 +3385,17 @@
         ],
         "additionalProperties": false
       },
+      "VideoEnhanceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_id", "resolution", "tool_version", "fps"],
+        "properties": {
+          "source_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$", "description": "原片 API 回执 ID 或站内任务 ID，报价会返回解析后的站内 ID。" },
+          "resolution": { "type": "string", "enum": ["720p", "1080p", "2k", "4k"] },
+          "tool_version": { "type": "string", "enum": ["standard", "professional"] },
+          "fps": { "type": "integer", "nullable": true, "enum": [30, 60, null], "description": "null 保留原帧率。原帧率没有可靠记录时，请指定 30 或 60。" }
+        }
+      },
       "Task": {
         "type": "object",
         "properties": {
@@ -3310,6 +3411,10 @@
           "request_id": {
             "type": "string",
             "description": "提交时的幂等请求号，提交结果不明时用原号查询。"
+          },
+          "task_id": {
+            "type": "string",
+            "description": "API 超分的站内任务编号，仅在超分回执返回。id 仍为 API 回执编号。"
           },
           "status": {
             "type": "string",

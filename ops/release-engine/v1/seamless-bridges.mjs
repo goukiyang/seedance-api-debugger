@@ -470,8 +470,8 @@ export default {
     "current": "e689cba7d2c6042ec1cfaa740116b8f750528373e6f0aae89d9d1daa78bd089d"
   },
   "src/app/api/v1/[...path]/route.ts": {
-    "previous": "8b6e1c729d1fd6083fca3b6fb2bd83b936053e55af530574e755b0dbc6cbe0e7",
-    "current": "94fe013f3713e80d3e90b315e1b9bc47ba7ae7dad7073c4f223c923406ba0194"
+    "previous": "94fe013f3713e80d3e90b315e1b9bc47ba7ae7dad7073c4f223c923406ba0194",
+    "current": "fea4184f041b9b81cd28f52c9976d80eeb12842925b76051ca2adf8b42b8a89b"
   },
   "src/app/api/video/play/[id]/route.ts": {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
@@ -506,8 +506,8 @@ export default {
     "current": "1d5454b7dc867068c541cec6db379f6fb33d172ed9feeb311f8e1b5599b19834"
   },
   "src/lib/customer-api/admission.ts": {
-    "previous": "cee540cfacc4759cbe50ebf7ed323f77391750b691ce33dd4cc6e7eb9b3edf1b",
-    "current": "a959881483598d7152875a63adf80b3f07356cf06d482e2dc52ca133c2ae9a6f"
+    "previous": "a959881483598d7152875a63adf80b3f07356cf06d482e2dc52ca133c2ae9a6f",
+    "current": "106b042e97d2040a7209626d3b10658100b8cd15f31498e07f23f46159f6398e"
   },
   "src/lib/customer-api/auth.ts": {
     "previous": "17164f1d4b2cb3cf596d33a460a532ab03c0f13efa0cac5715ecc50594cdbe7f",
@@ -542,12 +542,20 @@ export default {
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
   "src/lib/customer-api/api-links.ts": {
-    "previous": "d7d83ed996eed14db7f9ab5264b45917335270fa60b4d98a815633c8d1914d69",
-    "current": "6956938746b20b39a61cccc71976ab77220b0f6ae358a973b6041e5f77d9757f"
+    "previous": "6956938746b20b39a61cccc71976ab77220b0f6ae358a973b6041e5f77d9757f",
+    "current": "7c54c7f7d1f9c77aeeb4a2f5ce904975300b00dc607f439addde7542fb5ebaee"
+  },
+  "src/lib/customer-api/enhance-create.server.ts": {
+    "previous": null,
+    "current": "bd32440a6fe24906ebc701677083b34a697b0584bd6c2d164abae29e5ffd0360"
+  },
+  "src/lib/customer-api/enhance.ts": {
+    "previous": null,
+    "current": "317b2c9bb0d430b1f74e13f4e6ed444311b31015fa21db935bfede8cd39679ab"
   },
   "src/lib/customer-api/tasks.ts": {
-    "previous": "a6ac8efab9014bab3415e7a7d0a37cf158bb1fa1c2480aa913668d2915b4b4c7",
-    "current": "67f1bf08e11341a09fb6966c7f56508c72a0b92626d4b5ca5bb3eec638b8f70d"
+    "previous": "67f1bf08e11341a09fb6966c7f56508c72a0b92626d4b5ca5bb3eec638b8f70d",
+    "current": "2c55349e2be721272cae2f852e851a75891b641ab1b7121d679aa95d2c687a06"
   },
   "src/lib/customer-api/uploads.ts": {
     "previous": "407c44838964e62a352c2de0be0a1e4016be7f3f9fb076ccd38f7f17325accd6",
@@ -562,8 +570,8 @@ export default {
     "current": "9fcc684c4381b8f28b826562c500d02612bae0cf432488c7b07c4adee6058733"
   },
   "src/lib/provider/video-task-status.ts": {
-    "previous": "78b8526e3e4a2e8ec19042e989635ea516a2ab31daadf5d2c7801719085b8ce8",
-    "current": "21cf7d156236a7975dd4005d1b8de1546c89f8a18c3adfcea88902155081b2c0"
+    "previous": "21cf7d156236a7975dd4005d1b8de1546c89f8a18c3adfcea88902155081b2c0",
+    "current": "20a2caee2b7db6ec1ccef3e8b7162219eee06211de4f325a83c00acbc1726d4a"
   },
   "src/lib/tasks/paid-generation-guard.ts": {
     "previous": "26983d545134f71ae82f5ded7ba8e3eb9c06cedd903ee47ac0a3864f43e6b2f0",
@@ -1088,8 +1096,8 @@ export default {
     "current": "60414cdb85752c5d7ebe90eb18d96a468fecc09a63e65ae277724a23bd7d5fb4"
   },
   "src/app/api/tasks/enhance-video/create/route.ts": {
-    "previous": "0b494af7e7eb3aa46f3e4b1fbe3b67f42b61f748c2d59416337eb89a46c02149",
-    "current": "196a60c913cd002610b82d7bfb42281dac5f3d6ab0d9770e76b58187c8d78f7f"
+    "previous": "196a60c913cd002610b82d7bfb42281dac5f3d6ab0d9770e76b58187c8d78f7f",
+    "current": "93a138391021a164098ae93a66668d257942890ba763c45c6d3f7180747f7147"
   },
   "src/app/api/v1/video/download/[id]/route.ts": {
     "previous": null,
@@ -1124,8 +1132,8 @@ export default {
     "current": "8dd8a3ce13864b8d086320368aa339af88941bcaffeb839e0b7db4a2d5eefaa0"
   },
   "src/app/api/video/list/route.ts": {
-    "previous": "268e61d753c397509831a9c55770fb8284d9f696d2c7586c989849e5ad4e6bef",
-    "current": "7f432e674be7e8c21130cc34f0ef3bbdc85078c3bfe7284f068f3da0f03ea748"
+    "previous": "7f432e674be7e8c21130cc34f0ef3bbdc85078c3bfe7284f068f3da0f03ea748",
+    "current": "df4660a0e472dc707552ff9c35f6b8d5d2c0cc8094c37ef100ee9da186e137ea"
   },
   "src/lib/customer-api/video-create-errors.ts": {
     "previous": null,

@@ -31,6 +31,7 @@ import {
   recordTaskCostSettlement,
 } from '@/lib/costs/ledger';
 import {
+  AiMediaKitRequestError,
   createEnhanceVideoTask,
   redactAiMediaKitLog,
   requestMediaUploadUrl,
@@ -49,12 +50,16 @@ import {
   validateEnhanceVideoUrl,
 } from '@/lib/tasks/enhance-video-create';
 import { startTaskLocalization } from '@/lib/video/task-localization-runner';
+import { apiOutputFile } from '@/lib/customer-api/output';
+import { consumeEnhanceApiVideo } from '@/lib/customer-api/enhance-create.server';
+import { CustomerApiError } from '@/lib/customer-api/auth';
 import { isPrivateMultiviewTask, isPrivateMultiviewActionTask, readMultiviewPrivateTaskMarker, MULTIVIEW_PUBLIC_TASK_TITLE } from '@/lib/video/multiview-task-privacy';
 
 const LOCAL_UPLOAD_SAFE_MAX_BYTES = 512 * 1024 * 1024;
 
 type SourceTask = Pick<VideoTask,
   | 'id'
+  | 'source_type'
   | 'provider'
   | 'provider_task_id'
   | 'generation_mode'
@@ -103,6 +108,11 @@ async function uploadLocalVideoForEnhance(
   task: SourceTask,
   providerOptions: { apiKey?: string; baseUrl?: string },
 ) {
+  if (task.source_type === 'customer_api') {
+    const original = await apiOutputFile(task.id);
+    if (!original) throw new Error('原片尚未准备好或文件已不可读。');
+    return uploadEnhanceSource(task.id, original.file, original.bytes, providerOptions);
+  }
   if (!task.local_video_path) return null;
 
   const filePath = publicVideoFilePath(task.local_video_path);
@@ -113,14 +123,17 @@ async function uploadLocalVideoForEnhance(
   if (info.size > LOCAL_UPLOAD_SAFE_MAX_BYTES) {
     throw new Error('本地视频超过当前服务端安全上传上限，请改用公网视频 URL');
   }
+  return uploadEnhanceSource(task.id, filePath, info.size, providerOptions);
+}
 
-  const fileName = path.basename(filePath) || `${task.id}.mp4`;
+async function uploadEnhanceSource(taskId: string, filePath: string, bytes: number, providerOptions: { apiKey?: string; baseUrl?: string }) {
+  const fileName = path.basename(filePath) || `${taskId}.mp4`;
   const uploadTicket = await requestMediaUploadUrl({
     file_name: fileName,
     content_type: 'video/mp4',
-    content_length: info.size,
+    content_length: bytes,
     media_type: 'video',
-    client_token: `enhance-upload:${task.id}`,
+    client_token: `enhance-upload:${taskId}`,
   }, providerOptions);
   const file = await readFile(filePath);
   await uploadMediaToAiMediaKit({
@@ -137,6 +150,8 @@ async function resolveSourceVideoUrl(
   task: SourceTask,
   providerOptions: { apiKey?: string; baseUrl?: string },
 ) {
+  // Customer originals are private, verified files. An expiring provider URL is not a fallback.
+  if (task.source_type === 'customer_api') return uploadLocalVideoForEnhance(task, providerOptions);
   let localUploadError: unknown = null;
   try {
     const uploaded = await uploadLocalVideoForEnhance(task, providerOptions);
@@ -238,9 +253,10 @@ async function releaseFrozenCreditsAfterProviderFailure(
 }
 
 export async function POST(request: NextRequest) {
+  const customerApi = consumeEnhanceApiVideo(request);
   let user;
   try {
-    user = await getSessionUser(request);
+    user = customerApi?.admission.context.user ?? await getSessionUser(request);
   } catch {
     return errorJson('请先登录后再创建超分任务', 401);
   }
@@ -248,7 +264,8 @@ export async function POST(request: NextRequest) {
     return errorJson('账号已被禁用，无法创建超分任务', 403);
   }
   try {
-    assertInternalOnly(user, '外部账号无权使用视频超分。');
+    if (!customerApi) assertInternalOnly(user, '外部账号无权使用视频超分。');
+    else if (user.account_type !== 'internal') throw new AuthError('外部账号无权使用视频超分。', 403);
   } catch (error) {
     if (error instanceof AuthError) return errorJson(error.message, error.status);
     throw error;
@@ -273,7 +290,7 @@ export async function POST(request: NextRequest) {
     return jsonError('普通用户请从资产页选择已有视频发起超分', 403, 'RAW_VIDEO_URL_FORBIDDEN');
   }
 
-  const aiMediaKitSettings = await getAiMediaKitApiSettings();
+  const aiMediaKitSettings = customerApi?.settings ?? await getAiMediaKitApiSettings();
   if (!isAiMediaKitApiReady(aiMediaKitSettings)) {
     return errorJson('请先到 API 设置启用 AI MediaKit 并保存 API Key', 500);
   }
@@ -286,6 +303,7 @@ export async function POST(request: NextRequest) {
       where: { id: body.sourceTaskId },
       select: {
         id: true,
+        source_type: true,
         provider: true,
         provider_task_id: true,
         generation_mode: true,
@@ -331,7 +349,7 @@ export async function POST(request: NextRequest) {
   const requestedVideoCard = videoCardId ? await prisma.videoCard.findUnique({ where: { id: videoCardId }, select: { id: true, project_id: true } }) : null;
   if (videoCardId && !requestedVideoCard) return jsonError('视频卡不存在', 404, 'VIDEO_CARD_NOT_FOUND');
   const projectId = requestedVideoCard?.project_id || (typeof creationBody.project_id === 'string' ? creationBody.project_id : null) || sourceTask?.project_id;
-  if (!projectId || sourceTask?.project_id && sourceTask.project_id !== projectId) return jsonError('请保持源任务原项目，历史无项目结果请明确新目的地', 409, 'SOURCE_PROJECT_REQUIRED');
+  if (!projectId || !customerApi && sourceTask?.project_id && sourceTask.project_id !== projectId) return jsonError('请保持源任务原项目，历史无项目结果请明确新目的地', 409, 'SOURCE_PROJECT_REQUIRED');
   let project;
   try {
     project = await getProjectForGeneration(user, projectId);
@@ -390,7 +408,7 @@ export async function POST(request: NextRequest) {
 
   let priceQuote: VideoPricingQuote;
   try {
-    priceQuote = await quoteVideoPricing({ provider: 'volcengine_mediakit', model: 'enhance-video', duration,
+    priceQuote = customerApi?.admission.priceQuote ?? await quoteVideoPricing({ provider: 'volcengine_mediakit', model: 'enhance-video', duration,
       resolution: body.resolution, toolVersion: body.toolVersion, fps: body.fps,
       ...(sourceTask ? enhanceVideoSourcePricing(sourceTask) : {}) });
     requireVideoPricingRevision(priceQuote, body.pricingRevision);
@@ -413,6 +431,7 @@ export async function POST(request: NextRequest) {
   let createdTask: VideoTask;
   try {
     createdTask = await prisma.$transaction(async (tx) => {
+      if (customerApi) await customerApi.admission.beforeCreate(tx);
       await assertMultiviewRequestFence(tx, user.id, idempotencyKey);
       await assertProjectActiveInTransaction(tx, user, project.id);
       await assertLegacyCreationSourceLocks(tx, user, { ...creationBody, action: 'enhance', source_task_id: sourceTask?.id }, project.id);
@@ -425,10 +444,11 @@ export async function POST(request: NextRequest) {
           prompt: privateSourceMarker ? `${MULTIVIEW_PUBLIC_TASK_TITLE} · 视频超分/画质增强` : sourceTask
             ? `视频超分/画质增强：${sourceTask.prompt.slice(0, 80) || sourceTask.id}`
             : '视频超分/画质增强：外部视频 URL',
-          source_type: 'web',
-          source_label: 'AI MediaKit 视频超分',
-          source_request_id: idempotencyKey || null,
+          source_type: customerApi?.source.source_type ?? 'web',
+          source_label: customerApi?.source.source_label ?? 'AI MediaKit 视频超分',
+          source_request_id: customerApi?.source.source_request_id ?? idempotencyKey ?? null,
           source_metadata_json: JSON.stringify({
+            ...customerApi?.source.source_metadata,
             ...(privateSourceMarker ? { protected_module: privateSourceMarker } : {}),
             source_task_id: sourceTask?.id || null,
             source_provider: sourceTask?.provider || null,
@@ -441,7 +461,8 @@ export async function POST(request: NextRequest) {
           generate_audio: false,
           return_last_frame: false,
           watermark: false,
-          local_status: 'submitted',
+          local_status: customerApi ? 'submission_unknown' : 'submitted',
+          derived_from_task_id: customerApi ? sourceTask?.id : undefined,
           user_id: user.id,
           owner_user_id: user.id,
           project_id: project.id,
@@ -534,11 +555,13 @@ export async function POST(request: NextRequest) {
       });
       await acceptVideoCreationIntent(tx, user, { ...creationBody, action: 'enhance', entry: 'enhance', provider: 'volcengine_mediakit', model: 'enhance-video',
         source_task_id: sourceTask?.id, project_id: project.id, video_card_id: videoCardId, tool_version: body.toolVersion, resolution: body.resolution, fps: body.fps, duration }, { taskId: task.id, cost: estimatedCost, pricingRevision: priceQuote.revision });
+      if (customerApi) await customerApi.admission.bindTask(tx, updatedTask.id);
       if (sourceTask) await recordUpscaleCreatorDownload(tx, updatedTask.id);
       await recordTaskCostEstimate(tx, updatedTask, pricing, user.id);
       return updatedTask;
     });
   } catch (error) {
+    if (error instanceof CustomerApiError) throw error;
     if (error instanceof CreationError) return jsonError(error.message, error.status, error.code);
     const pricingFailure = videoPricingError(error);
     if (pricingFailure) return jsonError(pricingFailure.message, pricingFailure.status, pricingFailure.code);
@@ -558,6 +581,8 @@ export async function POST(request: NextRequest) {
     clientToken: createdTask.id,
   });
   let providerRequestId: string | null = null;
+  let providerCalled = false;
+  let providerTaskId: string | null = null;
   try {
     await prisma.videoTask.update({
       where: { id: createdTask.id },
@@ -576,7 +601,9 @@ export async function POST(request: NextRequest) {
     });
     providerRequestId = providerRequest.id;
 
+    providerCalled = true;
     const providerResult = await createEnhanceVideoTask(providerInput, aiMediaKitRequestOptions);
+    providerTaskId = providerResult.provider_task_id;
     await prisma.videoTask.update({
       where: { id: createdTask.id },
       data: {
@@ -619,6 +646,17 @@ export async function POST(request: NextRequest) {
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     const errorMessage = error instanceof Error ? redactAiMediaKitLog(error.message) : 'AI MediaKit 调用异常';
+    const explicitRejection = error instanceof AiMediaKitRequestError && [400, 401, 403, 422].includes(error.statusCode ?? 0);
+    if (customerApi && providerCalled && (providerTaskId || !explicitRejection)) {
+      if (providerTaskId) {
+        await prisma.videoTask.updateMany({ where: { id: createdTask.id, provider_task_id: null }, data: {
+          provider_task_id: providerTaskId, local_status: 'submitted',
+        } });
+        startTaskLocalization(createdTask.id);
+      }
+      // A missing provider response cannot release the original request or its frozen points.
+      return NextResponse.json({ id: createdTask.id }, { status: 202 });
+    }
     if (providerRequestId) {
       await markProviderApiRequestFailed({
         requestId: providerRequestId,

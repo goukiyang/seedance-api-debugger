@@ -18,6 +18,7 @@ import { availableImageModels } from '@/lib/customer-api/image-contracts';
 import { createApiAssetFolder, listApiAssetFolders, parseApiFolderId, renameApiAssetFolder } from '@/lib/customer-api/asset-folders';
 import { PAID_GENERATION_INTENT_HEADER, PAID_GENERATION_INTENT_USER_AUTHORIZED, PAID_GENERATION_REASON_HEADER } from '@/lib/tasks/paid-generation-guard';
 import { createImageQuote, imageContentFile, originalImageRequest, ownImageRequest, projectImageRequest, submitImageTask } from '@/lib/customer-api/images';
+import { createApiEnhanceQuote, submitApiEnhance } from '@/lib/customer-api/enhance';
 
 const BOTH = ['video', 'image', 'model3d'] as const;
 const IMAGE = ['image'] as const;
@@ -91,6 +92,18 @@ async function handle(request: NextRequest, { params }: { params: { path: string
       }
       throw new CustomerApiError('NOT_FOUND', '接口或请求方法不存在。', 404);
     }
+    if (route === 'video/enhance/quotes' && method === 'POST') {
+      return await createApiEnhanceQuote(await authenticateCustomerApi(request, 'video:write'), await readJson(request));
+    }
+    if (route === 'video/enhance/tasks' && method === 'POST') {
+      const context = await authenticateCustomerApi(request, 'video:write');
+      const id = requestId(request.headers.get('idempotency-key'));
+      if (request.headers.get(PAID_GENERATION_INTENT_HEADER)?.trim() !== PAID_GENERATION_INTENT_USER_AUTHORIZED
+        || (request.headers.get(PAID_GENERATION_REASON_HEADER)?.trim().length ?? 0) < 8) {
+        throw new CustomerApiError('PAID_GENERATION_AUTH_REQUIRED', '请按接入协议显式声明本次为已获授权的真实扣费超分。', 403);
+      }
+      return await submitApiEnhance(request, context, id, await readJson(request));
+    }
     if (route === 'video/quotes' && method === 'POST') return await createApiQuote(await authenticateCustomerApi(request, 'video:write'), await readJson(request));
     if (route === 'video/tasks' && method === 'POST') {
       const context = await authenticateCustomerApi(request, 'video:write');
@@ -154,7 +167,7 @@ async function handle(request: NextRequest, { params }: { params: { path: string
     throw new CustomerApiError('NOT_FOUND', '接口或请求方法不存在。', 404);
   } catch (error) {
     if (error instanceof VerifiedUploadError) return apiError(new CustomerApiError(error.code, '上传未完成，请检查文件并查询原上传票据。', error.status));
-    return apiError(error, request.method === 'POST' && params.path.join('/') === 'video/tasks'
+    return apiError(error, request.method === 'POST' && ['video/tasks', 'video/enhance/tasks'].includes(params.path.join('/'))
       && error instanceof CustomerApiError && error.code === 'RATE_LIMIT' ? 'same_request' : undefined);
   }
 }

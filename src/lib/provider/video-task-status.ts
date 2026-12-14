@@ -97,11 +97,14 @@ export async function getProviderTaskStatus(
   }
 
   const provider = normalizeProvider(task.provider);
-  const frozen = provider === VOLCENGINE_IP_VIDEO_PROVIDER && !options.fetchers ? await apiProviderOptions(task) : null;
+  const frozen = [VOLCENGINE_IP_VIDEO_PROVIDER, VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT].includes(provider)
+    && !options.fetchers ? await apiProviderOptions(task) : null;
   const fetchers = options.fetchers || defaultFetchers;
   const protectGroupStatus = Boolean(frozen) || task.source_metadata_json === undefined || hasVideoPromptGroups(task);
   let result: ProviderStatusResponse;
-  try { result = await (frozen ? getVolcengineIpTaskStatus(providerTaskId, { ...frozen, signal: options.signal })
+  try { result = await (frozen ? provider === VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT
+    ? getAiMediaKitTaskStatus(providerTaskId, { ...frozen, signal: options.signal })
+    : getVolcengineIpTaskStatus(providerTaskId, { ...frozen, signal: options.signal })
     : provider === VIDEO_TASK_PROVIDER_SEEDANCE
     ? fetchers.seedance(providerTaskId, { ...seedanceQueryContext(task), ...(options.signal ? { signal: options.signal } : {}) })
     : provider === H3_VIDEO_PROVIDER && options.signal && !options.fetchers ? getH3TaskStatus(providerTaskId, { signal: options.signal })

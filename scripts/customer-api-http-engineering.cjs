@@ -48,6 +48,10 @@ let loseSubmissionResponse = false;
 let acceptedInput;
 let standardCreates = 0;
 let standardPayload;
+let enhanceCreates = 0;
+let enhanceUploads = 0;
+let enhancePayload;
+let loseEnhanceResponse = false;
 let providerStatus = 'succeeded';
 const feishuMessages = [];
 let storageFixture;
@@ -68,6 +72,28 @@ async function main() {
   const mp4 = fs.readFileSync(mp4Path);
   global.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
+    if (url.hostname === 'mediakit.fixture.invalid') {
+      if (url.pathname === '/api/v1/tools-sync/request-media-upload-url') {
+        assert.equal(JSON.parse(init.body).content_length, mp4.length);
+        return Response.json({ file_id: 'mediakit://fixture-original', method: 'PUT', upload_headers: {},
+          upload_url: 'https://mediakit.fixture.invalid/source-upload' });
+      }
+      if (url.pathname === '/source-upload') {
+        assert.equal(init.method, 'PUT');
+        assert.deepEqual(Buffer.from(await init.body.arrayBuffer()), mp4);
+        enhanceUploads++;
+        return new Response('');
+      }
+      if (url.pathname === '/api/v1/tools/enhance-video') {
+        enhanceCreates++;
+        enhancePayload = JSON.parse(init.body);
+        if (loseEnhanceResponse) throw new Error('Fixture lost the MediaKit response after acceptance');
+        return Response.json({ task_id: 'fixture-enhance-' + enhanceCreates });
+      }
+      assert.match(url.pathname, /^\/api\/v1\/tasks\/fixture-enhance-/);
+      return Response.json({ task_id: url.pathname.split('/').pop(), status: 'completed',
+        result: { video_url: 'https://media.fixture.invalid/original.mp4', duration: 1, frames_per_second: 25 } });
+    }
     if (url.origin === 'https://open.feishu.cn') {
       if (url.pathname === '/open-apis/auth/v3/tenant_access_token/internal') return Response.json({ code: 0, tenant_access_token: 'fixture-feishu-token' });
       assert.equal(url.pathname, '/open-apis/im/v1/messages');
@@ -121,6 +147,9 @@ async function main() {
   const approvalDecision = require('../src/app/api/approvals/[id]/route');
   const api = require('../src/app/api/v1/[...path]/route');
   const memberApiAccess = require('../src/app/api/me/api-access/route');
+  const upscaleDownload = require('../src/app/api/v1/video/download/[id]/route');
+  const recentVideos = require('../src/app/api/video/list/route');
+  const { apiOutputFile } = require('../src/lib/customer-api/output');
   const callback = require('../src/app/api/internal/customer-video/[id]/route');
   const providerMedia = require('../src/app/api/internal/customer-media/[id]/route');
   const { finalizeVideoTaskStatus } = require('../src/lib/video/task-finalizer');
@@ -195,8 +224,11 @@ async function main() {
     duration: 5, referenceVideo: 'none', pricingPurpose: 'standard' };
   async function setWebPrice(amount, input = webPriceInput) {
     const snapshot = await getAdminPricingSnapshot(admin, prisma);
-    const row = snapshot.rows.find(rule => rule.identity.channelId === (input.provider === 'seedance' ? 'seedance' : 'volcengine_ark')
+    const channel = input.provider === 'volcengine_ip' ? 'volcengine_ark' : input.provider;
+    const row = snapshot.rows.find(rule => rule.identity.channelId === channel
       && rule.identity.modelId === input.model && rule.identity.specifications.resolution === input.resolution
+      && (!input.toolVersion || rule.identity.specifications.toolVersion === input.toolVersion
+        && rule.identity.specifications.fpsTier === 'lte30')
       && (!input.referenceVideo || rule.identity.specifications.referenceVideo === input.referenceVideo
         && rule.identity.specifications.pricingPurpose === input.pricingPurpose));
     assert.ok(row, 'The same website pricing row is available');
@@ -340,6 +372,130 @@ async function main() {
   assert.equal((await apiAdminSnapshot(team.customer.id)).customer.has_bound_key, true);
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: true } });
   const stranger = await issue(outside.customer, 'stranger');
+  if (process.argv[2] === '--enhance-only') {
+    phase = 'customer video enhance, stable source and one settlement';
+    await prisma.platformSetting.create({ data: { key: 'aimediakit_enhance_video_api_v1', value_json: JSON.stringify({
+      enabled: true, api_key: 'fixture-mediakit-key', base_url: 'https://mediakit.fixture.invalid',
+    }) } });
+    await setWebPrice('1', { provider: 'volcengine_mediakit', model: 'enhance-video', resolution: '1080p', toolVersion: 'standard' });
+    const proofHash = createHash('sha256').update(mp4).digest('hex');
+    const { uploadFileVersion } = require('../src/lib/assets/verified-upload');
+    const ownerHash = createHash('sha256').update(member.id).digest('hex');
+    const key = `videos/${ownerHash}/${proofHash}.mp4`;
+    const filepath = path.join(runtime, 'storage/verified-uploads/api-clients', key);
+    fs.mkdirSync(path.dirname(filepath), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(filepath, mp4, { mode: 0o600 });
+    const ordinaryTask = await prisma.videoTask.create({ data: { id: 'enhance-ready-source', user_id: member.id, owner_user_id: member.id,
+      project_id: team.customer.project_id, video_card_id: team.customer.video_card_id, source_type: 'customer_api',
+      provider: 'seedance', model: 'dreamina-seedance-2-0-260128', generation_mode: 'text_to_video', prompt: 'Fixture',
+      duration: 1, local_status: 'succeeded', provider_task_id: 'original-provider-receipt', local_video_path: `api-private://${key}`,
+      delivery_status: 'succeeded', raw_status_response: JSON.stringify({ result: { duration: 1, frames_per_second: 25 } }),
+      result_video_url: 'https://expired.fixture.invalid/expired.mp4',
+    } });
+    const previous = await prisma.apiProviderCredential.create({ data: { digest: 'enhance-fixture-original', configuration_json: '{}' } });
+    const ordinaryReceipt = await prisma.apiRequest.create({ data: { customer_id: team.customer.id, request_id: 'enhance-ready-source',
+      fingerprint: 'fixture-original', task_id: ordinaryTask.id, agent_id: 'fixture', key_id: first.id, quote_id: 'fixture-original',
+      reserved_points: 0, day_key: 'fixture', month_key: 'fixture', timezone: 'UTC', credential_id: previous.id,
+      output_reserved_bytes: BigInt(mp4.length), output_bytes: BigInt(mp4.length), output_sha256: proofHash,
+      output_version: await uploadFileVersion(filepath),
+    } });
+    const foreignTask = await prisma.videoTask.create({ data: { id: 'enhance-foreign-source', user_id: outside.user.id,
+      source_type: 'customer_api', provider: 'seedance', model: 'dreamina-seedance-2-0-260128',
+      generation_mode: 'text_to_video', prompt: 'Other fixture', local_status: 'succeeded',
+    } });
+    const foreign = await prisma.apiRequest.create({ data: { customer_id: outside.customer.id, request_id: 'enhance-foreign-source',
+      fingerprint: 'other-source', task_id: foreignTask.id, agent_id: 'fixture', key_id: stranger.id, quote_id: 'fixture-original',
+      reserved_points: 0, day_key: 'fixture', month_key: 'fixture', timezone: 'UTC', credential_id: previous.id,
+      output_reserved_bytes: 1000n } });
+    await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: 10 } });
+    const recent = await requestAsyncStorage.run({ headers: memberHeaders, cookies: new RequestCookies(memberHeaders) },
+      async () => read(await recentVideos.GET(new NextRequest('https://site.fixture.invalid/api/video/list', { headers: memberHeaders }))));
+    assert.equal(recent.code, 200, JSON.stringify(recent));
+    const listed = recent.body.tasks.find(row => row.id === ordinaryTask.id);
+    assert.equal(listed.delivery_stage.key, 'ready');
+    assert.equal(listed.stable_download_ready, true);
+    assert.equal(listed.retry_after_ms, null);
+
+    const enhanceInput = { source_id: ordinaryReceipt.id, resolution: '1080p', tool_version: 'standard', fps: null };
+    const enhanceQuoteBody = { input: enhanceInput, max_cost_points: 10 };
+    const initialBalance = await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } });
+    const enhanceQuote = await read(await call('POST', 'video/enhance/quotes', first, enhanceQuoteBody));
+    assert.equal(enhanceQuote.code, 200, JSON.stringify(enhanceQuote));
+    assert.equal(enhanceQuote.body.points, 1);
+    assert.equal(enhanceQuote.body.input.source_id, ordinaryTask.id);
+    assert.ok(Date.parse(enhanceQuote.body.expires_at) > Date.now());
+    assert.equal(enhanceUploads, 0);
+    const body = { input: enhanceInput, quote_id: enhanceQuote.body.id };
+    const assertEnhanceError = async (method, route, key, payload, requestId, status, code, headers) => {
+      const result = await read(await call(method, route, key, payload, requestId, headers));
+      assert.equal(result.code, status, JSON.stringify(result));
+      assert.equal(result.body.error.code, code, JSON.stringify(result));
+    };
+    await assertEnhanceError('POST', 'video/enhance/quotes', stranger, enhanceQuoteBody, null, 403, 'ENHANCE_NOT_ENABLED');
+    await assertEnhanceError('POST', 'video/enhance/quotes', first,
+      { ...enhanceQuoteBody, input: { ...enhanceInput, source_id: foreign.id } }, null, 404, 'SOURCE_TASK_NOT_FOUND');
+    await assertEnhanceError('POST', 'video/enhance/tasks', first, body, 'enhance-missing-declaration',
+      403, 'PAID_GENERATION_AUTH_REQUIRED', { 'x-paid-generation-intent': '' });
+    const original = await apiOutputFile(ordinaryTask.id);
+    assert.ok(original);
+    fs.renameSync(original.file, original.file + '.unavailable');
+    try {
+      await assertEnhanceError('POST', 'video/enhance/tasks', first, body, 'enhance-source-unreadable', 409, 'SOURCE_VIDEO_UNAVAILABLE');
+      await assertEnhanceError('POST', 'video/enhance/quotes', first, enhanceQuoteBody, null, 409, 'SOURCE_VIDEO_UNAVAILABLE');
+    } finally { fs.renameSync(original.file + '.unavailable', original.file); }
+    assert.equal(enhanceUploads, 0);
+    // Restoring a renamed inode can change its version; bind the recovered file to a fresh quote.
+    await prisma.apiRequest.update({ where: { id: ordinaryReceipt.id }, data: { output_version: await uploadFileVersion(filepath) } });
+    const restoredQuote = await read(await call('POST', 'video/enhance/quotes', first, enhanceQuoteBody));
+    assert.equal(restoredQuote.code, 200, JSON.stringify(restoredQuote));
+    body.quote_id = restoredQuote.body.id;
+    await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: 0 } });
+    await assertEnhanceError('POST', 'video/enhance/tasks', first, body, 'enhance-balance-low', 402, 'INSUFFICIENT_BALANCE');
+    assert.equal(enhanceCreates, 0);
+    assert.equal(await prisma.apiRequest.count({ where: { customer_id: team.customer.id, request_id: 'enhance-balance-low' } }), 0);
+    assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: member.id } })).frozen_credits, initialBalance.frozen_credits);
+    await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: initialBalance.balance } });
+
+    const submit = () => call('POST', 'video/enhance/tasks', first, body, 'enhance-fixture-original').then(read);
+    const results = await Promise.all([submit(), submit()]);
+    const enhanced = results.find(result => result.code === 202);
+    assert.ok(enhanced, JSON.stringify(results));
+    assert.equal(enhanced.body.reserved_points, 1);
+    assert.ok(enhanced.body.task_id);
+    assert.equal((await submit()).code, 200);
+    assert.equal((await submit()).body.id, enhanced.body.id);
+    assert.equal(enhanceCreates, 1);
+    assert.equal(enhancePayload.video_url, 'mediakit://fixture-original');
+    assert.equal(enhancePayload.fps, undefined);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: enhanced.body.task_id, type: 'task_freeze' } }), 1);
+    await finalizeVideoTaskStatus(enhanced.body.task_id, { forceProviderRefresh: true, cacheOnSuccess: false, generateThumbnail: false });
+    const delivery = await processVideoDeliveryQueueBatch({ limit: 1 });
+    assert.equal(delivery.succeeded, 1, JSON.stringify(await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { task_id: enhanced.body.task_id } })));
+    const enhancedReady = await read(await call('GET', 'video/requests/enhance-fixture-original', first));
+    assert.equal(enhancedReady.body.id, enhanced.body.id);
+    assert.equal(enhancedReady.body.delivery_status, 'ready', JSON.stringify(enhancedReady));
+    assert.equal(enhancedReady.body.charged_points, 1);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: enhanced.body.task_id, type: 'task_success_deduct' } }), 1);
+    const download = await upscaleDownload.GET(new NextRequest(enhancedReady.body.links.content, {
+      headers: { authorization: 'Bearer ' + first.token },
+    }), { params: { id: enhanced.body.task_id } });
+    assert.equal(download.status, 200);
+    assert.match(download.headers.get('content-disposition'), /_%E8%B6%85%E5%88%86\.mp4/);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), mp4);
+
+    loseEnhanceResponse = true;
+    const uncertain = await read(await call('POST', 'video/enhance/tasks', first, body, 'enhance-fixture-unconfirmed'));
+    assert.equal(uncertain.code, 202, JSON.stringify(uncertain));
+    assert.equal(uncertain.body.status, 'submission_unconfirmed');
+    assert.equal(uncertain.body.fee_status, 'reserved');
+    assert.equal(uncertain.body.resubmit_allowed, false);
+    assert.equal((await read(await call('POST', 'video/enhance/tasks', first, body, 'enhance-fixture-unconfirmed'))).body.id, uncertain.body.id);
+    assert.equal(enhanceCreates, 2);
+    console.log('PASS enhance quote, source isolation and exact bytes, unreadable original, insufficient balance, concurrent replay, settlement, download, and lost response.');
+
+    await feedbackPrisma.$disconnect();
+    return;
+  }
   assert.equal((await read(await call('GET', 'images/models', stranger))).body.error.code, 'KEY_PRODUCT_MISMATCH');
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: false } });
   assert.equal((await call('POST', 'video/quotes', stranger, { input: {

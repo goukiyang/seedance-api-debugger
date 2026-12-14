@@ -451,13 +451,16 @@ function collectPollableTaskIds(
 
 function mergePollingTaskIds(incomingIds: string[], currentIds: string[]): string[] {
   const seen = new Set<string>();
-  return [...incomingIds, ...currentIds]
+  const next = [...incomingIds, ...currentIds]
     .filter((taskId) => {
       if (!taskId || seen.has(taskId)) return false;
       seen.add(taskId);
       return true;
     })
     .slice(0, MAX_ACTIVE_POLLING_TASKS);
+  return next.length === currentIds.length && next.every((id, index) => id === currentIds[index])
+    ? currentIds
+    : next;
 }
 
 function shouldContinuePollingStableDelivery(task: Pick<PolledTask, 'local_status' | 'delivery_stage' | 'stable_download_ready' | 'retry_after_ms'>, isIpSurface: boolean) {
@@ -2716,6 +2719,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
 
     setIsPolling(true);
     let cancelled = false;
+    let polling = false;
 
     const refreshRecentTasks = () => {
       void loadRecentTasksPage(1, 'merge-head');
@@ -2729,6 +2733,8 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
     };
 
     const poll = async () => {
+      if (polling || cancelled) return;
+      polling = true;
       const terminalIds: string[] = [];
 
       await Promise.all(activePollingTaskIds.map(async (taskId) => {
@@ -2780,6 +2786,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
         }
       }));
 
+      polling = false;
       if (cancelled) return;
 
       if (terminalIds.length > 0) {

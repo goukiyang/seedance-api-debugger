@@ -116,6 +116,33 @@ export function apiRequestFingerprint(input: ApiVideoInput) {
   return `customer-api:${inputHash(input)}`;
 }
 
+export async function lockApiVideoRequest(tx: ApiTx, context: ApiContext, requestId: string, fingerprint: string) {
+  // Acquire the SQLite writer before checking the original request and live admission.
+  const locked = await tx.apiCustomer.updateMany({ where: { id: context.customer.id }, data: { revision: { increment: 0 } } });
+  if (!locked.count) throw new CustomerApiError('CONFIGURATION_REQUIRED', '客户 API 尚未配置。', 503);
+  const scope = { customer_id: context.customer.id, request_id: requestId };
+  const existing = await tx.apiRequest.findUnique({ where: { customer_id_request_id: scope } });
+  if (existing) throw new CustomerApiError('ORIGINAL_REQUEST_EXISTS', '原请求已受理，请查询原请求。', 409);
+  const rejected = await tx.apiRequestRejection.findUnique({ where: { customer_id_request_id: scope } });
+  if (rejected && rejected.fingerprint !== fingerprint) throw new CustomerApiError('IDEMPOTENCY_CONFLICT', '原请求号已用于不同内容。', 409);
+}
+
+export async function bindApiVideoReceipt(tx: ApiTx, args: {
+  context: ApiContext; requestId: string; fingerprint: string; taskId: string; quote: ApiQuote;
+  configuration: string; period: ReturnType<typeof budgetPeriod>; outputReserved: bigint;
+}) {
+  const { context, requestId, fingerprint, taskId, quote, configuration, period, outputReserved } = args;
+  const credentialDigest = digest(configuration);
+  const credential = await tx.apiProviderCredential.findUnique({ where: { digest: credentialDigest } })
+    || await tx.apiProviderCredential.create({ data: { digest: credentialDigest,
+      configuration_json: sealPrivatePrompt(configuration, credentialBinding(credentialDigest)) } });
+  await tx.apiRequest.create({ data: { customer_id: context.customer.id, request_id: requestId, fingerprint, task_id: taskId,
+    agent_id: context.key.agent_id, key_id: context.key.id,
+    quote_id: quote.id, reserved_points: quote.points, day_key: period.day, month_key: period.month, timezone: context.customer.timezone,
+    credential_id: credential.id, output_reserved_bytes: outputReserved } });
+  await tx.apiRequestRejection.deleteMany({ where: { customer_id: context.customer.id, request_id: requestId } });
+}
+
 const retryableRejections: Record<string, 'same_request' | 'new_quote'> = {
   RATE_LIMIT: 'same_request', INSUFFICIENT_BALANCE: 'same_request', BUDGET_LIMIT: 'same_request',
   CONCURRENCY_LIMIT: 'same_request', STORAGE_LIMIT: 'same_request', QUOTE_CHANGED: 'new_quote', QUOTE_NOT_FOUND: 'new_quote',
@@ -160,13 +187,7 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
   let period = budgetPeriod(context.customer.timezone);
   const admission: CustomerVideoAdmission = { context, fingerprint, priceQuote, preparedImages: materialized.images,
     async beforeCreate(tx) {
-      // Acquire the SQLite writer before checking the original request and live admission.
-      const locked = await tx.apiCustomer.updateMany({ where: { id: context.customer.id }, data: { revision: { increment: 0 } } });
-      if (!locked.count) throw new CustomerApiError('CONFIGURATION_REQUIRED', '客户 API 尚未配置。', 503);
-      const existing = await tx.apiRequest.findUnique({ where: { customer_id_request_id: { customer_id: context.customer.id, request_id: requestId } } });
-      if (existing) throw new CustomerApiError('ORIGINAL_REQUEST_EXISTS', '原请求已受理，请查询原请求。', 409);
-      const rejected = await tx.apiRequestRejection.findUnique({ where: { customer_id_request_id: { customer_id: context.customer.id, request_id: requestId } } });
-      if (rejected && rejected.fingerprint !== fingerprint) throw new CustomerApiError('IDEMPOTENCY_CONFLICT', '原请求号已用于不同内容。', 409);
+      await lockApiVideoRequest(tx, context, requestId, fingerprint);
       const fresh = await recheckApiContext(tx, context, 'video:write');
       const global = await assertNewAdmission(tx, fresh);
       await validateQuote(tx, fresh, quote, input);
@@ -188,16 +209,8 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
       const configuration = JSON.stringify(providerSettings
         ? { apiKey: providerSettings.api_key, baseUrl: providerSettings.base_url, model: INTERNAL_IP_MODEL }
         : { provider: 'seedance', model: internalApiVideoModel(input.model) });
-      const credentialDigest = digest(configuration);
-      const credential = await tx.apiProviderCredential.findUnique({ where: { digest: credentialDigest } })
-        || await tx.apiProviderCredential.create({ data: { digest: credentialDigest,
-          configuration_json: sealPrivatePrompt(configuration, credentialBinding(credentialDigest)) } });
-      await tx.apiRequest.create({ data: { customer_id: context.customer.id, request_id: requestId, fingerprint, task_id: taskId,
-        agent_id: context.key.agent_id, key_id: context.key.id,
-        quote_id: quote.id, reserved_points: quote.points, day_key: period.day, month_key: period.month, timezone: context.customer.timezone,
-        credential_id: credential.id, output_reserved_bytes: outputReserved } });
+      await bindApiVideoReceipt(tx, { context, requestId, fingerprint, taskId, quote, configuration, period, outputReserved });
       if (folderId) await recordApiFolderAssignment(tx, { ownerId: context.user.id, product: 'video', id: taskId }, folderId);
-      await tx.apiRequestRejection.deleteMany({ where: { customer_id: context.customer.id, request_id: requestId } });
     } };
   const body = { ...materialized.body, model: internalApiVideoModel(input.model),
     project_id: context.customer.project_id, video_card_id: context.customer.video_card_id,

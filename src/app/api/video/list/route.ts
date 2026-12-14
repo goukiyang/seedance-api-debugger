@@ -8,6 +8,7 @@ import { VOLCENGINE_IP_VIDEO_PROVIDER } from '@/lib/provider/volcengine-ip';
 import { getTaskWhereForUser } from '@/lib/projects/permissions';
 import { assertCanViewVideoCard } from '@/lib/video-cards/permissions';
 import { taskThumbnailProjection } from '@/lib/video/task-thumbnail-projection';
+import { readPrivateApiVideoDelivery } from '@/lib/customer-api/output';
 import { visibleProviderErrorMessage } from '@/lib/provider/error-message';
 import { ordinaryVideoTaskWhere, projectSelectedMultiviewTask, type TaskProtectionSource } from '@/lib/video/multiview-task-privacy';
 
@@ -17,9 +18,10 @@ import { canFilterByReferenceImages, readRecentTaskFilter, readRecentTaskFilterP
 
 export const dynamic = 'force-dynamic';
 
-function serializeTaskListItem<T extends {
+async function serializeTaskListItem<T extends {
   id: string;
   local_status: string | null;
+  source_type?: string | null;
   user_id?: string | null;
   owner_user_id?: string | null;
   retention_status?: string | null;
@@ -31,6 +33,7 @@ function serializeTaskListItem<T extends {
   error_message?: string | null;
 } & TaskProtectionSource>(task: T, currentUserId: string) {
   const ownerId = task.owner_user_id || task.user_id || null;
+  const privateDelivery = await readPrivateApiVideoDelivery(task);
 
   return projectSelectedMultiviewTask({
     ...task,
@@ -38,7 +41,7 @@ function serializeTaskListItem<T extends {
     error_message: task.local_status === 'failed'
       ? visibleProviderErrorMessage(task.error_message)
       : task.error_message,
-    ...taskThumbnailProjection(task),
+    ...taskThumbnailProjection(task, privateDelivery),
   });
 }
 
@@ -108,6 +111,7 @@ async function listRecentTasks(request: NextRequest, filtered: boolean) {
       take: limit,
       select: {
         id: true,
+        source_type: true,
         source_metadata_json: true,
         provider: true,
         model: true,
@@ -173,7 +177,7 @@ async function listRecentTasks(request: NextRequest, filtered: boolean) {
     });
 
     return NextResponse.json({
-      tasks: tasks.map((task) => serializeTaskListItem(task, user.id)),
+      tasks: await Promise.all(tasks.map((task) => serializeTaskListItem(task, user.id))),
       pagination: {
         page,
         limit,

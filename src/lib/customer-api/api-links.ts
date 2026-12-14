@@ -15,6 +15,10 @@ export function customerApiTaskUrl(product: 'video' | 'images', id: string) {
   return `${customerApiBaseUrl()}/${product}/tasks/${encodeURIComponent(id)}`;
 }
 
+export function customerApiUpscaleDownloadUrl(taskId: string) {
+  return `${customerApiBaseUrl()}/video/download/${encodeURIComponent(taskId)}?variant=upscale`;
+}
+
 const publicContractPaths = Object.fromEntries([
   ['/', 'getVideoApiIntroduction'], ['/images', 'getImageApiIntroduction'], ['/3d', 'getModel3dApiIntroduction'],
 ].map(([path, operationId]) => [path, { get: { operationId, security: [],

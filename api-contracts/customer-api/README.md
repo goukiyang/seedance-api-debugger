@@ -45,6 +45,46 @@ python3 client.py --state ./request.json --file ./reference.png --mime image/png
 3. **点赞并回读。** 任务详情的点赞对象是 `video_task:{站内任务ID}`。通过 `POST /api/content-reactions/state` 按内容键读取当前账号状态。尚未点赞时用 `PUT /api/content-reactions` 提交 `action: "like"`、`active: true`、读到的 `expectedVersion`、同一 `viewerId` 和本次 `requestId`。再按同一内容键回读 `liked: true`，把目标编号、账号、结果和回读时间填回原行。作品广场点赞走作品自己的详情与状态接口，核对作品和媒体版本后回读 `personal.liked`。写入结果不明时先回读原对象和原操作，再决定是否沿原操作号接续。
 4. **超分与交付。** 超分使用核对后的站内任务 ID 作为 `source_task_id`，先核对源任务已经成功并取得报价。获授权提交后另记超分子任务编号。登录或使用有取件权限的 Key 后可按回执 ID 或站内任务 ID 下载指定版本。只取原片也可沿原回执的 `links.content` 取件，确认 `delivery_status=ready`，验收下载字节数与 SHA-256 后记录完成。
 
+## 提交视频超分
+
+已获批的站内视频客户可用带 `video:write` 的 Key 提交。源视频须是同一客户、本人可访问且已持久保存的 API 原片。传原片的 API 回执 ID 或站内任务 ID。服务端从原片记录读取时长和帧率并上传已校验文件。
+
+| 方法 | 路径 | 请求与结果 |
+| --- | --- | --- |
+| POST | `/api/v1/video/enhance/quotes` | `{input,max_cost_points}`。返回 `id`、规范化 `input`、`points` 和 `expires_at`，有效期十分钟，报价不冻结点数。 |
+| POST | `/api/v1/video/enhance/tasks` | `{quote_id,input}` 和原请求号及扣费声明。首次受理返回 202，同号同参数回读返回 200。回执含 `id`（API 回执 ID）、`task_id`（站内超分任务号）、`status`、`reserved_points`。 |
+| GET | `/api/v1/video/requests/{requestId}` 或 `/api/v1/video/tasks/{id}` | 查原回执、进度、交付状态及实际扣点。 |
+| GET | `/api/v1/video/download/{id}?variant=upscale` | 用站内超分任务号或 API 超分回执 ID 定位成片。也可直接使用回执里的 `links.content`。需 `content:read` 和取件权限。 |
+
+`input` 包含 `source_id`、`resolution`（`720p`、`1080p`、`2k`、`4k`）、`tool_version`（`standard` 或 `professional`）及 `fps`（`null` 保留原帧率，或选 `30`、`60`）。原片与超分结果分别保存。
+
+```bash
+curl --fail-with-body -H "Authorization: Bearer ${SD2_API_KEY}" \
+  -H 'Content-Type: application/json' \
+  --data '{"input":{"source_id":"替换为原片编号","resolution":"1080p","tool_version":"standard","fps":null},"max_cost_points":5}' \
+  "${SD2_API_BASE}/api/v1/video/enhance/quotes"
+
+# 用户授权扣费后，将报价返回的 id 与 input 写入 enhance-order.json 后提交。
+curl --fail-with-body -H "Authorization: Bearer ${SD2_API_KEY}" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: enhance-order-001' \
+  -H 'X-Paid-Generation-Intent: user_authorized_real_provider' \
+  -H 'X-Paid-Generation-Reason: customer_authorized_video_enhancement' \
+  --data-binary @enhance-order.json "${SD2_API_BASE}/api/v1/video/enhance/tasks"
+```
+
+`enhance-order.json` 使用 `{"quote_id":"<报价返回的 id>","input":<报价返回的 input 对象>}`。示例的 5 点是调用者上限，实际金额看报价。保存本次的原请求号。回包丢失时先查同一原号。即使暂时返回 404，也不可据此换号重发。若回执为 `submission_unconfirmed`，保存原号和回执等待核对。
+
+| HTTP | 错误码 | 含义 |
+| --- | --- | --- |
+| 400 | `INVALID_INPUT` / `COST_CEILING_REQUIRED` / `SOURCE_TASK_UNSUPPORTED` | 规格、字段、费用上限或原片类型有误。 |
+| 403 | `ENHANCE_NOT_ENABLED` / `PAID_GENERATION_AUTH_REQUIRED` / `SCOPE_DENIED` | 账号未开通、缺扣费声明或缺权限。 |
+| 402 | `INSUFFICIENT_BALANCE` | 余额不足。此请求未受理。 |
+| 404 | `SOURCE_TASK_NOT_FOUND` / `QUOTE_NOT_FOUND` | 原片或报价不存在，或当前客户无权访问。 |
+| 409 | `SOURCE_NOT_READY` / `SOURCE_VIDEO_UNAVAILABLE` / `SOURCE_METADATA_UNAVAILABLE` / `SOURCE_FPS_UNKNOWN` | 原片未就绪、字节不可读、缺时长或原帧率未知。帧率未知时可显式指定档位。 |
+| 409 | `QUOTE_CHANGED` / `COST_CEILING` / `PRICE_REQUIRED` / `IDEMPOTENCY_CONFLICT` | 核对报价、费用上限、费率或原号绑定的输入。 |
+| 503 | `PROVIDER_UNAVAILABLE` / `REQUEST_NOT_ACCEPTED` | 暂未受理。若提交结果未知，按原号核对。 |
+
 ## 按编号下载原片或超分片
 
 `GET /api/v1/video/download/{id}` 返回 MP4 文件流。`HEAD` 返回相同的文件名与总长度。使用 SD2 登录 Cookie 或带 `content:read` 权限的 Bearer Key。原片仍需原片属主和相应查看权限。超分订单的属主可依原权限取件，已从订单关联核对并登记的原片创建者也可以直接取该超分文件。授权仅限该文件，原片、项目和订单其他操作分别按原权限处理。Bearer 按回执查单时需使用该回执所属客户的 Key。Bearer 取原片也须核对同一客户的原受理回执。使用其他账号代跑的成片时，可以直接传超分订单号。

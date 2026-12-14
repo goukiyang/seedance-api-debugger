@@ -5,7 +5,7 @@ import { CustomerApiError, recheckApiContext, type ApiContext, type ApiTx } from
 import { apiOutputFile } from './output';
 import { apiFolderAssignmentKey, resolveApiAssetFolders } from './asset-folders';
 import { enqueueVideoDeliveryJob, isVideoDeliveryJobExhausted } from '@/lib/video/delivery-queue';
-import { customerApiTaskUrl } from './api-links';
+import { customerApiTaskUrl, customerApiUpscaleDownloadUrl } from './api-links';
 
 // The original acceptance charge was recorded outside this database.
 export const archivedApiVideoCharge = Prisma.sql`CASE WHEN t.local_status = 'succeeded'
@@ -69,10 +69,12 @@ export async function projectApiTask(context: ApiContext, receipt: ApiRequest) {
   const reviewRequired = submissionNeedsReview || deliveryFailed || missingPublishedOutput;
   const guidance = videoTaskGuidance(status, deliveryStatus, deliveryRetryable, reviewRequired);
   const self = customerApiTaskUrl('video', receipt.id);
-  const content = ready ? `${self}/content` : null;
+  const enhance = task.generation_mode === 'enhance_video';
+  const content = !ready ? null : enhance ? customerApiUpscaleDownloadUrl(task.id) : `${self}/content`;
   const folderRef = { ownerId: context.user.id, product: 'video' as const, id: task.id };
   const folder = (await resolveApiAssetFolders([folderRef])).get(apiFolderAssignmentKey(folderRef));
   return { id: receipt.id, request_id: receipt.request_id, agent_id: receipt.agent_id, status,
+    ...(enhance ? { task_id: task.id } : {}),
     ...(folder ? { folder_id: folder.id } : {}),
     ...guidance,
     delivery_status: deliveryStatus, delivery_retryable: deliveryRetryable,
