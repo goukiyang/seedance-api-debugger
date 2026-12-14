@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '修复成员图片 API 共用 Key',
-  outline: ['已批准图片权限的成员可继续使用同一把 Key', '补全智能网格实际支持的参数说明']
+  title: '3D 拆件建模接入站内正式生成',
+  outline: ['生成前查看各部件报价和预留积分', '生成后从私有作品取回模型并组装']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

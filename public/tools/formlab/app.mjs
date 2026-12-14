@@ -28,7 +28,7 @@ import { partImageReference, finishPartImage, alignedPartCanvas } from './part-i
 import { drawPanels, btn, options } from './panels.mjs';
 import { setupBoard } from './board.mjs';
 import { flowActions } from './flow-actions.mjs';
-import { setupModelPreview } from './model-preview.mjs?v=3';
+import { setupModelPreview } from './model-preview.mjs?v=4';
 import { configureProcessing, textureTools } from './workbench-processing.mjs?v=3';
 import { robotPreview } from './robot-preview.mjs';
 import { splitGeneration } from './flow-status.mjs';
@@ -1612,6 +1612,20 @@ async function loadImages(items, requested) {
   selectAsset(added.id);
   notice('已导入 ' + loaded.length + ' 张图片');
 }
+async function buildAssembly(p, group, { models, references, baseline }) {
+  const { assembleModels } = await import('./model-assembly.mjs');
+  const { blob, components, reference } = await assembleModels({
+    models, references, baseline, jobs: p.jobs,
+    assets: p.assets.filter((a) => a.group === group),
+    parts: p.parts.filter((part) => part.group === group),
+  });
+  return {
+    group, name: p.title + ' · 组装结果', partId: null, source: '本机对齐与组装',
+    src: await asData(blob), stats: inspectGlb(await blob.arrayBuffer()).stats,
+    assembly: { components, reference },
+  };
+}
+
 async function assemble(n) {
   if (busy) return;
   const p = project;
@@ -1622,22 +1636,11 @@ async function assemble(n) {
   render();
   let result;
   try {
-    const { assembleModels } = await import('./model-assembly.mjs');
-    const { blob, components, reference } = await assembleModels({
-      models, references, baseline, jobs: p.jobs,
-      assets: p.assets.filter((a) => a.group === n.group),
-      parts: p.parts.filter((part) => part.group === n.group),
-    });
-    const src = await asData(blob);
-    const stats = inspectGlb(await blob.arrayBuffer()).stats;
+    const assembly = await buildAssembly(p, n.group, { models, references, baseline });
     if (project !== p || !p.flow.nodes.includes(n)) return;
-    result = {
-      id: uid(), group: n.group, name: p.title + ' · 组装结果', partId: null,
-      flowProducer: n.id, source: '本机对齐与组装', stats,
-      assembly: { components, reference }, src,
-    };
+    result = { id: uid(), flowProducer: n.id, ...assembly };
     p.models.push(result);
-    n.generation = { state: 'done', label: '组装完成', count: components.length + ' 个部件', time: Date.now() };
+    n.generation = { state: 'done', label: '组装完成', count: result.assembly.components.length + ' 个部件', time: Date.now() };
     await saveNow(p);
     if (project === p) {
       modelId = result.id;
@@ -1654,6 +1657,59 @@ async function assemble(n) {
     render();
   }
 }
+
+async function collectMemberResults(p, ready, batch, download) {
+  if (busy || !writing) return false;
+  const { group, batchId, batchSize, assemblyVersion } = ready[0];
+  const modelIds = ready.map(row => 'sd2-3d-' + row.id);
+  const assemblyId = 'sd2-3d-assembly-' + batchId;
+  const canAssemble = assemblyVersion && ready.length === batchSize && batch.length === batchSize;
+  if (modelIds.every(id => p.models.some(model => model.id === id)) &&
+      (!canAssemble || p.models.some(model => model.id === assemblyId))) return true;
+  busy = true;
+  let added = 0;
+  async function saveResult(result) {
+    p.models.push(result);
+    try {
+      await saveNow(p);
+    } catch (error) {
+      p.models = p.models.filter(model => model !== result);
+      syncFlow(p);
+      throw error;
+    }
+    if (project === p && p.group === group) modelId = result.id;
+    added++;
+  }
+  try {
+    for (const [index, row] of ready.entries()) {
+      const id = modelIds[index];
+      if (p.models.some(model => model.id === id)) continue;
+      const blob = await download(row);
+      const stats = inspectGlb(await blob.arrayBuffer()).stats;
+      const src = await asData(new Blob([blob], { type: 'model/gltf-binary' }));
+      if (project !== p) return true;
+      await saveResult({ id, group, name: row.name, partId: row.partId, source: '站内 3D', format: 'glb', src, stats });
+    }
+    if (canAssemble && !p.models.some(model => model.id === assemblyId)) {
+      const { memberAssemblyVersion } = await import('./member-3d.mjs?v=4');
+      const partIds = ready.map(row => row.partId);
+      if (await memberAssemblyVersion(p, group, partIds) !== assemblyVersion) {
+        notice('已保留站内模型。原画或部件选区有改动，可从 3D 工作台重新选择部件组装。');
+        return true;
+      }
+      const models = modelIds.map(id => p.models.find(model => model.id === id));
+      const result = await buildAssembly(p, group, { models, references: [] });
+      if (project !== p) return true;
+      await saveResult({ id: assemblyId, ...result });
+      notice('站内 3D 部件已自动组装');
+    } else if (added) notice('已取回 ' + added + ' 个站内 3D 模型');
+    return true;
+  } finally {
+    busy = false;
+    if (added && project === p) render();
+  }
+}
+
 async function assembleFromPreview() {
   const p = project;
   const usable = new Map();
@@ -2545,8 +2601,8 @@ async function start() {
       }
       if (actionName === 'generate-model') return generateFromPreview();
       if (actionName === 'process-member-3d') {
-        const { openMember3D } = await import('./member-3d.mjs?v=3');
-        return openMember3D({ modal, notice, project: () => project });
+        const { openMember3D } = await import('./member-3d.mjs?v=4');
+        return openMember3D({ modal, notice, collectMemberResults, project: () => project });
       }
       if (actionName === 'process-assembly') return assembleFromPreview();
       if (actionName === 'process-smooth') return smoothPreviewModel(model);

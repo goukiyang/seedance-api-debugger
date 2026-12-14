@@ -884,8 +884,8 @@ export default {
     "current": "e5582b373c8d0860a837c52f3e791c77f0fab4bca59440657f6b9c523847e437"
   },
   "src/lib/tools/formlab/member-3d.ts": {
-    "previous": null,
-    "current": "ec2c8b8a55cdea391f17718bf221c8d60d39e30664e1491c655123dc5f2f3047"
+    "previous": "ec2c8b8a55cdea391f17718bf221c8d60d39e30664e1491c655123dc5f2f3047",
+    "current": "7062bb89495413288c7763164676cde2ed808e1fc0605c9d17a918458b63746e"
   },
   "src/lib/tools/formlab/connector-archive.mjs": {
     "previous": null,
@@ -1064,8 +1064,8 @@ export default {
     "current": "bd7acac06fc261ca5bf0796bea0d7e3a848c210b05567df2d6cdcf6115420ca5"
   },
   "src/lib/release.ts": {
-    "previous": "79799dfa544d9840f8c4b6fdbb08b5f3e5552b6260357e5ea6976291de423de6",
-    "current": "198de77de78e9dda2528f9b07b8272840a2d5e0409048ebd82addabda3054f1e"
+    "previous": "5be057c75cae7f98e4de53a791b2edf0be271c8d85df4208dbf59c97f042d217",
+    "current": "ad2df5bfc90112fda85750e35d4b825243d43851a7f159a633103fd4f29c1ef5"
   },
   "src/app/api/tasks/[id]/versions/route.ts": {
     "previous": "326b068548f46058ae1db921dd5532edd714dffb38b97be132f24664737fa937",

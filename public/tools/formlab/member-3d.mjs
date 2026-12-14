@@ -8,8 +8,8 @@ import { uploadImageAssets } from './sd2-bridge.mjs?v=3';
 const endpoint = '/api/tools/formlab/member-3d';
 const views = ['front', 'left', 'right', 'back'];
 const statuses = {
-  submitting: '提交结果待确认', queued: '等待执行端领取', running: '执行端已领取', generating: '演练执行中',
-  succeeded: '演练完成', failed: '演练失败', canceled: '已取消', review_required: '费用及原号待核对',
+  ready: '尚未提交', submitting: '提交结果待确认', queued: '等待执行端领取', running: '执行端已领取', generating: '生成中',
+  succeeded: '已完成', failed: '失败', canceled: '已取消', review_required: '费用及原号待核对',
   rejected: '提交未受理',
 };
 const knownRejections = new Set(['QUOTE_EXPIRED', 'PRICING_CHANGED', 'ASSET_CHANGED', 'ASSET_UNAVAILABLE', 'DAILY_LIMIT',
@@ -19,14 +19,23 @@ const field = (label, element) => '<label class="field"><span>' + label + '</spa
 const select = (name, items) => '<select name="' + name + '">' + options(items, items[0][0]) + '</select>';
 const submit = (label) => [['cancel', '取消', 'btn'], ['ok', label, 'primary']];
 let connection;
+const activeBatches = new Set();
+const pending = new Set(['submitting', 'queued', 'running', 'generating']);
+const retryable = new Set(['ready', 'rejected', 'failed', 'canceled']);
 
-async function request(account, key, operation, input = {}, original) {
+async function memberFetch(account, key, operation, input, original) {
   const headers = { 'Content-Type': 'application/json', 'x-app-session-user': account, Authorization: 'Bearer ' + key };
   if (original) headers['Idempotency-Key'] = original;
-  const response = await fetch(endpoint, {
-    method: 'POST', headers, cache: 'no-store', signal: AbortSignal.timeout(15_000),
+  return fetch(endpoint, {
+    method: 'POST', headers, cache: 'no-store',
+    signal: AbortSignal.timeout(operation === 'download' ? 180_000 : 15_000),
     body: JSON.stringify({ ...input, operation }),
   });
+}
+
+async function request(account, key, operation, input = {}, original) {
+  const response = await memberFetch(account, key, operation, input, original);
+  if (operation === 'download' && response.ok) return response.blob();
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || data.error && !Object.hasOwn(data, 'taskId')) {
     throw Object.assign(Error(data?.error?.message || data?.error || '站内 3D 请求暂未确认，请保留原号。'), { code: data?.error?.code });
@@ -34,12 +43,30 @@ async function request(account, key, operation, input = {}, original) {
   return data;
 }
 
+export async function memberAssemblyVersion(project, group, partIds) {
+  const assets = project.assets.filter(asset => asset.group === group && !asset.partId && !asset.flowSheet && !asset.generatedPiece);
+  const parts = project.parts.filter(part => partIds.includes(part.id));
+  const inputs = [
+    assets.map(({ id, src, role, w, h }) => [id, src, role, w, h]),
+    parts.map(({ id, masks, viewMatch }) => [id, masks, viewMatch]),
+  ];
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(inputs)));
+  return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('');
+}
+
 function recordStore(account, projectId) {
   const prefix = 'formlab-member-3d/' + account + '/' + projectId + '/';
+  const paidPrefix = 'formlab-member-3d-paid/' + account + '/' + projectId + '/';
+  const all = () => Object.keys(localStorage).filter(key => key.startsWith(prefix) || key.startsWith(paidPrefix))
+    .map(key => JSON.parse(localStorage.getItem(key))).filter(Boolean).sort((a, b) => b.time - a.time);
   return {
-    all: () => Object.keys(localStorage).filter(key => key.startsWith(prefix))
-      .map(key => JSON.parse(localStorage.getItem(key))).filter(Boolean).sort((a, b) => b.time - a.time),
-    save: row => localStorage.setItem(prefix + row.requestId, JSON.stringify(row)),
+    all,
+    batch: (id) => {
+      const rows = all().filter(row => row.batchId === id);
+      const replaced = new Set(rows.map(row => row.previousRequestId));
+      return rows.filter(row => !replaced.has(row.requestId));
+    },
+    save: row => localStorage.setItem((row.dryRun === false ? paidPrefix : prefix) + row.requestId, JSON.stringify(row)),
   };
 }
 
@@ -82,7 +109,7 @@ function libraryId(project, ref) {
   return null;
 }
 
-async function quoteInputs(project, plan, account, key, config) {
+async function quoteInputs(plan, account, key, config, dryRun) {
   const chosenIds = [];
   for (const { asset, mask } of plan.refs) {
     if (asset.sd2AssetId && !mask) {
@@ -105,7 +132,9 @@ async function quoteInputs(project, plan, account, key, config) {
   }
   const source = chosenIds.length === 1 ? { image_asset_id: chosenIds[0] } :
     { view_asset_ids: Object.fromEntries(views.map((role, i) => [role, chosenIds[i]])) };
-  return request(account, key, 'quote', { tool: 'tripo_image_to_3d', args: config, ...source });
+  const quote = await request(account, key, 'quote', { tool: 'tripo_image_to_3d', args: config, dryRun, ...source });
+  if (quote.dryRun !== dryRun) throw Error('报价的运行方式已变化，请刷新工作台后再试。');
+  return quote;
 }
 
 function taskDetails(row) {
@@ -115,16 +144,56 @@ function taskDetails(row) {
       (row.chargedPoints != null ? ' · 实扣 ' + row.chargedPoints + ' 点' : '') +
       (row.refundedPoints != null ? ' · 退回 ' + row.refundedPoints + ' 点' : '') + '</p>'
     : '';
-  return '<p><strong>' + esc(row.name) + '</strong> · ' + value + '</p><p>原请求号 ' +
+  return '<p><strong>' + esc(row.name) + '</strong> · ' + (row.dryRun !== false ? '演练 · ' : '') + value + '</p><p>原请求号 ' +
     esc(row.requestId) + '</p>' + credits + (row.error ? '<p role="status">' + esc(row.error) + '</p>' : '');
 }
 
+async function refreshTask(records, row, account, key) {
+  if (row.status === 'ready' || row.status === 'rejected') return row;
+  const task = await request(account, key, 'request', { id: row.requestId });
+  const { id, status, reservedPoints, chargedPoints, refundedPoints } = task;
+  const next = { ...row, id, status, reservedPoints, chargedPoints, refundedPoints, error: task.error?.message };
+  records.save(next);
+  return next;
+}
+
+function watchBatch(api, project, records, batchId, account, key) {
+  if (!batchId || activeBatches.has(batchId)) return;
+  activeBatches.add(batchId);
+  const currentAccount = () => connection?.account === account && connection.key === key;
+  const run = async () => {
+    const deadline = Date.now() + 10 * 60_000;
+    while (project === api.project() && currentAccount() && Date.now() < deadline) {
+      const rows = records.batch(batchId);
+      for (const row of rows.filter(item => pending.has(item.status))) {
+        try {
+          await refreshTask(records, row, account, key);
+        } catch (error) {
+          if (error.code === 'TASK_NOT_FOUND' && row.status === 'submitting') continue;
+          throw error;
+        }
+      }
+      const updated = records.batch(batchId);
+      const ready = updated.filter(row => row.status === 'succeeded');
+      if (project !== api.project() || !currentAccount()) return;
+      if (ready.length && !await api.collectMemberResults(project, ready, updated, row =>
+        request(account, key, 'download', { id: row.requestId }))) {
+        await new Promise(resolve => setTimeout(resolve, 6000));
+        continue;
+      }
+      if (!updated.some(row => pending.has(row.status))) return;
+      await new Promise(resolve => setTimeout(resolve, Math.max(6000, updated.length * 1000)));
+    }
+  };
+  void run().catch(error => {
+    if (project === api.project()) api.notice('站内 3D：' + error.message + '。可查询原任务后继续取件。');
+  }).finally(() => activeBatches.delete(batchId));
+}
+
 async function showOriginal(api, records, row, account, key) {
+  const project = api.project();
   try {
-    const task = await request(account, key, 'request', { id: row.requestId });
-    const { id, status, reservedPoints, chargedPoints, refundedPoints } = task;
-    row = { ...row, id, status, reservedPoints, chargedPoints, refundedPoints, error: task.error?.message };
-    records.save(row);
+    row = await refreshTask(records, row, account, key);
   } catch (error) {
     // An empty lookup cannot prove that an earlier POST was rejected.
     row = { ...row, error: error.code === 'TASK_NOT_FOUND' && row.status === 'submitting'
@@ -132,18 +201,93 @@ async function showOriginal(api, records, row, account, key) {
   }
   const choices = [['cancel', '关闭', 'btn']];
   if (row.status === 'queued' && row.id) choices.push(['ok', '取消未领取任务', 'outline']);
-  const action = await api.modal('站内 3D 演练记录', taskDetails(row), choices);
-  if (!action) return;
+  const batch = row.batchId ? records.batch(row.batchId) : [];
+  if (batch.some(item => retryable.has(item.status))) choices.push(['retry', '继续未完成项', 'outline']);
+  if (row.dryRun === false) watchBatch(api, project, records, row.batchId, account, key);
+  const action = await api.modal('站内 3D 任务记录', taskDetails(row), choices);
+  if (!action || project !== api.project()) return;
+  if (action.choice === 'retry') return retryBatch(api, project, records, row, account, key);
   const canceled = await request(account, key, 'cancel', { id: row.id });
   const next = { ...row, status: canceled.status, chargedPoints: canceled.chargedPoints, refundedPoints: canceled.refundedPoints, error: '' };
   records.save(next);
-  await api.modal('站内 3D 演练记录', taskDetails(next));
+  await api.modal('站内 3D 任务记录', taskDetails(next));
+}
+
+async function confirmQuotes(api, plans, dryRun) {
+  const total = Math.round(plans.reduce((sum, plan) => sum + plan.quote.frozenPoints, 0) * 10) / 10;
+  const detail = dryRun ? '演练结束自动退回，演练不生成 GLB。' : '按实际扣款凭证结算，成品保存到私有作品库。';
+  return api.modal(dryRun ? '确认演练预留' : '确认正式生成',
+    '<p>' + plans.length + ' 个任务 · 合计预留 ' + total + ' 点。' + detail + '</p><ul>' +
+    plans.map(plan => '<li>' + esc(plan.name) + ' · 预留 ' + plan.quote.frozenPoints +
+      (dryRun ? '' : ' 点 · 预计 ' + plan.quote.points) + ' 点</li>').join('') + '</ul>',
+    submit(dryRun ? '提交演练' : '提交正式生成'));
+}
+
+async function submitRows(api, project, records, rows, account, key) {
+  if (!rows.length) return;
+  const { batchId, group, dryRun } = rows[0];
+  for (const row of rows) records.save(row);
+  let accepted = 0;
+  try {
+    for (const [index, row] of rows.entries()) {
+      if (project !== api.project() || project.group !== group) break;
+      row.status = 'submitting';
+      records.save(row);
+      try {
+        const task = await request(account, key, 'create', { quoteId: row.quoteId }, row.requestId);
+        accepted++;
+        records.save({ ...row, id: task.id, status: task.status, reservedPoints: task.reservedPoints });
+      } catch (error) {
+        const rejected = knownRejections.has(error.code);
+        records.save({ ...row, status: rejected ? 'rejected' : 'submitting', error: error.message });
+        const remainder = rows.length - index - 1;
+        throw Error('已受理 ' + accepted + ' 项。' + row.name + (rejected ? '未受理。' : '提交待确认，保留原号。') +
+          (remainder ? '剩余 ' + remainder + ' 项未发送。' : '') + ' ' + error.message);
+      }
+    }
+    api.notice('已受理 ' + accepted + ' 项，可在站内 3D 查询原任务。');
+  } finally {
+    if (!dryRun) watchBatch(api, project, records, batchId, account, key);
+  }
+}
+
+async function retryBatch(api, project, records, original, account, key) {
+  const { batchId, group, dryRun, assemblyVersion, config } = original;
+  const batch = records.batch(batchId);
+  const sources = planMemberInputs(project, config.input, config.scope);
+  const partIds = batch.map(row => row.partId).filter(Boolean);
+  const unchanged = async () => project === api.project() && project.group === group &&
+    (!assemblyVersion || assemblyVersion === await memberAssemblyVersion(project, group, partIds));
+  if (!await unchanged()) throw Error('请回到原素材组。原画和部件选区需与原批次一致。');
+  const plans = batch.filter(row => retryable.has(row.status)).map(row => {
+    const plan = sources.find(item => item.signature === row.signature);
+    if (!plan) throw Error(row.name + '的建模输入已变化，请重新开始。');
+    return { ...plan, row };
+  });
+  if (!plans.length) return;
+  const ids = [...new Set(plans.flatMap(plan => plan.refs.map(ref => libraryId(project, ref))).filter(Boolean))];
+  if (ids.length) await request(account, key, 'assets', { ids });
+  for (const plan of plans) {
+    plan.quote = await quoteInputs(plan, account, key, { model_type: config.type }, dryRun);
+    if (project !== api.project() || project.group !== group) return;
+  }
+  if (!await confirmQuotes(api, plans, dryRun) || !await unchanged()) return;
+  const current = records.batch(batchId);
+  if (plans.some(({ row }) => !current.some(item => item.requestId === row.requestId && retryable.has(item.status)))) {
+    throw Error('本批状态已变化，请查询原任务。');
+  }
+  const rows = plans.map(({ row, quote }) => ({
+    name: row.name, signature: row.signature, partId: row.partId, time: Date.now(),
+    batchId, group, dryRun, assemblyVersion, config, batchSize: row.batchSize,
+    requestId: crypto.randomUUID(), previousRequestId: row.requestId, quoteId: quote.quoteId, status: 'ready',
+  }));
+  await submitRows(api, project, records, rows, account, key);
 }
 
 export async function openMember3D(api) {
   const project = api.project();
   const identity = await fetch(endpoint, { cache: 'no-store' });
-  if (!identity.ok) throw Error('请在已登录的站内 FormLab 打开演练。');
+  if (!identity.ok) throw Error('请登录 sd2 后打开 FormLab。');
   const { account } = await identity.json();
   if (connection?.account !== account) connection = null;
   const records = recordStore(account, project.id);
@@ -151,59 +295,55 @@ export async function openMember3D(api) {
   const pickHistory = history.length ? field('原任务', select('original', history.map(row => [
     row.requestId, row.name + ' · ' + (statuses[row.status] || '待核对') + ' · ' + row.requestId.slice(-8),
   ]))) : '';
-  const reply = await api.modal('站内 3D 演练',
-    '<p>演练会预留站内积分，结束自动退回。演练不生成 GLB。</p>' +
+  const reply = await api.modal('站内 3D',
     field('本人站内 API Key', '<input name="key" type="password" autocomplete="off" placeholder="' +
       (connection ? '本页已连接，换 Key 时填写' : '填写已获批的本人 Key') + '">') + pickHistory,
-    [['cancel', '关闭', 'btn'], ...(history.length ? [['original', '查询原任务', 'outline']] : []), ['ok', '准备演练', 'primary']]);
+    [['cancel', '关闭', 'btn'], ...(history.length ? [['original', '查询原任务', 'outline']] : []), ['ok', '准备任务', 'primary']]);
   if (!reply || project !== api.project()) return;
   const key = reply.key.trim() || connection?.key;
   if (!key) throw Error('请先在站内个人中心开通 3D API，填写本人的 Key。');
   const catalog = await request(account, key, 'catalog');
   connection = { account, key };
   if (reply.choice === 'original') return showOriginal(api, records, history.find(row => row.requestId === reply.original), account, key);
-  if (!catalog.runner.online) throw Error('3D 执行端离线，请稍后再演练。');
+  if (!catalog.runner.online) throw Error('3D 执行端离线，请稍后再试。');
 
-  const config = await api.modal('准备站内 3D 演练',
+  const config = await api.modal('准备站内 3D',
+    field('运行方式', select('mode', [['dry', '演练 · 预留积分后退回'], ...(catalog.paidGeneration ? [['paid', '正式生成 · 按实际结果扣费']] : [])])) +
     field('图片输入', select('input', [['single', '单图'], ['views', '前、左、右、后四图']])) +
     field('建模对象', select('scope', [['whole', '整体模型'], ['parts', '已勾选部件']])) +
     field('建模模式', select('type', catalog.model_type.map(type => [type, type === 'hd' ? '高精度' : '智能网格']))),
     submit('查看站内报价'));
   if (!config || project !== api.project()) return;
+  const dryRun = config.mode !== 'paid';
+  const group = project.group;
   const plans = planMemberInputs(project, config.input, config.scope);
-  const unresolved = history.filter(row => row.status === 'submitting' || row.status === 'review_required' ||
-    ['queued', 'running', 'generating'].includes(row.status));
+  const partIds = plans.map(plan => plan.partId).filter(Boolean);
+  if (!dryRun && partIds.length >= 2) {
+    const references = family(project).filter(asset => !asset.partId && !asset.flowSheet && !asset.generatedPiece &&
+      ['front', 'left', 'right', 'side', 'back'].includes(matchDirection(asset)));
+    const missing = partsOf(project).find(part => partIds.includes(part.id) &&
+      !references.some(asset => part.masks[asset.id]));
+    if (missing) throw Error(missing.name + '缺少已确认的正、侧或背视图选区，请先补齐再生成。');
+  }
+  const assemblyVersion = !dryRun && partIds.length >= 2 ? await memberAssemblyVersion(project, group, partIds) : null;
+  const unresolved = records.all().filter(row => pending.has(row.status) || row.status === 'review_required');
   if (plans.some(plan => unresolved.some(row => row.signature === plan.signature))) {
     throw Error('这些图片有未结算的原任务。请先查询原号。');
   }
   const ids = [...new Set(plans.flatMap(plan => plan.refs.map(ref => libraryId(project, ref))).filter(Boolean))];
   if (ids.length) await request(account, key, 'assets', { ids });
   for (const plan of plans) {
-    plan.quote = await quoteInputs(project, plan, account, key, { model_type: config.type });
-    if (project !== api.project()) return;
+    plan.quote = await quoteInputs(plan, account, key, { model_type: config.type }, dryRun);
+    if (project !== api.project() || project.group !== group) return;
   }
-  const total = Math.round(plans.reduce((sum, plan) => sum + plan.quote.frozenPoints, 0) * 10) / 10;
-  const confirmed = await api.modal('确认演练预留',
-    '<p>' + plans.length + ' 个任务 · 合计预留 ' + total + ' 点，演练结束自动退回。</p><ul>' +
-    plans.map(plan => '<li>' + esc(plan.name) + ' · ' + plan.quote.frozenPoints + ' 点</li>').join('') + '</ul>',
-    submit('提交演练'));
-  if (!confirmed || project !== api.project()) return;
-  let accepted = 0;
-  for (const [index, plan] of plans.entries()) {
-    const row = { name: plan.name, signature: plan.signature, partId: plan.partId, time: Date.now(),
-      requestId: crypto.randomUUID(), quoteId: plan.quote.quoteId, status: 'submitting' };
-    records.save(row);
-    try {
-      const task = await request(account, key, 'create', { quoteId: row.quoteId }, row.requestId);
-      accepted++;
-      records.save({ ...row, id: task.id, status: task.status, reservedPoints: task.reservedPoints });
-    } catch (error) {
-      const rejected = knownRejections.has(error.code);
-      records.save({ ...row, status: rejected ? 'rejected' : 'submitting', error: error.message });
-      const remainder = plans.length - index - 1;
-      throw Error('已受理 ' + accepted + ' 项。' + plan.name + (rejected ? '未受理。' : '提交待确认，保留原号。') +
-        (remainder ? '剩余 ' + remainder + ' 项未发送。' : '') + ' ' + error.message);
-    }
+  const confirmed = await confirmQuotes(api, plans, dryRun);
+  if (!confirmed || project !== api.project() || project.group !== group) return;
+  if (assemblyVersion && assemblyVersion !== await memberAssemblyVersion(project, group, partIds)) {
+    throw Error('原画或部件选区已改动，请重新报价。');
   }
-  api.notice('已受理 ' + accepted + ' 个演练任务，可在站内 3D 演练查询原任务。');
+  const batchId = crypto.randomUUID();
+  const rows = plans.map(plan => ({ name: plan.name, signature: plan.signature, partId: plan.partId, time: Date.now(),
+    requestId: crypto.randomUUID(), quoteId: plan.quote.quoteId, status: 'ready',
+    group, dryRun, batchId, batchSize: plans.length, assemblyVersion, config }));
+  await submitRows(api, project, records, rows, account, key);
 }

@@ -257,7 +257,7 @@ function layout(model, mode, lighting, tuanjie) {
         button("process-rig", "自动绑骨", "cube") + button("process-decimate", "重拓扑与减面", "sliders") +
         button("process-convert", "转换为 FBX", "download") + button("process-assembly", "对齐与组装", "stack") +
         button("process-smooth", "自动平滑组", "wand") +
-        button("process-member-3d", "站内 3D 演练", "cube") +
+        button("process-member-3d", "站内 3D", "cube") +
         button("texture-tools", "贴图处理", "image") + '</div><div data-preview-process-status></div>',
     ) +
     card(
