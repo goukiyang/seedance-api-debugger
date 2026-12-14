@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '3D 拆件建模开放团结引擎入口',
-  outline: ['可在 Windows 工作台导出区打开团结引擎发送入口', '首次使用时下载并配对 Windows 连接器']
+  title: '资产视频一键复用输入',
+  outline: ['从资产直接回到生成页，自动回填提示词和参考图', '每次复用使用独立草稿，便于继续编辑']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.
