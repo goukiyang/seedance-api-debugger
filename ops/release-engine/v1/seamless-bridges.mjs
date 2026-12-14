@@ -377,8 +377,8 @@ export default {
     "current": "e2cc19ff04a4c0c8229defcf2d3c59782f80c8684a2490fe1ee0c9293dab71ab"
   },
   "src/lib/hooks/useWorkspace.ts": {
-    "previous": "49d9611855fcdca853f541bd37ab339ec1bf69e8299f1e79d1762d87c670f01d",
-    "current": "ac13b950e540950d573833e38ea6692db1299805e126102c718b0cf8782fd93c"
+    "previous": "ac13b950e540950d573833e38ea6692db1299805e126102c718b0cf8782fd93c",
+    "current": "7e2d8a0446c40672034ecfb13cc0f6a1cb4340e472e74b90544fc7c3d6d09153"
   },
   "src/lib/image-studio/media.ts": {
     "previous": "d4f28e34e08c98d120a1fcaea7466454eab252cc5c4ec03d719c41939fe9e348",
@@ -1167,5 +1167,18 @@ export default {
   "src/lib/auth/cx-handoff.ts": {
     "previous": null,
     "current": "be036a0d33fd189ee773b8fbfbaf080a5649207ca886a0108921f23c9329c6d8"
+  },
+  // 资产显式复用使用独立的浏览器草稿，服务端回执沿原契约读取。
+  "src/lib/hooks/use-creation-context.ts": {
+    "previous": "4e9c8ef6e52442016100ed2e9749746f0b362d37e22bb4c37e511cda8bea8cf5",
+    "current": "7ffaf399d393a7482b033e622e65103ab1e96551cda2de630325b2ba9570aede"
+  },
+  "src/lib/navigation/task-reuse-intent.ts": {
+    "previous": "d3276eebc46598eca4da8584cfcf778eed40156f48cf31ad8d72c1780d5ee7df",
+    "current": "ca20a51e69f3af067c6cf697a6a0183b922484eec6b72462094f7df99beabe17"
+  },
+  "src/lib/navigation/task-reuse.ts": {
+    "previous": "dfa5cd7bb7cad97a254429cfb35885b2335733a719bb2e3619ef3f9bedea1a35",
+    "current": "2ffd68c1c28e37a786ec8808921815172a7d3c13710e54b341b59b8831a97a5d"
   }
 };
