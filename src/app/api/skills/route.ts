@@ -8,7 +8,11 @@ export function GET(request: Request) {
   return aiSkillResponse(user => {
     const params = new URL(request.url).searchParams;
     return listAiSkills(user, params.get('scope') === 'mine',
-      params.has('cursor') ? skillText(params.get('cursor'), '游标', 80) : null);
+      params.has('cursor') ? skillText(params.get('cursor'), '游标', 80) : null, {
+        search: skillText(params.get('q') ?? undefined, '搜索关键词', 80, true),
+        source: params.get('source') ?? undefined,
+        status: params.get('status') ?? undefined,
+      });
   });
 }
 

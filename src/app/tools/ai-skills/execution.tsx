@@ -1,0 +1,239 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, Copy, Play, RefreshCw } from 'lucide-react';
+import type { SkillTextField } from '@/lib/ai-skills/definition';
+import { resultLabels, skillError, skillRequest, SkillRequestError, type ManagedSkill,
+  type ModelList, type NavigateSkill, type SkillCard, type SkillResult } from './client';
+import style from './skills.module.css';
+
+type Target = { name: string; description: string; fields: SkillTextField[]; versionId?: string; draftRevision?: number };
+type Pending = { key: string; digest: string };
+
+function rememberPending(key: string, value: Pending | null) {
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
+  } catch { /* The active original request remains available on this page. */ }
+}
+
+async function inputDigest(key: string, input: Record<string, string>) {
+  const normalized = Object.entries(input).map(([field, value]) => [field, value.trim()] as const)
+    .filter(([, value]) => value).sort(([left], [right]) => left.localeCompare(right));
+  const data = new TextEncoder().encode(JSON.stringify([key, normalized]));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)))
+    .map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function awaitingResult(run: SkillResult | null) {
+  return !run || run.status === 'running' || run.status === 'unknown';
+}
+
+function ResultPanel({ run, notice, busy, onCheck }: {
+  run: SkillResult | null; notice?: string; busy: boolean; onCheck?: () => void;
+}) {
+  const [copyState, setCopyState] = useState('');
+  async function copy() {
+    if (!run?.output) return;
+    try { await navigator.clipboard.writeText(run.output); setCopyState('已复制'); }
+    catch { setCopyState('可手动选择并复制结果'); }
+  }
+  return <section className={style.panel} aria-label="运行结果">
+    <div className={style.listRow}>
+      <h3>结果</h3>
+      <div className={style.actions}>
+        {onCheck && awaitingResult(run) && <button type="button" className={style.btn} disabled={busy} onClick={onCheck}>
+          <RefreshCw size={15} aria-hidden="true" />核对原运行</button>}
+        {run?.output && <button type="button" className={style.btn} onClick={() => void copy()}><Copy size={16} />复制结果</button>}
+      </div>
+    </div>
+    {busy && <p role="status" className={style.muted}>正在处理当前运行…</p>}
+    {notice && <p role="status" className={style.warning}>{notice}</p>}
+    {run && <div className={style.actions}>
+      <span className={style.pill}>{resultLabels[run.status]}</span>
+      <span className={style.meta}>{run.reportedModel || run.model}</span>
+      {run.usage?.total_tokens != null && <span className={style.meta}>{run.usage.total_tokens} tokens</span>}
+    </div>}
+    {run?.output ? <pre className={style.output}>{run.output}</pre>
+      : !notice && !busy ? <p className={style.muted}>{run?.status === 'unknown'
+        ? '原请求结果尚未确认，可回查原运行。' : run?.status === 'invalid_output'
+          ? '可以缩短目标输出，再发起一次独立执行。' : run?.status === 'running'
+            ? '请稍后核对原运行。' : '执行后在这里查看结果。'}</p> : null}
+    {!!copyState && <p role="status" className={style.muted}>{copyState}</p>}
+  </section>;
+}
+
+export function SkillExecution({ id, accountId, trial, navigate }: {
+  id: string; accountId: string; trial: boolean; navigate: NavigateSkill;
+}) {
+  const [target, setTarget] = useState<Target | null>(null);
+  const [models, setModels] = useState<ModelList | null>(null);
+  const [model, setModel] = useState('');
+  const [modelBusy, setModelBusy] = useState(true);
+  const [modelError, setModelError] = useState('');
+  const [input, setInput] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [run, setRun] = useState<SkillResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const active = useRef(false);
+  const restoredRead = useRef<AbortController | null>(null);
+  const storageKey = `ai-skill-run:${accountId}:${id}:${trial ? 'draft' : 'published'}`;
+  const modelKey = `ai-skill-model:${accountId}`;
+  const selected = models?.models.some(item => item.id === model);
+  const endpoint = `/api/skills/${encodeURIComponent(id)}`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const lookup = new URLSearchParams({ view: 'published' });
+    const load = trial
+      ? skillRequest<ManagedSkill>(`${endpoint}?view=owned`, { signal }).then(item => ({
+          name: item.name, description: item.description, fields: item.definition.fields, draftRevision: item.revision,
+        }))
+      : skillRequest<SkillCard>(`${endpoint}?${lookup}`, { signal });
+    load.then(item => { if (!signal.aborted) setTarget(item); })
+      .catch(error => { if (!signal.aborted) setLoadError(skillError(error)); });
+    return () => controller.abort();
+  }, [endpoint, trial]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let stored = '';
+    try { stored = sessionStorage.getItem(modelKey) || ''; } catch { /* Model setting is optional. */ }
+    if (stored) setModel(stored);
+    skillRequest<ModelList>('/api/llm/models', { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return;
+      setModels(result);
+      if (!stored) setModel(result.default);
+    }).catch(error => { if (!controller.signal.aborted) setModelError(skillError(error)); })
+      .finally(() => { if (!controller.signal.aborted) setModelBusy(false); });
+    return () => controller.abort();
+  }, [modelKey]);
+
+  useEffect(() => {
+    let saved: Pending | null = null;
+    try {
+      const value = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+      if (value && /^[a-zA-Z0-9_-]{16,80}$/.test(value.key) && /^[a-f0-9]{64}$/.test(value.digest)) saved = value;
+    } catch { /* An invalid local receipt is ignored. */ }
+    if (!saved) return;
+    const controller = new AbortController();
+    restoredRead.current = controller;
+    setPending(saved);
+    skillRequest<SkillResult>(`/api/skill-runs?requestKey=${encodeURIComponent(saved.key)}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setRun(result); })
+      .catch(error => { if (!controller.signal.aborted) setNotice(`原运行暂未查到结果。 ${skillError(error)}`); });
+    return () => controller.abort();
+  }, [storageKey]);
+
+  async function refreshModels() {
+    if (modelBusy) return;
+    setModelBusy(true); setModelError('');
+    try { setModels(await skillRequest<ModelList>('/api/llm/models?refresh=1')); }
+    catch (error) { setModelError(skillError(error)); }
+    finally { setModelBusy(false); }
+  }
+
+  async function checkOriginal() {
+    if (!pending || active.current) return;
+    active.current = true; setBusy(true); setNotice('');
+    try { setRun(await skillRequest<SkillResult>(`/api/skill-runs?requestKey=${encodeURIComponent(pending.key)}`)); }
+    catch (error) { setNotice(`原运行暂未查到结果。 ${skillError(error)}`); }
+    finally { active.current = false; setBusy(false); }
+  }
+
+  async function execute(event: FormEvent) {
+    event.preventDefault();
+    if (!target || !selected || active.current) return;
+    active.current = true; setBusy(true); setNotice('');
+    let fresh: Pending | null = null;
+    try {
+      if (pending && awaitingResult(run) && await inputDigest(pending.key, input) === pending.digest) {
+        setNotice('这份输入已有待核对的运行，请先查原运行。');
+        return;
+      }
+      const key = crypto.randomUUID();
+      fresh = { key, digest: await inputDigest(key, input) };
+      restoredRead.current?.abort();
+      rememberPending(storageKey, fresh);
+      setPending(fresh);
+      const answer = await skillRequest<{ run: SkillResult }>('/api/skill-runs', { method: 'POST', body: {
+        skillId: id, versionId: target.versionId, draftRevision: target.draftRevision, model, input, requestKey: fresh.key,
+      } });
+      setRun(answer.run);
+    } catch (error) {
+      if (error instanceof SkillRequestError && [400, 409, 413, 415].includes(error.status)) {
+        setPending(pending);
+        rememberPending(storageKey, pending);
+        setNotice(error.message);
+      } else if (fresh) {
+        setRun(null);
+        setNotice('没有收到本次结果，已保留原请求。请先核对原运行。');
+      } else setNotice('无法生成请求号。请通过站点正式地址或本机测试入口打开。');
+    } finally { active.current = false; setBusy(false); }
+  }
+
+  return <section className={style.detail}>
+    <button type="button" className={style.link} onClick={() => void navigate(trial ? 'edit' : 'library', trial ? id : undefined)}>
+      <ArrowLeft size={16} aria-hidden="true" />{trial ? '返回编辑' : '返回技能库'}</button>
+    <div className={style.contentHead}><div>
+      <h2>{target?.name || '打开技能'}</h2>
+      {target?.description && <p>{target.description}</p>}
+      {trial && <p>试跑已保存的草稿。</p>}
+    </div></div>
+    {loadError && <p role="status" className={style.warning}>{loadError}</p>}
+    {!target && !loadError && <p role="status" className={style.notification}>正在读取技能…</p>}
+    {target && <div className={style.execution}>
+      <form className={style.panel} onSubmit={execute}>
+        <h3>执行输入</h3>
+        <fieldset className={style.frame} disabled={busy}>
+          {target.fields.map(field => <label key={field.key} className={style.field}>
+            <span>{field.label} {!field.required && <small>选填</small>}</span>
+            <textarea rows={4} maxLength={8000} required={field.required} value={input[field.key] || ''}
+              onChange={event => setInput(current => ({ ...current, [field.key]: event.target.value }))} />
+          </label>)}
+          <div className={style.actions}>
+            <label className={style.field}><span>文字模型</span><select value={model} required
+              onChange={event => {
+                setModel(event.target.value);
+                try { sessionStorage.setItem(modelKey, event.target.value); } catch { /* Current choice remains valid. */ }
+              }}>
+              <option value="">{modelBusy ? '正在读取模型' : '选择模型'}</option>
+              {model && !selected && <option value={model} disabled>{model}（暂不可选）</option>}
+              {models?.models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select></label>
+            <button className={style.btn} type="button" disabled={modelBusy} onClick={() => void refreshModels()}>更新</button>
+          </div>
+          {modelError && <p className={style.warning} role="status">{modelError}</p>}
+          <div className={style.actions}><button className={style.primary} type="submit" disabled={!selected || busy}>
+            <Play size={16} aria-hidden="true" />{trial ? '试跑' : '执行技能'}</button></div>
+        </fieldset>
+      </form>
+      <ResultPanel key={run?.id || 'empty'} run={run} notice={notice} busy={busy}
+        onCheck={pending ? () => void checkOriginal() : undefined} />
+    </div>}
+  </section>;
+}
+
+export function SkillReceipt({ id, navigate }: { id: string; navigate: NavigateSkill }) {
+  const [run, setRun] = useState<SkillResult | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setBusy(true); setError('');
+    skillRequest<SkillResult>(`/api/skill-runs/${encodeURIComponent(id)}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setRun(result); })
+      .catch(cause => { if (!controller.signal.aborted) { setRun(null); setError(skillError(cause)); } })
+      .finally(() => { if (!controller.signal.aborted) setBusy(false); });
+    return () => controller.abort();
+  }, [id, refresh]);
+  return <section className={style.detail}>
+    <button type="button" className={style.link} onClick={() => void navigate('runs')}><ArrowLeft size={16} />运行记录</button>
+    <div className={style.contentHead}><div><h2>运行详情</h2></div></div>
+    <ResultPanel run={run} notice={error} busy={busy} onCheck={() => setRefresh(value => value + 1)} />
+  </section>;
+}

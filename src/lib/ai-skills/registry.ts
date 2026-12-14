@@ -47,9 +47,21 @@ const summarySelect = {
   id: true, number: true, name: true, description: true, definition_json: true,
 } satisfies Prisma.AiSkillVersionSelect;
 
-export async function listAiSkills(user: SessionUser, owned: boolean, after: string | null) {
+export async function listAiSkills(user: SessionUser, owned: boolean, after: string | null,
+  filter: { search?: string; source?: string; status?: string } = {}) {
+  const conditions: Prisma.AiSkillWhereInput[] = [owned ? { owner_id: user.id } : availableTo(user.id)];
+  if (after) conditions.push({ id: { gt: after } });
+  if (!owned && filter.source === 'own') conditions.push({ owner_id: user.id });
+  if (!owned && filter.source === 'shared') conditions.push({ owner_id: { not: user.id } });
+  if (owned && filter.status && ['draft', 'published', 'disabled', 'deleted'].includes(filter.status)) {
+    conditions.push({ status: filter.status });
+  }
+  if (filter.search) {
+    const search = { OR: [{ name: { contains: filter.search } }, { description: { contains: filter.search } }] };
+    conditions.push(owned ? search : { published_version: { is: search } });
+  }
   const rows = await prisma.aiSkill.findMany({
-    where: { ...(owned ? { owner_id: user.id } : availableTo(user.id)), ...(after ? { id: { gt: after } } : {}) },
+    where: { AND: conditions },
     select: { id: true, owner_id: true, name: true, description: true, status: true, revision: true,
       published_version_id: true, published_version: { select: summarySelect } },
     orderBy: { id: 'asc' },
@@ -58,13 +70,13 @@ export async function listAiSkills(user: SessionUser, owned: boolean, after: str
   const page = rows.slice(0, 30);
   const items = owned ? page.map(ownerOverview) : page.flatMap(skill => (
     skill.published_version && !privateOrigin('skill', skill.id, skill.owner_id)
-      ? [publishedOverview(skill.id, skill.published_version)] : []
+      ? [{ ...publishedOverview(skill.id, skill.published_version), source: skill.owner_id === user.id ? 'own' : 'shared' }] : []
   ));
   return { items, nextCursor: rows.length > page.length ? page.at(-1)?.id : null };
 }
 
-export async function readAiSkill(user: SessionUser, id: string, publishedOnly: boolean) {
-  if (!publishedOnly) {
+export async function readAiSkill(user: SessionUser, id: string, view: 'auto' | 'owned' | 'published') {
+  if (view !== 'published') {
     const own = await prisma.aiSkill.findFirst({ where: { id, owner_id: user.id } });
     if (own) {
       assertOrdinarySkill(own.owner_id, own.id);
@@ -78,6 +90,7 @@ export async function readAiSkill(user: SessionUser, id: string, publishedOnly: 
         shares: shares.map(share => share.user) };
     }
   }
+  if (view === 'owned') throw new AuthError('Skill 不存在或无权管理', 404);
   const row = await prisma.aiSkill.findFirst({
     where: { id, ...availableTo(user.id) },
     select: { id: true, owner_id: true, published_version: { select: summarySelect } },

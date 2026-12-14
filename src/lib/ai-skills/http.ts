@@ -1,16 +1,16 @@
 import { getSessionUser } from '@/lib/auth/api-helpers';
 import { AuthError, type SessionUser } from '@/lib/auth/session';
-import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { isPrivatePromptError } from '@/lib/security/private-prompts.server';
+import { canAccessAiSkills, isAiSkillPlatformEnabled } from './access.server';
 import { skillObject } from './definition';
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' };
 
 export async function aiSkillResponse(handle: (user: SessionUser) => Promise<unknown>, success = 200) {
   try {
-    if (process.env.SD2_AI_SKILL_PLATFORM_ENABLED !== '1') throw new AuthError('入口未开放', 404);
+    if (!isAiSkillPlatformEnabled()) throw new AuthError('入口未开放', 404);
     const user = await getSessionUser();
-    if (!canUseCompanyTemplates(user)) throw new AuthError('当前账号无权访问 AI Skill', 403);
+    if (!canAccessAiSkills(user)) throw new AuthError('当前账号无权访问 AI Skill', 403);
     return Response.json(await handle(user), { status: success, headers });
   } catch (error) {
     if (error instanceof AuthError) return Response.json({ error: error.message }, { status: error.status, headers });

@@ -9,7 +9,8 @@ export function GET(request: Request, { params: { id } }: Context) {
   return aiSkillResponse(user => {
     const query = new URL(request.url).searchParams;
     if (query.has('versionId')) return readAiSkillVersion(user, id, skillText(query.get('versionId'), '版本号', 80));
-    return readAiSkill(user, id, query.get('view') === 'published');
+    const view = query.get('view');
+    return readAiSkill(user, id, view === 'published' || view === 'owned' ? view : 'auto');
   });
 }
 
