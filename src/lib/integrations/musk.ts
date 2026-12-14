@@ -263,6 +263,8 @@ export async function createMuskChatCompletion(params: {
   model?: string;
   /** 外部中止信号（例如客户端断开）。 */
   signal?: AbortSignal;
+  /** Skill 已登记原单，传输异常由原单工作流处理。 */
+  skillRun?: boolean;
   /** mock 可覆盖；生产默认约 2 秒。 */
   retryDelayMs?: number;
 }): Promise<MuskChatCompletionResult> {
@@ -299,6 +301,7 @@ export async function createMuskChatCompletion(params: {
       },
       body,
       signal: controller.signal,
+      ...(params.skillRun ? { redirect: 'error' as const } : {}),
     };
     const origins = privateCredentialSendOrigins(params.privateOrigins);
     const fetcher = params.fetchImpl || fetch;
@@ -320,8 +323,11 @@ export async function createMuskChatCompletion(params: {
       diagnostics.phase = 'parsing';
       if (response.ok) break;
 
-      logMuskUpstreamError(response.status, text, attempt);
       const upstreamError = muskUpstreamError(response.status, text);
+      if (params.skillRun) {
+        throw new MuskApiError('Skill 模型服务返回错误', response.status, upstreamError.code);
+      }
+      logMuskUpstreamError(response.status, text, attempt);
       if (attempt === 1 && upstreamError.code !== 'musk_api_model_unavailable' && RETRYABLE_MUSK_HTTP_STATUSES.has(response.status) && !controller.signal.aborted) {
         await waitForMuskRetry(params.retryDelayMs ?? DEFAULT_MUSK_RETRY_DELAY_MS, controller.signal);
         continue;

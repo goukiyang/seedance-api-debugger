@@ -357,6 +357,9 @@ model User {
   video_studio_templates  VideoStudioTemplate[] @relation("VideoStudioTemplateOwner")
   video_studio_drafts     VideoStudioDraft[]    @relation("VideoStudioDraftOwner")
   video_studio_runs       VideoStudioRun[]      @relation("VideoStudioRunOwner")
+  ai_skills               AiSkill[]
+  ai_skill_grants          AiSkillGrant[]
+  ai_skill_runs            AiSkillRun[]
   owned_video_cards       VideoCard[]          @relation("VideoCardOwner")
   created_video_cards     VideoCard[]          @relation("VideoCardCreator")
   sealed_video_cards      VideoCard[]          @relation("VideoCardSealer")
@@ -1072,6 +1075,85 @@ model AgentRunStep {
   @@index([agent_run_id])
   @@index([step_key])
   @@index([sort_order])
+}
+
+model AiSkill {
+  id                   String   @id @default(cuid())
+  owner_id             String
+  name                 String
+  description          String
+  definition_json      String
+  status               String   @default("draft") // draft | published | disabled | deleted
+  revision             Int      @default(1)
+  published_version_id String?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  owner             User            @relation(fields: [owner_id], references: [id], onDelete: Restrict)
+  versions          AiSkillVersion[] @relation("AiSkillVersions")
+  published_version AiSkillVersion?  @relation("AiSkillPublishedVersion", fields: [published_version_id], references: [id], onDelete: SetNull)
+  grants            AiSkillGrant[]
+  runs              AiSkillRun[]
+
+  @@index([owner_id, updated_at, id])
+  @@index([status, updated_at, id])
+  @@index([published_version_id])
+}
+
+model AiSkillVersion {
+  id              String   @id @default(cuid())
+  skill_id        String
+  number          Int
+  source_revision Int
+  name            String
+  description     String
+  definition_json String
+  created_at      DateTime @default(now())
+
+  skill        AiSkill      @relation("AiSkillVersions", fields: [skill_id], references: [id], onDelete: Restrict)
+  published_by AiSkill[]    @relation("AiSkillPublishedVersion")
+  runs         AiSkillRun[]
+
+  @@unique([skill_id, number])
+}
+
+model AiSkillGrant {
+  skill_id   String
+  user_id    String
+  created_at DateTime @default(now())
+
+  skill AiSkill @relation(fields: [skill_id], references: [id], onDelete: Restrict)
+  user  User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([skill_id, user_id])
+  @@index([user_id, skill_id])
+}
+
+model AiSkillRun {
+  id               String    @id @default(cuid())
+  skill_id         String
+  user_id          String
+  version_id       String?
+  draft_revision   Int?
+  request_key      String
+  request_digest   String
+  model            String
+  reported_model   String?
+  status           String    @default("running") // running | succeeded | unknown | invalid_output
+  output           String?
+  usage_json       String?
+  provider_request String?
+  created_at       DateTime  @default(now())
+  finished_at      DateTime?
+
+  skill   AiSkill          @relation(fields: [skill_id], references: [id], onDelete: Restrict)
+  actor   User             @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  version AiSkillVersion? @relation(fields: [version_id], references: [id], onDelete: Restrict)
+
+  @@unique([user_id, request_key])
+  @@index([user_id, created_at, id])
+  @@index([skill_id, created_at])
+  @@index([version_id])
 }
 
 model VideoStudioTemplate {
