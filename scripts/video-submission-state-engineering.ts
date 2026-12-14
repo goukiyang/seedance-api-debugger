@@ -58,6 +58,19 @@ function submitErrorResponseBranch() {
 
 async function main() {
   let checks = 0;
+  const receiptStorage = callback('activeGenerationRequestStorageKey');
+  const receiptScope = { currentUser: { id: 'owner' }, surface: 'standard', imageResultHandoff: null, studioRunId: null };
+  const readReceiptKey = (reuseWorkspaceTabId?: string) => {
+    const environment = { ...receiptScope, reuseWorkspaceTabId, module: { exports: '' } };
+    vm.runInNewContext(receiptStorage, environment);
+    return environment.module.exports;
+  };
+  const originalReceiptKey = readReceiptKey();
+  const reuseReceiptKey = readReceiptKey('reuse-11111111-1111-4111-8111-111111111111');
+  assert.equal(originalReceiptKey, 'sd2-generation-request-v1:owner:standard:standard');
+  assert.notEqual(reuseReceiptKey, originalReceiptKey, 'an asset reuse draft cannot recover a previous draft’s pending submission');
+  assert.equal(reuseReceiptKey, readReceiptKey('reuse-11111111-1111-4111-8111-111111111111'), 'a refresh recovers this draft’s own submission');
+  checks += 1;
   const fixtures = [
     { status: 'submission_unknown', expected: true },
     { local_status: 'submission_unknown', expected: true },
