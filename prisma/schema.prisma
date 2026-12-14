@@ -1138,6 +1138,7 @@ model AiSkillRun {
   request_key      String
   request_digest   String
   model            String
+  reasoning_effort String?
   reported_model   String?
   status           String    @default("running") // running | succeeded | unknown | invalid_output
   output           String?

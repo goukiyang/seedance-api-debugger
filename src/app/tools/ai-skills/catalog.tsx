@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, FileText, Plus, Search } from 'lucide-react';
 import { RelativeTime } from '@/components/RelativeTime';
-import { resultLabels, skillError, skillRequest, skillStateLabels, type ManagedCard,
+import { resultLabels, skillError, skillModelLabel, skillRequest, skillStateLabels, type ManagedCard,
   type NavigateSkill, type SkillCard, type SkillPage, type SkillResult } from './client';
 import style from './skills.module.css';
 
@@ -164,7 +164,7 @@ function SkillMatch({ navigate }: { navigate: NavigateSkill }) {
   </details>;
 }
 
-type HistoryItem = Pick<SkillResult, 'id' | 'model' | 'draftRevision' | 'status'> & { createdAt: string };
+type HistoryItem = Pick<SkillResult, 'id' | 'model' | 'reasoningEffort' | 'draftRevision' | 'status'> & { createdAt: string };
 export function SkillHistory({ navigate }: { navigate: NavigateSkill }) {
   const data = useCursorList<HistoryItem>('/api/skill-runs');
   return <section className={style.detail}>
@@ -176,7 +176,7 @@ export function SkillHistory({ navigate }: { navigate: NavigateSkill }) {
     </div>}
     {!!data.items.length && <section className={style.panel}>
       <ul className={style.plainList}>{data.items.map(row => <li key={row.id} className={style.listRow}>
-        <div><strong>{resultLabels[row.status]}</strong><p className={style.meta}>{row.draftRevision ? '草稿试跑 · ' : ''}{row.model}</p></div>
+        <div><strong>{resultLabels[row.status]}</strong><p className={style.meta}>{row.draftRevision ? '草稿试跑 · ' : ''}{skillModelLabel(row.model, row.reasoningEffort)}</p></div>
         <div className={style.actions}><RelativeTime value={row.createdAt} /><button type="button" className={style.btn}
           onClick={() => void navigate('receipt', row.id)}>查看记录</button></div>
       </li>)}</ul>

@@ -13,7 +13,7 @@ export type ManagedSkill = ManagedCard & { definition: TextSkillDefinition;
   shares: Array<{ name: string; username: string }> };
 export type SkillResult = { id: string; skillId: string; versionId: string | null; draftRevision: number | null;
   status: 'running' | 'succeeded' | 'unknown' | 'invalid_output'; model: string;
-  reportedModel: string | null; output: string | null; usage: { total_tokens?: number } | null };
+  reasoningEffort: 'high' | null; reportedModel: string | null; output: string | null; usage: { total_tokens?: number } | null };
 export type SkillPage<T> = { items: T[]; nextCursor: string | null };
 export type ModelList = { models: { id: string; label: string }[]; default: string };
 
@@ -24,6 +24,10 @@ export const skillStateLabels: Record<SkillStatus, string> = {
 export const resultLabels: Record<SkillResult['status'], string> = {
   running: '正在执行', succeeded: '已完成', unknown: '结果待核对', invalid_output: '结果超过可显示长度',
 };
+
+export function skillModelLabel(model: string, effort?: SkillResult['reasoningEffort']) {
+  return effort === 'high' ? `${model} · 高推理` : model;
+}
 
 export class SkillRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); }

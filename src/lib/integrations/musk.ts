@@ -261,6 +261,7 @@ export async function createMuskChatCompletion(params: {
   jsonMode?: boolean;
   /** 覆盖 default_model（调用方需先校验白名单）。 */
   model?: string;
+  reasoningEffort?: 'high';
   /** 外部中止信号（例如客户端断开）。 */
   signal?: AbortSignal;
   /** Skill 已登记原单，传输异常由原单工作流处理。 */
@@ -278,7 +279,9 @@ export async function createMuskChatCompletion(params: {
   const payload: Record<string, unknown> = {
     model,
     messages: params.messages,
-    temperature: params.temperature ?? 0.2,
+    ...(params.reasoningEffort
+      ? { reasoning_effort: params.reasoningEffort }
+      : { temperature: params.temperature ?? 0.2 }),
   };
   if (jsonMode) payload.response_format = { type: 'json_object' };
   const body = JSON.stringify(payload);

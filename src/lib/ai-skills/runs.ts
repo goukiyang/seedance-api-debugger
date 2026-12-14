@@ -9,6 +9,7 @@ import { assertSupplementaryModelEnabled } from '@/lib/pricing/model-access.serv
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { isStoredPrivatePrompt, privateOrigin } from '@/lib/security/private-prompts.server';
 import { skillInput, skillRevision, skillText, validateSkillInputs } from './definition';
+import { skillHighReasoningModel } from './model-options';
 import { assertOrdinarySkill, isActiveSkillAccount, resolveAiSkill, skillAccountSelect } from './registry';
 
 const timeoutMs = 45000;
@@ -22,10 +23,18 @@ function normalizeRun(body: Record<string, unknown>) {
     ? null : skillRevision(body.draftRevision);
   const versionId = draftRevision === null ? skillText(body.versionId, '发布版本', 80) : null;
   const model = skillText(body.model, '模型', 80);
+  const requestedEffort = body.reasoningEffort ?? null;
+  if (requestedEffort !== null && (requestedEffort !== 'high' || model !== skillHighReasoningModel)) {
+    throw new AuthError('所选模型不支持此推理档位', 400);
+  }
+  const reasoningEffort: 'high' | null = requestedEffort;
   const input = skillInput(body.input);
   if (Object.values(input).some(isStoredPrivatePrompt)) throw new AuthError('当前入口不接受受保护的提示词内容', 400);
-  const digest = createHash('sha256').update(JSON.stringify({ skillId, draftRevision, versionId, model, input })).digest('hex');
-  return { requestKey, skillId, draftRevision, versionId, model, input, digest };
+  // Keep the same digest for runs created before reasoning effort was introduced.
+  const digest = createHash('sha256').update(JSON.stringify({
+    skillId, draftRevision, versionId, model, input, ...(reasoningEffort ? { reasoningEffort } : {}),
+  })).digest('hex');
+  return { requestKey, skillId, draftRevision, versionId, model, reasoningEffort, input, digest };
 }
 
 function numericUsage(raw: unknown) {
@@ -42,6 +51,7 @@ function runView(row: AiSkillRun) {
   return {
     id: row.id, requestKey: row.request_key, skillId: row.skill_id, versionId: row.version_id,
     draftRevision: row.draft_revision, model: row.model, reportedModel: row.reported_model, status: row.status,
+    reasoningEffort: row.reasoning_effort,
     output: row.output, usage: row.usage_json ? JSON.parse(row.usage_json) : null,
     createdAt: row.created_at, finishedAt: row.finished_at,
   };
@@ -73,14 +83,14 @@ export async function listAiSkillRuns(user: SessionUser, after: string | null) {
     where: { ...visibleRun(user.id), ...(after ? { id: { lt: after } } : {}) },
     orderBy: { id: 'desc' },
     take: 31,
-    select: { id: true, skill_id: true, model: true, version_id: true, draft_revision: true,
+    select: { id: true, skill_id: true, model: true, reasoning_effort: true, version_id: true, draft_revision: true,
       status: true, created_at: true, finished_at: true, skill: { select: { owner_id: true } } },
   });
   const page = rows.slice(0, 30);
   const items = page.flatMap(({ skill, ...run }) => {
     if (privateOrigin('skill', run.skill_id, skill.owner_id)) return [];
     const status = run.status === 'running' && Date.now() - run.created_at.getTime() > staleMs ? 'unknown' : run.status;
-    return [{ id: run.id, skillId: run.skill_id, model: run.model, versionId: run.version_id,
+    return [{ id: run.id, skillId: run.skill_id, model: run.model, reasoningEffort: run.reasoning_effort, versionId: run.version_id,
       draftRevision: run.draft_revision, status, createdAt: run.created_at, finishedAt: run.finished_at }];
   });
   return { items, nextCursor: rows.length > page.length ? page.at(-1)?.id : null };
@@ -129,7 +139,7 @@ export async function runAiSkill(user: SessionUser, body: Record<string, unknown
     await assertSupplementaryModelEnabled('text', request.model, tx);
     const run = await tx.aiSkillRun.create({ data: { skill_id: request.skillId, user_id: user.id,
       version_id: resolved.versionId, draft_revision: request.draftRevision, request_key: request.requestKey,
-      request_digest: request.digest, model: request.model }, select: { id: true } });
+      request_digest: request.digest, model: request.model, reasoning_effort: request.reasoningEffort }, select: { id: true } });
     return { id: run.id, definition: resolved.definition };
   }));
   if (!reserved.definition) return { reused: true, run: await readAiSkillRun(user, { id: reserved.id }) };
@@ -137,7 +147,8 @@ export async function runAiSkill(user: SessionUser, body: Record<string, unknown
   let outcome: Prisma.AiSkillRunUpdateInput;
   try {
     const result = await createMuskChatCompletion({
-      settings, model: request.model, skillRun: true, jsonMode: false, timeoutMs,
+      settings, model: request.model, reasoningEffort: request.reasoningEffort ?? undefined,
+      skillRun: true, jsonMode: false, timeoutMs,
       messages: [
         { role: 'system', content: reserved.definition.instruction },
         { role: 'user', content: JSON.stringify(request.input) },

@@ -22,7 +22,9 @@ const env = { PATH: process.env.PATH, HOME: isolate, NODE_ENV: 'development', NE
   DATABASE_URL: dbUrl, SESSION_SECRET: randomUUID() + randomUUID(), SD2_AI_SKILL_PLATFORM_ENABLED: '1' };
 const db = new PrismaClient({ datasourceUrl: dbUrl });
 const migration = 'prisma/migrations/20261214090000_ai_skill_platform/migration.sql';
+const reasoningMigration = 'prisma/migrations/20261214100000_ai_skill_reasoning/migration.sql';
 const model = 'gpt-skill-local-fixture';
+const reasoningModel = 'gpt-6.2-sol';
 const mark = 'SYNTHETIC_PROVIDER_ERROR_BODY_6f1d';
 const calls = [];
 let app;
@@ -49,7 +51,7 @@ const upstream = http.createServer(async (req, res) => {
       gate.joined.resolve();
       await gate.resume.promise;
     }
-    res.end(JSON.stringify({ data: [{ id: model }] }));
+    res.end(JSON.stringify({ data: [{ id: model }, { id: reasoningModel }] }));
     return;
   }
   if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {
@@ -67,7 +69,7 @@ const upstream = http.createServer(async (req, res) => {
     res.writeHead(504).end(JSON.stringify({ error: { message: mark } }));
     return;
   }
-  res.end(JSON.stringify({ model, choices: [{ message: { content: `Fixture output for ${input.text}` } }],
+  res.end(JSON.stringify({ model: payload.model, choices: [{ message: { content: `Fixture output for ${input.text}` } }],
     usage: { prompt_tokens: 5, completion_tokens: 4, total_tokens: 9 } }));
 });
 
@@ -84,6 +86,7 @@ try {
   const existingRow = { key: 'old_fixture', value_json: '{"untouched":true}' };
   await db.platformSetting.create({ data: existingRow });
   prisma('db', 'execute', '--url', dbUrl, '--file', migration);
+  prisma('db', 'execute', '--url', dbUrl, '--file', reasoningMigration);
   prisma('migrate', 'diff', '--from-url', dbUrl, '--to-schema-datamodel', 'prisma/schema.prisma', '--exit-code');
   assert.equal((await db.platformSetting.findUniqueOrThrow({ where: { key: existingRow.key } })).value_json, existingRow.value_json);
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'), []);
@@ -91,7 +94,7 @@ try {
   const upstreamPort = await listen(upstream);
   const modelSettings = {
     enabled: true, base_url: `http://127.0.0.1:${upstreamPort}`, default_model: model,
-    allowed_models: [model], api_key: 'loopback-only-fixture-token',
+    allowed_models: [model, reasoningModel], api_key: 'loopback-only-fixture-token',
   };
   await db.platformSetting.create({ data: { key: 'musk_api_v1', value_json: JSON.stringify(modelSettings) } });
 
@@ -183,9 +186,12 @@ try {
   assert.equal(submitted.filter(value => !value.reused).length, 1);
   assert.equal(calls.length, 2, 'One trial and one accepted live run');
   assert.equal(calls.at(-1).messages[0].content, payload.definition.instruction);
+  assert.equal(calls.at(-1).reasoning_effort, undefined);
+  assert.equal(calls.at(-1).temperature, 0.2);
   const runId = submitted[0].run.id;
   assert.equal((await api(colleague, `/api/skill-runs/${runId}`, 200)).output, 'Fixture output for story');
   assert.equal((await api(colleague, `/api/skill-runs?requestKey=${submit.requestKey}`, 200)).usage.total_tokens, 9);
+  assert.equal((await api(colleague, `/api/skill-runs/${runId}`, 200)).reasoningEffort, null);
   await api(author, `/api/skill-runs/${runId}`, 404);
   await api(colleague, '/api/skill-runs', 409, { ...submit, input: { text: 'changed' } });
   const unknownRequest = { ...submit, requestKey: randomUUID(), input: { text: 'timeout' } };
@@ -213,6 +219,22 @@ try {
   assert.equal(calls.length, 3, 'Disabled account must not reach model completion');
   await db.user.update({ where: { id: 'colleague' }, data: { status: 'active' } });
 
+  const high = { ...submit, model: reasoningModel, reasoningEffort: 'high', requestKey: randomUUID() };
+  await api(colleague, '/api/skill-runs', 400, { ...high, model });
+  await api(colleague, '/api/skill-runs', 400, { ...high, reasoningEffort: 'low' });
+  await api(outsider, '/api/skill-runs', 404, high);
+  const highRun = (await api(colleague, '/api/skill-runs', 200, high)).run;
+  assert.equal(highRun.reasoningEffort, 'high');
+  assert.equal(highRun.reportedModel, reasoningModel);
+  assert.equal(calls.at(-1).model, reasoningModel);
+  assert.equal(calls.at(-1).reasoning_effort, 'high');
+  assert.equal(calls.at(-1).temperature, undefined);
+  assert.equal((await api(colleague, `/api/skill-runs/${highRun.id}`, 200)).reasoningEffort, 'high');
+  assert.equal((await api(colleague, '/api/skill-runs', 200, high)).run.id, highRun.id);
+  await api(colleague, '/api/skill-runs', 409, { ...high, reasoningEffort: undefined });
+  assert.equal((await api(colleague, '/api/skill-runs', 200)).items.find(item => item.id === highRun.id).reasoningEffort, 'high');
+  assert.equal(calls.length, 4, 'The selected reasoning effort must not be dropped or submitted twice');
+
   await change('publish');
   assert.notEqual(skill.publishedVersionId, firstVersion);
   assert.equal((await api(colleague, `/api/skill-runs/${runId}`, 200)).versionId, firstVersion);
@@ -234,7 +256,7 @@ try {
   assert(second.publishedVersionId);
   assert.equal((await api(author, '/api/skills/match', 200, { intent: 'prompt', input: { text: 'test' } })).status, 'ambiguous');
   assert.equal(await db.aiSkillVersion.count({ where: { skill_id: skill.id } }), 3);
-  assert.equal(await db.aiSkillRun.count(), 3);
+  assert.equal(await db.aiSkillRun.count(), 4);
   assert.equal(await db.aiSkillGrant.count({ where: { skill_id: skill.id } }), 0);
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'), []);
   console.log('Skill HTTP and SQLite checks passed (loopback model protocol, no real provider or production writes)');

@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Copy, Play, RefreshCw } from 'lucide-react';
 import type { SkillTextField } from '@/lib/ai-skills/definition';
-import { resultLabels, skillError, skillRequest, SkillRequestError, type ManagedSkill,
+import { skillHighReasoningModel } from '@/lib/ai-skills/model-options';
+import { resultLabels, skillError, skillModelLabel, skillRequest, SkillRequestError, type ManagedSkill,
   type ModelList, type NavigateSkill, type SkillCard, type SkillResult } from './client';
 import style from './skills.module.css';
 
 type Target = { name: string; description: string; fields: SkillTextField[]; versionId?: string; draftRevision?: number };
 type Pending = { key: string; digest: string };
+const highReasoningChoice = `${skillHighReasoningModel}#high`;
 
 function rememberPending(key: string, value: Pending | null) {
   try {
@@ -51,7 +53,7 @@ function ResultPanel({ run, notice, busy, onCheck }: {
     {notice && <p role="status" className={style.warning}>{notice}</p>}
     {run && <div className={style.actions}>
       <span className={style.pill}>{resultLabels[run.status]}</span>
-      <span className={style.meta}>{run.reportedModel || run.model}</span>
+      <span className={style.meta}>{skillModelLabel(run.reportedModel || run.model, run.reasoningEffort)}</span>
       {run.usage?.total_tokens != null && <span className={style.meta}>{run.usage.total_tokens} tokens</span>}
     </div>}
     {run?.output ? <pre className={style.output}>{run.output}</pre>
@@ -81,7 +83,9 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
   const restoredRead = useRef<AbortController | null>(null);
   const storageKey = `ai-skill-run:${accountId}:${id}:${trial ? 'draft' : 'published'}`;
   const modelKey = `ai-skill-model:${accountId}`;
-  const selected = models?.models.some(item => item.id === model);
+  const reasoningEffort = model === highReasoningChoice ? 'high' : undefined;
+  const modelId = reasoningEffort ? skillHighReasoningModel : model;
+  const selected = models?.models.some(item => item.id === modelId);
   const endpoint = `/api/skills/${encodeURIComponent(id)}`;
 
   useEffect(() => {
@@ -160,7 +164,8 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
       rememberPending(storageKey, fresh);
       setPending(fresh);
       const answer = await skillRequest<{ run: SkillResult }>('/api/skill-runs', { method: 'POST', body: {
-        skillId: id, versionId: target.versionId, draftRevision: target.draftRevision, model, input, requestKey: fresh.key,
+        skillId: id, versionId: target.versionId, draftRevision: target.draftRevision,
+        model: modelId, reasoningEffort, input, requestKey: fresh.key,
       } });
       setRun(answer.run);
     } catch (error) {
@@ -201,8 +206,11 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
                 try { sessionStorage.setItem(modelKey, event.target.value); } catch { /* Current choice remains valid. */ }
               }}>
               <option value="">{modelBusy ? '正在读取模型' : '选择模型'}</option>
-              {model && !selected && <option value={model} disabled>{model}（暂不可选）</option>}
-              {models?.models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              {model && !selected && <option value={model} disabled>{skillModelLabel(modelId, reasoningEffort)}（暂不可选）</option>}
+              {models?.models.map(item => <Fragment key={item.id}>
+                <option value={item.id}>{item.label}</option>
+                {item.id === skillHighReasoningModel && <option value={highReasoningChoice}>{skillModelLabel(item.label, 'high')}</option>}
+              </Fragment>)}
             </select></label>
             <button className={style.btn} type="button" disabled={modelBusy} onClick={() => void refreshModels()}>更新</button>
           </div>
