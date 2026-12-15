@@ -12,7 +12,7 @@ import { useProductDialog } from '@/components/useProductDialog';
 import { RelativeTime } from '@/components/RelativeTime';
 import { ResourceLibraryPicker, type ResourceLibraryPickerProps } from '@/components/ResourceLibraryPicker';
 import { PromptGroupCoverField } from '@/components/PromptGroupCoverField';
-import { PromptOptimization } from './PromptOptimization';
+import { PromptOptimization, type PromptOptimizationAction } from './PromptOptimization';
 import type { VideoPromptContext } from '@/lib/ai-skills/prompt-optimization-contract';
 import { VIDEO_GROUP_LIMIT, parseVideoPromptGroupRefs, reorderVideoPromptGroupPrefix, type VideoPromptGroupRef, type VideoPromptGroupSummary } from '@/lib/video/prompt-groups';
 import styles from './PromptGroupSelection.module.css';
@@ -120,11 +120,17 @@ function GroupDetail({ item, onClose, onUse, onEdit, onCopy, onLatest }: { item:
 }
 
 type GroupOptimizationContext = Omit<VideoPromptContext, 'prompt' | 'targetGroup'>;
+export type GroupOptimizationRequest = { action: PromptOptimizationAction; openPersonal?: () => void };
+
+function canOptimizeGroup(item: Group) {
+  return item.canManage && !item.unavailable && !item.disabled && item.versionId === item.latestVersionId;
+}
 type EditorFields = { name: string; description: string; conditions: string; body: string; coverAssetId: string | null;
   shared: boolean; disabled: boolean; copyFrom?: VideoPromptGroupRef; optimizationApplicationId?: string };
 const empty: EditorFields = { name: '', description: '', conditions: '', body: '', coverAssetId: null, shared: false, disabled: false };
-function GroupEditor({ open, item, onClose, onSaved, onUploadFile, optimizationContext, useLabel = '保存并加入待选' }: { open: boolean; item: Group; onClose: () => void;
+function GroupEditor({ open, item, onClose, onSaved, onUploadFile, optimizationContext, initialOptimization, useLabel = '保存并加入待选' }: { open: boolean; item: Group; onClose: () => void;
   optimizationContext?: GroupOptimizationContext;
+  initialOptimization?: PromptOptimizationAction;
   onSaved: (value: VideoPromptGroupRef, use: boolean, deleted?: boolean, optimizationApplicationId?: string) => void;
   onUploadFile?: ResourceLibraryPickerProps['onUploadFile']; useLabel?: string }) {
   const { confirm, productDialog } = useProductDialog();
@@ -277,7 +283,7 @@ function GroupEditor({ open, item, onClose, onSaved, onUploadFile, optimizationC
     <p>删除“{fields.name}”？它将退出可用目录，历史、原图和已受理任务保留；已有引用不会自动移除。</p>
     {notice && <p className={styles.meta} role="status">{notice}</p>}
   </>}</Modal>;
-  return <><Modal open={open} narrow title={revision ? '编辑提示词组' : '新建提示词组'} onClose={() => void close()} footer={<>
+  return <><Modal open={open} narrow title={revision || loading && item.revision ? '编辑提示词组' : '新建提示词组'} onClose={() => void close()} footer={<>
     {notice && <p className={styles.meta} role="status">{notice}</p>}
     {draftPaused && !conflict && !pending && !draftPending && <button type="button" className={styles.button} disabled={busy} onClick={() => setDraftPaused(false)}><RefreshCw size={15} />重试草稿保存</button>}
     {(conflict || revision > 0) && <button type="button" className={styles.button} disabled={Boolean(pending || draftPending) || busy || loading || readFailed} onClick={prepareCopy}><Copy size={15} />另存私人副本</button>}
@@ -299,6 +305,7 @@ function GroupEditor({ open, item, onClose, onSaved, onUploadFile, optimizationC
       key={JSON.stringify([user.id, item.groupId, sourceVersion, optimizationContext.projectId, optimizationContext.workspaceId, optimizationContext.groupKey])}
       ownerId={user.id}
       context={{ ...optimizationContext, prompt: fields.body, targetGroup: { groupId: editorId, versionId: sourceVersion } }}
+      initialAction={initialOptimization}
       currentApplicationId={fields.optimizationApplicationId}
       disabled={busy || Boolean(pending || draftPending) || conflict || fields.disabled}
       onApply={(body, application) => setFields(current => ({ ...current, body, optimizationApplicationId: application?.id }))} />}
@@ -441,13 +448,17 @@ export function PromptGroupPicker({ open, refs, onApply, onClose, onUploadFile }
     {editor && <GroupEditor key={`${user?.id}:${editor.groupId}`} open={visibleOpen} item={editor} onClose={closeEditor} onSaved={edited} onUploadFile={onUploadFile} />}</>;
 }
 
-export function PromptGroupSelection({ refs, onChange, disabled = false, onUploadFile, optimizationContext }: { refs: VideoPromptGroupRef[];
+export function PromptGroupSelection({ refs, onChange, disabled = false, onUploadFile, optimizationContext,
+  optimizationRequest, onCloseOptimization }: { refs: VideoPromptGroupRef[];
   onChange: (refs: VideoPromptGroupRef[], optimizationApplicationId?: string) => void; disabled?: boolean; onUploadFile?: ResourceLibraryPickerProps['onUploadFile'];
-  optimizationContext?: GroupOptimizationContext }) {
+  optimizationContext?: GroupOptimizationContext;
+  optimizationRequest?: GroupOptimizationRequest;
+  onCloseOptimization?: () => void }) {
   const { user } = useAppSession(), summaries = useVideoPromptGroupSummaries(refs);
   const [open, setOpen] = useState(false), [expanded, setExpanded] = useState(false), [detail, setDetail] = useState<Group | null>(null), [undo, setUndo] = useState<VideoPromptGroupRef[] | null>(null);
   const [editor, setEditor] = useState<Group | null>(null), [editorError, setEditorError] = useState('');
-  useEffect(() => { setEditor(null); setDetail(null); setEditorError(''); }, [user?.id]);
+  const [initialOptimization, setInitialOptimization] = useState<PromptOptimizationAction>();
+  useEffect(() => { setEditor(null); setDetail(null); setEditorError(''); setInitialOptimization(undefined); }, [user?.id]);
   const container = useRef<HTMLDivElement>(null), [visibleLimit, setVisibleLimit] = useState(2);
   useEffect(() => {
     const element = container.current; if (!element) return;
@@ -457,6 +468,25 @@ export function PromptGroupSelection({ refs, onChange, disabled = false, onUploa
   const change = (next: VideoPromptGroupRef[], applicationId?: string) => { setUndo(refs); onChange(next, applicationId); };
   const visible = refs.slice(0, expanded ? refs.length : visibleLimit);
   const currentRefs = useRef(refs); currentRefs.current = refs;
+  const singleTarget = optimizationRequest?.action === 'run' && refs.length === 1 && !summaries.loading
+    ? summaries.groups.find(canOptimizeGroup) : undefined;
+
+  function openSelectedEditor(item: Group, action?: PromptOptimizationAction) {
+    setEditorError('');
+    try {
+      localStorage.setItem(editorScope(user?.id || 'anonymous'), JSON.stringify({ groupId: item.groupId, versionId: item.versionId, revision: item.revision }));
+      setInitialOptimization(action);
+      setEditor(item);
+    } catch { setEditorError('浏览器无法保留编辑现场，尚未打开编辑。'); }
+    onCloseOptimization?.();
+  }
+
+  useEffect(() => {
+    if (singleTarget && !disabled) openSelectedEditor(singleTarget, 'run');
+    // A request is cleared as soon as the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [singleTarget, disabled]);
+
   return <><div className={styles.selection} aria-label="本次提示词组"><div ref={container} className={styles.chips}>
     <SortableStudioList items={visible} identify={item => item.groupId} label={item => summaries.groups.find(group => group.groupId === item.groupId)?.name || '提示词组'}
       disabled={disabled || refs.length < 2} strategy={rectSortingStrategy} revisionKey={JSON.stringify(refs)} keyboardInstructions="按空格开始，使用四个方向键调整，再按空格完成；按Esc取消。"
@@ -471,16 +501,28 @@ export function PromptGroupSelection({ refs, onChange, disabled = false, onUploa
     {undo && <button type="button" className={styles.icon} title="撤销组选取修改" aria-label="撤销组选取修改" disabled={disabled} onClick={() => { onChange(undo); setUndo(null); }}><Undo2 size={16} /></button>}
     </div>{editorError && <span className={styles.meta} role="status">{editorError}</span>}
     {summaries.error && <span className={styles.meta} role="status">{summaries.error}<button type="button" className={styles.icon} title="重新核对提示词组" aria-label="重新核对提示词组" onClick={summaries.refresh}><RefreshCw size={14} /></button></span>}
-  </div><PromptGroupPicker key={user?.id || 'anonymous'} open={open} refs={refs} onApply={next => { change(next); summaries.refresh(); }} onClose={() => { setOpen(false); summaries.refresh(); }} onUploadFile={onUploadFile} /><GroupDetail item={editor ? null : detail} onClose={() => setDetail(null)} onLatest={!disabled ? () => {
+  </div>
+    <Modal open={Boolean(optimizationRequest && !singleTarget && !disabled)} narrow title="选择要优化的提示词组"
+      onClose={() => onCloseOptimization?.()}>{summaries.loading ? <p role="status">正在读取当前提示词组…</p> : <>
+      {summaries.error && <p role="status">{summaries.error}</p>}
+      <div className={styles.form}>{summaries.groups.map(group => <button type="button" className={styles.button}
+        key={group.groupId} disabled={!canOptimizeGroup(group)}
+        onClick={() => openSelectedEditor(group, optimizationRequest?.action)}>
+        {group.name || '提示词组'}{!canOptimizeGroup(group) && '（当前版本不可优化）'}
+      </button>)}</div>
+      {!summaries.groups.some(canOptimizeGroup) && <p className={styles.meta}>请选用有编辑权限的最新版提示词组。</p>}
+      {optimizationRequest?.openPersonal && <button type="button" className={styles.plain} onClick={() => {
+        onCloseOptimization?.(); optimizationRequest.openPersonal?.();
+      }}>优化个人描述</button>}
+    </>}</Modal>
+    <PromptGroupPicker key={user?.id || 'anonymous'} open={open} refs={refs} onApply={next => { change(next); summaries.refresh(); }} onClose={() => { setOpen(false); summaries.refresh(); }} onUploadFile={onUploadFile} /><GroupDetail item={editor ? null : detail} onClose={() => setDetail(null)} onLatest={!disabled ? () => {
     if (!detail?.latestVersionId) return;
     change(refs.map(ref => ref.groupId === detail.groupId ? { ...ref, versionId: detail.latestVersionId! } : ref)); setDetail(null);
   } : undefined} onEdit={() => {
-    if (!detail) return;
-    setEditorError('');
-    try { localStorage.setItem(editorScope(user?.id || 'anonymous'), JSON.stringify({ groupId: detail.groupId, versionId: detail.versionId, revision: detail.revision })); setEditor(detail); }
-    catch { setEditorError('浏览器无法保留编辑现场，尚未打开编辑。'); }
+    if (detail) openSelectedEditor(detail);
   }} />
     {editor && <GroupEditor key={`${user?.id}:${editor.groupId}`} open item={editor} useLabel="保存并用于本次" onUploadFile={onUploadFile}
+      initialOptimization={initialOptimization}
       optimizationContext={!disabled && refs.some(ref => ref.groupId === editor.groupId && ref.versionId === editor.versionId) ? optimizationContext : undefined}
       onClose={() => setEditor(null)} onSaved={(ref, use, deleted, applicationId) => {
         try { localStorage.removeItem(editorScope(user?.id || 'anonymous')); sessionStorage.removeItem(editorScope(user?.id || 'anonymous')); } catch { /* Original server receipt remains authoritative. */ }

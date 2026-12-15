@@ -32,7 +32,7 @@ import type { PromptMentionCandidate } from '@/components/PromptMentionPopover';
 import { ComposerStatusLine } from '@/components/ComposerStatusLine';
 import { ComposerActionBar, type ComposerProviderStatus, type ComposerSelectOption } from '@/components/ComposerActionBar';
 import { ErrorTranslator } from '@/components/ErrorTranslator';
-import { PromptGroupSelection } from '@/components/generate/PromptGroupPicker';
+import { PromptGroupSelection, type GroupOptimizationRequest } from '@/components/generate/PromptGroupPicker';
 import { parseVideoPromptGroupRefs, type VideoPromptGroupRef } from '@/lib/video/prompt-groups';
 import './generate/generate-redesign.css';
 import type { ReferenceAlbumSelection } from '@/components/ReferenceAlbumPicker';
@@ -690,6 +690,7 @@ export function GenerationComposer({
   const referenceArrival = useMaterialArrival(`${workspace.workspace?.id || ''}:${generationMode}`);
   const [prompt, setPromptValue] = useState('');
   const [optimizationApplication, setOptimizationApplication] = useState<PromptOptimizationApplication | null>(null);
+  const [groupOptimization, setGroupOptimization] = useState<(GroupOptimizationRequest & { scope: string }) | null>(null);
   const setPrompt = useCallback((value: React.SetStateAction<string>) => {
     setPromptValue(value);
     setOptimizationApplication(null);
@@ -2419,6 +2420,8 @@ export function GenerationComposer({
     referenceMode: generationMode, duration, ratio, resolution,
     assetKeys: workspace.assets.map(asset => asset.assetId),
   } : undefined;
+  const groupOptimizationScope = JSON.stringify([workspace.workspace?.owner_id, workspace.workspace?.id,
+    pricingProjectId, videoOptimizationContext?.groupKey]);
 
   return (
     <>
@@ -2907,6 +2910,10 @@ export function GenerationComposer({
               ownerId={workspace.workspace.owner_id}
               currentApplicationId={optimizationApplication?.id}
               context={{ ...videoOptimizationContext, prompt }}
+              groupActions={videoPromptGroups.length ? {
+                run: () => setGroupOptimization({ action: 'run', scope: groupOptimizationScope }),
+                choose: openPersonal => setGroupOptimization({ action: 'choose', openPersonal, scope: groupOptimizationScope }),
+              } : undefined}
               disabled={interactionLocked || isSubmitting}
               onApply={(text, application) => { handlePromptChange(text); setOptimizationApplication(application); }}
             />}
@@ -2923,6 +2930,8 @@ export function GenerationComposer({
 
         {promptGroupsEnabled && <PromptGroupSelection refs={videoPromptGroups} disabled={interactionLocked || isSubmitting}
           optimizationContext={videoOptimizationContext}
+          optimizationRequest={groupOptimization?.scope === groupOptimizationScope ? groupOptimization : undefined}
+          onCloseOptimization={() => setGroupOptimization(null)}
           onChange={(refs, applicationId) => {
             markReuseInputChanged();
             setVideoPromptGroups(refs);

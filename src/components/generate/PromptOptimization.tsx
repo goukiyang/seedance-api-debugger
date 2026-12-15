@@ -9,7 +9,11 @@ import { optimizationStrengths, sameVideoPromptContext, type OptimizationStrengt
   type PromptOptimizationApplication, type VideoPromptContext, type VideoSkillChoice } from '@/lib/ai-skills/prompt-optimization-contract';
 import { MAX_GENERATION_PROMPT_CHARS } from '@/lib/prompt/limits';
 
+export type PromptOptimizationAction = 'run' | 'choose';
+
 type Props = {
+  initialAction?: PromptOptimizationAction;
+  groupActions?: { run: () => void; choose: (openPersonal: () => void) => void };
   ownerId: string;
   currentApplicationId?: string;
   context: VideoPromptContext;
@@ -20,7 +24,7 @@ type Props = {
 const endpoint = '/api/prompt-optimizations';
 const historyStatus = { running: '执行中', succeeded: '已完成', failed: '未通过', unknown: '待核对', cancelled: '已取消' } as const;
 
-export function PromptOptimization({ ownerId, currentApplicationId, context, disabled, onApply }: Props) {
+export function PromptOptimization({ ownerId, currentApplicationId, context, disabled, onApply, initialAction, groupActions }: Props) {
   const latest = useRef(context);
   useLayoutEffect(() => { latest.current = context; }, [context]);
   const receiptScope = ['sd2:prompt-optimization:v1', ownerId, context.projectId, context.workspaceId, context.groupKey];
@@ -171,6 +175,17 @@ export function PromptOptimization({ ownerId, currentApplicationId, context, dis
     }
   }
 
+  useEffect(() => {
+    if (!initialAction) return;
+    const frame = requestAnimationFrame(() => {
+      if (initialAction === 'run' && !disabled && !needsInput) void start();
+      else showChoices();
+    });
+    return () => cancelAnimationFrame(frame);
+    // The group editor mounts this control after loading the selected group's draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialAction]);
+
   async function apply(action: 'apply' | 'undo') {
     if (!result || stale || applyingRef.current || submitting.current || disabled) return;
     const snapshot = latest.current;
@@ -201,10 +216,12 @@ export function PromptOptimization({ ownerId, currentApplicationId, context, dis
   return <>
     <span style={{ display: 'inline-flex', alignItems: 'center' }}>
       <button type="button" className="composer-prompt-tool-button"
-        disabled={disabled || needsInput || busy || applying} title={needsInput ? disableReason : manual?.name || '智能匹配'}
-        onClick={() => void start()}><Sparkles size={13} aria-hidden="true" />{busy ? '优化中' : '一键优化'}</button>
+        disabled={disabled || (!groupActions && needsInput) || busy || applying}
+        title={groupActions ? '优化当前提示词组' : needsInput ? disableReason : manual?.name || '智能匹配'}
+        onClick={() => groupActions ? groupActions.run() : void start()}><Sparkles size={13} aria-hidden="true" />{busy ? '优化中' : '一键优化'}</button>
       <button type="button" className="composer-prompt-tool-button" aria-label="选择优化技能"
-        aria-haspopup="dialog" disabled={disabled || applying} onClick={showChoices}><ChevronDown size={13} /></button>
+        aria-haspopup="dialog" disabled={disabled || applying}
+        onClick={() => groupActions ? groupActions.choose(showChoices) : showChoices()}><ChevronDown size={13} /></button>
     </span>
     {open && <div ref={backdropRef} className="composer-prompt-expanded-overlay" role="presentation"
       onClick={event => event.stopPropagation()}>

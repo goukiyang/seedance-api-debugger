@@ -1268,7 +1268,7 @@ export default {
   },
   "src/lib/ai-skills/prompt-optimization.ts": {
     "previous": null,
-    "current": "28d9d4f94ec36ea05c7e4c435c2e7b6f2bfc299223e9c73d8e6b612e6f16cdf5"
+    "current": "b9bfe338af42f19592f973f7a0459fcaea0e7d45b5629413f35603a636cb54d1"
   },
   "src/lib/ai-skills/registry.ts": {
     "previous": null,

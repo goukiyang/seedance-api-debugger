@@ -170,9 +170,11 @@ export function validatedVideoResult(content: string, context: Pick<VideoPromptC
   const allWarnings = [...warnings, ...parseLines(raw.warnings)];
   const issues: string[] = [];
   if (explicitDuration(optimizedPrompt).some(duration => duration !== context.duration)) issues.push('结果中的时长与页面参数冲突');
-  if (/固定镜头|固定机位/.test(context.prompt) && (!/固定镜头|固定机位/.test(optimizedPrompt)
+  const fixedCamera = /固定镜头|固定机位|(?:镜头|机位)(?:全程|始终)?固定/;
+  if (fixedCamera.test(context.prompt) && (!fixedCamera.test(optimizedPrompt)
     || /(?:切换镜头|切到|切至|切入|画面转为)/.test(optimizedPrompt))) issues.push('结果改变了固定镜头要求');
-  if (/纯黑背景|纯黑底/.test(context.prompt) && !/纯黑背景|纯黑底|纯黑色背景/.test(optimizedPrompt)) issues.push('结果没有保留纯黑背景');
+  const blackBackground = /纯黑(?:色)?(?:背景|底)|背景(?:为|是|保持)?纯黑/;
+  if (blackBackground.test(context.prompt) && !blackBackground.test(optimizedPrompt)) issues.push('结果没有保留纯黑背景');
   if (Array.from(context.prompt.matchAll(/@(?:图片|视频|音频|角色)\d+/g)).some(match => !optimizedPrompt.includes(match[0]))) issues.push('结果遗漏了素材引用');
   return { optimizedPrompt, changes, warnings: allWarnings, matchReason,
     validation: { status: issues.length ? 'blocked' : allWarnings.length ? 'warning' : 'pass', issues } };

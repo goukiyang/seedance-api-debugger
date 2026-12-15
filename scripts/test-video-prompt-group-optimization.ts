@@ -46,7 +46,14 @@ async function main() {
     const { privateCredentialVersion } = await import('../src/lib/security/private-prompt-send.server');
     const { saveVideoPromptGroup, readVideoPromptGroupDetail } = await import('../src/lib/video/prompt-groups.server');
     const { startPromptOptimization, changePromptOptimization, getPromptOptimization, listPromptOptimizationHistory,
-      linkPromptOptimization } = await import('../src/lib/ai-skills/prompt-optimization');
+      linkPromptOptimization, validatedVideoResult } = await import('../src/lib/ai-skills/prompt-optimization');
+
+    const constraintExample = { prompt: '4秒，固定镜头。蓝色验收纸船斜过水面。纯黑背景。', duration: 4 };
+    const cameraResult = (optimizedPrompt: string) => JSON.stringify({ optimizedPrompt, changes: [], warnings: [] });
+    assert.equal(validatedVideoResult(cameraResult('一艘蓝色验收纸船沿画面斜向滑过水面。全片4秒，镜头固定，背景为纯黑色。'),
+      constraintExample, [], '隔离验收').validation.status, 'pass');
+    assert.deepEqual(validatedVideoResult(cameraResult('纸船划过水面。镜头固定，随后切到近景。背景为纯蓝。'),
+      constraintExample, [], '隔离验收').validation.issues, ['结果改变了固定镜头要求', '结果没有保留纯黑背景']);
 
     const policy: PrivatePromptPolicy = {
       schema: 'private-prompt-policy.v1', revision: 'fixture', state: 'compatible-read', minimumReader: 1,
