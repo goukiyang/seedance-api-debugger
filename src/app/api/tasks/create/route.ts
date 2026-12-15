@@ -13,6 +13,7 @@ import { assertVideoCreationReady } from '@/lib/creation/context';
 import { assertLegacyCreationSourceLocks } from '@/lib/creation/lineage';
 import { acceptVideoCreationIntent } from '@/lib/creation/intents';
 import { enqueueVideoFeishuNotification } from '@/lib/video/feishu-notification';
+import { linkPromptOptimization } from '@/lib/ai-skills/prompt-optimization';
 import { VideoFeishuError } from '@/lib/video/feishu-contract';
 import { assertVideoPromptGroupSurface, hasVideoPromptGroups, VideoPromptGroupError } from '@/lib/video/prompt-groups';
 import { resolveVideoPromptGroups } from '@/lib/video/prompt-groups.server';
@@ -2485,6 +2486,7 @@ export async function POST(request: NextRequest) {
           templateId: template.templateId, templateVersion: template.versionId || template.sourceRevision || null,
         });
       }
+      await linkPromptOptimization(tx, user, project.id, workspaceId, task.id, body.prompt_optimization_application_id, body.prompt);
       await enqueueVideoFeishuNotification(tx, user.id, task, creationBody.video_feishu);
       await acceptVideoCreationIntent(tx, user, creationBody, { taskId: task.id, cost: estimatedCost,
         pricingRevision: priceQuote.revision,

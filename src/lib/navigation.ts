@@ -133,7 +133,7 @@ export const userNavGroups: NavGroup[] = [
   {
     title: '工具',
     items: [
-      { label: 'AI Skill', href: '/tools/ai-skills', prefixMatch: true, aiSkillsOnly: true },
+      { label: 'AI 技能中心', href: '/tools/ai-skills', prefixMatch: true, aiSkillsOnly: true },
       { label: 'UI 界面设计', href: '/tools/ui-design', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
       { label: '人物生成', href: '/tools/avatar-studio', prefixMatch: true, imageStudioOnly: true },
       { label: '角色参考图', href: '/tools/character-lab', prefixMatch: true, imageStudioOnly: true },

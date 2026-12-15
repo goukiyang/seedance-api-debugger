@@ -8,7 +8,8 @@ import { resultLabels, skillError, skillModelLabel, skillRequest, SkillRequestEr
   type ModelList, type NavigateSkill, type SkillCard, type SkillResult } from './client';
 import style from './skills.module.css';
 
-type Target = { name: string; description: string; fields: SkillTextField[]; versionId?: string; draftRevision?: number };
+type Target = { name: string; description: string; fields: SkillTextField[]; versionId?: string; draftRevision?: number;
+  canCopy?: boolean; canView?: boolean; canEdit?: boolean; videoTrial?: boolean };
 type Pending = { key: string; digest: string };
 const highReasoningChoice = `${skillHighReasoningModel}#high`;
 
@@ -74,11 +75,14 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
   const [modelBusy, setModelBusy] = useState(true);
   const [modelError, setModelError] = useState('');
   const [input, setInput] = useState<Record<string, string>>({});
+  const [testContext, setTestContext] = useState({ model: 'seedance', duration: 4, referenceMode: 'all_in_one_reference',
+    ratio: '16:9', resolution: '720p' });
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
   const [run, setRun] = useState<SkillResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [instruction, setInstruction] = useState('');
   const active = useRef(false);
   const restoredRead = useRef<AbortController | null>(null);
   const storageKey = `ai-skill-run:${accountId}:${id}:${trial ? 'draft' : 'published'}`;
@@ -95,6 +99,7 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
     const load = trial
       ? skillRequest<ManagedSkill>(`${endpoint}?view=owned`, { signal }).then(item => ({
           name: item.name, description: item.description, fields: item.definition.fields, draftRevision: item.revision,
+          videoTrial: Boolean(item.definition.video),
         }))
       : skillRequest<SkillCard>(`${endpoint}?${lookup}`, { signal });
     load.then(item => { if (!signal.aborted) setTarget(item); })
@@ -166,6 +171,7 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
       const answer = await skillRequest<{ run: SkillResult }>('/api/skill-runs', { method: 'POST', body: {
         skillId: id, versionId: target.versionId, draftRevision: target.draftRevision,
         model: modelId, reasoningEffort, input, requestKey: fresh.key,
+        ...(target.videoTrial ? { testContext } : {}),
       } });
       setRun(answer.run);
     } catch (error) {
@@ -188,12 +194,45 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
       {target?.description && <p>{target.description}</p>}
       {trial && <p>试跑已保存的草稿。</p>}
     </div></div>
+    {!trial && target && <div className={style.actions}>
+      {target.canEdit && <button type="button" className={style.btn} onClick={() => void navigate('edit', id)}>编辑草稿</button>}
+      {target.canView && target.versionId && <button type="button" className={style.btn} onClick={async () => {
+        try {
+          const current = await skillRequest<{ definition: { instruction: string } }>(`${endpoint}?versionId=${target.versionId}`);
+          setInstruction(current.definition.instruction);
+        } catch (error) { setNotice(skillError(error)); }
+      }}>查看发布指令</button>}
+      {target.canCopy && <button type="button" className={style.btn} disabled={busy} onClick={async () => {
+        if (active.current) return;
+        active.current = true; setBusy(true);
+        try {
+          const created = await skillRequest<{ id: string }>(endpoint, { method: 'PATCH', body: { action: 'duplicate' } });
+          setBusy(false);
+          await navigate('edit', created.id, true);
+        } catch (error) { setNotice(skillError(error)); }
+        finally { active.current = false; setBusy(false); }
+      }}>复制为我的草稿</button>}
+    </div>}
+    {instruction && <pre className={style.output}>{instruction}</pre>}
     {loadError && <p role="status" className={style.warning}>{loadError}</p>}
     {!target && !loadError && <p role="status" className={style.notification}>正在读取技能…</p>}
     {target && <div className={style.execution}>
       <form className={style.panel} onSubmit={execute}>
         <h3>执行输入</h3>
         <fieldset className={style.frame} disabled={busy}>
+          {target.videoTrial && <fieldset className={style.frame}>
+            <legend>目标视频参数</legend>
+            <label className={style.field}><span>生成模型 ID</span><input value={testContext.model} required
+              onChange={event => setTestContext({ ...testContext, model: event.target.value })} /></label>
+            <label className={style.field}><span>时长（秒）</span><input type="number" min={1} max={3600} value={testContext.duration} required
+              onChange={event => setTestContext({ ...testContext, duration: Number(event.target.value) })} /></label>
+            <label className={style.field}><span>参考模式 ID</span><input value={testContext.referenceMode} required
+              onChange={event => setTestContext({ ...testContext, referenceMode: event.target.value })} /></label>
+            <label className={style.field}><span>比例</span><input value={testContext.ratio} required
+              onChange={event => setTestContext({ ...testContext, ratio: event.target.value })} /></label>
+            <label className={style.field}><span>分辨率</span><input value={testContext.resolution} required
+              onChange={event => setTestContext({ ...testContext, resolution: event.target.value })} /></label>
+          </fieldset>}
           {target.fields.map(field => <label key={field.key} className={style.field}>
             <span>{field.label} {!field.required && <small>选填</small>}</span>
             <textarea rows={4} maxLength={8000} required={field.required} value={input[field.key] || ''}

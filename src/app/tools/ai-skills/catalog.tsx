@@ -51,14 +51,20 @@ function useCursorList<T>(url: string) {
   return { ...page, loading, error, more, reload: () => setAttempt(value => value + 1) };
 }
 
-const libraryFilters = [{ id: '', label: '全部可用' }, { id: 'own', label: '我发布的' }, { id: 'shared', label: '共享给我' }];
-const manageFilters = [{ id: '', label: '全部技能' }, ...Object.entries(skillStateLabels).map(([id, label]) => ({ id, label }))];
+const libraryFilters = [{ id: '', label: '全部可用' }, { id: 'own', label: '我发布的' }, { id: 'shared', label: '共享给我' },
+  { id: 'favorites', label: '我的收藏' }, { id: 'organization', label: '项目／企业技能' }];
+const manageFilters = [{ id: '', label: '全部技能' },
+  ...Object.entries(skillStateLabels).map(([id, label]) => ({ id, label: id === 'deleted' ? '回收站' : label }))];
 
 export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; accountId: string; navigate: NavigateSkill }) {
   const [filter, setFilter] = useState('');
   const [ready, setReady] = useState(false);
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [fileText, setFileText] = useState('');
+  const [preview, setPreview] = useState<{ name: string; description: string } | null>(null);
+  const [notice, setNotice] = useState('');
   const filters = owned ? manageFilters : libraryFilters;
   const storageKey = `ai-skill-filter:${accountId}:${owned ? 'mine' : 'library'}`;
   useEffect(() => {
@@ -76,6 +82,14 @@ export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; a
   if (filter) params.set(owned ? 'status' : 'source', filter);
   if (search) params.set('q', search);
   const entries = useCursorList<SkillCard | ManagedCard>(ready ? `/api/skills?${params}` : '');
+  async function importFile() {
+    setImporting(true); setNotice('');
+    try {
+      const created = await skillRequest<ManagedCard>('/api/skills', { method: 'POST', body: { action: 'import', file: fileText } });
+      await navigate('edit', created.id);
+    } catch (error) { setNotice(skillError(error)); }
+    finally { setImporting(false); }
+  }
   return <section>
     <div className={style.contentHead}>
       <div>
@@ -84,6 +98,27 @@ export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; a
       </div>
       <button type="button" className={style.primary} onClick={() => void navigate('edit')}><Plus size={17} />新建技能</button>
     </div>
+    {owned && <details className={style.panel}>
+      <summary>导入 SKILL.md 或平台 JSON</summary>
+      <input aria-label="选择 Skill 配置" type="file" accept=".md,.json" disabled={importing} onChange={async event => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        setPreview(null); setFileText(''); setNotice('');
+        if (file.size > 80_000) { setNotice('配置文件不能超过 80 KB'); return; }
+        setImporting(true);
+        try {
+          const fileContents = await file.text();
+          setPreview(await skillRequest('/api/skills', { method: 'POST', body: { action: 'preview-import', file: fileContents } }));
+          setFileText(fileContents);
+        } catch (error) { setNotice(skillError(error)); }
+        finally { setImporting(false); }
+      }} />
+      {preview && <div className={style.actions}>
+        <div><strong>{preview.name}</strong><p>{preview.description}</p></div>
+        <button type="button" className={style.btn} disabled={importing} onClick={() => void importFile()}>确认导入为草稿</button>
+      </div>}
+    </details>}
+    {notice && <p className={style.warning} role="status">{notice}</p>}
     <div className={style.catalog}>
       <aside className={style.filters} aria-label="技能筛选">
         <h3>{owned ? '状态' : '可用范围'}</h3>
@@ -96,7 +131,7 @@ export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; a
       <div className={style.stack}>
         <div className={style.toolbar}>
           <label className={style.search}><Search size={18} aria-hidden="true" />
-            <input type="search" aria-label="搜索技能" placeholder="搜索名称或简介" value={input} maxLength={80}
+            <input type="search" aria-label="搜索技能" placeholder="搜索名称、分类或作者" value={input} maxLength={80}
               onChange={event => setInput(event.target.value)} />
           </label>
         </div>
@@ -116,11 +151,18 @@ export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; a
           {entries.items.map(item => <article key={item.id} className={style.card}>
             <div className={style.cardHeader}><FileText size={17} aria-hidden="true" /><h3>{item.name}</h3></div>
             {item.description && <p className={style.muted}>{item.description}</p>}
+            {!('status' in item) && <p className={style.meta}>{[item.author, item.category, `v${item.version}`].filter(Boolean).join(' · ')}</p>}
             <div className={style.actions}>
               {'status' in item
                 ? <><span className={style.pill}>{skillStateLabels[item.status]}</span><button type="button" className={style.btn}
                     onClick={() => void navigate('edit', item.id)}>{item.status === 'deleted' ? '查看与恢复' : '管理技能'}</button></>
                 : <><span className={style.pill}>{item.source === 'shared' ? '共享给我' : '我发布的'}</span>
+                    <button type="button" className={style.btn} aria-pressed={item.favorite} onClick={async () => {
+                      try {
+                        await skillRequest(`/api/skills/${item.id}`, { method: 'PATCH', body: { action: 'favorite', favorite: !item.favorite } });
+                        entries.reload();
+                      } catch (error) { setNotice(skillError(error)); }
+                    }}>{item.favorite ? '取消收藏' : '收藏'}</button>
                     <button type="button" className={style.btn} onClick={() => void navigate('run', item.id)}>
                       进入执行 <ArrowRight size={15} aria-hidden="true" />
                     </button></>}

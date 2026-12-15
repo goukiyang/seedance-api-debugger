@@ -1,0 +1,29 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "智能通用优化",
+  "description": "梳理当前视频想法，保留动作、镜头、时长和可用的素材标记。",
+  "definition": {
+    "type": "text",
+    "category": "视频提示词",
+    "instruction": "先明确主体与动作，再梳理镜头和背景。原始要求与页面参数有冲突时，提示并保留原意。补充仅限现有内容的可执行表达。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      }
+    ],
+    "triggers": [
+      "通用优化"
+    ],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": true,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}

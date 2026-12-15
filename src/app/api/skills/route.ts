@@ -1,6 +1,6 @@
 import { aiSkillBody, aiSkillResponse } from '@/lib/ai-skills/http';
 import { createAiSkill, listAiSkills } from '@/lib/ai-skills/registry';
-import { skillText } from '@/lib/ai-skills/definition';
+import { parsePortableSkill, skillText } from '@/lib/ai-skills/definition';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,5 +17,10 @@ export function GET(request: Request) {
 }
 
 export function POST(request: Request) {
-  return aiSkillResponse(async user => createAiSkill(user, await aiSkillBody(request)), 201);
+  return aiSkillResponse(async user => {
+    const body = await aiSkillBody(request);
+    if (body.action === 'preview-import') return parsePortableSkill(body.file);
+    if (body.action === 'import') return createAiSkill(user, parsePortableSkill(body.file));
+    return createAiSkill(user, body);
+  }, 201);
 }

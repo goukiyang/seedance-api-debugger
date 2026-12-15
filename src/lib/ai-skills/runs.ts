@@ -8,9 +8,10 @@ import {
 import { assertSupplementaryModelEnabled } from '@/lib/pricing/model-access.server';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { isStoredPrivatePrompt, privateOrigin } from '@/lib/security/private-prompts.server';
-import { skillInput, skillRevision, skillText, validateSkillInputs } from './definition';
+import { skillInput, skillObject, skillRevision, skillText, validateSkillInputs } from './definition';
 import { skillHighReasoningModel } from './model-options';
-import { assertOrdinarySkill, isActiveSkillAccount, resolveAiSkill, skillAccountSelect } from './registry';
+import { assertOrdinarySkill, availableAiSkills, isActiveSkillAccount, resolveAiSkill, skillAccountSelect } from './registry';
+import { validatedVideoResult, videoOptimizationMessages } from './prompt-optimization';
 
 const timeoutMs = 45000;
 const staleMs = timeoutMs + 15000;
@@ -30,11 +31,22 @@ function normalizeRun(body: Record<string, unknown>) {
   const reasoningEffort: 'high' | null = requestedEffort;
   const input = skillInput(body.input);
   if (Object.values(input).some(isStoredPrivatePrompt)) throw new AuthError('当前入口不接受受保护的提示词内容', 400);
+  let testContext: Parameters<typeof videoOptimizationMessages>[1] | null = null;
+  if (body.testContext !== undefined) {
+    const context = skillObject(body.testContext);
+    if (draftRevision === null || typeof context.duration !== 'number' || !Number.isFinite(context.duration)
+      || context.duration < 1 || context.duration > 3600) throw new AuthError('草稿试跑的目标时长无效', 400);
+    testContext = { prompt: skillText(input.text || input.prompt || Object.values(input)[0], '测试提示词', 8000),
+      model: skillText(context.model, '目标视频模型', 100), duration: context.duration,
+      referenceMode: skillText(context.referenceMode, '参考模式', 80),
+      ratio: skillText(context.ratio, '比例', 20), resolution: skillText(context.resolution, '分辨率', 20) };
+  }
   // Keep the same digest for runs created before reasoning effort was introduced.
   const digest = createHash('sha256').update(JSON.stringify({
     skillId, draftRevision, versionId, model, input, ...(reasoningEffort ? { reasoningEffort } : {}),
+    ...(testContext ? { testContext } : {}),
   })).digest('hex');
-  return { requestKey, skillId, draftRevision, versionId, model, reasoningEffort, input, digest };
+  return { requestKey, skillId, draftRevision, versionId, model, reasoningEffort, input, testContext, digest };
 }
 
 function numericUsage(raw: unknown) {
@@ -57,10 +69,10 @@ function runView(row: AiSkillRun) {
   };
 }
 
-function visibleRun(userId: string): Prisma.AiSkillRunWhereInput {
-  return { user_id: userId, skill: { OR: [
-    { owner_id: userId },
-    { status: 'published', grants: { some: { user_id: userId } } },
+async function visibleRun(user: SessionUser): Promise<Prisma.AiSkillRunWhereInput> {
+  return { user_id: user.id, skill: { OR: [
+    { owner_id: user.id },
+    await availableAiSkills(user),
   ] } };
 }
 
@@ -71,7 +83,7 @@ async function settleStaleRun(run: AiSkillRun) {
 }
 
 export async function readAiSkillRun(user: SessionUser, target: { id: string } | { request_key: string }) {
-  const run = await prisma.aiSkillRun.findFirst({ where: { ...target, ...visibleRun(user.id) },
+  const run = await prisma.aiSkillRun.findFirst({ where: { ...target, ...await visibleRun(user) },
     include: { skill: { select: { owner_id: true } } } });
   if (!run) throw new AuthError('运行记录不存在或无权访问', 404);
   assertOrdinarySkill(run.skill.owner_id, run.skill_id);
@@ -80,7 +92,7 @@ export async function readAiSkillRun(user: SessionUser, target: { id: string } |
 
 export async function listAiSkillRuns(user: SessionUser, after: string | null) {
   const rows = await prisma.aiSkillRun.findMany({
-    where: { ...visibleRun(user.id), ...(after ? { id: { lt: after } } : {}) },
+    where: { ...await visibleRun(user), ...(after ? { id: { lt: after } } : {}) },
     orderBy: { id: 'desc' },
     take: 31,
     select: { id: true, skill_id: true, model: true, reasoning_effort: true, version_id: true, draft_revision: true,
@@ -102,6 +114,12 @@ function checkRunDefinition(
 ) {
   if (resolved.versionId !== request.versionId) throw new AuthError('发布版本已更新，请重新读取 Skill', 409);
   validateSkillInputs(resolved.definition, request.input);
+  const scope = resolved.definition.video;
+  if (request.testContext && (scope === null || scope?.models.length && !scope.models.includes(request.testContext.model)
+    || scope?.referenceModes.length && !scope.referenceModes.includes(request.testContext.referenceMode))) {
+    throw new AuthError('草稿不适配此目标模型或参考模式', 409);
+  }
+  if (request.draftRevision !== null && scope && !request.testContext) throw new AuthError('视频 Skill 需要用视频上下文试跑', 400);
 }
 
 export async function runAiSkill(user: SessionUser, body: Record<string, unknown>) {
@@ -139,7 +157,8 @@ export async function runAiSkill(user: SessionUser, body: Record<string, unknown
     await assertSupplementaryModelEnabled('text', request.model, tx);
     const run = await tx.aiSkillRun.create({ data: { skill_id: request.skillId, user_id: user.id,
       version_id: resolved.versionId, draft_revision: request.draftRevision, request_key: request.requestKey,
-      request_digest: request.digest, model: request.model, reasoning_effort: request.reasoningEffort }, select: { id: true } });
+      request_digest: request.digest, model: request.model, reasoning_effort: request.reasoningEffort,
+      test_fingerprint: resolved.testFingerprint }, select: { id: true } });
     return { id: run.id, definition: resolved.definition };
   }));
   if (!reserved.definition) return { reused: true, run: await readAiSkillRun(user, { id: reserved.id }) };
@@ -149,19 +168,25 @@ export async function runAiSkill(user: SessionUser, body: Record<string, unknown
     const result = await createMuskChatCompletion({
       settings, model: request.model, reasoningEffort: request.reasoningEffort ?? undefined,
       skillRun: true, jsonMode: false, timeoutMs,
-      messages: [
+      messages: request.testContext ? videoOptimizationMessages(reserved.definition.instruction, request.testContext, [], 'standard') : [
         { role: 'system', content: reserved.definition.instruction },
         { role: 'user', content: JSON.stringify(request.input) },
       ],
     });
-    const output = result.content.trim();
-    const usable = output.length <= 24000;
+    let output = result.content.trim();
+    let usable = output.length <= 24000;
+    if (request.testContext) {
+      const validated = validatedVideoResult(output, request.testContext, [], '草稿试跑');
+      usable = validated.validation.status !== 'blocked';
+      output = [validated.optimizedPrompt, ...validated.changes, ...validated.warnings].join('\n');
+    }
     outcome = { status: usable ? 'succeeded' : 'invalid_output', output: usable ? output : null,
       reported_model: result.model && /^[A-Za-z0-9_.:/-]{1,100}$/.test(result.model) ? result.model : null,
       usage_json: numericUsage(result.usage), provider_request: result.diagnostics.upstreamRequestId };
   } catch (error) {
     // Even a gateway timeout can occur after the upstream service received the request.
-    outcome = { status: 'unknown', provider_request: error instanceof MuskApiError ? error.diagnostics?.upstreamRequestId : null };
+    outcome = { status: error instanceof AuthError ? 'invalid_output' : 'unknown',
+      provider_request: error instanceof MuskApiError ? error.diagnostics?.upstreamRequestId : null };
   }
   await retrySqliteBusy(() => prisma.aiSkillRun.update({
     where: { id: reserved.id }, data: { ...outcome, finished_at: new Date() },

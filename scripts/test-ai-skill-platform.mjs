@@ -23,8 +23,10 @@ const env = { PATH: process.env.PATH, HOME: isolate, NODE_ENV: 'development', NE
 const db = new PrismaClient({ datasourceUrl: dbUrl });
 const migration = 'prisma/migrations/20261214090000_ai_skill_platform/migration.sql';
 const reasoningMigration = 'prisma/migrations/20261214100000_ai_skill_reasoning/migration.sql';
+const videoOptimizationMigration = 'prisma/migrations/20261215100000_ai_skill_v1/migration.sql';
 const model = 'gpt-skill-local-fixture';
 const reasoningModel = 'gpt-6.2-sol';
+const testContext = { model: 'seedance', duration: 4, referenceMode: 'all_in_one_reference', ratio: '16:9', resolution: '720p' };
 const mark = 'SYNTHETIC_PROVIDER_ERROR_BODY_6f1d';
 const calls = [];
 let app;
@@ -69,6 +71,18 @@ const upstream = http.createServer(async (req, res) => {
     res.writeHead(504).end(JSON.stringify({ error: { message: mark } }));
     return;
   }
+  if (typeof input.original === 'string') {
+    if (input.original === '运输超时样本') {
+      res.writeHead(504).end(JSON.stringify({ error: { message: mark } }));
+      return;
+    }
+    const optimizedPrompt = input.original === '超长输出样本' ? '长'.repeat(20001) : input.original + '，保持动作清晰。';
+    const content = input.original === '无效输出格式样本' ? 'not JSON'
+      : JSON.stringify({ optimizedPrompt, changes: ['梳理动作节奏'], warnings: [] });
+    res.end(JSON.stringify({ model: payload.model, choices: [{ message: { content } }],
+      usage: { prompt_tokens: 9, completion_tokens: 8, total_tokens: 17 } }));
+    return;
+  }
   res.end(JSON.stringify({ model: payload.model, choices: [{ message: { content: `Fixture output for ${input.text}` } }],
     usage: { prompt_tokens: 5, completion_tokens: 4, total_tokens: 9 } }));
 });
@@ -76,17 +90,19 @@ const upstream = http.createServer(async (req, res) => {
 try {
   prisma('db', 'push', '--schema', baselineSchema, '--skip-generate');
   for (const [username, role, accountType, feishu] of [
-    ['author', 'admin', 'internal', null], ['colleague', 'user', 'internal', 'coll'],
+    ['author', 'admin', 'internal', 'author-feishu'], ['colleague', 'user', 'internal', 'coll'],
     ['outsider', 'user', 'internal', 'out'], ['external', 'admin', 'external', null],
+    ['foreignadmin', 'admin', 'internal', 'outside-feishu'],
   ]) {
     await db.user.create({ data: { id: username, username, email: `${username}@example.invalid`, name: username,
       role, account_type: accountType, password_hash: hashPassword('local-test-password'),
-      feishu_user_id: feishu, feishu_tenant_key: feishu ? 'test-tenant' : null } });
+      feishu_user_id: feishu, feishu_tenant_key: username === 'foreignadmin' ? 'outside-tenant' : feishu ? 'test-tenant' : null } });
   }
   const existingRow = { key: 'old_fixture', value_json: '{"untouched":true}' };
   await db.platformSetting.create({ data: existingRow });
   prisma('db', 'execute', '--url', dbUrl, '--file', migration);
   prisma('db', 'execute', '--url', dbUrl, '--file', reasoningMigration);
+  prisma('db', 'execute', '--url', dbUrl, '--file', videoOptimizationMigration);
   prisma('migrate', 'diff', '--from-url', dbUrl, '--to-schema-datamodel', 'prisma/schema.prisma', '--exit-code');
   assert.equal((await db.platformSetting.findUniqueOrThrow({ where: { key: existingRow.key } })).value_json, existingRow.value_json);
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'), []);
@@ -126,6 +142,7 @@ try {
   const colleague = await session('colleague');
   const outsider = await session('outsider');
   const external = await session('external');
+  const foreignAdmin = await session('foreignadmin');
   async function api(cookie, url, status, body, method = 'POST', origin = address) {
     const response = await fetch(address + url, { method: body === undefined ? 'GET' : method,
       headers: { Cookie: cookie, Origin: origin, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
@@ -140,6 +157,7 @@ try {
   const payload = { name: 'Prompt helper', description: 'Input to prompt', definition: {
     type: 'text', instruction: 'Use the text to make a prompt.',
     fields: [{ key: 'text', label: 'Source', required: true }], triggers: ['prompt'],
+    video: { models: [], referenceModes: [], priority: 0, fallback: true },
   } };
   await api(external, '/api/skills', 403);
   await api(author, '/api/skills', 403, payload, 'POST', 'https://other.example.invalid');
@@ -151,7 +169,7 @@ try {
   };
   await api(colleague, url, 404);
   const draftRun = await api(author, '/api/skill-runs', 200, {
-    skillId: skill.id, requestKey: randomUUID(), draftRevision: skill.revision, input: { text: 'draft' }, model,
+    skillId: skill.id, requestKey: randomUUID(), draftRevision: skill.revision, input: { text: 'draft' }, model, testContext,
   });
   assert.equal(draftRun.run.status, 'succeeded');
   assert.equal(draftRun.run.draftRevision, skill.revision);
@@ -235,10 +253,83 @@ try {
   assert.equal((await api(colleague, '/api/skill-runs', 200)).items.find(item => item.id === highRun.id).reasoningEffort, 'high');
   assert.equal(calls.length, 4, 'The selected reasoning effort must not be dropped or submitted twice');
 
+  await api(author, url, 409, { action: 'publish', revision: skill.revision }, 'PATCH');
+  await api(author, '/api/skill-runs', 200, { skillId: skill.id, requestKey: randomUUID(), draftRevision: skill.revision,
+    input: { text: 'test changed draft' }, model, testContext });
   await change('publish');
   assert.notEqual(skill.publishedVersionId, firstVersion);
+  const secondVersion = skill.publishedVersionId;
+  await change('rollback', { versionId: firstVersion });
+  assert.equal((await api(colleague, url, 200)).versionId, firstVersion);
+  await change('rollback', { versionId: secondVersion });
   assert.equal((await api(colleague, `/api/skill-runs/${runId}`, 200)).versionId, firstVersion);
   await api(colleague, '/api/skill-runs', 409, { ...submit, requestKey: randomUUID() });
+  await api(colleague, `${url}?view=export`, 404);
+  await api(colleague, url, 404, { action: 'duplicate' }, 'PATCH');
+  assert.equal((await api(author, `${url}?view=export`, 200)).schema, 'sd2-ai-skill/v1');
+  await api(colleague, url, 200, { action: 'favorite', favorite: true }, 'PATCH');
+  assert.equal((await api(colleague, '/api/skills?source=favorites', 200)).items[0].favorite, true);
+  const importFile = '---\nname: Imported instruction\ndescription: Test only\n---\nKeep the original prompt.\n\n```bash\ntouch /tmp/sd2-must-not-execute\n```';
+  assert.equal((await api(author, '/api/skills', 201, { action: 'preview-import', file: importFile })).name, 'Imported instruction');
+  const imported = await api(author, '/api/skills', 201, { action: 'import', file: importFile });
+  assert.equal(imported.status, 'draft');
+  assert.equal(existsSync('/tmp/sd2-must-not-execute'), false);
+
+  const project = await db.project.create({ data: { name: 'Skill QA', owner_user_id: 'author', created_by: 'author', type: 'personal' } });
+  const workspace = await db.workspace.create({ data: { owner_id: 'author' } });
+  const promptContext = { projectId: project.id, workspaceId: workspace.id, groupKey: '[]', model: 'seedance',
+    referenceMode: 'all_in_one_reference', duration: 4, ratio: '16:9', resolution: '720p', assetKeys: [],
+    prompt: '小悠跳起来击打网球，球飞向镜头，4秒，固定镜头，纯黑背景' };
+  const firstOptimization = { context: promptContext, requestKey: randomUUID(), versionId: secondVersion, strength: 'standard' };
+  const choicesQuery = new URLSearchParams({ projectId: project.id, model: promptContext.model, referenceMode: promptContext.referenceMode });
+  await api(outsider, '/api/prompt-optimizations', 403, firstOptimization);
+  await api(foreignAdmin, '/api/prompt-optimizations?' + choicesQuery, 403);
+  await api(foreignAdmin, '/api/prompt-optimizations', 403, firstOptimization);
+  await api(author, '/api/prompt-optimizations', 400, { ...firstOptimization, context: { ...promptContext, prompt: '' } });
+  await api(author, '/api/prompt-optimizations', 400, { ...firstOptimization,
+    context: { ...promptContext, prompt: '', assetKeys: ['unreadable-asset'] } });
+  await api(author, '/api/prompt-optimizations', 409, { ...firstOptimization, context: { ...promptContext, duration: 5 } });
+  const beforeVideo = await db.videoTask.count();
+  const optimization = await api(author, '/api/prompt-optimizations', 200, firstOptimization);
+  assert.equal(optimization.status, 'succeeded');
+  assert.equal(optimization.skill.versionId, secondVersion);
+  assert.equal(optimization.result.validation.status, 'pass');
+  assert.match(optimization.result.optimizedPrompt, /小悠.*固定镜头.*纯黑背景/);
+  const originalOptimizationCalls = calls.length;
+  assert.equal((await api(author, '/api/prompt-optimizations', 200, firstOptimization)).id, optimization.id);
+  assert.equal(calls.length, originalOptimizationCalls);
+  const choices = await api(author, '/api/prompt-optimizations?' + choicesQuery, 200);
+  assert(choices.find(choice => choice.versionId === secondVersion)?.lastUsedAt);
+  const automatic = await api(author, '/api/prompt-optimizations', 200, { context: { ...promptContext,
+    assetKeys: ['unreadable-asset'] }, requestKey: randomUUID() });
+  assert.equal(automatic.skill.versionId, secondVersion);
+  assert.match(automatic.result.matchReason, /通用技能/);
+  assert.match(automatic.result.warnings.join(' '), /未通过读取核对/);
+  assert.deepEqual(JSON.parse(calls.at(-1).messages[1].content).referenceTypes, []);
+  assert.doesNotMatch(calls.at(-1).messages[1].content, /unreadable-asset|fixture-token/);
+  for (const [prompt, status, message] of [
+    ['无效输出格式样本', 'failed', /格式/], ['超长输出样本', 'failed', /字数上限/],
+    ['运输超时样本', 'unknown', /核对原请求/],
+  ]) {
+    const request = { ...firstOptimization, requestKey: randomUUID(), context: { ...promptContext, prompt } };
+    const run = await api(author, '/api/prompt-optimizations', 200, request);
+    assert.equal(run.status, status);
+    assert.match(run.error, message);
+    const count = calls.length;
+    assert.equal((await api(author, '/api/prompt-optimizations', 200, request)).id, run.id);
+    assert.equal(calls.length, count);
+  }
+  const optimizationUrl = `/api/prompt-optimizations/${optimization.id}`;
+  const apply = { action: 'apply', context: promptContext, prompt: optimization.result.optimizedPrompt };
+  await api(author, optimizationUrl, 409, { ...apply, context: { ...promptContext, groupKey: 'different' } }, 'PATCH');
+  const applied = await api(author, optimizationUrl, 200, apply, 'PATCH');
+  assert(applied.applicationId);
+  await api(author, optimizationUrl, 409, { action: 'undo', context: { ...promptContext, prompt: 'later edit' } }, 'PATCH');
+  assert.equal((await api(author, optimizationUrl, 200, {
+    action: 'undo', context: { ...promptContext, prompt: applied.prompt },
+  }, 'PATCH')).prompt, promptContext.prompt);
+  assert.equal(await db.videoTask.count(), beforeVideo);
+
   await change('revoke', { recipient: 'colleague' });
   await api(colleague, `/api/skill-runs/${runId}`, 404);
   await change('share', { recipient: 'colleague' });
@@ -252,11 +343,13 @@ try {
   await change('publish');
   await api(colleague, url, 404);
   let second = await api(author, '/api/skills', 201, { ...payload, name: 'Second tool' });
+  await api(author, '/api/skill-runs', 200, { skillId: second.id, requestKey: randomUUID(), draftRevision: second.revision,
+    input: { text: 'second skill draft' }, model, testContext });
   second = await api(author, `/api/skills/${second.id}`, 200, { action: 'publish', revision: second.revision }, 'PATCH');
   assert(second.publishedVersionId);
   assert.equal((await api(author, '/api/skills/match', 200, { intent: 'prompt', input: { text: 'test' } })).status, 'ambiguous');
   assert.equal(await db.aiSkillVersion.count({ where: { skill_id: skill.id } }), 3);
-  assert.equal(await db.aiSkillRun.count(), 4);
+  assert.equal(await db.aiSkillRun.count(), 6);
   assert.equal(await db.aiSkillGrant.count({ where: { skill_id: skill.id } }), 0);
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'), []);
   console.log('Skill HTTP and SQLite checks passed (loopback model protocol, no real provider or production writes)');

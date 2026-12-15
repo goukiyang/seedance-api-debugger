@@ -5,12 +5,14 @@ export type SkillView = 'library' | 'mine' | 'runs' | 'run' | 'trial' | 'receipt
 export type NavigateSkill = (view: SkillView, id?: string, replace?: boolean) => void | Promise<void>;
 export type SkillStatus = 'draft' | 'published' | 'disabled' | 'deleted';
 export type SkillCard = { id: string; name: string; description: string; versionId: string;
-  version: number; fields: SkillTextField[]; source?: 'own' | 'shared' };
+  version: number; fields: SkillTextField[]; source?: 'own' | 'shared'; author?: string; category?: string;
+  favorite?: boolean; canCopy?: boolean; canView?: boolean; canEdit?: boolean };
 export type ManagedCard = { id: string; name: string; description: string; status: SkillStatus;
   revision: number; publishedVersionId: string | null };
 export type ManagedSkill = ManagedCard & { definition: TextSkillDefinition;
+  canManage: boolean; test: { id: string; finished_at: string } | null; audience: string; audienceProjectId: string | null;
   versions: Array<{ id: string; number: number; name: string; created_at: string }>;
-  shares: Array<{ name: string; username: string }> };
+  shares: Array<{ name: string; username: string; can_view_instruction: boolean; can_copy_config: boolean; can_edit_draft: boolean }> };
 export type SkillResult = { id: string; skillId: string; versionId: string | null; draftRevision: number | null;
   status: 'running' | 'succeeded' | 'unknown' | 'invalid_output'; model: string;
   reasoningEffort: 'high' | null; reportedModel: string | null; output: string | null; usage: { total_tokens?: number } | null };
@@ -22,7 +24,7 @@ export const skillStateLabels: Record<SkillStatus, string> = {
   draft: '草稿', published: '已发布', disabled: '已停用', deleted: '已删除',
 };
 export const resultLabels: Record<SkillResult['status'], string> = {
-  running: '正在执行', succeeded: '已完成', unknown: '结果待核对', invalid_output: '结果超过可显示长度',
+  running: '正在执行', succeeded: '已完成', unknown: '结果待核对', invalid_output: '结果未通过校验',
 };
 
 export function skillModelLabel(model: string, effort?: SkillResult['reasoningEffort']) {

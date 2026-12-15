@@ -9,20 +9,28 @@ import type { SkillTextField, TextSkillDefinition } from '@/lib/ai-skills/defini
 import { skillError, skillRequest, skillStateLabels, type ManagedCard, type ManagedSkill, type NavigateSkill } from './client';
 import style from './skills.module.css';
 
-type Draft = { name: string; description: string; instruction: string; fields: SkillTextField[]; triggers: string };
-type Mutation = 'save' | 'publish' | 'disable' | 'delete' | 'restore' | 'restore-version' | 'share' | 'revoke';
+type Draft = { name: string; description: string; instruction: string; fields: SkillTextField[]; triggers: string;
+  category: string; video: boolean; models: string; referenceModes: string; priority: number; fallback: boolean };
+type Mutation = 'save' | 'publish' | 'disable' | 'enable' | 'delete' | 'restore' | 'restore-version' | 'rollback' | 'share' | 'revoke' | 'audience' | 'transfer';
 const emptyDraft: Draft = { name: '', description: '', instruction: '', triggers: '',
+  category: '', video: true, models: '', referenceModes: '', priority: 0, fallback: false,
   fields: [{ key: 'text', label: '输入内容', required: true }] };
 
 function toDraft(record: ManagedSkill): Draft {
   return { name: record.name, description: record.description, instruction: record.definition.instruction,
-    fields: record.definition.fields, triggers: record.definition.triggers.join('，') };
+    fields: record.definition.fields, triggers: record.definition.triggers.join('，'), category: record.definition.category || '',
+    video: record.definition.video !== null, models: record.definition.video?.models.join('，') || '',
+    referenceModes: record.definition.video?.referenceModes.join('，') || '', priority: record.definition.video?.priority || 0,
+    fallback: record.definition.video?.fallback ?? false };
 }
 
 function draftBody(draft: Draft) {
+  const values = (text: string) => text.split(/[，,\n]+/).map(value => value.trim()).filter(Boolean);
   return { name: draft.name, description: draft.description, definition: {
     type: 'text', instruction: draft.instruction, fields: draft.fields,
-    triggers: draft.triggers.split(/[，,\n]+/).map(value => value.trim()).filter(Boolean),
+    triggers: values(draft.triggers), category: draft.category,
+    video: draft.video ? { models: values(draft.models), referenceModes: values(draft.referenceModes),
+      priority: draft.priority, fallback: draft.fallback } : null,
   } };
 }
 
@@ -32,6 +40,9 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
   const [loading, setLoading] = useState(Boolean(id));
   const [busy, setBusy] = useState(false);
   const [recipient, setRecipient] = useState('');
+  const [rights, setRights] = useState({ canView: false, canCopy: false, canEdit: false });
+  const [project, setProject] = useState('');
+  const [transferRecipient, setTransferRecipient] = useState('');
   const [preview, setPreview] = useState<{ version: number; definition: TextSkillDefinition } | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,6 +84,7 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
         method: 'PATCH', body: { ...extra, action, revision: record.revision },
       });
       confirmed = true;
+      if (action === 'transfer') { await navigate('mine', undefined, true); return; }
       setRecord(previous => previous ? { ...previous, ...changed } : null);
       const latest = await skillRequest<ManagedSkill>(`${endpoint}?view=owned`);
       setRecord(latest);
@@ -119,6 +131,17 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
     )); } catch (cause) { setError(skillError(cause)); }
   }
 
+  async function exportConfiguration() {
+    try {
+      const config = await skillRequest<unknown>(`${endpoint}?view=export`);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }));
+      try {
+        const link = document.createElement('a');
+        link.href = url; link.download = `skill-${id}.json`; link.click();
+      } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    } catch (cause) { setError(skillError(cause)); }
+  }
+
   function updateField(index: number, changeField: Partial<SkillTextField>) {
     setDraft(current => ({ ...current, fields: current.fields.map((field, position) => position === index ? { ...field, ...changeField } : field) }));
   }
@@ -153,6 +176,21 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
             onChange={event => setDraft({ ...draft, instruction: event.target.value })} /></label>
           <label className={style.field}><span>匹配词 <small>选填，用逗号分隔</small></span><input maxLength={500} value={draft.triggers}
             onChange={event => setDraft({ ...draft, triggers: event.target.value })} /></label>
+          <label className={style.field}><span>分类</span><input maxLength={40} value={draft.category}
+            onChange={event => setDraft({ ...draft, category: event.target.value })} /></label>
+          <details className={style.support}>
+            <summary>适用范围与自动匹配</summary>
+            <label><input type="checkbox" checked={draft.video} onChange={event => setDraft({ ...draft, video: event.target.checked })} />用于视频提示词优化</label>
+            {draft.video && <>
+              <label className={style.field}><span>适用模型 ID，逗号分隔</span><input value={draft.models}
+                onChange={event => setDraft({ ...draft, models: event.target.value })} /></label>
+              <label className={style.field}><span>参考模式 ID，逗号分隔</span><input value={draft.referenceModes}
+                onChange={event => setDraft({ ...draft, referenceModes: event.target.value })} /></label>
+              <label className={style.field}><span>匹配优先级</span><input type="number" min={0} max={100} value={draft.priority}
+                onChange={event => setDraft({ ...draft, priority: Number(event.target.value) })} /></label>
+              <label><input type="checkbox" checked={draft.fallback} onChange={event => setDraft({ ...draft, fallback: event.target.checked })} />可作为通用备选</label>
+            </>}
+          </details>
           <fieldset className={style.frame}>
             <legend>使用者需要填写的字段</legend>
             {draft.fields.map((field, index) => <div className={style.fieldRow} key={index}>
@@ -170,22 +208,25 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
           </fieldset>
           <div className={style.actions}>
             <button type="submit" className={style.primary} disabled={Boolean(id) && !dirty}>保存草稿</button>
-            {record && <button type="button" className={style.btn} disabled={dirty || busy}
+            {record?.canManage && <button type="button" className={style.btn} disabled={dirty || busy}
               onClick={() => void navigate('trial', record.id)}>试跑已保存草稿</button>}
           </div>
         </fieldset>
       </form>
-      {record && <div className={style.stack}>
+      {record?.canManage && <div className={style.stack}>
         <section className={style.panel}>
           <h3>发布与停用</h3>
           {dirty && <p className={style.muted}>先保存当前编辑，再发布或试跑。</p>}
+          {!dirty && !readOnly && !record.test && <p className={style.muted}>当前配置需要一次成功试跑才能发布。</p>}
           <div className={style.actions}>
             {readOnly ? <button type="button" className={style.primary} disabled={busy || needsReload} onClick={() => void change('restore')}>恢复为草稿</button>
               : <>
-                <button type="button" className={style.primary} disabled={busy || dirty || needsReload} onClick={() => void change('publish')}>
+                <button type="button" className={style.primary} disabled={busy || dirty || needsReload || !record.test} onClick={() => void change('publish')}>
                   {record.status === 'published' ? '发布新版本' : record.status === 'disabled' ? '重新发布' : '发布技能'}
                 </button>
                 {record.status === 'published' && <button type="button" className={style.btn} disabled={busy || needsReload} onClick={() => void change('disable')}>停用</button>}
+                {record.status === 'disabled' && record.publishedVersionId && <button type="button" className={style.btn}
+                  disabled={busy || needsReload} onClick={() => void change('enable')}>启用已发布版</button>}
               </>}
           </div>
         </section>
@@ -193,17 +234,33 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
           <h3>共享</h3>
           {record.status !== 'published' && <p className={style.muted}>发布后可向指定内部账号共享。</p>}
           {record.status === 'published' && <form className={style.actions} onSubmit={event => {
-            event.preventDefault(); if (recipient.trim()) void change('share', { recipient: recipient.trim() });
+            event.preventDefault(); if (recipient.trim()) void change('share', { recipient: recipient.trim(), ...rights });
           }}>
             <input aria-label="接收人账号" placeholder="输入对方的完整账号" maxLength={80} value={recipient}
               onChange={event => setRecipient(event.target.value)} required disabled={busy} />
             <button type="submit" className={style.btn} disabled={busy || needsReload || !recipient.trim()}>共享</button>
+            <label><input type="checkbox" checked={rights.canView} onChange={event => setRights({ ...rights, canView: event.target.checked })} />查看指令</label>
+            <label><input type="checkbox" checked={rights.canCopy} onChange={event => setRights({ ...rights, canCopy: event.target.checked })} />复制或导出</label>
+            <label><input type="checkbox" checked={rights.canEdit} onChange={event => setRights({ ...rights, canEdit: event.target.checked })} />协同编辑草稿</label>
           </form>}
           {record.shares.length > 0 && <ul className={style.plainList}>{record.shares.map(share => <li key={share.username} className={style.listRow}>
             <span>{share.name || share.username} <small className={style.meta}>{share.name !== share.username ? share.username : ''}</small></span>
             <button type="button" className={style.btn} disabled={busy || needsReload}
               onClick={() => void change('revoke', { recipient: share.username })}>撤回共享</button>
           </li>)}</ul>}
+          {record.status === 'published' && <div className={style.actions}>
+            <button type="button" className={style.btn} disabled={busy}
+              onClick={() => void change('audience', { audience: 'private' })}>关闭范围共享</button>
+            <input aria-label="共享项目编号" placeholder="项目编号" value={project}
+              onChange={event => setProject(event.target.value)} />
+            <button type="button" className={style.btn} disabled={busy || !project.trim()}
+              onClick={() => void change('audience', { audience: 'project', projectId: project })}>共享给项目组</button>
+            <button type="button" className={style.btn} disabled={busy} onClick={async () => {
+              if (await confirm('组织内有权使用技能的成员将可以执行当前发布版本。', { title: '全公司共享', confirmLabel: '共享' })) {
+                await change('audience', { audience: 'company' });
+              }
+            }}>全公司共享</button>
+          </div>}
         </section>}
         <section className={style.panel}>
           <h3>版本记录</h3>
@@ -214,6 +271,11 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
               onClick={() => void inspectVersion(version.id)}>查看</button>
               {!readOnly && <button type="button" className={style.btn} disabled={busy || needsReload}
                 onClick={() => void restoreVersion(version.id)}>载入草稿</button>}
+              {record.status === 'published' && version.id !== record.publishedVersionId && <button type="button" className={style.btn}
+                disabled={busy || needsReload} onClick={async () => {
+                  if (await confirm(`之后的执行将使用 v${version.number}，历史运行仍保留原版本。`,
+                    { title: '回滚发布版本', confirmLabel: '切回此版本' })) await change('rollback', { versionId: version.id });
+                }}>回滚上线版</button>}
             </div>
           </li>)}</ul>}
           {preview && <div className={style.support}>
@@ -222,8 +284,18 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
             <pre className={style.output}>{preview.definition.instruction}</pre>
           </div>}
         </section>
-        {!readOnly && <div className={style.actions}><button type="button" className={style.danger} disabled={busy || needsReload}
-          onClick={() => void deleteSkill()}>删除技能</button></div>}
+        {!readOnly && <div className={style.actions}>
+          <button type="button" className={style.btn} disabled={busy} onClick={() => void exportConfiguration()}>导出配置</button>
+          <input aria-label="新所有者账号" placeholder="新所有者账号" value={transferRecipient}
+            onChange={event => setTransferRecipient(event.target.value)} />
+          <button type="button" className={style.btn} disabled={busy || !transferRecipient.trim()} onClick={async () => {
+            if (await confirm('转移后由新所有者管理发布和共享。', { title: '转移所有权', confirmLabel: '转移' })) {
+              await change('transfer', { recipient: transferRecipient.trim() });
+            }
+          }}>转移所有权</button>
+          <button type="button" className={style.danger} disabled={busy || needsReload}
+            onClick={() => void deleteSkill()}>删除技能</button>
+        </div>}
       </div>}
     </div>}
     {productDialog}

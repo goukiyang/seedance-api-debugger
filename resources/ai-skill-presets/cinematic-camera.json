@@ -1,0 +1,32 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "电影级运镜",
+  "description": "按用户给定的镜头和构图约束整理可执行的运镜。",
+  "definition": {
+    "type": "text",
+    "category": "视频提示词",
+    "instruction": "先确认固定机位、禁止切镜和运动方向等明确限制。仅在允许移动时补充镜头起点、主体关系、速度和终点。若用户只要求固定镜头，用画面内动作与景别表达节奏。保留原时长、背景和素材引用。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      }
+    ],
+    "triggers": [
+      "运镜",
+      "推镜",
+      "拉镜",
+      "跟拍"
+    ],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": false,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}
