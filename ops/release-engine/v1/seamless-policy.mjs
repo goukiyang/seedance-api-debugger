@@ -76,6 +76,10 @@ export const STAGED_MIGRATIONS = Object.freeze({
   [IMAGE_API_MIGRATION]: 'ops/sd2-image-api-migrate.py',
   [WORKS_PLAZA_MIGRATION]: 'ops/sd2-works-plaza-migrate.py',
   [MODEL3D_MIGRATION]: 'ops/sd2-model3d-migrate.py',
+  'prisma/migrations/20261214090000_ai_skill_platform/migration.sql': 'ops/sd2-ai-skill-migrate.py',
+  'prisma/migrations/20261214100000_ai_skill_reasoning/migration.sql': 'ops/sd2-ai-skill-migrate.py',
+  'prisma/migrations/20261215100000_ai_skill_v1/migration.sql': 'ops/sd2-ai-skill-migrate.py',
+  'prisma/migrations/20261215102500_ai_skill_test_cases/migration.sql': 'ops/sd2-ai-skill-migrate.py',
 });
 
 function persistedSchema(entry) {
