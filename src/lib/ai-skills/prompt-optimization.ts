@@ -2,18 +2,23 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { AuthError, type SessionUser } from '@/lib/auth/session';
-import { createMuskChatCompletion, getMuskApiSettings, isMuskApiReady, MuskApiError, resolveMuskChatModels } from '@/lib/integrations/musk';
+import { assertPrivateMuskSend, createMuskChatCompletion, getMuskApiSettings, isMuskApiReady, MuskApiError, resolveMuskChatModels } from '@/lib/integrations/musk';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { assertCanGenerateInProject, assertCanViewProject, assertCanViewTask } from '@/lib/projects/permissions';
 import { assertSupplementaryModelEnabled } from '@/lib/pricing/model-access.server';
 import { MAX_GENERATION_PROMPT_CHARS } from '@/lib/prompt/limits';
-import { isStoredPrivatePrompt, privateOrigin } from '@/lib/security/private-prompts.server';
+import { isPrivatePromptError, isStoredPrivatePrompt, openPrivatePrompt, privateOrigin, privatePromptIndex,
+  sealPrivatePrompt, type PrivateOrigin } from '@/lib/security/private-prompts.server';
+import { PrivatePromptAccessError } from '@/lib/security/private-prompt-identity.server';
+import { parseVideoPromptGroupRefs, VideoPromptGroupError } from '@/lib/video/prompt-groups';
+import { optimizedVideoPromptGroupText, videoPromptGroupOptimizationOrigins } from '@/lib/video/prompt-groups.server';
 import { assertNoInstructionEcho, skillObject, skillText, storedTextDefinition } from './definition';
 import { isActiveSkillAccount, availableAiSkills, skillAccountSelect } from './registry';
 import { skillHighReasoningModel } from './model-options';
 import { optimizationFeedback, optimizationStrengths, type OptimizationStrength, type PromptOptimizationHistoryItem, type PromptOptimizationRun, type VideoPromptContext } from './prompt-optimization-contract';
 
 const timeoutMs = 45_000;
+const groupPromptLimit = 8_000;
 const contextFields = new Set(['text', 'prompt', 'model', 'duration', 'ratio', 'resolution', 'reference_mode']);
 const includeRun = { version: true, applications: { where: { undone_at: null }, orderBy: { created_at: 'desc' }, take: 1 } } satisfies Prisma.AiPromptOptimizationInclude;
 type StoredRun = Prisma.AiPromptOptimizationGetPayload<{ include: typeof includeRun }>;
@@ -22,20 +27,53 @@ function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+function runStorage(context: VideoPromptContext, userId: string, requestKey: string, origins: PrivateOrigin[]) {
+  const id = `${userId}:${requestKey}:${context.targetGroup?.versionId || ''}`;
+  const binding = (field: 'original' | 'result' | 'application') => ({
+    kind: 'video-prompt-group-optimization', id, field, origins,
+  });
+  return {
+    encode: (value: string, field: 'original' | 'result' | 'application') => origins.length ? sealPrivatePrompt(value, binding(field)) : value,
+    decode: (value: string, field: 'original' | 'result' | 'application') => origins.length ? openPrivatePrompt(value, binding(field)) : value,
+    revision: (value: VideoPromptContext, previous?: string) => origins.length
+      ? privatePromptIndex('video-prompt-group-optimization', JSON.stringify(value), previous?.startsWith('ppidx:v1:') ? previous.split(':')[2] : undefined)
+      : digest(value),
+  };
+}
+
+async function groupOrigins(user: SessionUser, context: VideoPromptContext, db: Prisma.TransactionClient, write: boolean) {
+  if (!context.targetGroup) return [];
+  try { return await videoPromptGroupOptimizationOrigins(user, context.targetGroup, db, write); }
+  catch (error) {
+    if (error instanceof VideoPromptGroupError || error instanceof PrivatePromptAccessError) throw new AuthError(error.message, error.status);
+    throw error;
+  }
+}
+
 function readContext(value: unknown): VideoPromptContext {
   const input = skillObject(value);
   const prompt = input.prompt;
-  if (typeof prompt !== 'string' || prompt.length > MAX_GENERATION_PROMPT_CHARS || isStoredPrivatePrompt(prompt.trim())) {
+  if (typeof prompt !== 'string' || prompt.length > (input.targetGroup ? groupPromptLimit : MAX_GENERATION_PROMPT_CHARS) || isStoredPrivatePrompt(prompt.trim())) {
     throw new AuthError('请使用可读取的文字提示词，且不要超过生成页字数上限', 400);
   }
   if (typeof input.duration !== 'number' || !Number.isFinite(input.duration) || input.duration <= 0 || input.duration > 3600) {
     throw new AuthError('当前视频时长无效', 400);
   }
   if (!Array.isArray(input.assetKeys) || input.assetKeys.length > 40) throw new AuthError('参考素材列表无效', 400);
+  const groupKey = skillText(input.groupKey, '当前提示词组', 2048);
+  let targetGroup: VideoPromptContext['targetGroup'];
+  if (input.targetGroup !== undefined) {
+    try {
+      [targetGroup] = parseVideoPromptGroupRefs([input.targetGroup]);
+      if (!parseVideoPromptGroupRefs(JSON.parse(groupKey)).some(ref => ref.groupId === targetGroup?.groupId && ref.versionId === targetGroup.versionId)) {
+        throw new Error('Target must be one of the selected group versions');
+      }
+    } catch { throw new AuthError('当前提示词组选择或版本已变化，请重新选择', 409); }
+  }
   return {
     projectId: skillText(input.projectId, '项目', 80),
     workspaceId: skillText(input.workspaceId, '工作区', 80),
-    groupKey: skillText(input.groupKey, '当前提示词组', 2048),
+    groupKey, ...(targetGroup ? { targetGroup } : {}),
     prompt, model: skillText(input.model, '生成模型', 100),
     referenceMode: skillText(input.referenceMode, '参考模式', 80),
     duration: input.duration, ratio: skillText(input.ratio, '比例', 16),
@@ -150,21 +188,25 @@ export function videoOptimizationMessages(instructions: string,
   ];
 }
 
-function runView(row: StoredRun): PromptOptimizationRun {
-  const { prompt, ...scope }: VideoPromptContext = JSON.parse(row.context_json);
+type AuthorizedRun = StoredRun & { context: VideoPromptContext; storage: ReturnType<typeof runStorage> };
+
+function runView(row: AuthorizedRun): PromptOptimizationRun {
+  const { prompt, ...scope } = row.context;
   const application = row.applications[0];
   return { id: row.id, status: row.status as PromptOptimizationRun['status'], original: prompt, scope, requestKey: row.request_key,
     contextRevision: row.context_revision, model: row.model, reasoningEffort: row.reasoning_effort,
     durationMs: row.finished_at ? row.finished_at.getTime() - row.created_at.getTime() : null,
     skill: { id: row.version.skill_id, versionId: row.version_id, name: row.version.name, version: row.version.number },
-    error: row.error, result: row.result_json ? JSON.parse(row.result_json) : null,
-    application: application ? { id: application.id, prompt: application.edited_prompt } : null };
+    error: row.error, result: row.result_json ? JSON.parse(row.storage.decode(row.result_json, 'result')) : null,
+    application: application ? { id: application.id, prompt: row.storage.decode(application.edited_prompt, 'application') } : null };
 }
 
-export async function listPromptOptimizationHistory(user: SessionUser, projectId: string): Promise<PromptOptimizationHistoryItem[]> {
+export async function listPromptOptimizationHistory(user: SessionUser, projectId: string, groupId?: string): Promise<PromptOptimizationHistoryItem[]> {
   await assertOptimizationProject(user, projectId, prisma, 'view');
+  const scope = '"targetGroup":{';
+  const contextFilter = groupId ? { contains: scope + `"groupId":${JSON.stringify(groupId)},` } : { not: { contains: scope } };
   const rows = await prisma.aiPromptOptimization.findMany({
-    where: { user_id: user.id, project_id: projectId },
+    where: { user_id: user.id, project_id: projectId, context_json: contextFilter },
     take: 20,
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     select: { id: true, status: true, created_at: true, version: { select: { name: true, number: true } } },
@@ -177,7 +219,9 @@ async function authorizedRun(user: SessionUser, where: Prisma.AiPromptOptimizati
   const run = await db.aiPromptOptimization.findFirst({ where: { ...where, user_id: user.id }, include: includeRun });
   if (!run) throw new AuthError('优化记录不存在或无权访问', 404);
   await assertOptimizationProject(user, run.project_id, db, 'view');
-  return run;
+  const context: VideoPromptContext = JSON.parse(run.context_json);
+  const storage = runStorage(context, user.id, run.request_key, await groupOrigins(user, context, db, false));
+  return { ...run, context: { ...context, prompt: storage.decode(context.prompt, 'original') }, storage };
 }
 
 export async function getPromptOptimization(user: SessionUser, where: { id: string } | { request_key: string }) {
@@ -195,10 +239,12 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
   const strength = body.strength ?? 'standard';
   if (typeof strength !== 'string' || !Object.hasOwn(optimizationStrengths, strength)) throw new AuthError('优化力度无效', 400);
   const chosen = body.versionId == null ? null : skillText(body.versionId, '技能版本', 80);
-  const contextRevision = digest(context);
-  const requestDigest = digest([contextRevision, strength, chosen]);
   const find = { user_id_request_key: { user_id: user.id, request_key: requestKey } };
   const old = await prisma.aiPromptOptimization.findUnique({ where: find });
+  const origins = await groupOrigins(user, context, prisma, !old);
+  const storage = runStorage(context, user.id, requestKey, origins);
+  const contextRevision = storage.revision(context, old?.context_revision);
+  const requestDigest = digest([contextRevision, strength, chosen]);
   if (old) {
     if (old.request_digest !== requestDigest) throw new AuthError('当前请求号已用于其他输入', 409);
     return getPromptOptimization(user, { id: old.id });
@@ -215,10 +261,17 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
   if (endpoint.protocol !== 'https:' && (process.env.NODE_ENV !== 'development' || endpoint.hostname !== '127.0.0.1')) {
     throw new AuthError('文字优化服务需要 HTTPS', 503);
   }
-  const models = await resolveMuskChatModels(settings);
   const model = skillHighReasoningModel;
-  if (!models.includes(model)) throw new AuthError('当前服务未开放 GPT-6.2 Sol 高推理，暂时无法优化。', 503);
   const reasoningEffort = 'high' as const;
+  if (origins.length) {
+    try { assertPrivateMuskSend({ ...settings, default_model: model }, origins); }
+    catch (error) {
+      if (isPrivatePromptError(error)) throw new AuthError('当前高推理服务未获准处理该组正文。原文已保留。', 403);
+      throw error;
+    }
+  }
+  const models = await resolveMuskChatModels(settings);
+  if (!models.includes(model)) throw new AuthError('当前服务未开放 GPT-6.2 Sol 高推理，暂时无法优化。', 503);
 
   const reservation = await retrySqliteBusy(() => prisma.$transaction(async tx => {
     const existing = await tx.aiPromptOptimization.findUnique({ where: find });
@@ -230,6 +283,7 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
       throw new AuthError('当前账号无权执行优化', 403);
     }
     await assertWorkspace(user, context, tx);
+    await groupOrigins(user, context, tx, true);
     await assertSupplementaryModelEnabled('text', model, tx);
     const intent = context.prompt.normalize('NFKC').toLowerCase();
     const intentWords = intentKeywords(intent);
@@ -279,7 +333,8 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
       versionId: item.version.id, role: index === 0 ? 'primary' as const : 'auxiliary' as const }));
     const run = await tx.aiPromptOptimization.create({ data: { user_id: user.id, project_id: context.projectId,
       version_id: match.version.id, request_key: requestKey, request_digest: requestDigest,
-      context_json: JSON.stringify(context), context_revision: contextRevision, chosen_skills_json: JSON.stringify(appliedSkills),
+      context_json: JSON.stringify({ ...context, prompt: storage.encode(context.prompt, 'original') }),
+      context_revision: contextRevision, chosen_skills_json: JSON.stringify(appliedSkills),
       model, reasoning_effort: reasoningEffort },
       select: { id: true } });
     return { id: run.id, instructions: match.definition.instruction, appliedSkills,
@@ -298,14 +353,17 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
   ] : [];
   let outcome: Prisma.AiPromptOptimizationUpdateInput;
   try {
+    await groupOrigins(user, context, prisma, true);
     const response = await createMuskChatCompletion({ settings, model, reasoningEffort, skillRun: true,
+      privateOrigins: origins,
       timeoutMs, jsonMode: false, messages: videoOptimizationMessages(reservation.instructions, context, assetScope.types,
         strength as OptimizationStrength, reservation.auxiliaryGuidance) });
     const result = validatedVideoResult(response.content, context, warnings, reservation.matchReason);
+    if (context.targetGroup && result.optimizedPrompt.length > groupPromptLimit) throw new AuthError('优化结果超过提示词组字数上限。原文已保留。', 502);
     assertNoInstructionEcho([result.optimizedPrompt, ...result.changes, ...result.warnings].join('\n'),
       context.prompt, reservation.protectedInstructions);
     result.appliedSkills = reservation.appliedSkills;
-    outcome = { status: 'succeeded', result_json: JSON.stringify(result),
+    outcome = { status: 'succeeded', result_json: storage.encode(JSON.stringify(result), 'result'),
       provider_request: response.diagnostics.upstreamRequestId, usage_json: response.usage ? JSON.stringify(response.usage) : null };
   } catch (error) {
     const invalidOutput = error instanceof AuthError;
@@ -329,7 +387,8 @@ export async function changePromptOptimization(user: SessionUser, target: { id: 
     }
     const context = readContext(body.context);
     await assertWorkspace(user, context, tx);
-    const original: VideoPromptContext = JSON.parse(row.context_json);
+    const original = row.context;
+    await groupOrigins(user, original, tx, true);
     if (body.action === 'apply') {
       const currentChoices = await candidates(user, context, tx);
       const appliedSkills = JSON.parse(row.chosen_skills_json) as Array<{ skillId: string }>;
@@ -339,18 +398,18 @@ export async function changePromptOptimization(user: SessionUser, target: { id: 
       }
       const result = runView(row).result;
       if (row.status !== 'succeeded' || !result || result.validation.status === 'blocked') throw new AuthError('该优化结果不可应用', 409);
-      if (digest(context) !== row.context_revision) throw new AuthError('当前提示词或任务参数已变化，请重新优化', 409);
-      const prompt = skillText(body.prompt, '待应用提示词', MAX_GENERATION_PROMPT_CHARS);
+      if (row.storage.revision(context, row.context_revision) !== row.context_revision) throw new AuthError('当前提示词或任务参数已变化，请重新优化', 409);
+      const prompt = skillText(body.prompt, '待应用提示词', original.targetGroup ? groupPromptLimit : MAX_GENERATION_PROMPT_CHARS);
       if (isStoredPrivatePrompt(prompt)) throw new AuthError('不能应用受保护的提示词内容', 400);
       const active = row.applications[0];
-      if (active && active.edited_prompt !== prompt) throw new AuthError('已登记其他候选文本，请先撤销', 409);
-      const application = active || await tx.aiPromptApplication.create({ data: { optimization_id: id, edited_prompt: prompt } });
+      if (active && row.storage.decode(active.edited_prompt, 'application') !== prompt) throw new AuthError('已登记其他候选文本，请先撤销', 409);
+      const application = active || await tx.aiPromptApplication.create({ data: { optimization_id: id, edited_prompt: row.storage.encode(prompt, 'application') } });
       return { prompt, applicationId: application.id };
     }
     if (body.action === 'undo') {
       const active = row.applications[0];
-      if (!active || digest({ ...context, prompt: original.prompt }) !== row.context_revision
-        || context.prompt !== active.edited_prompt) throw new AuthError('提示词已进一步编辑或任务已切换，撤销会覆盖当前输入', 409);
+      if (!active || row.storage.revision({ ...context, prompt: original.prompt }, row.context_revision) !== row.context_revision
+        || context.prompt !== row.storage.decode(active.edited_prompt, 'application')) throw new AuthError('提示词已进一步编辑或任务已切换，撤销会覆盖当前输入', 409);
       await tx.aiPromptApplication.updateMany({ where: { id: active.id, undone_at: null }, data: { undone_at: new Date() } });
       return { prompt: original.prompt };
     }
@@ -364,13 +423,32 @@ export async function linkPromptOptimization(tx: Prisma.TransactionClient, user:
   const applicationId = skillText(value, '提示词优化应用记录', 80);
   const application = await tx.aiPromptApplication.findFirst({ where: { id: applicationId, undone_at: null,
     optimization: { user_id: user.id, project_id: projectId } },
-    select: { id: true, edited_prompt: true, optimization: { select: { context_json: true } } } });
+    select: { id: true, edited_prompt: true, optimization: { select: { context_json: true, request_key: true } } } });
   const original = application ? JSON.parse(application.optimization.context_json) as VideoPromptContext : null;
-  if (!application || original?.workspaceId !== workspaceId || original.groupKey !== groupKey) {
+  if (!application || original?.workspaceId !== workspaceId) {
     throw new AuthError('提示词优化记录已失效或与当前工作区及提示词组不符', 409);
   }
+  const target = original.targetGroup;
+  let applied = application.edited_prompt;
+  let submitted = finalPrompt;
+  if (target) {
+    try {
+      const selected = parseVideoPromptGroupRefs(JSON.parse(groupKey));
+      const replacement = selected.find(ref => ref.groupId === target.groupId);
+      const present = selected.map(ref => ref.groupId === target.groupId ? target : ref);
+      if (!replacement || JSON.stringify(present) !== original.groupKey) throw new AuthError('本次所选提示词组已变化', 409);
+      submitted = await optimizedVideoPromptGroupText(user, replacement, target.versionId, tx);
+      const storage = runStorage(original, user.id, application.optimization.request_key, await groupOrigins(user, original, tx, false));
+      applied = storage.decode(applied, 'application');
+    } catch (error) {
+      if (error instanceof VideoPromptGroupError || error instanceof PrivatePromptAccessError) throw new AuthError(error.message, error.status);
+      throw error;
+    }
+  } else if (original.groupKey !== groupKey) {
+    throw new AuthError('提示词优化记录与当前提示词组不符', 409);
+  }
   await tx.aiPromptGeneration.create({ data: { task_id: taskId, application_id: application.id,
-    edited_again: finalPrompt.trim() !== application.edited_prompt } });
+    edited_again: submitted.trim() !== applied } });
 }
 
 const feedbackAssociation = {

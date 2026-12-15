@@ -23,7 +23,8 @@ const historyStatus = { running: '执行中', succeeded: '已完成', failed: '�
 export function PromptOptimization({ ownerId, currentApplicationId, context, disabled, onApply }: Props) {
   const latest = useRef(context);
   useLayoutEffect(() => { latest.current = context; }, [context]);
-  const storageKey = JSON.stringify(['sd2:prompt-optimization:v1', ownerId, context.projectId, context.workspaceId, context.groupKey]);
+  const receiptScope = ['sd2:prompt-optimization:v1', ownerId, context.projectId, context.workspaceId, context.groupKey];
+  const storageKey = JSON.stringify(context.targetGroup ? [...receiptScope, context.targetGroup] : receiptScope);
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState<VideoSkillChoice[]>([]);
   const [filter, setFilter] = useState('');
@@ -119,7 +120,9 @@ export function PromptOptimization({ ownerId, currentApplicationId, context, dis
   async function readHistory() {
     setReadingHistory(true); setMessage('');
     try {
-      setHistory(await skillRequest<PromptOptimizationHistoryItem[]>(`${endpoint}?history=1&projectId=${encodeURIComponent(context.projectId)}`));
+      const query = new URLSearchParams({ history: '1', projectId: context.projectId });
+      if (context.targetGroup) query.set('groupId', context.targetGroup.groupId);
+      setHistory(await skillRequest<PromptOptimizationHistoryItem[]>(`${endpoint}?${query}`));
     } catch (error) { setMessage(skillError(error)); }
     finally { setReadingHistory(false); }
   }

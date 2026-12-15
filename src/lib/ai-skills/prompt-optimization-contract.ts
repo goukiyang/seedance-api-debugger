@@ -1,3 +1,5 @@
+import type { VideoPromptGroupRef } from '@/lib/video/prompt-groups';
+
 export const optimizationStrengths = {
   precise: '精准优化，只改善表达',
   standard: '标准优化',
@@ -17,6 +19,7 @@ export type VideoPromptContext = {
   projectId: string;
   workspaceId: string;
   groupKey: string;
+  targetGroup?: VideoPromptGroupRef;
   prompt: string;
   model: string;
   referenceMode: string;
@@ -42,6 +45,7 @@ export type PromptOptimizationHistoryItem = {
 
 export function sameVideoPromptContext(left: VideoPromptContext, right: VideoPromptContext) {
   return left.projectId === right.projectId && left.workspaceId === right.workspaceId
+    && left.targetGroup?.groupId === right.targetGroup?.groupId && left.targetGroup?.versionId === right.targetGroup?.versionId
     && left.groupKey === right.groupKey && left.prompt === right.prompt && left.model === right.model
     && left.referenceMode === right.referenceMode && left.duration === right.duration && left.ratio === right.ratio
     && left.resolution === right.resolution && JSON.stringify(left.assetKeys) === JSON.stringify(right.assetKeys);

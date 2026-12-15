@@ -27,7 +27,7 @@ import type { CharacterAssetDTO, ReferenceImageInput } from '@/lib/character-ass
 import { readClientReferenceInputs, referenceInputKey, rebindReferenceMarkers } from '@/lib/character-assets/client-inputs';
 import { PromptEditor } from '@/components/PromptEditor';
 import { PromptOptimization } from '@/components/generate/PromptOptimization';
-import type { PromptOptimizationApplication } from '@/lib/ai-skills/prompt-optimization-contract';
+import type { PromptOptimizationApplication, VideoPromptContext } from '@/lib/ai-skills/prompt-optimization-contract';
 import type { PromptMentionCandidate } from '@/components/PromptMentionPopover';
 import { ComposerStatusLine } from '@/components/ComposerStatusLine';
 import { ComposerActionBar, type ComposerProviderStatus, type ComposerSelectOption } from '@/components/ComposerActionBar';
@@ -2413,6 +2413,13 @@ export function GenerationComposer({
   // Render
   // ============================================================================
 
+  const videoOptimizationContext: Omit<VideoPromptContext, 'prompt'> | undefined = promptOptimizationEnabled && workspace.workspace ? {
+    projectId: pricingProjectId || '', workspaceId: workspace.workspace.id,
+    groupKey: JSON.stringify(videoPromptGroups), model: selectedModel,
+    referenceMode: generationMode, duration, ratio, resolution,
+    assetKeys: workspace.assets.map(asset => asset.assetId),
+  } : undefined;
+
   return (
     <>
       {inputRecoveryMessage && (inputRecoveryIssue || !inputRecovery || inputRecoveryPair) && <p className={recoveryStyles.recovery} role="status">{inputRecoveryMessage}</p>}
@@ -2895,16 +2902,11 @@ export function GenerationComposer({
         ) : (
           <PromptEditor
             compactVideo={videoRedesign}
-            beforeExpand={promptOptimizationEnabled && workspace.workspace && <PromptOptimization
+            beforeExpand={videoOptimizationContext && workspace.workspace && <PromptOptimization
               key={JSON.stringify([workspace.workspace.owner_id, workspace.workspace.id, pricingProjectId, videoPromptGroups])}
               ownerId={workspace.workspace.owner_id}
               currentApplicationId={optimizationApplication?.id}
-              context={{
-                projectId: pricingProjectId || '', workspaceId: workspace.workspace?.id || '',
-                groupKey: JSON.stringify(videoPromptGroups), prompt, model: selectedModel,
-                referenceMode: generationMode, duration, ratio, resolution,
-                assetKeys: workspace.assets.map(asset => asset.assetId),
-              }}
+              context={{ ...videoOptimizationContext, prompt }}
               disabled={interactionLocked || isSubmitting}
               onApply={(text, application) => { handlePromptChange(text); setOptimizationApplication(application); }}
             />}
@@ -2920,7 +2922,15 @@ export function GenerationComposer({
         )}
 
         {promptGroupsEnabled && <PromptGroupSelection refs={videoPromptGroups} disabled={interactionLocked || isSubmitting}
-          onChange={refs => { markReuseInputChanged(); setVideoPromptGroups(refs); }} onUploadFile={workspace.uploadAssetToHistory} />}
+          optimizationContext={videoOptimizationContext}
+          onChange={(refs, applicationId) => {
+            markReuseInputChanged();
+            setVideoPromptGroups(refs);
+            if (applicationId && videoOptimizationContext) {
+              setOptimizationApplication({ id: applicationId, projectId: videoOptimizationContext.projectId,
+                workspaceId: videoOptimizationContext.workspaceId, groupKey: JSON.stringify(refs) });
+            }
+          }} onUploadFile={workspace.uploadAssetToHistory} />}
 
         {/* 状态行 */}
         {(!videoRedesign || Boolean(composerStatus.message) && !submitError && composerStatus.message !== referenceMediaPreflightBlocker && !workspace.pendingWorkspaceAttach && composerStatus.message !== creationRecoveryMessage) && <ComposerStatusLine

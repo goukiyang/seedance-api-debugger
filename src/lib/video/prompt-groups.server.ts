@@ -16,7 +16,8 @@ import { VIDEO_PROMPT_GROUP_WRITES_ENABLED } from './prompt-groups-build-mode';
 type Client = Pick<Prisma.TransactionClient, 'platformSetting' | 'asset' | 'user'>;
 type Head = { schema: 1; id: string; ownerId: string; versionId: string; revision: number; shared: boolean; disabled: boolean; deleted?: boolean };
 type Version = { schema: 1; groupId: string; versionId: string; name: string; description: string; conditions: string;
-  coverAssetId: string | null; body: string; operatorId: string; createdAt: string; source?: VideoPromptGroupRef; coverOwnerId?: string };
+  coverAssetId: string | null; body: string; operatorId: string; createdAt: string; source?: VideoPromptGroupRef;
+  coverOwnerId?: string; previousVersionId?: string };
 const PREFIX = 'video_prompt_group_v1:';
 const headKey = (id: string) => PREFIX + id;
 const versionKey = (id: string, version: string) => `video_prompt_group_version_v1:${id}:${version}`;
@@ -71,6 +72,24 @@ export async function readVideoPromptGroup(user: SessionUser, ref: VideoPromptGr
   if (version.schema !== 1 || version.groupId !== head.id || version.versionId !== ref.versionId
     || typeof version.body !== 'string' || !version.body.startsWith('ppenc:')) throw new PrivatePromptError();
   return { head, version, rawHead: row.value_json };
+}
+
+export async function videoPromptGroupOptimizationOrigins(user: SessionUser, ref: VideoPromptGroupRef,
+  client: Client, write: boolean): Promise<PrivateOrigin[]> {
+  const { head } = await readVideoPromptGroup(user, ref, client, true);
+  if (write && (!VIDEO_PROMPT_GROUP_WRITES_ENABLED || head.deleted || head.disabled || head.versionId !== ref.versionId)) {
+    throw new VideoPromptGroupError('此提示词组版本不能继续优化，请核对当前版本和启用状态');
+  }
+  return origins(head);
+}
+
+export async function optimizedVideoPromptGroupText(user: SessionUser, selected: VideoPromptGroupRef,
+  previousVersionId: string, client: Client) {
+  const { head, version } = await readVideoPromptGroup(user, selected, client, true);
+  if (head.deleted || head.disabled || version.previousVersionId !== previousVersionId || version.operatorId !== user.id) {
+    throw new VideoPromptGroupError('本次使用的提示词组版本与已应用的优化记录不符');
+  }
+  return openPrivatePrompt(version.body, binding(head, selected.versionId));
 }
 export async function videoPromptGroupSummary(user: SessionUser, ref: VideoPromptGroupRef, client: Client = prisma, management = false): Promise<VideoPromptGroupSummary> {
   const { head, version } = await readVideoPromptGroup(user, ref, client, management);
@@ -185,7 +204,7 @@ export async function videoPromptGroupSaveStatus(user: SessionUser, requestId: s
   const saved = JSON.parse(row.value_json);
   const ref = { groupId: saved.groupId, versionId: saved.versionId };
   await readVideoPromptGroup(user, ref, prisma, true);
-  return { state: saved.state, requestId, ...ref, revision: saved.revision };
+  return { state: saved.state, requestId, ...ref, revision: saved.revision, optimizationApplicationId: saved.optimizationApplicationId };
 }
 export async function saveVideoPromptGroup(user: SessionUser, input: Record<string, unknown>) {
   internal(user);
@@ -215,13 +234,17 @@ export async function saveVideoPromptGroup(user: SessionUser, input: Record<stri
     const original = await readVideoPromptGroup(user, source, prisma, true);
     if (coverAssetId && coverAssetId === original.version.coverAssetId) sourceCoverOwner = original.version.coverOwnerId || original.head.ownerId;
   }
-  const fingerprint = hash([groupId, input.revision, name, body, description, conditions, coverAssetId, input.shared, input.disabled, source]);
+  const optimizationApplicationId = typeof input.optimizationApplicationId === 'string'
+    && /^[a-zA-Z0-9_-]{1,80}$/.test(input.optimizationApplicationId) ? input.optimizationApplicationId : undefined;
+  const fingerprint = hash([groupId, input.revision, name, body, description, conditions, coverAssetId, input.shared, input.disabled, source,
+    ...(optimizationApplicationId ? [optimizationApplicationId] : [])]);
   return prisma.$transaction(async tx => {
     const prior = await tx.platformSetting.findUnique({ where: { key: receiptKey(user.id, requestId) }, select: { value_json: true } });
     if (prior) {
       const saved = JSON.parse(prior.value_json);
       if (saved.fingerprint !== fingerprint) throw new VideoPromptGroupError('原保存内容不同，请核对原操作', 409);
-      return { state: saved.state, requestId, groupId: saved.groupId, versionId: saved.versionId, revision: saved.revision };
+      return { state: saved.state, requestId, groupId: saved.groupId, versionId: saved.versionId, revision: saved.revision,
+        optimizationApplicationId: saved.optimizationApplicationId };
     }
     const fresh = await tx.platformSetting.findUnique({ where: { key: headKey(groupId) }, select: { value_json: true } });
     const head = fresh ? JSON.parse(fresh.value_json) as Head : null;
@@ -245,14 +268,16 @@ export async function saveVideoPromptGroup(user: SessionUser, input: Record<stri
     const next: Head = { schema: 1, id: groupId, ownerId: authority.ownerId, versionId: randomUUID(),
       revision: (head?.revision || 0) + 1, shared: source ? false : input.shared as boolean, disabled: input.disabled as boolean };
     const version: Version = { schema: 1, groupId, versionId: next.versionId, name, description, conditions, coverAssetId,
-      body: sealPrivatePrompt(body, binding(next, next.versionId)), operatorId: user.id, createdAt: new Date().toISOString(), ...(provenance ? { source: provenance } : {}), ...(inheritedCoverOwner ? { coverOwnerId: inheritedCoverOwner } : {}) };
+      body: sealPrivatePrompt(body, binding(next, next.versionId)), operatorId: user.id, createdAt: new Date().toISOString(),
+      ...(previous ? { previousVersionId: previous.versionId } : {}),
+      ...(provenance ? { source: provenance } : {}), ...(inheritedCoverOwner ? { coverOwnerId: inheritedCoverOwner } : {}) };
     await tx.platformSetting.create({ data: { key: versionKey(groupId, next.versionId), value_json: JSON.stringify(version), updated_by: user.id } });
     if (fresh) {
       const update = await tx.platformSetting.updateMany({ where: { key: headKey(groupId), value_json: fresh.value_json },
         data: { value_json: JSON.stringify(next), updated_by: user.id } });
       if (update.count !== 1) throw new VideoPromptGroupError('提示词组已有更新，当前输入保留', 409);
     } else await tx.platformSetting.create({ data: { key: headKey(groupId), value_json: JSON.stringify(next), updated_by: user.id } });
-    const result = { state: 'saved', requestId, groupId, versionId: next.versionId, revision: next.revision };
+    const result = { state: 'saved', requestId, groupId, versionId: next.versionId, revision: next.revision, optimizationApplicationId };
     await clearAppliedPrivatePromptDraft(user.id, draftTarget(next), input.draftRevision, tx);
     await tx.platformSetting.create({ data: { key: receiptKey(user.id, requestId), value_json: JSON.stringify({ ...result, fingerprint }), updated_by: user.id } });
     return result;

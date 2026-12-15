@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 // identities, compilation, transport checks, intents and projection execute.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(root, 'package.json')), ts = require('typescript');
+const installedDependencies = new Set(Object.keys(require('./package.json').dependencies));
+const customerApiContract = path.join(root, 'api-contracts/customer-api/openapi.json');
 const fixture = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'video-prompt-groups-ip-')));
 fs.chmodSync(fixture, 0o700);
 const write = (file, value) => fs.writeFileSync(file, Buffer.isBuffer(value) || typeof value === 'string' ? value : JSON.stringify(value), { mode: 0o600 });
@@ -101,9 +103,11 @@ function load(relative) {
   sourceSha256[path.relative(root, file)] = createHash('sha256').update(source).digest('hex'); cache.set(file, module);
   module.require = id => {
     if (modules.has(id)) return modules.get(id);
-    if (isBuiltin(id) || id === '@prisma/client') return require(id);
+    const packageName = id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/');
+    if (isBuiltin(id) || installedDependencies.has(packageName)) return require(id);
     if (id.startsWith('@/') || id.startsWith('.')) {
       const base = id.startsWith('@/') ? path.join(root, 'src', id.slice(2)) : path.resolve(path.dirname(file), id);
+      if (base === customerApiContract) return require(base);
       const target = [base + '.ts', base + '.tsx', base + '.js', path.join(base, 'index.ts')].find(value => fs.existsSync(value));
       assert.ok(target, `Unresolved fixture dependency ${id}`); return load(path.relative(root, target));
     }

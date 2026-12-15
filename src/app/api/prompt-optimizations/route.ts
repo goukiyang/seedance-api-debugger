@@ -10,7 +10,8 @@ export function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   return aiSkillResponse(user => query.has('requestKey')
     ? getPromptOptimization(user, { request_key: skillText(query.get('requestKey'), '请求号', 80) })
-    : query.has('history') ? listPromptOptimizationHistory(user, skillText(query.get('projectId'), '项目', 80))
+    : query.has('history') ? listPromptOptimizationHistory(user, skillText(query.get('projectId'), '项目', 80),
+      query.has('groupId') ? skillText(query.get('groupId'), '提示词组', 80) : undefined)
     : listVideoOptimizationSkills(user, query));
 }
 

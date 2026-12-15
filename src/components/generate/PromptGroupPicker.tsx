@@ -12,6 +12,8 @@ import { useProductDialog } from '@/components/useProductDialog';
 import { RelativeTime } from '@/components/RelativeTime';
 import { ResourceLibraryPicker, type ResourceLibraryPickerProps } from '@/components/ResourceLibraryPicker';
 import { PromptGroupCoverField } from '@/components/PromptGroupCoverField';
+import { PromptOptimization } from './PromptOptimization';
+import type { VideoPromptContext } from '@/lib/ai-skills/prompt-optimization-contract';
 import { VIDEO_GROUP_LIMIT, parseVideoPromptGroupRefs, reorderVideoPromptGroupPrefix, type VideoPromptGroupRef, type VideoPromptGroupSummary } from '@/lib/video/prompt-groups';
 import styles from './PromptGroupSelection.module.css';
 
@@ -117,10 +119,14 @@ function GroupDetail({ item, onClose, onUse, onEdit, onCopy, onLatest }: { item:
     <Modal open={Boolean(item) && profile} narrow title="作者资料" onClose={() => setProfile(false)}>{item && <Author item={item} />}</Modal></>;
 }
 
-type EditorFields = { name: string; description: string; conditions: string; body: string; coverAssetId: string | null; shared: boolean; disabled: boolean; copyFrom?: VideoPromptGroupRef };
+type GroupOptimizationContext = Omit<VideoPromptContext, 'prompt' | 'targetGroup'>;
+type EditorFields = { name: string; description: string; conditions: string; body: string; coverAssetId: string | null;
+  shared: boolean; disabled: boolean; copyFrom?: VideoPromptGroupRef; optimizationApplicationId?: string };
 const empty: EditorFields = { name: '', description: '', conditions: '', body: '', coverAssetId: null, shared: false, disabled: false };
-function GroupEditor({ open, item, onClose, onSaved, onUploadFile, useLabel = '保存并加入待选' }: { open: boolean; item: Group; onClose: () => void;
-  onSaved: (value: VideoPromptGroupRef, use: boolean, deleted?: boolean) => void; onUploadFile?: ResourceLibraryPickerProps['onUploadFile']; useLabel?: string }) {
+function GroupEditor({ open, item, onClose, onSaved, onUploadFile, optimizationContext, useLabel = '保存并加入待选' }: { open: boolean; item: Group; onClose: () => void;
+  optimizationContext?: GroupOptimizationContext;
+  onSaved: (value: VideoPromptGroupRef, use: boolean, deleted?: boolean, optimizationApplicationId?: string) => void;
+  onUploadFile?: ResourceLibraryPickerProps['onUploadFile']; useLabel?: string }) {
   const { confirm, productDialog } = useProductDialog();
   const { user } = useAppSession();
   const [editorId, setEditorId] = useState(item.groupId);
@@ -194,8 +200,12 @@ function GroupEditor({ open, item, onClose, onSaved, onUploadFile, useLabel = '�
     if (serialized !== initial.current && serialized !== durable && !await confirm('当前编辑尚未可靠保存，关闭会丢失这次修改。', { title: '尚未保存', confirmLabel: '关闭' })) return;
     onClose();
   };
-  const applyResult = (data: VideoPromptGroupRef & { state: string }) => {
-    if (data.state === 'saved' || data.state === 'deleted') { remember(null, null); setPending(null); onSaved(data, requestIntent.current.use, data.state === 'deleted'); onClose(); }
+  const applyResult = (data: VideoPromptGroupRef & { state: string; optimizationApplicationId?: string }) => {
+    if (data.state === 'saved' || data.state === 'deleted') {
+      remember(null, null); setPending(null);
+      onSaved({ groupId: data.groupId, versionId: data.versionId }, requestIntent.current.use, data.state === 'deleted', data.optimizationApplicationId);
+      onClose();
+    }
     else if (data.state === 'conflict') { setPending(null); setConflict(true); setNotice('提示词组已有新版本，当前修改保留。'); }
     else setNotice('保存结果待确认，请继续查询原保存，勿重复保存。');
   };
@@ -285,6 +295,13 @@ function GroupEditor({ open, item, onClose, onSaved, onUploadFile, useLabel = '�
       onChoose={() => setCoverOpen(true)} onUpload={onUploadFile ? file => void uploadCover(file) : undefined}
       onRemove={() => setFields(current => ({ ...current, coverAssetId: null }))} />
     <label>内部提示词<textarea className={styles.body} maxLength={8000} value={fields.body} onChange={e => setFields(v => ({ ...v, body: e.target.value }))} /></label>
+    {optimizationContext && user?.id && revision > 0 && sourceVersion === item.versionId && <PromptOptimization
+      key={JSON.stringify([user.id, item.groupId, sourceVersion, optimizationContext.projectId, optimizationContext.workspaceId, optimizationContext.groupKey])}
+      ownerId={user.id}
+      context={{ ...optimizationContext, prompt: fields.body, targetGroup: { groupId: editorId, versionId: sourceVersion } }}
+      currentApplicationId={fields.optimizationApplicationId}
+      disabled={busy || Boolean(pending || draftPending) || conflict || fields.disabled}
+      onApply={(body, application) => setFields(current => ({ ...current, body, optimizationApplicationId: application?.id }))} />}
     <details className={styles.secondary}><summary>简介与条件</summary><div className={styles.form}>
     <label>用途简介<textarea maxLength={800} value={fields.description} onChange={e => setFields(v => ({ ...v, description: e.target.value }))} /></label>
     <label>适用条件<textarea maxLength={800} value={fields.conditions} onChange={e => setFields(v => ({ ...v, conditions: e.target.value }))} /></label>
@@ -424,8 +441,9 @@ export function PromptGroupPicker({ open, refs, onApply, onClose, onUploadFile }
     {editor && <GroupEditor key={`${user?.id}:${editor.groupId}`} open={visibleOpen} item={editor} onClose={closeEditor} onSaved={edited} onUploadFile={onUploadFile} />}</>;
 }
 
-export function PromptGroupSelection({ refs, onChange, disabled = false, onUploadFile }: { refs: VideoPromptGroupRef[];
-  onChange: (refs: VideoPromptGroupRef[]) => void; disabled?: boolean; onUploadFile?: ResourceLibraryPickerProps['onUploadFile'] }) {
+export function PromptGroupSelection({ refs, onChange, disabled = false, onUploadFile, optimizationContext }: { refs: VideoPromptGroupRef[];
+  onChange: (refs: VideoPromptGroupRef[], optimizationApplicationId?: string) => void; disabled?: boolean; onUploadFile?: ResourceLibraryPickerProps['onUploadFile'];
+  optimizationContext?: GroupOptimizationContext }) {
   const { user } = useAppSession(), summaries = useVideoPromptGroupSummaries(refs);
   const [open, setOpen] = useState(false), [expanded, setExpanded] = useState(false), [detail, setDetail] = useState<Group | null>(null), [undo, setUndo] = useState<VideoPromptGroupRef[] | null>(null);
   const [editor, setEditor] = useState<Group | null>(null), [editorError, setEditorError] = useState('');
@@ -436,7 +454,7 @@ export function PromptGroupSelection({ refs, onChange, disabled = false, onUploa
     const observer = new ResizeObserver(entries => setVisibleLimit(Math.max(1, Math.floor((entries[0].contentRect.width + 8) / 168)) * 2));
     observer.observe(element); return () => observer.disconnect();
   }, []);
-  const change = (next: VideoPromptGroupRef[]) => { setUndo(refs); onChange(next); };
+  const change = (next: VideoPromptGroupRef[], applicationId?: string) => { setUndo(refs); onChange(next, applicationId); };
   const visible = refs.slice(0, expanded ? refs.length : visibleLimit);
   const currentRefs = useRef(refs); currentRefs.current = refs;
   return <><div className={styles.selection} aria-label="本次提示词组"><div ref={container} className={styles.chips}>
@@ -463,10 +481,11 @@ export function PromptGroupSelection({ refs, onChange, disabled = false, onUploa
     catch { setEditorError('浏览器无法保留编辑现场，尚未打开编辑。'); }
   }} />
     {editor && <GroupEditor key={`${user?.id}:${editor.groupId}`} open item={editor} useLabel="保存并用于本次" onUploadFile={onUploadFile}
-      onClose={() => setEditor(null)} onSaved={(ref, use, deleted) => {
+      optimizationContext={!disabled && refs.some(ref => ref.groupId === editor.groupId && ref.versionId === editor.versionId) ? optimizationContext : undefined}
+      onClose={() => setEditor(null)} onSaved={(ref, use, deleted, applicationId) => {
         try { localStorage.removeItem(editorScope(user?.id || 'anonymous')); sessionStorage.removeItem(editorScope(user?.id || 'anonymous')); } catch { /* Original server receipt remains authoritative. */ }
         if (use && !deleted) {
-          if (refs.some(value => value.groupId === ref.groupId)) change(refs.map(value => value.groupId === ref.groupId ? ref : value));
+          if (refs.some(value => value.groupId === ref.groupId)) change(refs.map(value => value.groupId === ref.groupId ? ref : value), applicationId);
           else if (refs.length < VIDEO_GROUP_LIMIT) change([...refs, ref]);
           else setEditorError('已保存；本次已选满12个，请先移除一项后再选用');
         }
