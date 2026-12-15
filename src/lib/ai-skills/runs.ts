@@ -13,6 +13,8 @@ import { skillHighReasoningModel } from './model-options';
 import { assertOrdinarySkill, availableAiSkills, isActiveSkillAccount, resolveAiSkill, skillAccountSelect } from './registry';
 import { validatedVideoResult, videoOptimizationMessages } from './prompt-optimization';
 
+import { AI_SKILL_EXECUTION_ENABLED } from './build-mode';
+
 const timeoutMs = 45000;
 const staleMs = timeoutMs + 15000;
 type VideoTestContext = Omit<Parameters<typeof videoOptimizationMessages>[1], 'prompt'>;
@@ -168,6 +170,7 @@ export async function runAiSkill(user: SessionUser, body: Record<string, unknown
     return { reused: true, run: await readAiSkillRun(user, { id: existing.id }) };
   }
 
+  if (!AI_SKILL_EXECUTION_ENABLED) throw new AuthError('Skill 暂停接受新运行，可查询已有记录', 503);
   checkRunDefinition(user, await resolveAiSkill(user, request.skillId, request.draftRevision), request);
   const settings = await getMuskApiSettings();
   if (!isMuskApiReady(settings)) throw new AuthError('文本模型服务尚未启用', 503);

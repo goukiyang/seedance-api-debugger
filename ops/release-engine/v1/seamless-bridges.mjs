@@ -1246,6 +1246,10 @@ export default {
     "previous": null,
     "current": "5f543785cfc336c59a4bdf7d9762984b64c7256b05c6f36d0f15b048813c6ce3"
   },
+  "src/lib/ai-skills/build-mode.ts": {
+    "previous": null,
+    "current": "df2e3925c8c08d65068db4e7dfe404f2a028703a65233562aca7bb54c6696301"
+  },
   "src/lib/ai-skills/definition.ts": {
     "previous": null,
     "current": "47bf922113852067e3cc78894438db37adc12f2e3a1f17304b304073c2e0e7e3"
@@ -1264,7 +1268,7 @@ export default {
   },
   "src/lib/ai-skills/prompt-optimization.ts": {
     "previous": null,
-    "current": "b039bf9bbea5de1220cbeb998fc40c5d9c983abcc7b5be96ea95da27a2b03aa3"
+    "current": "28d9d4f94ec36ea05c7e4c435c2e7b6f2bfc299223e9c73d8e6b612e6f16cdf5"
   },
   "src/lib/ai-skills/registry.ts": {
     "previous": null,
@@ -1272,7 +1276,7 @@ export default {
   },
   "src/lib/ai-skills/runs.ts": {
     "previous": null,
-    "current": "a455111ba9de3e35a40035e26de219f0967a1cf86bc61c7b4fb81c460e667ba4"
+    "current": "3a859959dc0a6d772b0018589fd57b088c0ebf18d9382817915bb0314cc73c59"
   },
   "src/lib/context/AppSessionContext.tsx": {
     "previous": "9a3a3b1ea8f18fe39226445e2139f62316fdcb14a7b800ce9e745120142ccbb2",

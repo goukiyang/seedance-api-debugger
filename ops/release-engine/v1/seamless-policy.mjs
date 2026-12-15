@@ -116,6 +116,19 @@ export function assertSeamlessCompatible(previous, main, guard, read, bridges, v
       }
     }
   }
+  const skillMode = 'src/lib/ai-skills/build-mode.ts';
+  if (main.sourceFiles[skillMode]) {
+    const enabled = 'export const AI_SKILL_EXECUTION_ENABLED = true;';
+    assert.equal(read(main.root + '/' + skillMode).toString().trim(), enabled);
+    assert.ok(guard.sourceFiles[skillMode], 'Recovery build must contain the AI Skill build mode');
+    const disabled = read(guard.root + '/' + skillMode);
+    assert.equal(digest(disabled), guard.sourceFiles[skillMode], 'Recovery build mode must match its source manifest');
+    assert.equal(disabled.toString().trim(), enabled.replace('true', 'false'), 'Recovery build must pause new Skill runs');
+    for (const file of Object.keys(main.sourceFiles)) {
+      if (file === skillMode || !/^(?:src\/lib\/ai-skills\/|src\/app\/api\/(?:skills|skill-runs|prompt-optimizations)\/)/.test(file)) continue;
+      assert.equal(guard.sourceFiles[file], main.sourceFiles[file], 'Recovery build must retain Skill readers and routes: ' + file);
+    }
+  }
   const beforeSchema = persistedSchema(old), nextSchema = persistedSchema(main);
   const schemaChanges = [...new Set([...Object.keys(beforeSchema), ...Object.keys(nextSchema)])]
     .filter(file => beforeSchema[file] !== nextSchema[file]).sort();

@@ -2,6 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { AuthError, type SessionUser } from '@/lib/auth/session';
+import { AI_SKILL_EXECUTION_ENABLED } from './build-mode';
 import { assertPrivateMuskSend, createMuskChatCompletion, getMuskApiSettings, isMuskApiReady, MuskApiError, resolveMuskChatModels } from '@/lib/integrations/musk';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { assertCanGenerateInProject, assertCanViewProject, assertCanViewTask } from '@/lib/projects/permissions';
@@ -249,6 +250,7 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
     if (old.request_digest !== requestDigest) throw new AuthError('当前请求号已用于其他输入', 409);
     return getPromptOptimization(user, { id: old.id });
   }
+  if (!AI_SKILL_EXECUTION_ENABLED) throw new AuthError('提示词优化暂停接受新运行，可查询已有记录', 503);
   if (!context.prompt.trim()) throw new AuthError(context.assetKeys.length
     ? '当前优化线路不读取参考素材内容，请先填写要优化的文字。' : '请先填写提示词或选择可读取的参考素材。', 400);
   if (explicitDuration(context.prompt).some(duration => duration !== context.duration)) {

@@ -12,8 +12,11 @@ import { hashPassword } from '../src/lib/auth/password.ts';
 
 const baselineSchema = process.argv[2];
 assert(baselineSchema && existsSync(baselineSchema), 'Pass a pre-Skill Prisma schema as the first argument');
-for (const name of ['.env', '.env.local', '.env.development', '.env.development.local']) {
-  assert(!existsSync(name), 'Run the isolation check in a clean checkout without application dotenv files');
+const recoveryCheckout = process.argv[3] ? path.resolve(process.argv[3]) : null;
+for (const checkout of [process.cwd(), recoveryCheckout].filter(Boolean)) {
+  for (const name of ['.env', '.env.local', '.env.development', '.env.development.local']) {
+    assert(!existsSync(path.join(checkout, name)), 'Run the isolation check in a clean checkout without application dotenv files');
+  }
 }
 
 const isolate = mkdtempSync(path.join(os.tmpdir(), 'sd2-skills-api-'));
@@ -96,6 +99,22 @@ const upstream = http.createServer(async (req, res) => {
     usage: { prompt_tokens: 5, completion_tokens: 4, total_tokens: 9 } }));
 });
 
+async function startApp(checkout, port) {
+  const address = `http://127.0.0.1:${port}`;
+  app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', String(port)],
+    { cwd: checkout, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const output of [app.stdout, app.stderr]) output.on('data', chunk => { appLog += chunk.toString(); });
+  const readyBy = Date.now() + 90_000;
+  for (;;) {
+    try {
+      const ready = await fetch(`${address}/api/skills`, { signal: AbortSignal.timeout(3000) });
+      if (ready.status === 401) break;
+    } catch {}
+    if (Date.now() >= readyBy || app.exitCode !== null) throw new Error(`Isolated Skill server did not become ready\n${appLog}`);
+    await delay(500);
+  }
+}
+
 try {
   prisma('db', 'push', '--schema', baselineSchema, '--skip-generate');
   for (const [username, role, accountType, feishu] of [
@@ -128,18 +147,7 @@ try {
   const port = await listen(probe);
   await new Promise(resolve => probe.close(resolve));
   const address = `http://127.0.0.1:${port}`;
-  app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', String(port)],
-    { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  for (const output of [app.stdout, app.stderr]) output.on('data', chunk => { appLog += chunk.toString(); });
-  const readyBy = Date.now() + 90_000;
-  for (;;) {
-    try {
-      const ready = await fetch(`${address}/api/skills`, { signal: AbortSignal.timeout(3000) });
-      if (ready.status === 401) break;
-    } catch {}
-    if (Date.now() >= readyBy || app.exitCode !== null) throw new Error(`Isolated Skill server did not become ready\n${appLog}`);
-    await delay(500);
-  }
+  await startApp(process.cwd(), port);
   const session = async username => {
     const response = await fetch(`${address}/api/auth/login`, { method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -508,6 +516,31 @@ try {
   assert.equal(calls.at(-1).reasoning_effort, 'high');
   assert.equal(await db.videoTask.count(), beforeVideo + 1, 'The only task is the explicitly seeded historical row');
 
+  if (recoveryCheckout) {
+    const closed = once(app, 'exit');
+    app.kill();
+    await closed;
+    await startApp(recoveryCheckout, port);
+    const callsBeforeRecovery = calls.length;
+    const runsBeforeRecovery = await db.aiSkillRun.count();
+    const optimizationsBeforeRecovery = await db.aiPromptOptimization.count();
+    const recoveredCase = await api(author, '/api/skill-runs/' + savedDraftCase.run.id, 200);
+    assert.equal(recoveredCase.output, savedDraftCase.run.output);
+    const recovered = await api(author, '/api/prompt-optimizations?requestKey=' + firstOptimization.requestKey, 200);
+    assert.equal(recovered.result.optimizedPrompt, optimization.result.optimizedPrompt);
+    await api(outsider, '/api/skill-runs/' + savedDraftCase.run.id, 404);
+    assert.match((await api(author, '/api/skill-runs', 503, {
+      ...submit, requestKey: randomUUID(),
+    })).error, /暂停接受新运行/);
+    assert.match((await api(author, '/api/prompt-optimizations', 503, {
+      ...firstOptimization, requestKey: randomUUID(),
+    })).error, /暂停接受新运行/);
+    assert.equal((await api(author, '/api/prompt-optimizations', 200, firstOptimization)).id, optimization.id);
+    assert.equal(calls.length, callsBeforeRecovery);
+    assert.equal(await db.aiSkillRun.count(), runsBeforeRecovery);
+    assert.equal(await db.aiPromptOptimization.count(), optimizationsBeforeRecovery);
+    console.log('Recovery checkout preserved authorized reads and original-key replay and refused both kinds of new paid model calls');
+  }
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'), []);
   console.log('Skill HTTP and SQLite checks passed (loopback model protocol, no real provider or production writes)');
 } catch (error) {
