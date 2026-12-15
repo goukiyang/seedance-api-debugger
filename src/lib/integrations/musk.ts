@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { setTimeout as delay } from 'node:timers/promises';
 import { prisma } from '@/lib/prisma';
 import { readPrivateCredential, writePrivateCredential } from '@/lib/security/private-credentials.server';
-import { isPrivatePromptError, isStoredPrivatePrompt, PrivatePromptError, type PrivateOrigin } from '@/lib/security/private-prompts.server';
+import { isPrivatePromptError, isStoredPrivatePrompt, privatePromptPolicy, PrivatePromptError, type PrivateOrigin } from '@/lib/security/private-prompts.server';
 import { assertPrivateSend, privatePromptFetch, privateCredentialSendOrigins } from '@/lib/security/private-prompt-send.server';
 
 export const MUSK_API_SETTING_KEY = 'musk_api_v1';
@@ -167,10 +167,10 @@ function buildChatCompletionsUrl(baseUrl: string) {
   url.pathname = path.endsWith('/v1') ? `${path}/chat/completions` : `${path}/v1/chat/completions`;
   return url.toString();
 }
-export function assertPrivateMuskSend(settings: MuskApiSettings, origins: PrivateOrigin[]) {
+export function assertPrivateMuskSend(settings: MuskApiSettings, origins: PrivateOrigin[], aiSkillText = false) {
   origins = privateCredentialSendOrigins(origins);
   if (origins.length) assertPrivateSend({ endpoint: buildChatCompletionsUrl(settings.base_url), provider: 'musk',
-    credential: settings.api_key || '', model: settings.default_model }, origins);
+    credential: settings.api_key || '', model: settings.default_model }, origins, aiSkillText);
 }
 
 export type MuskChatContentPart =
@@ -314,7 +314,7 @@ export async function createMuskChatCompletion(params: {
       controller.signal.throwIfAborted();
       diagnostics.phase = 'awaiting_headers';
       response = origins.length
-        ? await privatePromptFetch({ endpoint, provider: 'musk', credential: params.settings.api_key || '', model }, origins, init, fetcher)
+        ? await privatePromptFetch({ endpoint, provider: 'musk', credential: params.settings.api_key || '', model }, origins, init, fetcher, params.skillRun)
         : await fetcher(endpoint, init);
       const headersAt = Date.now();
       diagnostics.headersMs = headersAt - started;
@@ -436,14 +436,17 @@ export async function fetchMuskUpstreamModels(
 }
 
 /** 空白名单发现当前 GPT 文字模型；显式白名单仍限制范围，失效默认值不补回真实目录。 */
-export async function resolveMuskChatModels(settings: MuskApiSettings, upstream?: string[] | null): Promise<string[]> {
+export async function resolveMuskChatModels(settings: MuskApiSettings, upstream?: string[] | null,
+  aiSkillOrigins?: PrivateOrigin[]): Promise<string[]> {
+  const scoped = aiSkillOrigins ? privatePromptPolicy()?.aiSkillTextDestinations?.flatMap(destination => destination.models) ?? [] : [];
   const catalog = upstream === undefined ? await fetchMuskUpstreamModels(settings) : upstream;
   const configured = Array.from(new Set([settings.default_model, ...settings.allowed_models]));
-  const list = catalog === null ? (settings.allowed_models.length ? configured : []) : catalog.filter(id => settings.allowed_models.length
-    ? configured.includes(id)
-    : /^gpt-(?!image(?:-|$))/i.test(id));
-  return list.filter(model => {
-    try { assertPrivateMuskSend({ ...settings, default_model: model }, []); return true; }
+  const list = catalog === null
+    ? [...(settings.allowed_models.length ? configured : []), ...scoped]
+    : catalog.filter(id => scoped.includes(id) || (settings.allowed_models.length
+      ? configured.includes(id) : /^gpt-(?!image(?:-|$))/i.test(id)));
+  return Array.from(new Set(list)).filter(model => {
+    try { assertPrivateMuskSend({ ...settings, default_model: model }, aiSkillOrigins ?? [], Boolean(aiSkillOrigins)); return true; }
     catch (error) { if (isPrivatePromptError(error)) return false; throw error; }
   });
 }

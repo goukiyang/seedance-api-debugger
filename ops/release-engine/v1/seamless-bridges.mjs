@@ -281,8 +281,8 @@ export default {
     "current": "34a4448e5ad45a5da539469c8e88e1f0246c68ade21f0491ffa65084a1b016ea"
   },
   "src/lib/security/private-prompts.server.ts": {
-    "previous": "ae549459c929465abbe7afdebc302a19f81a0ab2af2e8569f76c382db755d246",
-    "current": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2"
+    "previous": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2",
+    "current": "ff29e9bc73536293bfb079d8def40bce5453859bf7313524f75b53e34dcc729a"
   },
   "src/app/api/tasks/[id]/reuse/route.ts": {
     "previous": "3235ddd39438362e0cfeb71e3b0323493dd508ea8a13a437b2518f12f2ca7bbb",
@@ -1268,7 +1268,7 @@ export default {
   },
   "src/lib/ai-skills/prompt-optimization.ts": {
     "previous": null,
-    "current": "b9bfe338af42f19592f973f7a0459fcaea0e7d45b5629413f35603a636cb54d1"
+    "current": "c6bddc32030d1e13ad0ec0a4ae5b6162a5e39f9441d5fae6b2826e919baf4db8"
   },
   "src/lib/ai-skills/registry.ts": {
     "previous": null,
@@ -1276,7 +1276,7 @@ export default {
   },
   "src/lib/ai-skills/runs.ts": {
     "previous": null,
-    "current": "3a859959dc0a6d772b0018589fd57b088c0ebf18d9382817915bb0314cc73c59"
+    "current": "554f7c78c87163dce964c9db2a79179a3ace7b4bb441f66f0faed28e77784c47"
   },
   "src/lib/context/AppSessionContext.tsx": {
     "previous": "9a3a3b1ea8f18fe39226445e2139f62316fdcb14a7b800ce9e745120142ccbb2",
@@ -1284,10 +1284,18 @@ export default {
   },
   "src/lib/integrations/musk.ts": {
     "previous": "5bcda593e5f797457e6d6dc3d661371f053ef013de249f44c3840615dc76195e",
-    "current": "6cc39ff69f6c6e65c82d290903e0579f58bf8c9592545e5b627e740d0c76a80c"
+    "current": "ecf5959f344938755a212045362025f98611c8ebefe22b74c122e920d3b372ab"
   },
   "src/lib/video/prompt-groups.server.ts": {
     "previous": "8f205b9f5704c7b2b423f193e4cf73bb6772a9ecc7e620875e5d541c1ca502c4",
-    "current": "460e74758d16f8a207718e90dd229e585f7c6527c29e87c8b25cf4ca58e81dd7"
+    "current": "3f4c66adfae425430b3b9a0d6118d42ed0875bab995e94ca7c2ad7e31c2ac82b"
+  },
+  "src/app/api/llm/models/route.ts": {
+    "previous": "ad98c30ccf18d2dfc39bf8c99eae67173b05afb54244801b4ff8184ab44cffa3",
+    "current": "3b4b9321cd74a33ea44a9f5d9e75bde1b540db6bfbbf7f7e77a09ded840c221c"
+  },
+  "src/lib/security/private-prompt-send.server.ts": {
+    "previous": "5fd1c0e9f096069976ce746b27969cfa3246393d62e62ef8a7eff41c73ed6130",
+    "current": "d2b2c5ad577867a1dfe1b57bdebc1e766af25a89146412ce361556646c85fb1e"
   }
 };

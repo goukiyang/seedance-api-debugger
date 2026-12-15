@@ -179,10 +179,10 @@ export async function runAiSkill(user: SessionUser, body: Record<string, unknown
   if (provider.protocol !== 'https:' && !localTest) {
     throw new AuthError('Skill 模型服务须使用 HTTPS', 503);
   }
-  if (!(await resolveMuskChatModels(settings)).includes(request.model)) {
+  if (!(await resolveMuskChatModels(settings, undefined, [])).includes(request.model)) {
     throw new AuthError('所选文字模型已不可用，请更新模型目录', 409);
   }
-  assertPrivateMuskSend({ ...settings, default_model: request.model }, []);
+  assertPrivateMuskSend({ ...settings, default_model: request.model }, [], true);
 
   const reserved = await retrySqliteBusy(() => prisma.$transaction(async tx => {
     const actor = await tx.user.findUnique({ where: { id: user.id }, select: skillAccountSelect });

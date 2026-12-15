@@ -42,9 +42,9 @@ function runStorage(context: VideoPromptContext, userId: string, requestKey: str
   };
 }
 
-async function groupOrigins(user: SessionUser, context: VideoPromptContext, db: Prisma.TransactionClient, write: boolean) {
+async function groupOrigins(user: SessionUser, context: VideoPromptContext, db: Prisma.TransactionClient, write: boolean, sourceText?: string) {
   if (!context.targetGroup) return [];
-  try { return await videoPromptGroupOptimizationOrigins(user, context.targetGroup, db, write); }
+  try { return await videoPromptGroupOptimizationOrigins(user, context.targetGroup, db, write, sourceText); }
   catch (error) {
     if (error instanceof VideoPromptGroupError || error instanceof PrivatePromptAccessError) throw new AuthError(error.message, error.status);
     throw error;
@@ -244,7 +244,7 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
   const chosen = body.versionId == null ? null : skillText(body.versionId, '技能版本', 80);
   const find = { user_id_request_key: { user_id: user.id, request_key: requestKey } };
   const old = await prisma.aiPromptOptimization.findUnique({ where: find });
-  const origins = await groupOrigins(user, context, prisma, !old);
+  const origins = await groupOrigins(user, context, prisma, !old, old ? undefined : context.prompt);
   const storage = runStorage(context, user.id, requestKey, origins);
   const contextRevision = storage.revision(context, old?.context_revision);
   const requestDigest = digest([contextRevision, strength, chosen]);
@@ -268,13 +268,13 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
   const model = skillHighReasoningModel;
   const reasoningEffort = 'high' as const;
   if (origins.length) {
-    try { assertPrivateMuskSend({ ...settings, default_model: model }, origins); }
+    try { assertPrivateMuskSend({ ...settings, default_model: model }, origins, true); }
     catch (error) {
       if (isPrivatePromptError(error)) throw new AuthError('当前高推理服务未获准处理该组正文。原文已保留。', 403);
       throw error;
     }
   }
-  const models = await resolveMuskChatModels(settings);
+  const models = await resolveMuskChatModels(settings, undefined, origins);
   if (!models.includes(model)) throw new AuthError('当前服务未开放 GPT-6.2 Sol 高推理，暂时无法优化。', 503);
 
   const reservation = await retrySqliteBusy(() => prisma.$transaction(async tx => {

@@ -132,7 +132,7 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
     let stored = '';
     try { stored = sessionStorage.getItem(modelKey) || ''; } catch { /* Model setting is optional. */ }
     if (stored) setModel(stored);
-    skillRequest<ModelList>('/api/llm/models', { signal: controller.signal }).then(result => {
+    skillRequest<ModelList>('/api/llm/models?scope=ai-skill', { signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return;
       setModels(result);
       if (!stored) setModel(result.default);
@@ -160,7 +160,7 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
   async function refreshModels() {
     if (modelBusy) return;
     setModelBusy(true); setModelError('');
-    try { setModels(await skillRequest<ModelList>('/api/llm/models?refresh=1')); }
+    try { setModels(await skillRequest<ModelList>('/api/llm/models?scope=ai-skill&refresh=1')); }
     catch (error) { setModelError(skillError(error)); }
     finally { setModelBusy(false); }
   }

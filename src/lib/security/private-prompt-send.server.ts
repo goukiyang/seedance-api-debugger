@@ -16,22 +16,28 @@ export async function privateCredentialFetch(identity: PrivateSendIdentity, init
   const origins = privateCredentialSendOrigins();
   return origins.length ? privatePromptFetch(identity, origins, init, transport) : transport(identity.endpoint, init);
 }
-export function assertPrivateSend(identity: PrivateSendIdentity, origins: PrivateOrigin[]) {
+export function assertPrivateSend(identity: PrivateSendIdentity, origins: PrivateOrigin[], aiSkillText = false) {
   assertPrivateOrigins(origins);
   let url: URL;
   try { url = new URL(identity.endpoint); } catch { throw new PrivatePromptError(); }
   if (url.protocol !== 'https:' || url.username || url.password || url.hash || !identity.credential) throw new PrivatePromptError();
   const version = privateCredentialVersion(identity.provider, identity.credential);
-  const approved = privatePromptPolicy()?.destinations.some(destination => destination.endpoint === url.href
+  const policy = privatePromptPolicy();
+  const matchesDestination = (destination: NonNullable<typeof policy>['destinations'][number]) => destination.endpoint === url.href
     && destination.provider === identity.provider && destination.credentialVersion === version
-    && destination.models.includes(identity.model));
-  if (!approved) throw new PrivatePromptError();
+    && destination.models.includes(identity.model);
+  const credentialOnly = origins.every(origin => origin.kind === 'provider-credential' && origin.id === 'outbound-provider');
+  if ((!aiSkillText || credentialOnly) && policy?.destinations.some(matchesDestination)) return;
+  if (aiSkillText && policy?.aiSkillTextDestinations?.some(destination => matchesDestination(destination)
+    && (credentialOnly || origins.every(origin => destination.groups.some(group =>
+      group.kind === origin.kind && group.id === origin.id && group.ownerId === origin.ownerId))))) return;
+  throw new PrivatePromptError();
 }
 
 // Keep the check adjacent to the actual transport; a UI selection is not approval.
 export async function privatePromptFetch(identity: PrivateSendIdentity, origins: PrivateOrigin[], init: RequestInit,
-  transport: typeof fetch = fetch): Promise<Response> {
-  assertPrivateSend(identity, origins);
+  transport: typeof fetch = fetch, aiSkillText = false): Promise<Response> {
+  assertPrivateSend(identity, origins, aiSkillText);
   const response = await transport(identity.endpoint, { ...init, redirect: 'error' });
   if (response.redirected || response.status >= 300 && response.status < 400
     || response.url && new URL(response.url).href !== new URL(identity.endpoint).href) {

@@ -44,6 +44,7 @@ async function main() {
   try {
     const { signVerifiedFeishuIdentity, authenticatePrivateIdentity } = await import('../src/lib/security/private-prompt-identity.server');
     const { privateCredentialVersion } = await import('../src/lib/security/private-prompt-send.server');
+    const { getMuskApiSettings, resolveMuskChatModels } = await import('../src/lib/integrations/musk');
     const { saveVideoPromptGroup, readVideoPromptGroupDetail } = await import('../src/lib/video/prompt-groups.server');
     const { startPromptOptimization, changePromptOptimization, getPromptOptimization, listPromptOptimizationHistory,
       linkPromptOptimization, validatedVideoResult } = await import('../src/lib/ai-skills/prompt-optimization');
@@ -115,9 +116,23 @@ async function main() {
     assert.equal(calls, 0);
     assert.equal(await prisma.aiPromptOptimization.count(), 0);
 
-    policy.destinations.push({ endpoint: gateway + '/chat/completions', provider: 'musk',
-      credentialVersion: privateCredentialVersion('musk', credential), models: [model] });
+    const destination = { endpoint: gateway + '/chat/completions', provider: 'musk',
+      credentialVersion: privateCredentialVersion('musk', credential), models: [model] };
+    // Older shared destinations cannot authorize exporting a group through AI Skills.
+    policy.destinations.push(destination);
     writePolicy();
+    await assert.rejects(startPromptOptimization(user, request), { status: 403 });
+    policy.destinations = [];
+    policy.aiSkillTextDestinations = [{ ...destination, groups: [{ kind: 'skill', id: `video-group:${group.groupId}`, ownerId }] }];
+    writePolicy();
+    const settings = await getMuskApiSettings();
+    assert.deepEqual(await resolveMuskChatModels(settings, [model]), []);
+    assert.deepEqual(await resolveMuskChatModels(settings, [model], []), [model]);
+    await assert.rejects(startPromptOptimization(user, { ...request,
+      context: { ...context, targetGroup: other, prompt: '水面用深色。' } }), { status: 403 });
+    await assert.rejects(startPromptOptimization(user, { ...request, context: { ...context, prompt: '测试替换组正文。' } }), { status: 409 });
+    assert.equal(calls, 0);
+    assert.equal(await prisma.aiPromptOptimization.count(), 0);
     const run = await startPromptOptimization(user, request);
     assert.equal(run.result?.optimizedPrompt, optimized);
     assert.equal((await startPromptOptimization(user, request)).id, run.id);

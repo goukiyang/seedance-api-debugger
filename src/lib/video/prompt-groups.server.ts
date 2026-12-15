@@ -75,10 +75,13 @@ export async function readVideoPromptGroup(user: SessionUser, ref: VideoPromptGr
 }
 
 export async function videoPromptGroupOptimizationOrigins(user: SessionUser, ref: VideoPromptGroupRef,
-  client: Client, write: boolean): Promise<PrivateOrigin[]> {
-  const { head } = await readVideoPromptGroup(user, ref, client, true);
+  client: Client, write: boolean, sourceText?: string): Promise<PrivateOrigin[]> {
+  const { head, version } = await readVideoPromptGroup(user, ref, client, true);
   if (write && (!VIDEO_PROMPT_GROUP_WRITES_ENABLED || head.deleted || head.disabled || head.versionId !== ref.versionId)) {
     throw new VideoPromptGroupError('此提示词组版本不能继续优化，请核对当前版本和启用状态');
+  }
+  if (sourceText !== undefined && sourceText !== openPrivatePrompt(version.body, binding(head, ref.versionId))) {
+    throw new VideoPromptGroupError('当前正文与所选组的保存版本不同，请保存或重新选择后再优化', 409);
   }
   return origins(head);
 }
