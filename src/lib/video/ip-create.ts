@@ -1508,7 +1508,8 @@ export async function createIpVideo(request: NextRequest, user: SessionUser,
         ? protectVideoPromptGroupTask({ ...taskData, id: randomUUID() }, videoGroups.origins) : taskData });
 
       if (apiAdmission) await apiAdmission.bindTask(tx, task.id);
-      await linkPromptOptimization(tx, user, project.id, workspaceId, task.id, body.prompt_optimization_application_id, body.prompt);
+      await linkPromptOptimization(tx, user, project.id, workspaceId, JSON.stringify(groupRefs),
+        task.id, body.prompt_optimization_application_id, body.prompt);
       await enqueueVideoFeishuNotification(tx, user.id, task, creationBody.video_feishu);
       await acceptVideoCreationIntent(tx, user, creationBody, { taskId: task.id, cost: estimatedCost, pricingRevision: priceQuote.revision,
         ...(canvasAdmission ? { batchChildId: canvasAdmission.reference.child_id } : {}) });

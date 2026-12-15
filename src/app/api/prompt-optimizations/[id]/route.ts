@@ -9,5 +9,5 @@ export function GET(_request: Request, { params: { id } }: Context) {
 }
 
 export function PATCH(request: Request, { params: { id } }: Context) {
-  return aiSkillResponse(async user => changePromptOptimization(user, id, await aiSkillBody(request)));
+  return aiSkillResponse(async user => changePromptOptimization(user, { id }, await aiSkillBody(request)));
 }

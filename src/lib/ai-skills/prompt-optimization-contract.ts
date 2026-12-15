@@ -30,10 +30,29 @@ export type VideoSkillChoice = {
   id: string; versionId: string; name: string; version: number; description: string; favorite: boolean; lastUsedAt: string | null;
 };
 
+export type PromptOptimizationStatus = 'running' | 'succeeded' | 'failed' | 'unknown' | 'cancelled';
+
+export type PromptOptimizationHistoryItem = {
+  id: string;
+  status: PromptOptimizationStatus;
+  createdAt: string;
+  skill: string;
+  version: number;
+};
+
+export function sameVideoPromptContext(left: VideoPromptContext, right: VideoPromptContext) {
+  return left.projectId === right.projectId && left.workspaceId === right.workspaceId
+    && left.groupKey === right.groupKey && left.prompt === right.prompt && left.model === right.model
+    && left.referenceMode === right.referenceMode && left.duration === right.duration && left.ratio === right.ratio
+    && left.resolution === right.resolution && JSON.stringify(left.assetKeys) === JSON.stringify(right.assetKeys);
+}
+
 export type PromptOptimizationRun = {
   id: string;
-  status: 'running' | 'succeeded' | 'failed' | 'unknown' | 'cancelled';
+  status: PromptOptimizationStatus;
   original: string;
+  scope: Omit<VideoPromptContext, 'prompt'>;
+  requestKey: string;
   contextRevision: string;
   model: string;
   reasoningEffort: string | null;

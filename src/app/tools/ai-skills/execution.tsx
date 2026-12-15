@@ -11,6 +11,9 @@ import style from './skills.module.css';
 type Target = { name: string; description: string; fields: SkillTextField[]; versionId?: string; draftRevision?: number;
   canCopy?: boolean; canView?: boolean; canEdit?: boolean; videoTrial?: boolean };
 type Pending = { key: string; digest: string };
+type VideoTestInput = { model: string; duration: number; referenceMode: string; ratio: string; resolution: string };
+type SavedCase = { id: string; name: string; model: string; reasoningEffort: string | null;
+  input: Record<string, string>; testContext?: VideoTestInput };
 const highReasoningChoice = `${skillHighReasoningModel}#high`;
 
 function rememberPending(key: string, value: Pending | null) {
@@ -32,8 +35,8 @@ function awaitingResult(run: SkillResult | null) {
   return !run || run.status === 'running' || run.status === 'unknown';
 }
 
-function ResultPanel({ run, notice, busy, onCheck }: {
-  run: SkillResult | null; notice?: string; busy: boolean; onCheck?: () => void;
+function ResultPanel({ run, notice, busy, onCheck, title = '结果' }: {
+  run: SkillResult | null; notice?: string; busy: boolean; onCheck?: () => void; title?: string;
 }) {
   const [copyState, setCopyState] = useState('');
   async function copy() {
@@ -41,9 +44,9 @@ function ResultPanel({ run, notice, busy, onCheck }: {
     try { await navigator.clipboard.writeText(run.output); setCopyState('已复制'); }
     catch { setCopyState('可手动选择并复制结果'); }
   }
-  return <section className={style.panel} aria-label="运行结果">
+  return <section className={style.panel} aria-label={title === '结果' ? '运行结果' : title}>
     <div className={style.listRow}>
-      <h3>结果</h3>
+      <h3>{title}</h3>
       <div className={style.actions}>
         {onCheck && awaitingResult(run) && <button type="button" className={style.btn} disabled={busy} onClick={onCheck}>
           <RefreshCw size={15} aria-hidden="true" />核对原运行</button>}
@@ -75,7 +78,7 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
   const [modelBusy, setModelBusy] = useState(true);
   const [modelError, setModelError] = useState('');
   const [input, setInput] = useState<Record<string, string>>({});
-  const [testContext, setTestContext] = useState({ model: 'seedance', duration: 4, referenceMode: 'all_in_one_reference',
+  const [testContext, setTestContext] = useState<VideoTestInput>({ model: 'seedance', duration: 4, referenceMode: 'all_in_one_reference',
     ratio: '16:9', resolution: '720p' });
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
@@ -83,6 +86,14 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
   const [run, setRun] = useState<SkillResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [instruction, setInstruction] = useState('');
+  const [caseName, setCaseName] = useState('');
+  const [cases, setCases] = useState<SavedCase[]>([]);
+  const [caseId, setCaseId] = useState('');
+  const [caseReload, setCaseReload] = useState(0);
+  const [baseline, setBaseline] = useState<SkillResult | null>(null);
+  const [baselineNotice, setBaselineNotice] = useState('');
+  const [comparing, setComparing] = useState(false);
+  const [baselinePending, setBaselinePending] = useState<string>('');
   const active = useRef(false);
   const restoredRead = useRef<AbortController | null>(null);
   const storageKey = `ai-skill-run:${accountId}:${id}:${trial ? 'draft' : 'published'}`;
@@ -99,13 +110,22 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
     const load = trial
       ? skillRequest<ManagedSkill>(`${endpoint}?view=owned`, { signal }).then(item => ({
           name: item.name, description: item.description, fields: item.definition.fields, draftRevision: item.revision,
-          videoTrial: Boolean(item.definition.video),
+          videoTrial: Boolean(item.definition.video), versionId: item.publishedVersionId || undefined,
         }))
       : skillRequest<SkillCard>(`${endpoint}?${lookup}`, { signal });
     load.then(item => { if (!signal.aborted) setTarget(item); })
       .catch(error => { if (!signal.aborted) setLoadError(skillError(error)); });
     return () => controller.abort();
   }, [endpoint, trial]);
+
+  useEffect(() => {
+    if (!trial) return;
+    const controller = new AbortController();
+    skillRequest<SavedCase[]>(`/api/skill-runs?testCases=${encodeURIComponent(id)}`, { signal: controller.signal })
+      .then(items => { if (!controller.signal.aborted) setCases(items); })
+      .catch(error => { if (!controller.signal.aborted) setNotice(skillError(error)); });
+    return () => controller.abort();
+  }, [id, trial, caseReload]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -172,8 +192,13 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
         skillId: id, versionId: target.versionId, draftRevision: target.draftRevision,
         model: modelId, reasoningEffort, input, requestKey: fresh.key,
         ...(target.videoTrial ? { testContext } : {}),
+        ...(trial && caseName.trim() ? { caseName } : {}),
       } });
       setRun(answer.run);
+      if (trial && caseName.trim()) {
+        setCaseId(answer.run.id);
+        setCaseReload(value => value + 1);
+      }
     } catch (error) {
       if (error instanceof SkillRequestError && [400, 409, 413, 415].includes(error.status)) {
         setPending(pending);
@@ -184,6 +209,41 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
         setNotice('没有收到本次结果，已保留原请求。请先核对原运行。');
       } else setNotice('无法生成请求号。请通过站点正式地址或本机测试入口打开。');
     } finally { active.current = false; setBusy(false); }
+  }
+
+  async function comparePublished() {
+    if (active.current || !caseId) return;
+    active.current = true; setComparing(true); setBaselineNotice('');
+    try {
+      setRun(await skillRequest<SkillResult>(`/api/skill-runs/${encodeURIComponent(caseId)}`));
+    } catch (error) {
+      setBaselineNotice(skillError(error));
+      active.current = false; setComparing(false);
+      return;
+    }
+    const comparisonStorage = `${storageKey}:comparison:${caseId}`;
+    let retained = baselinePending;
+    try { retained = sessionStorage.getItem(comparisonStorage) || retained; } catch { /* Keep the active receipt on this page. */ }
+    const requestKey = retained || crypto.randomUUID();
+    setBaselinePending(requestKey);
+    try {
+      try { sessionStorage.setItem(comparisonStorage, requestKey); } catch { /* Keep the active receipt on this page. */ }
+      const result = retained
+        ? await skillRequest<SkillResult>(`/api/skill-runs?requestKey=${encodeURIComponent(requestKey)}`)
+        : (await skillRequest<{ run: SkillResult }>('/api/skill-runs', { method: 'POST',
+            body: { compareRunId: caseId, requestKey } })).run;
+      setBaseline(result);
+      if (!awaitingResult(result)) {
+        setBaselinePending('');
+        try { sessionStorage.removeItem(comparisonStorage); } catch { /* Local receipt is optional. */ }
+      }
+    } catch (error) {
+      if (!retained && error instanceof SkillRequestError && [400, 403, 404, 409].includes(error.status)) {
+        setBaselinePending('');
+        try { sessionStorage.removeItem(comparisonStorage); } catch { /* Local receipt is optional. */ }
+      }
+      setBaselineNotice(skillError(error));
+    } finally { active.current = false; setComparing(false); }
   }
 
   return <section className={style.detail}>
@@ -219,7 +279,7 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
     {target && <div className={style.execution}>
       <form className={style.panel} onSubmit={execute}>
         <h3>执行输入</h3>
-        <fieldset className={style.frame} disabled={busy}>
+        <fieldset className={style.frame} disabled={busy || comparing}>
           {target.videoTrial && <fieldset className={style.frame}>
             <legend>目标视频参数</legend>
             <label className={style.field}><span>生成模型 ID</span><input value={testContext.model} required
@@ -238,6 +298,9 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
             <textarea rows={4} maxLength={8000} required={field.required} value={input[field.key] || ''}
               onChange={event => setInput(current => ({ ...current, [field.key]: event.target.value }))} />
           </label>)}
+          {trial && <label className={style.field}><span>保存为测试用例 <small>选填，填写名称后保存本次输入</small></span>
+            <input value={caseName} maxLength={80} onChange={event => setCaseName(event.target.value)} />
+          </label>}
           <div className={style.actions}>
             <label className={style.field}><span>文字模型</span><select value={model} required
               onChange={event => {
@@ -258,8 +321,35 @@ export function SkillExecution({ id, accountId, trial, navigate }: {
             <Play size={16} aria-hidden="true" />{trial ? '试跑' : '执行技能'}</button></div>
         </fieldset>
       </form>
-      <ResultPanel key={run?.id || 'empty'} run={run} notice={notice} busy={busy}
-        onCheck={pending ? () => void checkOriginal() : undefined} />
+      <div className={style.detail}>
+        <ResultPanel key={run?.id || 'empty'} run={run} notice={notice} busy={busy}
+          onCheck={pending ? () => void checkOriginal() : undefined} />
+        {trial && cases.length > 0 && <section className={style.panel} aria-label="测试用例">
+          <h3>已保存的测试用例</h3>
+          <label className={style.field}><span>选择用例</span><select value={caseId} disabled={busy || comparing} onChange={event => {
+            setCaseId(event.target.value); setBaseline(null); setBaselineNotice(''); setBaselinePending('');
+          }}>
+            <option value="">请选择</option>
+            {cases.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>
+          <div className={style.actions}>
+            <button className={style.btn} type="button" disabled={!caseId || busy || comparing} onClick={async () => {
+              const saved = cases.find(item => item.id === caseId);
+              if (!saved) return;
+              setInput(Object.fromEntries(target.fields.map(field => [field.key, saved.input[field.key] ?? ''])));
+              if (saved.testContext) setTestContext(saved.testContext);
+              setModel(saved.reasoningEffort === 'high' ? highReasoningChoice : saved.model);
+              setCaseName(saved.name);
+              try { setRun(await skillRequest<SkillResult>(`/api/skill-runs/${encodeURIComponent(saved.id)}`)); }
+              catch (error) { setNotice(skillError(error)); }
+            }}>载入用例与结果</button>
+            <button className={style.btn} type="button" disabled={!caseId || !target.versionId || busy || comparing}
+              onClick={() => void comparePublished()}>{baselinePending ? '核对正式版结果' : '用同一输入试跑正式版'}</button>
+          </div>
+        </section>}
+        {(baseline || baselineNotice || comparing) && <ResultPanel key={baseline?.id || 'published-comparison'}
+          title="当前正式版结果" run={baseline} notice={baselineNotice} busy={comparing} />}
+      </div>
     </div>}
   </section>;
 }

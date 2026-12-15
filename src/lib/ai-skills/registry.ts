@@ -5,7 +5,7 @@ import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertCanManageProject } from '@/lib/projects/permissions';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { isStoredPrivatePrompt, privateOrigin } from '@/lib/security/private-prompts.server';
-import { missingSkillInputs, normalizeSkillDraft, skillInput, skillRevision, skillText, storedTextDefinition } from './definition';
+import { missingSkillInputs, normalizeSkillDraft, skillInput, skillRevision, skillText, storedTextDefinition, type TextSkillDefinition } from './definition';
 
 type CatalogDb = Pick<Prisma.TransactionClient, 'aiSkill' | 'project'>;
 
@@ -194,6 +194,26 @@ export async function createAiSkill(user: SessionUser, body: Record<string, unkn
   }));
 }
 
+async function assertNoActiveDependents(id: string, tx: Prisma.TransactionClient) {
+  const references = await tx.aiSkill.findMany({ where: { status: 'published', id: { not: id },
+    published_version: { is: { definition_json: { contains: JSON.stringify(id) } } } },
+    select: { published_version: { select: { definition_json: true } } } });
+  const count = references.filter(({ published_version }) => published_version
+    && storedTextDefinition(published_version.definition_json).video?.dependencies?.includes(id)).length;
+  if (count) throw new AuthError(`还有 ${count} 个已发布技能依赖此 Skill。请先解除依赖或停用它们。`, 409);
+}
+
+async function assertVideoSkillDependencies(user: SessionUser, id: string, rules: TextSkillDefinition['video'], tx: Prisma.TransactionClient) {
+  if (rules?.dependencies?.includes(id) || rules?.conflicts?.includes(id)) throw new AuthError('技能不能依赖自身或与自身互斥', 400);
+  if (!rules?.dependencies?.length) return;
+  const dependencies = await tx.aiSkill.findMany({ where: { ...await availableAiSkills(user, tx),
+    id: { in: rules.dependencies } }, select: { published_version: { select: { definition_json: true } } } });
+  if (dependencies.length !== rules.dependencies.length || dependencies.some(dependency => !dependency.published_version
+    || storedTextDefinition(dependency.published_version.definition_json).video?.role !== 'auxiliary')) {
+    throw new AuthError('依赖未发布、无权使用，或指定了非辅助依赖', 409);
+  }
+}
+
 export async function changeAiSkill(user: SessionUser, id: string, body: Record<string, unknown>) {
   const revision = skillRevision(body.revision);
   const action = body.action;
@@ -217,16 +237,7 @@ export async function changeAiSkill(user: SessionUser, id: string, body: Record<
         const tested = await tx.aiSkillRun.findFirst({ where: { skill_id: id, status: 'succeeded', test_fingerprint: skillDraftFingerprint(skill) },
           select: { id: true } });
         if (!tested) throw new AuthError('请先用当前草稿完成一次有效试跑', 409);
-        const rules = storedTextDefinition(skill.definition_json).video;
-        if (rules?.dependencies?.includes(id) || rules?.conflicts?.includes(id)) throw new AuthError('技能不能依赖自身或与自身互斥', 400);
-        if (rules?.dependencies?.length) {
-          const dependencies = await tx.aiSkill.findMany({ where: { ...await availableAiSkills(user, tx),
-            id: { in: rules.dependencies } }, select: { published_version: { select: { definition_json: true } } } });
-          if (dependencies.length !== rules.dependencies.length || dependencies.some(dependency => !dependency.published_version
-            || rules.role !== 'auxiliary' && storedTextDefinition(dependency.published_version.definition_json).video?.role !== 'auxiliary')) {
-            throw new AuthError('依赖未发布、无权使用，或主技能指定了非辅助依赖', 409);
-          }
-        }
+        await assertVideoSkillDependencies(user, id, storedTextDefinition(skill.definition_json).video, tx);
         const last = await tx.aiSkillVersion.findFirst({ where: { skill_id: id },
           orderBy: { number: 'desc' }, select: { number: true } });
         const version = await tx.aiSkillVersion.create({ data: { skill_id: id, number: (last?.number || 0) + 1,
@@ -236,20 +247,18 @@ export async function changeAiSkill(user: SessionUser, id: string, body: Record<
       }
       case 'disable':
         if (skill.status !== 'published') throw new AuthError('只能停用已发布的 Skill', 409);
+        await assertNoActiveDependents(id, tx);
         changes = { status: 'disabled' };
         break;
-      case 'enable':
+      case 'enable': {
         if (skill.status !== 'disabled' || !skill.published_version_id) throw new AuthError('没有可以启用的版本', 409);
+        const version = await tx.aiSkillVersion.findUniqueOrThrow({ where: { id: skill.published_version_id } });
+        await assertVideoSkillDependencies(user, id, storedTextDefinition(version.definition_json).video, tx);
         changes = { status: 'published' };
         break;
+      }
       case 'delete': {
-        const references = await tx.aiSkill.findMany({ where: { status: 'published', id: { not: id },
-          published_version: { is: { definition_json: { contains: JSON.stringify(id) } } } },
-          select: { published_version: { select: { definition_json: true } } } });
-        if (references.some(item => item.published_version
-          && storedTextDefinition(item.published_version.definition_json).video?.dependencies?.includes(id))) {
-          throw new AuthError('还有已发布技能依赖此 Skill，请先解除对应依赖', 409);
-        }
+        await assertNoActiveDependents(id, tx);
         await tx.aiSkillGrant.deleteMany({ where: { skill_id: id } });
         changes = { status: 'deleted', published_version_id: null, deleted_at: new Date(), audience: 'private', audience_project_id: null };
         break;
@@ -270,6 +279,7 @@ export async function changeAiSkill(user: SessionUser, id: string, body: Record<
         const versionId = skillText(body.versionId, '版本编号', 80);
         const version = await tx.aiSkillVersion.findFirst({ where: { id: versionId, skill_id: id } });
         if (!version) throw new AuthError('找不到该历史版本', 404);
+        await assertVideoSkillDependencies(user, id, storedTextDefinition(version.definition_json).video, tx);
         changes = { name: version.name, description: version.description, definition_json: version.definition_json };
         break;
       }
@@ -332,16 +342,18 @@ export async function changeAiSkill(user: SessionUser, id: string, body: Record<
 export async function resolveAiSkill(user: SessionUser, id: string, draftRevision: number | null, db: CatalogDb = prisma) {
   const row = await db.aiSkill.findFirst({
     where: { id, ...(draftRevision === null ? await availableAiSkills(user, db) : { owner_id: user.id, status: { not: 'deleted' } }) },
-    include: { published_version: true },
+    include: { published_version: true, grants: { where: { user_id: user.id, can_view_instruction: true }, select: { user_id: true } } },
   });
   if (!row) throw new AuthError('Skill 不可用或无权执行', 404);
   assertOrdinarySkill(row.owner_id, row.id);
   if (draftRevision !== null) {
     if (row.revision !== draftRevision) throw new AuthError('草稿已更新，请重新读取后试跑', 409);
-    return { definition: storedTextDefinition(row.definition_json), versionId: null, testFingerprint: skillDraftFingerprint(row) };
+    return { definition: storedTextDefinition(row.definition_json), versionId: null, testFingerprint: skillDraftFingerprint(row),
+      canViewInstruction: true, ownerId: row.owner_id };
   }
   if (!row.published_version) throw new AuthError('Skill 尚无可执行版本', 409);
-  return { definition: storedTextDefinition(row.published_version.definition_json), versionId: row.published_version.id, testFingerprint: null };
+  return { definition: storedTextDefinition(row.published_version.definition_json), versionId: row.published_version.id,
+    testFingerprint: null, ownerId: row.owner_id, canViewInstruction: row.owner_id === user.id || Boolean(row.grants.length) };
 }
 
 export async function matchAiSkills(user: SessionUser, body: Record<string, unknown>) {

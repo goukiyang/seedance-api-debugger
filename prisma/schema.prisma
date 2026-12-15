@@ -1156,6 +1156,8 @@ model AiSkillRun {
   usage_json       String?
   provider_request String?
   test_fingerprint String?
+  test_case_name   String?
+  test_case_json   String?
   created_at       DateTime  @default(now())
   finished_at      DateTime?
 

@@ -1,6 +1,7 @@
 import { AuthError } from '@/lib/auth/session';
 
 export type SkillTextField = { key: string; label: string; required: boolean };
+export type VideoSkillRoute = 'auto' | 'manual' | 'project' | 'model';
 
 export type TextSkillDefinition = {
   type: 'text';
@@ -14,6 +15,8 @@ export type TextSkillDefinition = {
     priority: number;
     fallback: boolean;
     role?: 'primary' | 'auxiliary';
+    route?: VideoSkillRoute;
+    intent?: string;
     dependencies?: string[];
     conflicts?: string[];
   } | null;
@@ -46,6 +49,9 @@ export function normalizeSkillDraft(body: Record<string, unknown>) {
   const description = skillText(body.description, '简介', 300, true);
   const definition = skillObject(body.definition);
   if (definition.type !== 'text') throw new AuthError('当前仅支持普通文字 Skill', 400);
+  if (['tools', 'scripts', 'secrets', 'credentials', 'endpoint', 'knowledge'].some(key => Object.hasOwn(definition, key))) {
+    throw new AuthError('文字 Skill 不能配置工具、密钥或外部资料读取', 400);
+  }
   const instruction = skillText(definition.instruction, '指令', 8000);
   if (!Array.isArray(definition.fields) || !definition.fields.length || definition.fields.length > 8) {
     throw new AuthError('请提供 1 至 8 个文字输入字段', 400);
@@ -83,13 +89,22 @@ export function normalizeSkillDraft(body: Record<string, unknown>) {
     }
     const role = video.role ?? 'primary';
     if (role !== 'primary' && role !== 'auxiliary') throw new AuthError('技能角色无效', 400);
+    const route = video.route ?? 'auto';
+    if (route !== 'auto' && route !== 'manual' && route !== 'project' && route !== 'model') {
+      throw new AuthError('技能调用策略无效', 400);
+    }
+    const models = readList(video.models, '适用模型');
+    if (role === 'auxiliary' && route !== 'auto' || route === 'model' && !models.length
+      || route === 'manual' && video.fallback) throw new AuthError('请核对技能角色、调用策略和通用备选设置', 400);
+    const intent = skillText(video.intent, '匹配描述', 240, true);
     const dependencies = readList(video.dependencies ?? [], '依赖技能');
     const conflicts = readList(video.conflicts ?? [], '互斥技能');
     if (dependencies.length > 2 || dependencies.some(id => conflicts.includes(id))) {
       throw new AuthError('依赖最多两项，且不能同时设为互斥', 400);
     }
-    scope = { models: readList(video.models, '适用模型'), referenceModes: readList(video.referenceModes, '参考模式'),
-      priority: video.priority, fallback: video.fallback, role, dependencies, conflicts };
+    scope = { models, referenceModes: readList(video.referenceModes, '参考模式'),
+      priority: video.priority, fallback: video.fallback, role, dependencies, conflicts,
+      ...(route === 'auto' ? {} : { route }), ...(intent ? { intent } : {}) };
   }
   const normalized: TextSkillDefinition = { type: 'text', instruction, fields, triggers,
     ...(category ? { category } : {}), ...(scope === undefined ? {} : { video: scope }) };
@@ -123,6 +138,21 @@ export function validateSkillInputs(definition: TextSkillDefinition, input: Reco
   const allowed = new Set(definition.fields.map(field => field.key));
   if (Object.keys(input).some(key => !allowed.has(key))) throw new AuthError('输入包含未定义的字段', 400);
   if (missingSkillInputs(definition.fields, input).length) throw new AuthError('请填写所有必填字段', 400);
+}
+
+const instructionSeparators = new RegExp('[\\s\\p{P}\\p{Cf}]', 'gu');
+
+export function assertNoInstructionEcho(output: string, input: string, hidden: string[]) {
+  if (!hidden.length) return;
+  const compact = (value: string) => value.normalize('NFKC').toLowerCase().replace(instructionSeparators, '');
+  const result = compact(output);
+  const submitted = compact(input);
+  for (const instruction of hidden) {
+    const parts = [instruction, ...instruction.split(/\r?\n/), ...(instruction.match(/[A-Za-z0-9_]{18,}/g) ?? [])];
+    if (parts.map(compact).some(part => part.length >= 12 && result.includes(part) && !submitted.includes(part))) {
+      throw new AuthError('模型结果包含无权查看的技能指令，请重新执行。原文已保留。', 502);
+    }
+  }
 }
 
 export function parsePortableSkill(value: unknown) {

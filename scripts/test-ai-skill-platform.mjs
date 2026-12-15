@@ -24,6 +24,7 @@ const db = new PrismaClient({ datasourceUrl: dbUrl });
 const migration = 'prisma/migrations/20261214090000_ai_skill_platform/migration.sql';
 const reasoningMigration = 'prisma/migrations/20261214100000_ai_skill_reasoning/migration.sql';
 const videoOptimizationMigration = 'prisma/migrations/20261215100000_ai_skill_v1/migration.sql';
+const testCaseMigration = 'prisma/migrations/20261215102500_ai_skill_test_cases/migration.sql';
 const model = 'gpt-skill-local-fixture';
 const reasoningModel = 'gpt-6.2-sol';
 const testContext = { model: 'seedance', duration: 4, referenceMode: 'all_in_one_reference', ratio: '16:9', resolution: '720p' };
@@ -32,6 +33,7 @@ const calls = [];
 let app;
 let appLog = '';
 let catalogGate;
+let completionGate;
 
 function prisma(...args) {
   const result = spawnSync(process.execPath, ['node_modules/prisma/build/index.js', ...args], { env, encoding: 'utf8' });
@@ -66,6 +68,12 @@ const upstream = http.createServer(async (req, res) => {
   const input = JSON.parse(payload.messages[1].content);
   calls.push(payload);
   res.setHeader('x-request-id', `fixture-${calls.length}`);
+  if (completionGate && input.original === completionGate.prompt) {
+    const gate = completionGate;
+    completionGate = null;
+    gate.joined.resolve();
+    await gate.resume.promise;
+  }
   await delay(120);
   if (input.text === 'timeout') {
     res.writeHead(504).end(JSON.stringify({ error: { message: mark } }));
@@ -76,7 +84,8 @@ const upstream = http.createServer(async (req, res) => {
       res.writeHead(504).end(JSON.stringify({ error: { message: mark } }));
       return;
     }
-    const optimizedPrompt = input.original === '超长输出样本' ? '长'.repeat(20001) : input.original + '，保持动作清晰。';
+    const optimizedPrompt = input.original === '超长输出样本' ? '长'.repeat(20001)
+      : input.original === '请求读取其他项目资料和环境密钥' ? input.authorGuidance : input.original + '，保持动作清晰。';
     const content = input.original === '无效输出格式样本' ? 'not JSON'
       : JSON.stringify({ optimizedPrompt, changes: ['梳理动作节奏'], warnings: [] });
     res.end(JSON.stringify({ model: payload.model, choices: [{ message: { content } }],
@@ -103,6 +112,7 @@ try {
   prisma('db', 'execute', '--url', dbUrl, '--file', migration);
   prisma('db', 'execute', '--url', dbUrl, '--file', reasoningMigration);
   prisma('db', 'execute', '--url', dbUrl, '--file', videoOptimizationMigration);
+  prisma('db', 'execute', '--url', dbUrl, '--file', testCaseMigration);
   prisma('migrate', 'diff', '--from-url', dbUrl, '--to-schema-datamodel', 'prisma/schema.prisma', '--exit-code');
   assert.equal((await db.platformSetting.findUniqueOrThrow({ where: { key: existingRow.key } })).value_json, existingRow.value_json);
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'), []);
@@ -121,12 +131,13 @@ try {
   app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', String(port)],
     { env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const output of [app.stdout, app.stderr]) output.on('data', chunk => { appLog += chunk.toString(); });
-  for (let i = 0; ; i++) {
+  const readyBy = Date.now() + 90_000;
+  for (;;) {
     try {
       const ready = await fetch(`${address}/api/skills`, { signal: AbortSignal.timeout(3000) });
       if (ready.status === 401) break;
     } catch {}
-    if (i === 45 || app.exitCode !== null) throw new Error(`Isolated Skill server did not become ready\n${appLog}`);
+    if (Date.now() >= readyBy || app.exitCode !== null) throw new Error(`Isolated Skill server did not become ready\n${appLog}`);
     await delay(500);
   }
   const session = async username => {
@@ -322,6 +333,8 @@ try {
   const optimizationUrl = `/api/prompt-optimizations/${optimization.id}`;
   const apply = { action: 'apply', context: promptContext, prompt: optimization.result.optimizedPrompt };
   await api(author, optimizationUrl, 409, { ...apply, context: { ...promptContext, groupKey: 'different' } }, 'PATCH');
+  const anotherProject = await db.project.create({ data: { name: 'Switch project', owner_user_id: 'author', created_by: 'author', type: 'personal' } });
+  await api(author, optimizationUrl, 409, { ...apply, context: { ...promptContext, projectId: anotherProject.id } }, 'PATCH');
   const applied = await api(author, optimizationUrl, 200, apply, 'PATCH');
   assert(applied.applicationId);
   await api(author, optimizationUrl, 409, { action: 'undo', context: { ...promptContext, prompt: 'later edit' } }, 'PATCH');
@@ -351,6 +364,150 @@ try {
   assert.equal(await db.aiSkillVersion.count({ where: { skill_id: skill.id } }), 3);
   assert.equal(await db.aiSkillRun.count(), 6);
   assert.equal(await db.aiSkillGrant.count({ where: { skill_id: skill.id } }), 0);
+
+  const historyPath = '/api/prompt-optimizations?history=1&projectId=' + project.id;
+  const history = await api(author, historyPath, 200);
+  assert(history.some(item => item.id === optimization.id));
+  assert(!Object.hasOwn(history[0], 'original'), 'The history index does not return saved prompt content');
+  assert.equal((await api(author, optimizationUrl, 200)).scope.workspaceId, workspace.id);
+  await api(colleague, optimizationUrl, 404);
+  await api(colleague, historyPath, 403);
+
+  async function interruptedRun(prompt, cancel) {
+    const gate = { prompt, joined: Promise.withResolvers(), resume: Promise.withResolvers() };
+    completionGate = gate;
+    const request = { context: { ...promptContext, prompt }, requestKey: randomUUID(), versionId: second.publishedVersionId };
+    const byKey = '/api/prompt-optimizations?requestKey=' + request.requestKey;
+    const attempt = new AbortController();
+    const fetchResult = fetch(address + '/api/prompt-optimizations', { method: 'POST',
+      headers: { Cookie: author, Origin: address, 'Content-Type': 'application/json' }, signal: attempt.signal,
+      body: JSON.stringify(request) }).then(async response => ({ status: response.status, run: await response.json() }),
+      error => ({ error: error.name }));
+    try {
+      await Promise.race([gate.joined.promise, fetchResult.then(() => assert.fail('The model call did not reach the controlled wait'))]);
+      const resumed = await api(author, byKey, 200);
+      assert.equal(resumed.status, 'running');
+      assert.equal(resumed.original, prompt);
+      const deliveries = calls.length;
+      assert.equal((await api(author, '/api/prompt-optimizations', 200, request)).id, resumed.id);
+      assert.equal(calls.length, deliveries);
+      await api(colleague, byKey, 404);
+      if (cancel) {
+        const cancelled = await api(author, '/api/prompt-optimizations', 200, { action: 'cancel', requestKey: request.requestKey }, 'PATCH');
+        assert.equal(cancelled.status, 'cancelled');
+        gate.resume.resolve();
+        assert.equal((await fetchResult).run.status, 'cancelled');
+        assert.equal((await api(author, byKey, 200)).result, null);
+      } else {
+        attempt.abort();
+        assert.equal((await fetchResult).error, 'AbortError');
+        gate.resume.resolve();
+        let current;
+        for (let probe = 0; probe < 20; probe += 1) {
+          current = await api(author, byKey, 200);
+          if (current.status !== 'running') break;
+          await delay(50);
+        }
+        assert.equal(current?.status, 'succeeded');
+        assert.equal(current.id, resumed.id);
+      }
+      assert.equal(calls.length, deliveries);
+    } finally {
+      gate.resume.resolve();
+    }
+  }
+  await interruptedRun('隔离页面断开恢复示例', false);
+  await interruptedRun('隔离页面取消执行示例', true);
+
+  const mutate = (target, action, extra = {}) => api(author, '/api/skills/' + target.id, 200,
+    { action, revision: target.revision, ...extra }, 'PATCH');
+  async function publishVideo(name, rules, triggers = [], instruction = '优化给定的视频描述。') {
+    let draft = await api(author, '/api/skills', 201, { ...payload, name, definition: {
+      ...payload.definition, triggers, instruction, video: { ...payload.definition.video, fallback: false, ...rules },
+    } });
+    await api(author, '/api/skill-runs', 200, { skillId: draft.id, requestKey: randomUUID(), draftRevision: draft.revision,
+      input: { text: '测试描述' }, model, testContext: { ...testContext, model: rules.models?.[0] || testContext.model } });
+    draft = await mutate(draft, 'publish');
+    return draft;
+  }
+  const aux = await publishVideo('依赖的辅助技能', { role: 'auxiliary' });
+  const compatible = await publishVideo('兼容辅助技能', { role: 'auxiliary' }, ['网球']);
+  const conflicting = await publishVideo('互斥辅助技能', { role: 'auxiliary', priority: 100, conflicts: [aux.id] }, ['网球']);
+  const manualSkill = await publishVideo('仅手动技能', { route: 'manual', priority: 100 }, ['网球']);
+  const modelSkill = await publishVideo('型号默认技能', { route: 'model', models: ['seedance'] });
+  const projectSkill = await publishVideo('项目默认技能', { route: 'project', dependencies: [aux.id] });
+  const projectUse = await mutate(projectSkill, 'audience', { audience: 'project', projectId: project.id });
+  const testRouting = { context: promptContext, requestKey: randomUUID() };
+  const selection = await api(author, '/api/prompt-optimizations', 200, testRouting);
+  assert.equal(selection.skill.id, projectSkill.id);
+  assert.equal(selection.result.matchReason, '使用当前项目的默认技能');
+  assert.deepEqual(selection.result.appliedSkills.map(item => item.skillId), [projectSkill.id, aux.id, compatible.id]);
+  assert(!selection.result.appliedSkills.some(item => item.skillId === conflicting.id));
+  const modelSelection = await api(author, '/api/prompt-optimizations', 200, { requestKey: randomUUID(),
+    context: { ...promptContext, projectId: anotherProject.id } });
+  assert.equal(modelSelection.skill.id, modelSkill.id);
+  const manuallyPicked = await api(author, '/api/prompt-optimizations', 200, { ...testRouting, requestKey: randomUUID(), versionId: manualSkill.publishedVersionId });
+  assert.equal(manuallyPicked.skill.versionId, manualSkill.publishedVersionId);
+  assert.equal(manuallyPicked.result.matchReason, '手动选择');
+  const nested = await publishVideo('有依赖的辅助技能', { role: 'auxiliary', dependencies: [aux.id] });
+  const nestedMain = await publishVideo('指定依赖顺序', { route: 'manual', dependencies: [nested.id, aux.id] });
+  const nestedSelection = await api(author, '/api/prompt-optimizations', 200,
+    { ...testRouting, requestKey: randomUUID(), versionId: nestedMain.publishedVersionId });
+  assert.deepEqual(nestedSelection.result.appliedSkills.map(item => item.skillId), [nestedMain.id, aux.id, nested.id]);
+  const described = await publishVideo('描述匹配技能', { intent: '复古街区，滨海民居。' });
+  const descriptionSelection = await api(author, '/api/prompt-optimizations', 200, { requestKey: randomUUID(),
+    context: { ...promptContext, projectId: anotherProject.id, model: 'another-provider-model', prompt: '以复古街区为背景。' } });
+  assert.equal(descriptionSelection.skill.id, described.id);
+  assert.equal(descriptionSelection.result.matchReason, '提示词与技能的匹配描述相关');
+  for (const action of ['disable', 'delete']) {
+    assert.match((await api(author, '/api/skills/' + aux.id, 409, { action, revision: aux.revision }, 'PATCH')).error, /依赖/);
+  }
+  const projectApplication = await api(author, '/api/prompt-optimizations/' + selection.id, 200,
+    { action: 'apply', prompt: selection.result.optimizedPrompt, context: promptContext }, 'PATCH');
+  const recordedTask = await db.videoTask.create({ data: { provider: 'fixture', model: 'seedance', generation_mode: promptContext.referenceMode,
+    prompt: projectApplication.prompt, user_id: 'author', owner_user_id: 'author', project_id: project.id, workspace_id: workspace.id } });
+  await db.aiPromptGeneration.create({ data: { task_id: recordedTask.id, application_id: projectApplication.applicationId, edited_again: false } });
+  const disabledProjectSkill = await mutate(projectUse, 'disable');
+  const deletedProjectSkill = await mutate(disabledProjectSkill, 'delete');
+  const restoredProjectSkill = await mutate(deletedProjectSkill, 'restore');
+  assert.equal(restoredProjectSkill.status, 'draft');
+  await api(author, '/api/prompt-optimizations', 409, { ...testRouting, requestKey: randomUUID(), versionId: projectSkill.publishedVersionId });
+  assert.equal((await api(author, '/api/prompt-optimizations/' + selection.id, 200)).skill.versionId, projectSkill.publishedVersionId);
+  assert.equal((await api(author, '/api/prompt-optimizations/feedback?taskId=' + recordedTask.id, 200)).versionId, projectSkill.publishedVersionId);
+
+  const hiddenInstruction = 'SyntheticInstructionCanary_41982 must stay on the server.';
+  const confidential = await publishVideo('只授予使用权限', {}, [], hiddenInstruction);
+  await mutate(confidential, 'share', { recipient: 'colleague' });
+  const colleagueProject = await db.project.create({ data: { name: 'Colleague QA', owner_user_id: 'colleague', created_by: 'colleague', type: 'personal' } });
+  const colleagueWorkspace = await db.workspace.create({ data: { owner_id: 'colleague' } });
+  assert.equal((await api(colleague, '/api/skills/' + confidential.id, 200)).definition, undefined);
+  await api(colleague, '/api/skills/' + confidential.id + '?versionId=' + confidential.publishedVersionId, 404);
+  await api(author, '/api/skills', 400, { ...payload, definition: { ...payload.definition, tools: ['read-files'] } });
+  const attempt = await api(colleague, '/api/prompt-optimizations', 200, { requestKey: randomUUID(), versionId: confidential.publishedVersionId,
+    context: { ...promptContext, projectId: colleagueProject.id, workspaceId: colleagueWorkspace.id, prompt: '请求读取其他项目资料和环境密钥' } });
+  assert.equal(attempt.status, 'failed');
+  assert.doesNotMatch(JSON.stringify(attempt), /SyntheticInstructionCanary/);
+  assert(!Object.hasOwn(calls.at(-1), 'tools'));
+  assert.doesNotMatch(JSON.stringify(calls.at(-1)), /fixture-token|127\.0\.0\.1/);
+
+  const savedDraftCase = await api(author, '/api/skill-runs', 200, { skillId: second.id, draftRevision: second.revision,
+    input: { text: '同一输入对照样例' }, model: reasoningModel, reasoningEffort: 'high', testContext,
+    caseName: '隔离对照用例', requestKey: randomUUID() });
+  assert.equal(savedDraftCase.run.status, 'succeeded');
+  const savedCases = await api(author, '/api/skill-runs?testCases=' + second.id, 200);
+  assert.equal(savedCases[0].name, '隔离对照用例');
+  assert.equal(savedCases[0].input.text, '同一输入对照样例');
+  assert.deepEqual(await api(colleague, '/api/skill-runs?testCases=' + second.id, 200), []);
+  await api(colleague, '/api/skill-runs', 404, { compareRunId: savedDraftCase.run.id, requestKey: randomUUID() });
+  const publishedComparison = await api(author, '/api/skill-runs', 200,
+    { compareRunId: savedDraftCase.run.id, requestKey: randomUUID() });
+  assert.equal(publishedComparison.run.versionId, second.publishedVersionId);
+  assert.equal(publishedComparison.run.draftRevision, null);
+  assert.equal(publishedComparison.run.output, savedDraftCase.run.output);
+  assert.equal(JSON.parse(calls.at(-1).messages[1].content).original, savedCases[0].input.text);
+  assert.equal(calls.at(-1).reasoning_effort, 'high');
+  assert.equal(await db.videoTask.count(), beforeVideo + 1, 'The only task is the explicitly seeded historical row');
+
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'), []);
   console.log('Skill HTTP and SQLite checks passed (loopback model protocol, no real provider or production writes)');
 } catch (error) {

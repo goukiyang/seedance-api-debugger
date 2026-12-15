@@ -10,10 +10,13 @@ import { skillError, skillRequest, skillStateLabels, type ManagedCard, type Mana
 import style from './skills.module.css';
 
 type Draft = { name: string; description: string; instruction: string; fields: SkillTextField[]; triggers: string;
-  category: string; video: boolean; models: string; referenceModes: string; priority: number; fallback: boolean };
+  category: string; video: boolean; models: string; referenceModes: string; priority: number; fallback: boolean;
+  role: 'primary' | 'auxiliary'; route: NonNullable<NonNullable<TextSkillDefinition['video']>['route']>;
+  intent: string; dependencies: string; conflicts: string };
 type Mutation = 'save' | 'publish' | 'disable' | 'enable' | 'delete' | 'restore' | 'restore-version' | 'rollback' | 'share' | 'revoke' | 'audience' | 'transfer';
 const emptyDraft: Draft = { name: '', description: '', instruction: '', triggers: '',
   category: '', video: true, models: '', referenceModes: '', priority: 0, fallback: false,
+  role: 'primary', route: 'auto', intent: '', dependencies: '', conflicts: '',
   fields: [{ key: 'text', label: '输入内容', required: true }] };
 
 function toDraft(record: ManagedSkill): Draft {
@@ -21,7 +24,9 @@ function toDraft(record: ManagedSkill): Draft {
     fields: record.definition.fields, triggers: record.definition.triggers.join('，'), category: record.definition.category || '',
     video: record.definition.video !== null, models: record.definition.video?.models.join('，') || '',
     referenceModes: record.definition.video?.referenceModes.join('，') || '', priority: record.definition.video?.priority || 0,
-    fallback: record.definition.video?.fallback ?? false };
+    fallback: record.definition.video?.fallback ?? false, role: record.definition.video?.role ?? 'primary',
+    route: record.definition.video?.route ?? 'auto', intent: record.definition.video?.intent || '',
+    dependencies: record.definition.video?.dependencies?.join('，') || '', conflicts: record.definition.video?.conflicts?.join('，') || '' };
 }
 
 function draftBody(draft: Draft) {
@@ -30,7 +35,8 @@ function draftBody(draft: Draft) {
     type: 'text', instruction: draft.instruction, fields: draft.fields,
     triggers: values(draft.triggers), category: draft.category,
     video: draft.video ? { models: values(draft.models), referenceModes: values(draft.referenceModes),
-      priority: draft.priority, fallback: draft.fallback } : null,
+      priority: draft.priority, fallback: draft.fallback, role: draft.role, route: draft.route, intent: draft.intent || undefined,
+      dependencies: values(draft.dependencies), conflicts: values(draft.conflicts) } : null,
   } };
 }
 
@@ -188,7 +194,23 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
                 onChange={event => setDraft({ ...draft, referenceModes: event.target.value })} /></label>
               <label className={style.field}><span>匹配优先级</span><input type="number" min={0} max={100} value={draft.priority}
                 onChange={event => setDraft({ ...draft, priority: Number(event.target.value) })} /></label>
-              <label><input type="checkbox" checked={draft.fallback} onChange={event => setDraft({ ...draft, fallback: event.target.checked })} />可作为通用备选</label>
+              <label className={style.field}><span>技能角色</span><select value={draft.role}
+                onChange={event => setDraft({ ...draft, role: event.target.value as Draft['role'], route: 'auto', fallback: false })}>
+                <option value="primary">主技能</option><option value="auxiliary">辅助技能</option>
+              </select></label>
+              {draft.role === 'primary' && <label className={style.field}><span>调用策略</span><select value={draft.route}
+                onChange={event => setDraft({ ...draft, route: event.target.value as Draft['route'], fallback: event.target.value === 'manual' ? false : draft.fallback })}>
+                <option value="auto">智能匹配</option><option value="manual">仅手动选择</option>
+                <option value="project">已共享项目的默认技能</option><option value="model">所列模型的默认技能</option>
+              </select></label>}
+              <label className={style.field}><span>匹配描述</span><textarea rows={2} maxLength={240} value={draft.intent}
+                onChange={event => setDraft({ ...draft, intent: event.target.value })} /></label>
+              <label className={style.field}><span>依赖技能 ID，最多两项</span><input value={draft.dependencies}
+                onChange={event => setDraft({ ...draft, dependencies: event.target.value })} /></label>
+              <label className={style.field}><span>互斥技能 ID，逗号分隔</span><input value={draft.conflicts}
+                onChange={event => setDraft({ ...draft, conflicts: event.target.value })} /></label>
+              {draft.role === 'primary' && draft.route !== 'manual' && <label><input type="checkbox" checked={draft.fallback}
+                onChange={event => setDraft({ ...draft, fallback: event.target.checked })} />可作为通用备选</label>}
             </>}
           </details>
           <fieldset className={style.frame}>

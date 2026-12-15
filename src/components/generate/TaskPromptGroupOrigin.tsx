@@ -21,8 +21,14 @@ export function TaskPromptGroupOrigin({ taskId }: { taskId: string | null }) {
   }, [key, taskId, user?.id, sessionChanged]);
   return <>
     {state.key === key && state.refs.length > 0 && <PromptGroupHistory refs={state.refs} label="生成来源 · 提示词组" />}
-    {taskId && user?.ai_skills && !sessionChanged && <OptimizationFeedback key={key} taskId={taskId} />}
+    {taskId && <TaskOptimizationFeedback taskId={taskId} />}
   </>;
+}
+
+export function TaskOptimizationFeedback({ taskId }: { taskId: string }) {
+  const { user, sessionChanged } = useAppSession();
+  if (!user?.ai_skills || sessionChanged) return null;
+  return <OptimizationFeedback key={JSON.stringify([user.id, taskId])} taskId={taskId} />;
 }
 
 function OptimizationFeedback({ taskId }: { taskId: string }) {

@@ -8,10 +8,10 @@ import { assertCanGenerateInProject, assertCanViewProject, assertCanViewTask } f
 import { assertSupplementaryModelEnabled } from '@/lib/pricing/model-access.server';
 import { MAX_GENERATION_PROMPT_CHARS } from '@/lib/prompt/limits';
 import { isStoredPrivatePrompt, privateOrigin } from '@/lib/security/private-prompts.server';
-import { skillObject, skillText, storedTextDefinition } from './definition';
+import { assertNoInstructionEcho, skillObject, skillText, storedTextDefinition } from './definition';
 import { isActiveSkillAccount, availableAiSkills, skillAccountSelect } from './registry';
 import { skillHighReasoningModel } from './model-options';
-import { optimizationFeedback, optimizationStrengths, type OptimizationStrength, type PromptOptimizationRun, type VideoPromptContext } from './prompt-optimization-contract';
+import { optimizationFeedback, optimizationStrengths, type OptimizationStrength, type PromptOptimizationHistoryItem, type PromptOptimizationRun, type VideoPromptContext } from './prompt-optimization-contract';
 
 const timeoutMs = 45_000;
 const contextFields = new Set(['text', 'prompt', 'model', 'duration', 'ratio', 'resolution', 'reference_mode']);
@@ -67,7 +67,8 @@ async function candidates(user: SessionUser, context: Pick<VideoPromptContext, '
   db: Prisma.TransactionClient = prisma) {
   const rows = await db.aiSkill.findMany({ where: await availableAiSkills(user, db),
     select: { owner_id: true, id: true, audience: true, audience_project_id: true, published_version: true,
-      favorites: { where: { user_id: user.id }, select: { user_id: true } } } });
+      favorites: { where: { user_id: user.id }, select: { user_id: true } },
+      grants: { where: { user_id: user.id, can_view_instruction: true }, select: { user_id: true } } } });
   return rows.flatMap(skill => {
     const version = skill.published_version;
     if (!version || privateOrigin('skill', skill.id, skill.owner_id) || skill.audience === 'project'
@@ -76,8 +77,19 @@ async function candidates(user: SessionUser, context: Pick<VideoPromptContext, '
     if (definition.video === null || definition.video?.models.length && !definition.video.models.includes(context.model)
       || definition.video?.referenceModes.length && !definition.video.referenceModes.includes(context.referenceMode)
       || definition.fields.some(field => field.required && !contextFields.has(field.key))) return [];
-    return [{ version, definition, favorite: Boolean(skill.favorites.length) }];
+    return [{ version, definition, favorite: Boolean(skill.favorites.length),
+      projectDefault: skill.audience === 'project' && skill.audience_project_id === context.projectId && definition.video?.route === 'project',
+      canViewInstruction: skill.owner_id === user.id || Boolean(skill.grants.length) }];
   });
+}
+
+const intentSegmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+const generalIntentWords = new Set(['视频', '提示词', '优化', '生成', '画面', '要求', '使用', '内容', '相关']);
+
+function intentKeywords(value: string) {
+  const tokens = intentSegmenter.segment(value.normalize('NFKC').toLowerCase());
+  return new Set(Array.from(tokens).filter(word => word.isWordLike && word.segment.length > 1
+    && !generalIntentWords.has(word.segment)).map(word => word.segment));
 }
 
 export async function listVideoOptimizationSkills(user: SessionUser, query: URLSearchParams) {
@@ -139,14 +151,26 @@ export function videoOptimizationMessages(instructions: string,
 }
 
 function runView(row: StoredRun): PromptOptimizationRun {
-  const context: VideoPromptContext = JSON.parse(row.context_json);
+  const { prompt, ...scope }: VideoPromptContext = JSON.parse(row.context_json);
   const application = row.applications[0];
-  return { id: row.id, status: row.status as PromptOptimizationRun['status'], original: context.prompt,
+  return { id: row.id, status: row.status as PromptOptimizationRun['status'], original: prompt, scope, requestKey: row.request_key,
     contextRevision: row.context_revision, model: row.model, reasoningEffort: row.reasoning_effort,
     durationMs: row.finished_at ? row.finished_at.getTime() - row.created_at.getTime() : null,
     skill: { id: row.version.skill_id, versionId: row.version_id, name: row.version.name, version: row.version.number },
     error: row.error, result: row.result_json ? JSON.parse(row.result_json) : null,
     application: application ? { id: application.id, prompt: application.edited_prompt } : null };
+}
+
+export async function listPromptOptimizationHistory(user: SessionUser, projectId: string): Promise<PromptOptimizationHistoryItem[]> {
+  await assertOptimizationProject(user, projectId, prisma, 'view');
+  const rows = await prisma.aiPromptOptimization.findMany({
+    where: { user_id: user.id, project_id: projectId },
+    take: 20,
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    select: { id: true, status: true, created_at: true, version: { select: { name: true, number: true } } },
+  });
+  return rows.map(row => ({ id: row.id, status: row.status as PromptOptimizationHistoryItem['status'],
+    createdAt: row.created_at.toISOString(), skill: row.version.name, version: row.version.number }));
 }
 
 async function authorizedRun(user: SessionUser, where: Prisma.AiPromptOptimizationWhereInput, db: Prisma.TransactionClient = prisma) {
@@ -200,7 +224,7 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
     const existing = await tx.aiPromptOptimization.findUnique({ where: find });
     if (existing) {
       if (existing.request_digest !== requestDigest) throw new AuthError('当前请求号已用于其他输入', 409);
-      return { id: existing.id, instructions: null, auxiliaryGuidance: [], appliedSkills: [], matchReason: '' };
+      return { id: existing.id, instructions: null };
     }
     if (!isActiveSkillAccount(await tx.user.findUnique({ where: { id: user.id }, select: skillAccountSelect }))) {
       throw new AuthError('当前账号无权执行优化', 403);
@@ -208,27 +232,49 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
     await assertWorkspace(user, context, tx);
     await assertSupplementaryModelEnabled('text', model, tx);
     const intent = context.prompt.normalize('NFKC').toLowerCase();
+    const intentWords = intentKeywords(intent);
     const shortlist = (await candidates(user, context, tx)).map(candidate => {
       const hits = candidate.definition.triggers.filter(trigger => intent.includes(trigger)).length;
-      return { ...candidate, hits, score: 101 * hits + (candidate.definition.video?.priority ?? 0) };
-    }).sort((left, right) => right.score - left.score || left.version.id.localeCompare(right.version.id));
+      const matchedDescription = Array.from(intentKeywords(candidate.definition.video?.intent || '')).filter(word => intentWords.has(word)).length;
+      const defaultRank = candidate.projectDefault ? 2 : candidate.definition.video?.route === 'model' && candidate.definition.video?.models.includes(context.model) ? 1 : 0;
+      return { ...candidate, hits, matchedDescription, defaultRank };
+    }).sort((left, right) => right.defaultRank - left.defaultRank || right.hits - left.hits
+      || right.matchedDescription - left.matchedDescription
+      || (right.definition.video?.priority ?? 0) - (left.definition.video?.priority ?? 0)
+      || left.version.id.localeCompare(right.version.id));
     const primary = shortlist.filter(item => item.definition.video?.role !== 'auxiliary');
+    const eligible = primary.filter(item => item.definition.video?.route !== 'manual');
     const match = chosen ? primary.find(item => item.version.id === chosen)
-      : primary.find(item => item.hits > 0) ?? primary.find(item => item.definition.video?.fallback);
+      : eligible.find(item => item.defaultRank || item.hits || item.matchedDescription)
+      ?? eligible.find(item => item.definition.video?.fallback);
     if (!match) throw new AuthError(chosen ? '所选技能版本已更新或不适用，请重新选择' : '没有匹配的可用技能，请手动选择或发布适用技能', chosen ? 409 : 422);
     const dependencies = match.definition.video?.dependencies ?? [];
     const auxiliary = shortlist.filter(item => item.definition.video?.role === 'auxiliary');
-    const selected: typeof auxiliary = [];
-    const ordered = [...dependencies.map(id => auxiliary.find(item => item.version.skill_id === id)), ...auxiliary.filter(item => item.hits > 0)];
-    for (const suggestion of ordered) {
-      if (!suggestion || selected.length >= 2 || selected.includes(suggestion)) continue;
-      const current = [match, ...selected];
-      if (current.some(item => item.definition.video?.conflicts?.includes(suggestion.version.skill_id)
-        || suggestion.definition.video?.conflicts?.includes(item.version.skill_id))) continue;
-      if (suggestion.definition.video?.dependencies?.some(id => !current.some(item => item.version.skill_id === id))) continue;
-      selected.push(suggestion);
+    const auxiliaryById = new Map(auxiliary.map(item => [item.version.skill_id, item]));
+    const includeAuxiliary = (id: string, selected: typeof auxiliary, chain: string[] = []): typeof auxiliary | null => {
+      if (selected.some(item => item.version.skill_id === id)) return selected;
+      const suggestion = auxiliaryById.get(id);
+      if (!suggestion || selected.length >= 2 || chain.length >= 2 || chain.includes(id)) return null;
+      let group = selected;
+      for (const dependency of suggestion.definition.video?.dependencies ?? []) {
+        const extended = includeAuxiliary(dependency, group, [...chain, id]);
+        if (!extended) return null;
+        group = extended;
+      }
+      if (group.length >= 2 || [match, ...group].some(item => item.definition.video?.conflicts?.includes(id)
+        || suggestion.definition.video?.conflicts?.includes(item.version.skill_id))) return null;
+      return [...group, suggestion];
+    };
+    let selected: typeof auxiliary = [];
+    for (const id of dependencies) {
+      const extended = includeAuxiliary(id, selected);
+      if (!extended) throw new AuthError('主技能依赖的辅助技能已失效或互斥', 409);
+      selected = extended;
     }
-    if (dependencies.some(id => !selected.some(item => item.version.skill_id === id))) throw new AuthError('主技能依赖的辅助技能已失效或互斥', 409);
+    for (const item of auxiliary) {
+      if (selected.length >= 2) break;
+      if (item.hits || item.matchedDescription) selected = includeAuxiliary(item.version.skill_id, selected) ?? selected;
+    }
     const appliedSkills = [match, ...selected].map((item, index) => ({ skillId: item.version.skill_id,
       versionId: item.version.id, role: index === 0 ? 'primary' as const : 'auxiliary' as const }));
     const run = await tx.aiPromptOptimization.create({ data: { user_id: user.id, project_id: context.projectId,
@@ -237,8 +283,12 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
       model, reasoning_effort: reasoningEffort },
       select: { id: true } });
     return { id: run.id, instructions: match.definition.instruction, appliedSkills,
+      protectedInstructions: [match, ...selected].filter(item => !item.canViewInstruction).map(item => item.definition.instruction),
       auxiliaryGuidance: selected.map(item => item.definition.instruction), matchReason: chosen ? '手动选择'
-      : match.hits ? `匹配到 ${match.hits} 项触发条件，且适配当前生成模型和参考模式` : '使用适配当前任务的通用技能' };
+      : match.projectDefault ? '使用当前项目的默认技能'
+      : match.defaultRank ? '使用当前生成模型的默认技能'
+      : match.hits ? `匹配到 ${match.hits} 项触发条件，且适配当前生成模型和参考模式`
+      : match.matchedDescription ? '提示词与技能的匹配描述相关' : '使用适配当前任务的通用技能' };
   }));
   if (!reservation.instructions) return getPromptOptimization(user, { id: reservation.id });
 
@@ -252,6 +302,8 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
       timeoutMs, jsonMode: false, messages: videoOptimizationMessages(reservation.instructions, context, assetScope.types,
         strength as OptimizationStrength, reservation.auxiliaryGuidance) });
     const result = validatedVideoResult(response.content, context, warnings, reservation.matchReason);
+    assertNoInstructionEcho([result.optimizedPrompt, ...result.changes, ...result.warnings].join('\n'),
+      context.prompt, reservation.protectedInstructions);
     result.appliedSkills = reservation.appliedSkills;
     outcome = { status: 'succeeded', result_json: JSON.stringify(result),
       provider_request: response.diagnostics.upstreamRequestId, usage_json: response.usage ? JSON.stringify(response.usage) : null };
@@ -266,13 +318,14 @@ export async function startPromptOptimization(user: SessionUser, body: Record<st
   return getPromptOptimization(user, { id: reservation.id });
 }
 
-export async function changePromptOptimization(user: SessionUser, id: string, body: Record<string, unknown>) {
+export async function changePromptOptimization(user: SessionUser, target: { id: string } | { request_key: string }, body: Record<string, unknown>) {
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
-    const row = await authorizedRun(user, { id }, tx);
+    const row = await authorizedRun(user, target, tx);
+    const id = row.id;
     if (body.action === 'cancel') {
       await tx.aiPromptOptimization.updateMany({ where: { id, status: 'running' },
         data: { status: 'cancelled', finished_at: new Date() } });
-      return { ok: true };
+      return runView(await authorizedRun(user, { id }, tx));
     }
     const context = readContext(body.context);
     await assertWorkspace(user, context, tx);
@@ -305,15 +358,16 @@ export async function changePromptOptimization(user: SessionUser, id: string, bo
   }));
 }
 
-export async function linkPromptOptimization(tx: Prisma.TransactionClient, user: SessionUser, projectId: string, workspaceId: string,
+export async function linkPromptOptimization(tx: Prisma.TransactionClient, user: SessionUser, projectId: string, workspaceId: string, groupKey: string,
   taskId: string, value: unknown, finalPrompt: string) {
   if (value === undefined || value === null) return;
   const applicationId = skillText(value, '提示词优化应用记录', 80);
   const application = await tx.aiPromptApplication.findFirst({ where: { id: applicationId, undone_at: null,
     optimization: { user_id: user.id, project_id: projectId } },
     select: { id: true, edited_prompt: true, optimization: { select: { context_json: true } } } });
-  if (!application || (JSON.parse(application.optimization.context_json) as VideoPromptContext).workspaceId !== workspaceId) {
-    throw new AuthError('提示词优化记录已失效或不属于当前工作区', 409);
+  const original = application ? JSON.parse(application.optimization.context_json) as VideoPromptContext : null;
+  if (!application || original?.workspaceId !== workspaceId || original.groupKey !== groupKey) {
+    throw new AuthError('提示词优化记录已失效或与当前工作区及提示词组不符', 409);
   }
   await tx.aiPromptGeneration.create({ data: { task_id: taskId, application_id: application.id,
     edited_again: finalPrompt.trim() !== application.edited_prompt } });

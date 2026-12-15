@@ -2486,7 +2486,8 @@ export async function POST(request: NextRequest) {
           templateId: template.templateId, templateVersion: template.versionId || template.sourceRevision || null,
         });
       }
-      await linkPromptOptimization(tx, user, project.id, workspaceId, task.id, body.prompt_optimization_application_id, body.prompt);
+      await linkPromptOptimization(tx, user, project.id, workspaceId, JSON.stringify(groupRefs),
+        task.id, body.prompt_optimization_application_id, body.prompt);
       await enqueueVideoFeishuNotification(tx, user.id, task, creationBody.video_feishu);
       await acceptVideoCreationIntent(tx, user, creationBody, { taskId: task.id, cost: estimatedCost,
         pricingRevision: priceQuote.revision,

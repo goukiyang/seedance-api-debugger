@@ -2895,7 +2895,10 @@ export function GenerationComposer({
         ) : (
           <PromptEditor
             compactVideo={videoRedesign}
-            beforeExpand={promptOptimizationEnabled && <PromptOptimization
+            beforeExpand={promptOptimizationEnabled && workspace.workspace && <PromptOptimization
+              key={JSON.stringify([workspace.workspace.owner_id, workspace.workspace.id, pricingProjectId, videoPromptGroups])}
+              ownerId={workspace.workspace.owner_id}
+              currentApplicationId={optimizationApplication?.id}
               context={{
                 projectId: pricingProjectId || '', workspaceId: workspace.workspace?.id || '',
                 groupKey: JSON.stringify(videoPromptGroups), prompt, model: selectedModel,
