@@ -524,8 +524,15 @@ export function PromptGroupSelection({ refs, onChange, disabled = false, onUploa
     {editor && <GroupEditor key={`${user?.id}:${editor.groupId}`} open item={editor} useLabel="保存并用于本次" onUploadFile={onUploadFile}
       initialOptimization={initialOptimization}
       optimizationContext={!disabled && refs.some(ref => ref.groupId === editor.groupId && ref.versionId === editor.versionId) ? optimizationContext : undefined}
-      onClose={() => setEditor(null)} onSaved={(ref, use, deleted, applicationId) => {
-        try { localStorage.removeItem(editorScope(user?.id || 'anonymous')); sessionStorage.removeItem(editorScope(user?.id || 'anonymous')); } catch { /* Original server receipt remains authoritative. */ }
+      onClose={() => {
+        const accountId = user?.id || 'anonymous';
+        const retained = retainedEditor(accountId);
+        if (retained?.groupId === editor.groupId && retained.versionId === editor.versionId) {
+          try { localStorage.removeItem(editorScope(accountId)); sessionStorage.removeItem(editorScope(accountId)); }
+          catch { /* The server draft remains available. */ }
+        }
+        setEditor(null);
+      }} onSaved={(ref, use, deleted, applicationId) => {
         if (use && !deleted) {
           if (refs.some(value => value.groupId === ref.groupId)) change(refs.map(value => value.groupId === ref.groupId ? ref : value), applicationId);
           else if (refs.length < VIDEO_GROUP_LIMIT) change([...refs, ref]);
