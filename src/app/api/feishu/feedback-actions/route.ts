@@ -1,3 +1,4 @@
+import { ACTION as LOOP_ACTION, fromCard } from '@/lib/loop/store';
 import { traceHttpRequest } from '@/lib/performance/request-trace';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyFeedbackRelay, FEEDBACK_CARD_SOURCE } from '@/lib/feishu/feedback-relay';
@@ -23,6 +24,13 @@ async function postFeedbackRequest(request: NextRequest) {
   const approvalAction = value?.source === FEEDBACK_CARD_SOURCE && (value.action === 'approval_approve' || value.action === 'approval_reject');
   const renewalAction = value?.source === FEEDBACK_CARD_SOURCE && value.action === MEMBER_API_RENEWAL_CARD_ACTION;
   try {
+    if (value?.source === FEEDBACK_CARD_SOURCE && value.action === LOOP_ACTION) {
+      const reply = await fromCard(value, verified.event.operator?.open_id, verified.context?.open_message_id,
+        verified.event.action.form_value?.reply ?? verified.event.action.input_value);
+      const same = value.mode === 'text' ? reply.text === (verified.event.action.form_value?.reply ?? verified.event.action.input_value)
+        : reply.option === value.option;
+      return NextResponse.json({toast: {type: 'success', content: same ? '已记录回复' : '已保留第一次回复'}});
+    }
     if (renewalAction) {
       const dueAt = await feedbackPrisma.$transaction(tx => confirmMemberApiFromCard(tx, {
         renewalId: value.renewalId, nonce: value.nonce, openId: verified.event.operator?.open_id,

@@ -607,12 +607,12 @@ export default {
   },
   // Member API approval and feedback transport share the existing persisted schema.
   "scripts/process-feedback-deliveries.ts": {
-    "previous": "bcc9bb54aa1bad6fa6907a3a37c669b8c1504f99179a366e1b9ad307c3ff3d5a",
-    "current": "9130e35ea4ebc99df3b0d3509a5ee9a850b173240dd55ec38489a6d848f58642"
+    "previous": "9130e35ea4ebc99df3b0d3509a5ee9a850b173240dd55ec38489a6d848f58642",
+    "current": "62c6139b8aec37456bd0a5f18bc1fcbdc406fe08cd36c9a80580442145222e27"
   },
   "src/app/api/feishu/feedback-actions/route.ts": {
-    "previous": "d53a77c5257aa272cf44fd5818c86cc2b2d59976d6b157d8bfddab3efcb431c1",
-    "current": "4f86f4717bf945b70c394969276bcf10157d1f682cd3b0af23c0e723a11b5a58"
+    "previous": "4f86f4717bf945b70c394969276bcf10157d1f682cd3b0af23c0e723a11b5a58",
+    "current": "1cb7fcb4c6ea93057a0fa523e3472f9cb6154f99e8a2dbcef51090aacb7f510d"
   },
   // Submission receipts use their own notification type and stable ID. Older workers only consume actionable approval cards.
   "src/lib/approvals/feishu-notifications.ts": {
@@ -628,8 +628,8 @@ export default {
     "current": "190073004df57c0f784f0643fbe7626baeb43d60ae501461b7f3813310e3f0ba"
   },
   "src/lib/feishu/notification-delivery.ts": {
-    "previous": null,
-    "current": "32981fb03e143e466f12f32d61317ab83b76acc2152ffe851210622b2a085227"
+    "previous": "32981fb03e143e466f12f32d61317ab83b76acc2152ffe851210622b2a085227",
+    "current": "cf88e28eb1e2c019e25144a531d23df1b1533b96ff5c936d292e9f5d233eab30"
   },
   // Existing quote scopes retain their fingerprints when continuation is absent.
   "src/app/api/tasks/estimate/route.ts": {
@@ -1297,5 +1297,41 @@ export default {
   "src/lib/security/private-prompt-send.server.ts": {
     "previous": "5fd1c0e9f096069976ce746b27969cfa3246393d62e62ef8a7eff41c73ed6130",
     "current": "fdace42712367e8b54e9c4ad785f604acd9e23bdcfa59096ddf7eb712993521e"
+  },
+  "src/lib/video/feishu-delivery.ts": {
+    "previous": "3d87df77a384d5aca912b28af0e342ddab4973500586d448d7bfb7734ea43751",
+    "current": "0057ed0b247d24ad0da6ef0ad516a144108b5cba480e83f04a4bbf89d08a1b8c"
+  },
+  "src/app/api/loop/heartbeat/route.ts": {
+    "previous": null,
+    "current": "f2de0cead7c5e5ad858f9c749e3986f2a01f2b71ae5020ef14591d307b553f7d"
+  },
+  "src/app/api/loop/replies/route.ts": {
+    "previous": null,
+    "current": "cb22c40b77c9244a5ea427c5d8c60253f9cc72f86af0abb81e2c5aeed2135e39"
+  },
+  "src/app/api/loop/requests/route.ts": {
+    "previous": null,
+    "current": "a99d6a4193fb38b436928eea95cbc1533301355bc0915b6144983c59fe4120f8"
+  },
+  "src/lib/loop/api.ts": {
+    "previous": null,
+    "current": "b4c979a0597ce7f8cc4333524d1119e8cc562be4c6df81af6cf63caeec7300f3"
+  },
+  "src/lib/loop/delivery.ts": {
+    "previous": null,
+    "current": "30f848b94f40124a493a59a4e04eb80111ca5fc5e8133a530bb994eb5ba55477"
+  },
+  "src/lib/loop/media.ts": {
+    "previous": null,
+    "current": "61290f01b81b6abfecae7c7e4927822cc99e0006f320971c1f6fe050851e1b1f"
+  },
+  "src/lib/loop/schedule.ts": {
+    "previous": null,
+    "current": "8110ad5914f6d007173b16cdac91125293ab699a05e2b69b4f897c32a73ecd59"
+  },
+  "src/lib/loop/store.ts": {
+    "previous": null,
+    "current": "60f7672deef3bec225a03ff8e0ee2ac962a0f5b390725d14619e5285e8965ca2"
   }
 };

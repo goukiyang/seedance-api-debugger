@@ -8,10 +8,10 @@ export type FeishuNotificationDelivery = {
   state: 'pending' | 'sent' | 'failed' | 'unknown'; attempts: number; nextAttemptAt: number;
   firstSendAt: number | null; leaseToken: string | null; leaseUntil: number | null;
   receiptId: string | null; ambiguousSend: boolean; lastErrorCode: string | null;
-  message: { msgType: 'interactive'; content: string };
+  message: { msgType: 'interactive' | 'media'; content: string };
 };
 
-export function readFeishuNotification<T extends FeishuNotificationDelivery>(raw: string | null): T | null {
+export function readFeishuNotification<T extends FeishuNotificationDelivery>(raw: string | null, expected: 'interactive' | 'media' = 'interactive'): T | null {
   try {
     if (!raw || raw.length > 40_000) return null;
     const m = JSON.parse(raw) as T;
@@ -21,7 +21,7 @@ export function readFeishuNotification<T extends FeishuNotificationDelivery>(raw
       || m.firstSendAt !== null && !time(m.firstSendAt) || m.leaseUntil !== null && !time(m.leaseUntil)
       || m.leaseToken !== null && typeof m.leaseToken !== 'string' || typeof m.ambiguousSend !== 'boolean'
       || m.receiptId !== null && typeof m.receiptId !== 'string' || m.lastErrorCode !== null && typeof m.lastErrorCode !== 'string'
-      || m.message?.msgType !== 'interactive' || typeof m.message.content !== 'string' || !m.message.content) return null;
+      || m.message?.msgType !== expected || typeof m.message.content !== 'string' || !m.message.content) return null;
     return m;
   } catch { return null; }
 }
@@ -29,6 +29,7 @@ export function readFeishuNotification<T extends FeishuNotificationDelivery>(raw
 export async function processFeishuNotifications<T extends FeishuNotificationDelivery>(options: {
   type: string; errorPrefix: string; limit: number;
   parse: (raw: string | null) => T | null;
+  prepare?: (meta: T, token: string) => Promise<T>;
   recipient: (job: Notification, meta: T) => Promise<{ feishu_open_id: string | null }>;
 }) {
   const config = feedbackConfig();
@@ -67,6 +68,7 @@ export async function processFeishuNotifications<T extends FeishuNotificationDel
       if (closed || meta.attempts > 12) throw new DeliveryError(`${options.errorPrefix}_window_closed`, meta.ambiguousSend, false);
       await freshRecipient();
       const token = await feedbackTenantToken();
+      if (options.prepare) await persist(await options.prepare(meta, token), 'pending', null);
       const recipient = await freshRecipient();
       const body = { receive_id: recipient.feishu_open_id, msg_type: meta.message.msgType, content: meta.message.content, uuid: meta.uuid };
       if (Buffer.byteLength(JSON.stringify(body), 'utf8') > 30_000) throw new DeliveryError(`${options.errorPrefix}_payload_too_large`, false, false);
