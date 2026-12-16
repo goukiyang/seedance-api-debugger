@@ -566,7 +566,7 @@ export default function StageBoard({
       at: Date.now(),
     };
     try {
-      addAsset(item);
+      await addAsset(item);
       notify(`已添加到${item.folder}`);
     } catch (err) {
       notify(err.message);

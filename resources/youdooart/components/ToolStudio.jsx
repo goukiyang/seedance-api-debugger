@@ -1,3 +1,4 @@
+import { prepareRef, pickAssets } from '../lib/media';
 import { requestAI } from '../lib/auth';
 import { storageKey } from '../lib/base';
 'use client';
@@ -66,16 +67,6 @@ const RECORD_MAX = 60;
 
 const clamp01 = (n) => Math.min(1, Math.max(0, n));
 
-function readFile(file, asText = false) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('读取文件失败'));
-    if (asText) reader.readAsDataURL(file);
-    else reader.readAsDataURL(file);
-  });
-}
-
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -83,24 +74,6 @@ function loadImage(src) {
     img.onerror = () => reject(new Error('无法读取这张图片'));
     img.src = src;
   });
-}
-
-// Uploads are downscaled to 1536px on the long edge: enough detail for every
-// tool, small enough to keep the request quick.
-async function prepareImage(file) {
-  const raw = await readFile(file, true);
-  const img = await loadImage(raw);
-  const natural = Math.max(img.naturalWidth || 1, img.naturalHeight || 1);
-  const scale = Math.min(1, 1536 / natural);
-  const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-  const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-  const keepAlpha = /png|webp/i.test(file.type || '');
-  const dataUrl = canvas.toDataURL(keepAlpha ? 'image/png' : 'image/jpeg', 0.92);
-  return { dataUrl, width, height, name: file.name || 'image.png' };
 }
 
 async function inspectImage(dataUrl) {
@@ -144,7 +117,7 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
   const [vidProgress, setVidProgress] = useState(0);
   const [vidResult, setVidResult] = useState(null);
 
-  const inputRef = useRef(null);
+  const selectImage = () => pickAssets().then(([asset]) => onPickImage(asset)).catch(e => setError(e.message));
   const videoInputRef = useRef(null);
   const videoRef = useRef(null);
   const stageRef = useRef(null);
@@ -211,12 +184,13 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
   const onPickImage = async (f) => {
     if (!f) return;
     setError('');
-    if (!/^image\//i.test(f.type || '')) { setError('请选择 PNG、JPG 或 WebP 图片'); return; }
+    if (!f.src && !/^image\//i.test(f.type || '')) { setError('请选择 PNG、JPG 或 WebP 图片'); return; }
     if (f.size > MAX_UPLOAD) { setError('图片超过 25MB，请压缩后再试'); return; }
     try {
       setResult(null);
       setRegion(null);
-      setFile(await prepareImage(f));
+      const ref = await prepareRef(f);
+      setFile({ ...await inspectImage(ref.dataUrl), name: ref.name });
     } catch (err) {
       setError(err.message);
     }
@@ -540,8 +514,8 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
                   data-testid="ts-drop"
                   role="button"
                   tabIndex={0}
-                  onClick={() => inputRef.current?.click()}
-                  onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
+                  onClick={() => selectImage()}
+                  onKeyDown={(e) => e.key === 'Enter' && selectImage()}
                   onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
                   onDragLeave={() => setDragging(false)}
                   onDrop={(e) => { e.preventDefault(); setDragging(false); onPickImage(e.dataTransfer.files?.[0]); }}
@@ -587,7 +561,7 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
                         按住对比原图
                       </button>
                     ) : (
-                      <button className="ts-link" onClick={() => inputRef.current?.click()} disabled={busy}>换一张</button>
+                      <button className="ts-link" onClick={() => selectImage()} disabled={busy}>换一张</button>
                     )}
                   </div>
                 </div>
@@ -698,13 +672,6 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
           </div>
         )}
 
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          hidden
-          onChange={(e) => { onPickImage(e.target.files?.[0]); e.target.value = ''; }}
-        />
         <input
           ref={videoInputRef}
           type="file"

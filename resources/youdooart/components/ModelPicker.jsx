@@ -2,9 +2,7 @@ import { storageKey } from '../lib/base';
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { IMAGE_MODES, MODE_ORDER } from '../lib/models';
-
-const MODES = MODE_ORDER.map((key) => ({ key, ...IMAGE_MODES[key] }));
+import { IMAGE_MODES, MODE_ORDER, presets, currentMode } from '../lib/models';
 
 function Spark() {
   return (
@@ -22,7 +20,7 @@ export default function ModelPicker({
   onModeChange,
 }) {
   const [open, setOpen] = useState(false);
-  const [modeState, setModeState] = useState('expert');
+  const [modeState, setModeState] = useState(currentMode);
   const mode = modeProp || modeState;
   const setMode = (key) => {
     try { sessionStorage.setItem(storageKey('lovart_mode'), key); } catch {}
@@ -33,7 +31,7 @@ export default function ModelPicker({
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(storageKey('lovart_mode'));
-      if (MODES.some((m) => m.key === saved)) setModeState(saved);
+      if (IMAGE_MODES[saved]) setModeState(saved);
     } catch {}
   }, []);
 
@@ -53,7 +51,8 @@ export default function ModelPicker({
     };
   }, [open]);
 
-  const current = MODES.find((m) => m.key === mode) || MODES[2];
+  const current = IMAGE_MODES[mode];
+  if (!current) return <span>暂无可用模型</span>;
 
   return (
     <div className="mp-wrap" ref={ref}>
@@ -64,7 +63,7 @@ export default function ModelPicker({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {current.label}
+        {current.label} · {current.quality}
         <Icon name="chevronUp" size={12} strokeWidth={1.8} />
       </button>
 
@@ -72,7 +71,7 @@ export default function ModelPicker({
         <div className={`mp-pop ${placement}`} role="menu" aria-label="选择模型">
           <div className="mp-card">
             <div className="mp-tabs" role="tablist">
-              {MODES.map((m) => (
+              {Object.values(presets).map((m) => (
                 <button
                   type="button"
                   role="tab"
@@ -82,26 +81,19 @@ export default function ModelPicker({
                   onClick={() => setMode(m.key)}
                 >
                   {m.label}
-                  {m.key !== 'fast' && <Spark />}
+                  {m.label !== '快速' && <Spark />}
                 </button>
               ))}
             </div>
-            <p className="mp-desc">{current.desc}</p>
-            <div className="mp-rows">
-              {current.rows.map(([label, value, meter]) => (
-                <div className="mp-row" key={label}>
-                  <span className="mp-label">{label}</span>
-                  <span className="mp-val">{value}</span>
-                  {meter !== null && (
-                    <span className="mp-meter" aria-hidden="true">
-                      {[0, 1, 2].map((i) => (
-                        <i key={i} className={i < meter ? 'on' : ''} />
-                      ))}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
+            <p className="mp-desc">按 SD2 默认通道报价 · {current.resolution}</p>
+            <select aria-label="SD2 模型和画质" style={{ width: '100%' }} value={mode} onChange={e => setMode(e.target.value)}>
+              {MODE_ORDER.map(key => <option value={key} key={key}>{IMAGE_MODES[key].label} · {IMAGE_MODES[key].quality}</option>)}
+            </select>
+            <label className="mp-row">
+              <input type="checkbox" defaultChecked={sessionStorage.getItem(storageKey('plan')) === '1'}
+                onChange={e => sessionStorage.setItem(storageKey('plan'), e.target.checked ? '1' : '0')} />
+              AI 追问和策划（按次确认扣分）
+            </label>
           </div>
         </div>
       )}

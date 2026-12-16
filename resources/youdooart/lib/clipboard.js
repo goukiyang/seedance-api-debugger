@@ -47,7 +47,7 @@ export function writeLayers(layers, board = null) {
   memoryAt = entry.at;
   try {
     const raw = JSON.stringify(entry);
-    if (raw.length <= MAX_BYTES) {
+    if (raw.length <= MAX_BYTES && items.every(item => item.image.startsWith('/api/'))) {
       window.sessionStorage.setItem(KEY, raw);
     } else {
       window.sessionStorage.removeItem(KEY);

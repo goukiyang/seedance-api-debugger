@@ -6,7 +6,7 @@ import Link from '../lib/navigation';
 import ChatView from './ChatView';
 import ShareCanvas from './ShareCanvas';
 import { importDocument } from '../lib/canvasFile';
-import { prepareRef, prepareLayer, addAsset, removeAsset as deleteAsset, useAssets, IMAGE_TYPES } from '../lib/media';
+import { prepareRef, prepareLayer, addAsset, removeAsset as deleteAsset, useAssets, pickAssets } from '../lib/media';
 import { useLocalMode } from './Workspace';
 import { showGuide } from '../lib/workspace';
 import ToolStudio from './ToolStudio';
@@ -173,12 +173,11 @@ export default function CanvasView() {
   const [quickEdit, setQuickEdit] = useState({ open: false, text: '', busy: false, error: '', targetId: null });
   const savedAssets = useAssets();
   const local = useLocalMode();
-  const layerInput = useRef(null);
+  const choosePicture = asLayer => pickAssets().then(([asset]) => loadPicture(asset, asLayer)).catch(e => setToast(e.message));
   const documentInput = useRef(null);
   const reading = useRef(false);
   const [area, setArea] = useState({ w: 0, h: 0 });
 
-  const fileRef = useRef(null);
   const commentRef = useRef(null);
   const surfaceRef = useRef(null);
   const contentRef = useRef(null);
@@ -662,13 +661,13 @@ export default function CanvasView() {
       at: Date.now(),
     };
     try {
-      addAsset(item);
-      setToast(`已添加到${item.folder}`);
+      await addAsset(item);
+      setToast('已保存到 SD2 素材库');
     } catch (e) { setToast(e.message); }
   };
 
   const removeAsset = (id) => {
-    if (!window.confirm('确认从素材库移除此图片吗？')) return;
+    if (!window.confirm('确认从本机最近记录移除此图片吗？')) return;
     try { deleteAsset(id); } catch (e) { setToast(e.message); }
   };
 
@@ -1557,7 +1556,7 @@ export default function CanvasView() {
               )}
             </div>}
             <button className="tb-avatar" title="使用说明" aria-label="使用说明" onClick={showGuide}>?</button>
-            <button className="tb-icon" title="添加图片图层" aria-label="添加图片图层" onClick={() => layerInput.current.click()}><Icon name="image" size={18} /></button>
+            <button className="tb-icon" title="添加图片图层" aria-label="添加图片图层" onClick={() => choosePicture(true)}><Icon name="image" size={18} /></button>
             <button className="tb-share" onClick={() => setShareOpen(true)}>分享</button>
           </div>
         </header>
@@ -1663,8 +1662,8 @@ export default function CanvasView() {
               className="fly-upload"
               onClick={() => {
                 setFlyout(null);
-                if (local) layerInput.current.click();
-                else fileRef.current?.click();
+                if (local) choosePicture(true);
+                else choosePicture(false);
               }}
             >
               <Icon name="plus" size={14} />
@@ -1870,7 +1869,7 @@ export default function CanvasView() {
                   <Icon name="imageGen" size={30} strokeWidth={1.2} />
                   <span>导入图片开始编辑，或打开已有的画布文件</span>
                   <div className="blank-actions">
-                    <button className="pg-btn" onClick={() => layerInput.current.click()}><Icon name="plus" size={16} />导入图片</button>
+                    <button className="pg-btn" onClick={() => choosePicture(true)}><Icon name="plus" size={16} />导入图片</button>
                     <button className="btn-secondary" onClick={() => documentInput.current.click()}>导入画布</button>
                   </div>
                   <button type="button" className="canvas-empty-paste" onClick={paste}>
@@ -2074,12 +2073,12 @@ export default function CanvasView() {
             <div className="cp-welcome">
               <div className="cp-welcome-title">{local ? '本地画布' : '准备怎么开启你的创作？'}</div>
               {local ? <div className="cp-pills">
-                <button onClick={() => layerInput.current.click()}><span className="pill-ico purple"><Icon name="image" size={16} /></span>导入图片为图层</button>
+                <button onClick={() => choosePicture(true)}><span className="pill-ico purple"><Icon name="image" size={16} /></span>导入图片为图层</button>
                 <button onClick={() => documentInput.current.click()}><span className="pill-ico blue"><Icon name="pageTile" size={16} /></span>导入画布文件</button>
                 <button onClick={() => openFlyout('assets')}><span className="pill-ico amber"><Icon name="boxSpark" size={16} /></span>从我的素材添加</button>
                 <button onClick={showGuide}>了解本地模式与 AI 配置</button>
               </div> : <div className="cp-pills">
-                <button onClick={() => fileRef.current?.click()}>
+                <button onClick={() => choosePicture(false)}>
                   <span className="pill-ico purple"><Icon name="image" size={16} /></span>上传本地参考
                 </button>
                 <button onClick={() => openFlyout('skills')}>
@@ -2127,17 +2126,11 @@ export default function CanvasView() {
             onSubmit={startChat}
             attach={attach}
             onRemoveAttach={() => setAttach(null)}
-            onPlus={() => fileRef.current?.click()}
+            onPlus={() => choosePicture(false)}
           />
         </div>
       </main>
 
-      <input ref={fileRef} type="file" accept={IMAGE_TYPES} hidden aria-label="上传参考图" onChange={(e) => {
-        loadPicture(e.target.files?.[0], false); e.target.value = '';
-      }} />
-      <input ref={layerInput} type="file" accept={IMAGE_TYPES} hidden aria-label="导入图片文件" onChange={(e) => {
-        loadPicture(e.target.files?.[0], true); e.target.value = '';
-      }} />
       <input ref={documentInput} type="file" accept=".json,application/json" hidden aria-label="导入画布文件" onChange={(e) => {
         loadCanvasFile(e.target.files?.[0]); e.target.value = '';
       }} />

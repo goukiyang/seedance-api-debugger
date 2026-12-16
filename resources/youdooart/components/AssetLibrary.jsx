@@ -1,16 +1,16 @@
 import { storageKey } from '../lib/base';
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from '../lib/navigation';
 import { Icon } from './Icon';
-import { useAssets, removeAsset, uploadAssets, IMAGE_TYPES } from '../lib/media';
+import { useAssets, removeAsset, uploadAssets, pickAssets } from '../lib/media';
 
 export default function AssetLibrary({ onPick }) {
   const items = useAssets();
   const [preview, setPreview] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const input = useRef(null);
+  const choose = () => pickAssets(10).catch(e => setMessage(e.message));
   const router = useRouter();
   const selected = items.find((a) => a.id === preview);
   useEffect(() => {
@@ -35,7 +35,7 @@ export default function AssetLibrary({ onPick }) {
     } catch { setMessage('无法打开画布，请检查浏览器存储空间'); setPreview(null); }
   }
   function remove() {
-    if (!window.confirm(`确认从素材库移除「${selected.name}」吗？已有项目不受影响。`)) return;
+    if (!window.confirm(`确认从本机最近记录移除「${selected.name}」吗？已有项目不受影响。`)) return;
     try { removeAsset(selected.id); } catch (e) { setMessage(e.message); }
     setPreview(null);
   }
@@ -44,13 +44,10 @@ export default function AssetLibrary({ onPick }) {
       e.preventDefault(); upload(Array.from(e.dataTransfer.files));
     }}>
       <div className="library-bar">
-        <span>{items.length} / 10 张 · 仅保存在此浏览器</span>
-        <button type="button" className="pg-btn" disabled={busy} onClick={() => input.current.click()}>
-          <Icon name="plus" size={15} />{busy ? '处理中…' : '上传素材'}
+        <span>最近选择 {items.length} 张 · SD2 素材库</span>
+        <button type="button" className="pg-btn" disabled={busy} onClick={() => choose()}>
+          <Icon name="plus" size={15} />{busy ? '处理中…' : '选择或上传素材'}
         </button>
-        <input type="file" ref={input} hidden multiple accept={IMAGE_TYPES} onChange={(e) => {
-          upload(Array.from(e.target.files)); e.target.value = '';
-        }} />
       </div>
       {message && <p className="workspace-error" role="alert">{message}</p>}
       {items.length ? (
@@ -64,7 +61,7 @@ export default function AssetLibrary({ onPick }) {
           </button>)}
         </div>
       ) : (
-        <button className="asset-drop" disabled={busy} onClick={() => input.current.click()}>
+        <button className="asset-drop" disabled={busy} onClick={() => choose()}>
           <Icon name="image" size={28} />拖放图片到这里，或点击选择
           <small>PNG、JPG、WebP · 每张最多 20 MB · 保存时长边缩至 1200 像素以内</small>
         </button>

@@ -5,9 +5,8 @@ import { useRouter } from '../lib/navigation';
 import Link from '../lib/navigation';
 import { Icon } from './Icon';
 import ModelPicker from './ModelPicker';
-import AssetLibrary from './AssetLibrary';
 import { useLocalMode } from './Workspace';
-import { IMAGE_TYPES, prepareRef } from '../lib/media';
+import { pickAssets, prepareRef } from '../lib/media';
 import { showGuide, templateText } from '../lib/workspace';
 
 const PROMPTS = ['设计一张美丽的婚礼海报', '制作一张高转化的电商产品图'];
@@ -22,13 +21,11 @@ const CHIPS = [
 export default function Composer({ template }) {
   const [value, setValue] = useState('');
   const [index, setIndex] = useState(0);
-  const [attach, setAttach] = useState(false);
   const [refs, setRefs] = useState([]);
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
   const [sending, setSending] = useState(false);
   const ref = useRef(null);
-  const fileInput = useRef(null);
   const router = useRouter();
   const local = useLocalMode();
 
@@ -46,15 +43,7 @@ export default function Composer({ template }) {
     return () => clearInterval(t);
   }, []);
   useEffect(() => { if (template) insert(templateText(template)); }, [template]);
-  useEffect(() => {
-    if (!attach) return;
-    const close = (e) => { if (e.key === 'Escape') setAttach(false); };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
-  }, [attach]);
-
   const add = async (items) => {
-    setAttach(false);
     if (!items.length || reading) return;
     if (refs.length + items.length > 2) { setError('最多添加 2 张参考图'); return; }
     setError('');
@@ -100,7 +89,7 @@ export default function Composer({ template }) {
         </div>
         {error && <span className="workspace-error" role="alert">{error}</span>}
         <div className="composer-bar">
-          <button className="c-icon" aria-label="添加参考图" disabled={reading} title="添加参考图，也可以拖入或粘贴图片" data-testid="agent-input-bottom-more-button" aria-haspopup="dialog" aria-expanded={attach} onClick={() => setAttach(true)}><Icon name="plus" size={18} /></button>
+          <button className="c-icon" aria-label="添加参考图" disabled={reading} title="添加参考图，也可以拖入或粘贴图片" data-testid="agent-input-bottom-more-button" aria-haspopup="dialog" onClick={() => pickAssets(2 - refs.length).then(add).catch(e => setError(e.message))}><Icon name="plus" size={18} /></button>
           {reading && <span className="prep-label" role="status">正在处理图片…</span>}
           <div className="composer-right">
             <ModelPicker placement="down" />
@@ -114,15 +103,6 @@ export default function Composer({ template }) {
       <div className="chip-row">{CHIPS.map(([label, icon, text]) => (
         <button key={label} className="chip" onClick={() => insert(text)}><span className="chip-ico"><Icon name={icon} size={18} /></span><span className="chip-label">{label}</span></button>
       ))}</div>
-      <input type="file" hidden multiple ref={fileInput} accept={IMAGE_TYPES} onChange={(e) => { add(Array.from(e.target.files)); e.target.value = ''; }} />
-      {attach && <div className="overlay" onClick={() => setAttach(false)}>
-        <div className="small-dialog attach reference-picker" role="dialog" aria-modal="true" aria-label="添加素材" onClick={(e) => e.stopPropagation()}>
-          <h2>添加参考图</h2><p className="sd-sub">最多 2 张，发送后用于理解画面。支持拖入和粘贴。</p>
-          <button autoFocus className="attach-item" onClick={() => fileInput.current.click()}><Icon name="image" size={18} />上传图片</button>
-          <h3>从素材库选择</h3><AssetLibrary onPick={(item) => add([item])} />
-          <button className="modal-close" aria-label="关闭" onClick={() => setAttach(false)}><Icon name="close" size={16} /></button>
-        </div>
-      </div>}
     </div>
   );
 }

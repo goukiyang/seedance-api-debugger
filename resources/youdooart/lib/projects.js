@@ -1,29 +1,31 @@
 import { storageKey } from '../lib/base';
-// Project history: every chat task becomes a project on disk, so the
-// projects page and the sidebar's "最近项目" can list real work.
-// Images are flattened to a bounded JPEG before storage to keep localStorage
-// small; the whole conversation is kept alongside it.
-
 import { useEffect, useState } from 'react';
-import { loadImage, uid } from './layers';
+import { prepareLayer } from './media';
+import { uid } from './layers';
 
 // Pinned legacy key (same reason as lib/auth.js): a rename here would orphan
 // every draft and recent-project list already sitting in a visitor's browser.
 const KEY = storageKey('lovart_projects');
 const MAX = 12;
-const MAX_EDGE = 900;
+let works = [];
+const hiddenWorks = () => JSON.parse(localStorage.getItem(storageKey('hidden_works')) || '[]');
+export function setWorks(items) {
+  const hidden = new Set(hiddenWorks());
+  works = items.map(work => ({
+    ...work, id: 'sd2-' + work.taskId, pages: [{ id: work.taskId, image: work.image, meta: work }],
+  })).filter(item => !hidden.has(item.id));
+}
 
 function listProjects() {
+  let list = [];
   try {
     const raw = localStorage.getItem(KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(list)) return [];
-    return list
-      .filter((p) => p && p.id)
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  } catch (e) {
-    return [];
-  }
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) list = parsed.filter(item => item?.id);
+  } catch { /* Server works remain available when local storage is full. */ }
+  const known = new Set(list.flatMap(p => [p.image, ...((p.pages || []).map(page => page?.image))]));
+  return [...list, ...works.filter(work => !known.has(work.image) && !list.some(item => item.id === work.id))]
+    .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 // The first view a returning visitor opens may be the home sidebar. Migrate
@@ -115,7 +117,7 @@ function restoreConversation(saved) {
 
 function write(list) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(KEY, JSON.stringify(list.filter(item => !works.includes(item))));
     window.dispatchEvent(new Event('lovart-projects'));
     return true;
   } catch (e) {
@@ -159,24 +161,6 @@ export function beginProject({ id, title, prompt }) {
   return pid;
 }
 
-async function toJpeg(src) {
-  const img = await loadImage(src);
-  const w0 = img.naturalWidth || 1;
-  const h0 = img.naturalHeight || 1;
-  const scale = Math.min(1, MAX_EDGE / Math.max(w0, h0));
-  const w = Math.max(1, Math.round(w0 * scale));
-  const h = Math.max(1, Math.round(h0 * scale));
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  // JPEG has no alpha: flatten cutouts onto white like the canvas does.
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(img, 0, 0, w, h);
-  return canvas.toDataURL('image/jpeg', 0.84);
-}
-
 // A stored thread must not carry full-size images around. Each result card is
 // tied to the page it was rendered on, so earlier pictures stay recognizable.
 function compactThread(thread, pages) {
@@ -193,9 +177,8 @@ function compactThread(thread, pages) {
     if (Array.isArray(copy.refs)) {
       copy.refs = copy.refs.map((r) => {
         const source = r?.pageId && pages.find((p) => p.id === r.pageId);
-        // An upload that has already been saved carries the thumbnail in dataUrl.
         const preview = r?.pageId ? source?.image : r?.thumbnail || r?.dataUrl;
-        return { name: r?.name || '参考图', pageId: r?.pageId, dataUrl: preview || null };
+        return { name: r?.name || '参考图', pageId: r?.pageId, assetId: r?.assetId, dataUrl: preview?.startsWith('/api/') ? preview : null };
       });
     }
     copy.pending = false;
@@ -229,7 +212,7 @@ function storedFrame(id, image, meta) {
   return {
     id,
     image,
-    meta: meta ? { model: meta.model || '', size: meta.size || '', title: meta.title || '' } : null,
+    meta: meta ? { taskId: meta.taskId, assetId: meta.assetId, model: meta.model || '', size: meta.size || '', title: meta.title || '' } : null,
   };
 }
 
@@ -237,7 +220,7 @@ async function storePages(pages) {
   const list = Array.isArray(pages) ? pages.filter((p) => p?.image).slice(-MAX_PAGES) : [];
   const out = [];
   for (const p of list) {
-    out.push(storedFrame(p.id, await toJpeg(p.image), p.meta));
+    out.push(storedFrame(p.id, await prepareLayer(p.image), p.meta));
   }
   return out;
 }
@@ -247,7 +230,7 @@ export async function finishProject({ id, title, image, thread, pages }) {
   let stored = null;
   let storedPages = [];
   try {
-    stored = await toJpeg(image);
+    stored = await prepareLayer(image);
     storedPages = await storePages(pages);
   } catch (e) {
     return false;
@@ -262,7 +245,7 @@ export async function finishProject({ id, title, image, thread, pages }) {
     pendingPrompt: undefined,
     // A single picture is already covered by `image`; several frames are kept
     // so every generated result can be reopened from the conversation.
-    pages: storedPages.length > 1 ? storedPages : null,
+    pages: storedPages.length > 0 ? storedPages : null,
     thread: compactThread(thread, storedPages),
     updatedAt: Date.now(),
   };
@@ -270,6 +253,13 @@ export async function finishProject({ id, title, image, thread, pages }) {
 }
 
 export function removeProject(id) {
+  const entry = getProject(id);
+  const removed = [entry?.image, ...(entry?.pages || []).map(page => page.image)];
+  const hidden = works.filter(work => removed.includes(work.image)).map(work => work.id);
+  if (hidden.length) {
+    localStorage.setItem(storageKey('hidden_works'), JSON.stringify([...hiddenWorks(), ...hidden]));
+    works = works.filter(work => !hidden.includes(work.id));
+  }
   const next = listProjects().filter((p) => p.id !== id);
   return write(next);
 }
@@ -285,13 +275,13 @@ export function renameProject(id, title) {
 }
 
 // Layer edits made on the conversation stage must survive a reload: store the
-// fresh composite (still a bounded JPEG) and keep the matching frame and
+// uploaded composite and keep the matching frame and
 // result card in step.
 export async function updateProjectImage({ id, image, pageId, index, meta }) {
   if (!id || !pageId || !image) return false;
   let stored;
   try {
-    stored = await toJpeg(image);
+    stored = await prepareLayer(image);
   } catch (e) {
     return false;
   }

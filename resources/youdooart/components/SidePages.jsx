@@ -52,7 +52,7 @@ export function ProjectsView() {
     <Shell
       active="projects"
       title="项目"
-      sub="项目仅保存在此浏览器。重要图片请及时下载。"
+      sub="最近 24 张生成作品从 SD2 读取，草稿、对话和项目整理仅保存在本机。"
       actions={<>
         <label className="project-search"><Icon name="search" size={16} />
           <input type="search" aria-label="搜索项目" placeholder="搜索项目或对话内容" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -235,7 +235,7 @@ export function ArtiView() {
     }
   };
   return (
-    <Shell active="arti" title="Arti" sub="你的 AI 设计搭子，聊两句就能开工。">
+    <Shell active="arti" title="Arti" sub="发送前确认预留额度，按实际文字账单扣分。">
       <div className="arti-panel">
         <div ref={feed} className="arti-feed" role="log" aria-live="polite">
           {messages.map((m) => (

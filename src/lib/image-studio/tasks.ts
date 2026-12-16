@@ -675,6 +675,13 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       throw new StudioError('图片飞书选择仅用于模板图片生成', 400);
     }
     const imageFeishu = preparation ? preparation.imageFeishuFrozen ?? null : await freezeImageFeishuChoice(tx, ownerId, imageFeishuChoice);
+    if (headlessSource?.kind === 'youdooart') {
+      if (headlessSource.requestId !== body.requestId) throw new StudioError('作品编号不匹配', 403);
+      const ids = input.referenceIds;
+      if (ids.length && await tx.asset.count({ where: { id: { in: ids }, owner_id: ownerId, status: 'active', type: 'image' } }) !== ids.length) {
+        throw new StudioError('请选择本人可用的参考图', 404);
+      }
+    }
     const uiSource = headlessSource?.kind === 'ui_design' ? await resolveUiTaskSource(headlessSource.source, ownerId, body, tx) : null;
     const apiSource = headlessSource?.kind === 'customer_api' ? await resolveCustomerApiStudioSource(headlessSource, ownerId, body, tx) : null;
     const canvasInput = canvasUse?.referenceInput ? await resolveCanvasReferenceInputs(canvasUse.user, canvasUse.referenceInput, tx, { target: 'image' }) : null;
@@ -1269,6 +1276,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       version: 1,
       personalPrompt,
       ...(uiSource ? { uiDesign: { version: 1, requestId: uiSource.job.id, workspaceId: uiSource.job.workspaceId, frameId: uiSource.job.frameId, runId: uiSource.job.runId, inputHash: uiSource.job.inputHash, references: uiSource.job.references } } : {}),
+      ...(headlessSource?.kind === 'youdooart' ? headlessFingerprint(headlessSource) : {}),
       ...(apiSource ? { customerApi: apiSource.snapshot } : {}),
       ...(characterLabPlanId ? { characterLab: { version: 1, planId: characterLabPlanId,
         ...(input.personalPrompt !== undefined ? { personalPromptSeparated: 1 } : {}) } } : {}),

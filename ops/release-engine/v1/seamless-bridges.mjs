@@ -277,8 +277,8 @@ export default {
     "current": "c795b8f6c3370cf1402d78989a6f1d66757f9f1c2a9c7887f4e210dd3fe2317a"
   },
   "src/lib/image-studio/tasks.ts": {
-    "previous": "837c5418a27ff7760b450a0b387208377460608c73cf001f12885f3fcba48c91",
-    "current": "34a4448e5ad45a5da539469c8e88e1f0246c68ade21f0491ffa65084a1b016ea"
+    "previous": "34a4448e5ad45a5da539469c8e88e1f0246c68ade21f0491ffa65084a1b016ea",
+    "current": "e46ee068d387375d784ad9db9fe360743e4fe0c2f1410ec8bb2f015918f9e112"
   },
   "src/lib/security/private-prompts.server.ts": {
     "previous": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2",
@@ -666,8 +666,8 @@ export default {
     "current": "826ee8e26fc28dddcff1836caaac18834441b9792cedd771fc03f6f5e0c29fe4"
   },
   "src/lib/customer-api/image-contracts.ts": {
-    "previous": "04284745413d436a45f5fd8960fef68ee223f9f2caab58fb89272e08ffa3efff",
-    "current": "6f41b2749b11e7e9d16ab4c4ba26a7680c18383390f8a9604cd04018e3881ac4"
+    "previous": "6f41b2749b11e7e9d16ab4c4ba26a7680c18383390f8a9604cd04018e3881ac4",
+    "current": "4b64417fa302dd6e7853ffca90d0ef52e30785d056ccd0ff84aa28027c29ce3e"
   },
   "src/lib/customer-api/images.ts": {
     "previous": "dc1425d391c2d79924e9335c82e4461ac986e5dd673a702c9527ac3d4d823196",

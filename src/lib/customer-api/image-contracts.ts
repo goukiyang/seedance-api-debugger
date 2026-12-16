@@ -38,9 +38,13 @@ export function imageModelCapabilities(model: ImageStudioModel) {
 
 /** Use the web menu's readiness; admission still quotes each concrete specification. */
 export async function availableImageModels(context: ApiContext) {
+  return availableStudioImageModels(model => keyAllows(context, model));
+}
+
+export async function availableStudioImageModels(allowed: (model: ImageStudioModel) => boolean) {
   const options = await getPricingImageChannelOptions();
   const channels = new Map(options.items.map(channel => [channel.id, channel]));
-  return IMAGE_STUDIO_NEW_REQUEST_MODELS.filter(model => keyAllows(context, model)).flatMap(model => {
+  return IMAGE_STUDIO_NEW_REQUEST_MODELS.filter(allowed).flatMap(model => {
     const capabilities = imageModelCapabilities(model);
     if (model !== IMAGE_25_QUALITY_MODEL) return channels.get('original')?.models[model]?.ready ? [capabilities] : [];
 

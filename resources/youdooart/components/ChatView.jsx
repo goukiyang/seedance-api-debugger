@@ -6,14 +6,14 @@ import { Icon, LogoGlyph } from './Icon';
 import ModelPicker from './ModelPicker';
 import StageBoard from './StageBoard';
 import { useRouter } from '../lib/navigation';
-import { prepareRef } from '../lib/media';
+import { prepareRef, pickAssets } from '../lib/media';
 import { useServiceStatus } from './Workspace';
 import { showGuide } from '../lib/workspace';
 import { ensureSession, saveAuth, clearAuth, useAuth } from '../lib/auth';
 import { beginProject, finishProject, saveProjectThread, updateProjectImage, useProjects } from '../lib/projects';
 import { parseSize, probeSize } from '../lib/layers';
 import { readLayers as readClipboardLayers } from '../lib/clipboard';
-import { IMAGE_MODES, MODE_ORDER, modeInfo } from '../lib/models';
+import { IMAGE_MODES, MODE_ORDER, modeInfo, currentMode } from '../lib/models';
 
 // A short, human title for the canvas layer that receives this picture.
 function shortTitle(text) {
@@ -444,13 +444,12 @@ export default function ChatView({
   const [draft, setDraft] = useState(project?.draftText || '');
   const [refs, setRefs] = useState([]);
   const [readingRefs, setReadingRefs] = useState(false);
-  const refInputRef = useRef(null);
   const composerRef = useRef(null);
   const [editSource, setEditSource] = useState(null);
   const [busy, setBusy] = useState(Boolean(initialPrompt));
   const [now, setNow] = useState(Date.now());
   const [openRuns, setOpenRuns] = useState({});
-  const [mode, setMode] = useState('expert');
+  const [mode, setMode] = useState(currentMode);
   // The canvas stays folded away until a picture is actually being rendered.
   const [stageOn, setStageOn] = useState(Boolean(project?.pages.length || initialArtifact?.image));
   const [pasteSignal, setPasteSignal] = useState(0);
@@ -664,44 +663,47 @@ export default function ChatView({
     // Ask the chat model what the user actually wants first: its summary and
     // risk list fill the block above the result, and its rewritten prompt is
     // the one the image model renders.
-    const planId = `plan-${runId}`;
-    setThread((t) => [...t, { id: planId, role: 'plan', pending: true }]);
-    try {
-      const planRes = await requestAI('/api/plan', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          uid: current.id,
-          prompt: composed,
-          answers: answers || {},
-          mode,
-          references: refList.map((r) => r.dataUrl).filter(Boolean),
-          context,
-        }),
-      });
-      const planData = await planRes.json().catch(() => ({}));
-      if (planRes.ok && planData.plan) {
-        setThread((t) =>
-          t.map((m) =>
-            m.id === planId
-              ? { ...m, pending: false, plan: planData.plan, model: planData.model }
-              : m
-          )
-        );
-        if (planData.plan.prompt) imagePrompt = planData.plan.prompt;
-        if (planData.credits != null) {
-          saveAuth({
-            ...current,
-            credits: planData.credits,
-            spentCredits: planData.spentCredits,
-            spentTokens: planData.spentTokens,
-          });
+    if (sessionStorage.getItem(storageKey('plan')) === '1') {
+      const planId = `plan-${runId}`;
+      setThread((t) => [...t, { id: planId, role: 'plan', pending: true }]);
+      try {
+        const planRes = await requestAI('/api/plan', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            uid: current.id,
+            prompt: composed,
+            answers: answers || {},
+            mode,
+            references: refList.map((r) => r.dataUrl).filter(Boolean),
+            context,
+          }),
+        });
+        const planData = await planRes.json().catch(() => ({}));
+        if (planRes.ok && planData.plan) {
+          setThread((t) =>
+            t.map((m) =>
+              m.id === planId
+                ? { ...m, pending: false, plan: planData.plan, model: planData.model }
+                : m
+            )
+          );
+          if (planData.plan.prompt) imagePrompt = planData.plan.prompt;
+          if (planData.credits != null) {
+            saveAuth({
+              ...current,
+              credits: planData.credits,
+              spentCredits: planData.spentCredits,
+              spentTokens: planData.spentTokens,
+            });
+          }
+        } else {
+          setThread((t) => t.filter((m) => m.id !== planId));
+          setToast(planData.error || '策划未完成');
         }
-      } else {
+      } catch (e) {
         setThread((t) => t.filter((m) => m.id !== planId));
       }
-    } catch (e) {
-      setThread((t) => t.filter((m) => m.id !== planId));
     }
     // The canvas slides in only now: the picture is about to be rendered.
     setStageOn(true);
@@ -712,6 +714,7 @@ export default function ChatView({
         body: JSON.stringify({
           uid: current.id,
           prompt: imagePrompt,
+          references: refList.map(r => r.dataUrl).filter(Boolean),
           size: sizeOf(answers?.ratio),
           quality: MODES[mode]?.quality || 'high',
           mode,
@@ -801,7 +804,7 @@ export default function ChatView({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) return null;
+      if (!res.ok) { setToast(data.error || '追问未完成'); return null; }
       if (data.credits != null) {
         saveAuth({
           ...current,
@@ -902,15 +905,11 @@ export default function ChatView({
       { id: `u-${runId}`, role: 'user', text, refs: displayRefs },
       { id: runId, role: 'run', steps, revealed: 0, status: 'thinking', startedAt: Date.now() },
     ]);
-    if (!source) {
-      const ready = await fetch('/youdooart/api/availability?mode=' + encodeURIComponent(mode))
-        .then(response => response.ok ? response.json() : null).catch(() => null);
-      if (!ready?.available) {
-        setThread(t => t.map(m => m.id === runId ? { id: runId, role: 'reply',
-          text: ready ? 'SD2 暂未开放该档位的 Musk 生图，未扣分。仍可使用 Arti 对话。' : '暂时无法确认生图服务，请刷新重试。' } : m));
-        setBusy(false);
-        return;
-      }
+    if (!MODES[mode]) {
+      patch(runId, { status: 'error', endedAt: Date.now() });
+      setToast('暂无可用的图片模型，请刷新后重试');
+      setBusy(false);
+      return;
     }
     await sleep(700);
     reveal(runId, 1);
@@ -925,7 +924,7 @@ export default function ChatView({
       await editImage(runId, text, source, context);
       return;
     }
-    if (ask) {
+    if (ask && sessionStorage.getItem(storageKey('plan')) === '1') {
       await sleep(400);
       patch(runId, { status: 'analyzing' });
       const generated = await fetchQuestions(text, refList, context);
@@ -1019,7 +1018,7 @@ export default function ChatView({
   };
 
   const addRefFiles = async (files) => {
-    const list = Array.from(files || []).filter((file) => /^image\//i.test(file.type || ''));
+    const list = Array.from(files || []).filter((file) => file.src || /^image\//i.test(file.type || ''));
     if (!list.length) return;
     if (refs.length >= 2) {
       setToast('最多添加 2 张参考图');
@@ -1310,21 +1309,10 @@ export default function ChatView({
               <button
                 className="chat-plus"
                 aria-label="添加参考图"
-                onClick={() => refInputRef.current?.click()}
+                onClick={() => pickAssets(2 - refs.length).then(addRefFiles).catch(e => setToast(e.message))}
               >
                 <Icon name="plus" size={18} />
               </button>
-              <input
-                ref={refInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                multiple
-                hidden
-                onChange={(e) => {
-                  addRefFiles(e.target.files);
-                  e.target.value = '';
-                }}
-              />
               <button
                 className="chat-plus chat-paste"
                 aria-label="粘贴图片"
