@@ -56,6 +56,7 @@ export function LogoGlyph({ size = 26 }) {
 }
 
 const shapes = {
+  arrowLeft: <path d="M20 12H4m7-7-7 7 7 7" />,
   dot: <circle cx="12" cy="12" r="6" />,
   plus: (
     <>

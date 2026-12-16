@@ -2,10 +2,10 @@
 import { useState } from 'react';
 import Link from '../lib/navigation';
 import { useLocalMode } from './Workspace';
-import { brand, showGuide } from '../lib/workspace';
+import { showGuide } from '../lib/workspace';
 import { Icon, LogoGlyph, NavGlyph } from './Icon';
 import AccountChip from './AccountChip';
-import { NAV, RecentProjects } from './Sidebar';
+import { Logo, NAV, RecentProjects, ReturnToSD2 } from './Sidebar';
 
 export default function MobileBar({ active = 'home' }) {
   const [open, setOpen] = useState(false);
@@ -16,21 +16,18 @@ export default function MobileBar({ active = 'home' }) {
         <button className="icon-btn" aria-label="打开菜单" onClick={() => setOpen(true)}>
           <Icon name="menu" size={18} />
         </button>
-        <Link prefetch={false} href="/" aria-label={`${brand} 首页`} className="mb-logo">
+        <a href="/" className="sb-logo" aria-label="返回 SD2 首页">
           <LogoGlyph size={18} />
-        </Link>
+          <span>返回 SD2</span>
+        </a>
       </div>
 
       <div className={`drawer-overlay${open ? ' open' : ''}`} onClick={() => setOpen(false)}>
         <div className="drawer" role="dialog" aria-modal="true" aria-label="导航菜单" onClick={(e) => e.stopPropagation()}>
           <div className="drawer-scroll">
-            <div className="sb-logo" style={{ marginBottom: 24 }}>
-              <span className="logo-mark" style={{ width: 26, height: 26 }}>
-                <LogoGlyph size={26} />
-              </span>
-              <span className="logo-word">{brand}</span>
-            </div>
+            <Logo />
             <nav className="drawer-nav">
+              <ReturnToSD2 />
               {NAV.map((item) => (
                 <Link
                   prefetch={false}

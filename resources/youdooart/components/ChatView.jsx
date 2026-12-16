@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, LogoGlyph } from './Icon';
 import ModelPicker from './ModelPicker';
 import StageBoard from './StageBoard';
-import { useRouter } from '../lib/navigation';
 import { prepareRef, pickAssets } from '../lib/media';
 import { useServiceStatus } from './Workspace';
 import { showGuide } from '../lib/workspace';
@@ -431,7 +430,6 @@ export default function ChatView({
   onProjectStarted,
 }) {
   useAuth();
-  const router = useRouter();
   const service = useServiceStatus();
   const local = service !== true;
   const history = useProjects();
@@ -1120,8 +1118,8 @@ export default function ChatView({
     <div className={`wk-app ${layout}`}>
       <aside className="wk-side">
         <header className="chat-top">
-          <button className="chat-logo" aria-label="回到首页" title="回到首页" onClick={async () => {
-            if (await prepareToLeave()) router.push('/');
+          <button className="chat-logo" aria-label="返回 SD2 首页" title="返回 SD2" onClick={async () => {
+            if (await prepareToLeave()) window.location.assign('/');
           }}><LogoGlyph size={16} /></button>
           <h1 className="chat-title">{title}</h1>
           <div className="chat-top-actions">

@@ -23,12 +23,21 @@ export const NAV = [
 
 export function Logo({ size = 26, wordSize = 19 }) {
   return (
-    <Link prefetch={false} href="/" className="sb-logo" aria-label={`${brand} 首页`}>
+    <a href="/" className="sb-logo" aria-label={`${brand} · 返回 SD2 首页`}>
       <span className="logo-mark" style={{ width: size, height: size }}>
         <LogoGlyph size={size} />
       </span>
       <span className="logo-word" style={{ fontSize: wordSize }}>{brand}</span>
-    </Link>
+    </a>
+  );
+}
+
+export function ReturnToSD2() {
+  return (
+    <a href="/" className="sb-item" title="返回 SD2" aria-label="返回 SD2">
+      <Icon name="arrowLeft" size={18} />
+      <span>返回 SD2</span>
+    </a>
   );
 }
 
@@ -106,6 +115,7 @@ export default function Sidebar({ active = 'home', onMenu, menuOpen = false }) {
           </button>
         </div>
         <nav className="sb-nav">
+          <ReturnToSD2 />
           {NAV.map((item) => (
             <Link
               prefetch={false}

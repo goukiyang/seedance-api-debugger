@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ChevronDown, Clapperboard, Film, Folder, Image as ImageIcon, ListTodo, Network, Plus, RefreshCw, RotateCw, Scissors, UserRound } from 'lucide-react';
+import { ArrowRight, ChevronDown, Clapperboard, Film, Folder, Image as ImageIcon, ListTodo, Network, Palette, Plus, RefreshCw, RotateCw, Scissors, UserRound } from 'lucide-react';
 import { RelativeTime } from '@/components/RelativeTime';
 import WorkspaceSidebar from './WorkspaceSidebar';
 import LikeButton from '@/components/content-reactions/LikeButton';
@@ -256,6 +256,7 @@ export default function HomeWorkspace({ accountId, internal, images, imageTempla
     { title: '分镜提示词', href: '/template-studio?type=video&view=prompts', icon: ListTodo, visible: internal, tone: 'rose' },
     { title: '随机真人', href: '/tools/avatar-studio', icon: UserRound, visible: images, tone: 'violet' },
     { title: '角色参考图', href: '/tools/character-lab', icon: UserRound, visible: images, tone: 'violet' },
+    { title: 'Youdooart', href: '/youdooart', icon: Palette, visible: images, tone: 'mint' },
     { title: 'AI 抠图', href: '/cutout', icon: Scissors, visible: admin, tone: 'cyan' },
     { title: '3D多视图', href: '/multiview', icon: RotateCw, visible: true, tone: 'blue' },
   ];

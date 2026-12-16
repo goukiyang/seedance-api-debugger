@@ -2,7 +2,6 @@ import { requestAI } from '../lib/auth';
 import { storageKey } from '../lib/base';
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from '../lib/navigation';
 import ChatView from './ChatView';
 import ShareCanvas from './ShareCanvas';
 import { importDocument } from '../lib/canvasFile';
@@ -1293,7 +1292,7 @@ export default function CanvasView() {
 
   const confirmHome = (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || !pages.some((p) => p.layers.length)) return;
-    if (!window.confirm('完整画布不会自动保存分层文件。确定返回首页吗？如需保留图层，请取消并通过「分享」导出画布。')) event.preventDefault();
+    if (!window.confirm('完整画布不会自动保存分层文件。确定返回 SD2 首页吗？如需保留图层，请取消并通过「分享」导出画布。')) event.preventDefault();
   };
 
   const openFlyout = (name) => {
@@ -1456,9 +1455,9 @@ export default function CanvasView() {
     >
       <main className="canvas-main">
         <header className="canvas-topbar">
-          <Link href="/" onClick={confirmHome} className="tb-logo" aria-label="回到首页">
+          <a href="/" onClick={confirmHome} className="tb-logo" aria-label="返回 SD2 首页" title="返回 SD2">
             <LogoGlyph size={20} />
-          </Link>
+          </a>
           <div className="tb-center">
             <button
               className="tb-icon"
@@ -2053,9 +2052,10 @@ export default function CanvasView() {
 
         <aside className="canvas-panel">
           <div className="cp-head">
-            <Link href="/" onClick={confirmHome} aria-label="回到首页" className="logo-mark" style={{ width: 24, height: 24 }}>
+            <a href="/" onClick={confirmHome} aria-label="返回 SD2 首页" title="返回 SD2" className="sb-logo">
               <LogoGlyph size={20} />
-            </Link>
+              <span>返回 SD2</span>
+            </a>
             <div className="cp-actions">
               <button className="tb-icon" aria-label={local ? '新建页面' : '新建对话'} onClick={() => local ? addPage() : setChat({ fresh: true })}>
                 <Icon name={local ? 'plus' : 'chat'} size={16} />
