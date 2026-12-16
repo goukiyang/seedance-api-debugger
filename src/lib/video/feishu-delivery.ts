@@ -17,6 +17,11 @@ const waiting = new Set(['draft', 'created', 'queued', 'submitted', 'pending', '
 const failed = new Set(['failed', 'cancelled', 'canceled']);
 const safeError = (error: unknown) => error instanceof VideoFeishuError ? error : new VideoFeishuError('delivery_temporarily_unavailable', 503, false, true);
 
+export async function prepareFeishuVideoMessage(token: string, id: string, video: Blob, durationMs: number, name?: string) {
+  const file_key = await uploadVideoFeishuFile(token, id, video, durationMs, name);
+  return {file_key};
+}
+
 /** Per-row CAS is also used by cancellation. No transaction or database connection is held during I/O. */
 export async function deliverVideoFeishuNotification(db: Db, row: Row, heartbeat: () => Promise<boolean> = async () => true) {
   if (row.type !== VIDEO_FEISHU_TYPE || row.channel !== 'feishu' || row.status !== 'pending') return 'ignored';
@@ -99,7 +104,7 @@ export async function deliverVideoFeishuNotification(db: Db, row: Row, heartbeat
       meta.externalStartedAt ??= Date.now(); meta.upload.state = 'uploading'; meta.upload.startedAt = Date.now(); meta.upload.attempts++;
       await save();
       try {
-        meta.upload.key = await uploadVideoFeishuFile(token, meta.taskId, source.video, source.durationMs, meta.presentation?.videoFileName); meta.upload.state = 'ready';
+        meta.upload.key = (await prepareFeishuVideoMessage(token, meta.taskId, source.video, source.durationMs, meta.presentation?.videoFileName)).file_key; meta.upload.state = 'ready';
       } catch (error) {
         const failure = safeError(error);
         if (!failure.ambiguous) return await terminal('file_upload_rejected');
