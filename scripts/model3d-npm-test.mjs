@@ -28,11 +28,11 @@ try {
   const base = path.join(root, 'model3d-local-base.db');
   const closure = path.join(root, 'model3d-local-closure.db');
   fs.copyFileSync(seed, base); fs.copyFileSync(seed, closure);
-  run(['node_modules/tsx/dist/cli.mjs', 'scripts/model3d-engineering.ts'], {
+  run(['--import', 'tsx', 'scripts/model3d-engineering.ts'], {
     DATABASE_URL: `file:${base}`, MODEL3D_LOCAL_KEYS_FILE: path.join(root, 'base-keys.json') });
   const closureEnv = { DATABASE_URL: `file:${closure}`, MODEL3D_LOCAL_KEYS_FILE: path.join(root, 'closure-keys.json') };
-  run(['node_modules/tsx/dist/cli.mjs', 'scripts/model3d-closure-engineering.ts'], closureEnv);
-  run(['node_modules/tsx/dist/cli.mjs', 'scripts/model3d-closure-engineering.ts', '--paid-admission-only'], closureEnv);
+  run(['--import', 'tsx', 'scripts/model3d-closure-engineering.ts'], closureEnv);
+  run(['--import', 'tsx', 'scripts/model3d-closure-engineering.ts', '--paid-admission-only'], closureEnv);
   run(['scripts/model3d-runner-closure.mjs']);
   fs.rmSync(root, { recursive: true });
   console.log(JSON.stringify({ model3dBase: 'PASS', costEvidence: 'PASS', defaultDryAdmission: 'PASS',

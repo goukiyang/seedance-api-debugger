@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { prisma } from '../src/lib/prisma';
 import { authenticateCustomerApi, type ApiContext } from '../src/lib/customer-api/auth';
 import { requestMemberApi, claimMemberApiKey } from '../src/lib/customer-api/members';
@@ -145,6 +146,105 @@ async function main() {
   assert.equal(videoContext.key.id, a.context.key.id);
   await assert.rejects(() => claimMemberApiKey(a.user.id, 'video'), /账号已绑定/);
   result['one_account_one_key_across_approved_products'] = 'PASS';
+  const { POST: runnerHeartbeatRoute } = await import('../src/app/api/internal/model3d-runner/heartbeat/route');
+  const { POST: createRoute } = await import('../src/app/api/v1/3d/tasks/route');
+  const { handleFormLabMember3D } = await import('../src/lib/tools/formlab/member-3d');
+  const { model3dRunnerStatus, LEGACY_RUNNER_SEEN } = await import('../src/lib/model3d/intake');
+  const dedicatedToken = randomBytes(36).toString('hex');
+  process.env.MODEL3D_DEDICATED_TOKEN = dedicatedToken;
+  const legacyTask = await create(a.context);
+  const legacyClaim = (await claimModel3D('banzhuan', endpoint, token)).task!;
+  assert.equal(legacyClaim.id, legacyTask.id);
+  const waiting = await create(a.context);
+  const dedicatedQuote = await quoteModel3D(a.context, input);
+  const dedicatedRequestId = randomUUID();
+
+  function jsonRequest(path: string, credential: string, body: unknown, customHeaders: Record<string,string> = {}) {
+    return new Request(endpoint + path, { method: 'POST', headers: {
+      authorization: 'Bearer ' + credential, 'content-type': 'application/json', ...customHeaders,
+    }, body: JSON.stringify(body) });
+  }
+  const claim = (credential: string, runnerId: string) => runnerClaimRoute(jsonRequest(
+    '/api/internal/model3d-runner/claim', credential, { runnerId, resumeOnly: true }));
+  const ready = (credential: string, value: boolean) => runnerHeartbeatRoute(jsonRequest(
+    '/api/internal/model3d-runner/heartbeat', credential, { ready: value }));
+  const apiCreate = (quoteId: string, original: string) => createRoute(jsonRequest(
+    '/api/v1/3d/tasks', a.key, { quoteId }, { 'idempotency-key': original }));
+  const memberCreate = () => handleFormLabMember3D(jsonRequest('/api/tools/formlab/member-3d', a.key,
+    { operation: 'create', quoteId: dedicatedQuote.quoteId }, { 'idempotency-key': dedicatedRequestId,
+      origin: endpoint, host: new URL(endpoint).host, 'x-app-session-user': a.user.id }), a.user.id);
+  const setIntake = (mode: string) => spawnSync(process.execPath, ['--import', 'tsx', 'ops/model3d-intake.ts', mode],
+    { env: process.env, encoding: 'utf8' });
+  const changeMode = (mode: string) => {
+    const changed = setIntake(mode);
+    assert.equal(changed.status, 0, changed.stderr);
+    assert.equal(JSON.parse(changed.stdout).mode, mode);
+  };
+
+  assert.equal((await claim(token, 'banzhuan-dedicated')).status, 401);
+  assert.equal((await ready(token, true)).status, 401);
+  changeMode('draining');
+  assert.equal((await ready(dedicatedToken, true)).status, 200);
+  assert.equal(setIntake('dedicated').status, 1, 'legacy lease prevents premature cutover');
+  assert.equal((await model3dRunnerStatus()).online, false);
+  assert.equal((await (await claim(token, 'mac-gouki')).json()).task, null);
+  assert.equal((await (await claim(dedicatedToken, 'banzhuan-dedicated')).json()).task, null);
+  const totals = () => Promise.all([prisma.model3DTask.count(), prisma.creditLedger.count()]);
+  const before = await totals();
+  for (const response of await Promise.all([apiCreate(dedicatedQuote.quoteId, dedicatedRequestId), memberCreate()])) {
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'RUNNER_OFFLINE');
+  }
+  assert.deepEqual(await totals(), before);
+  assert.equal((await apiCreate(quote.quoteId, requestId)).status, 202, 'draining still replays original receipt');
+  const legacyReport = { taskId: legacyClaim.id, leaseToken: legacyClaim.leaseToken };
+  await heartbeatModel3D({ ...legacyReport, stage: 'uploading' });
+  await completeModel3D({ ...legacyReport, dryRun: true }, null);
+  await completeModel3D({ ...legacyReport, dryRun: true }, null);
+
+  changeMode('dedicated');
+  assert.equal((await claim(token, 'mac-gouki')).status, 401);
+  assert.equal((await claim(token, 'banzhuan-dedicated')).status, 401);
+  assert.equal((await claim(token, 'office01')).status, 401);
+  assert.equal((await claim(dedicatedToken, 'banzhuan')).status, 401);
+  assert.equal((await ready(dedicatedToken, false)).status, 200);
+  await prisma.platformSetting.update({ where: { key: LEGACY_RUNNER_SEEN },
+    data: { value_json: JSON.stringify({ at: new Date().toISOString(), runnerId: 'mac-gouki' }) } });
+  assert.equal((await model3dRunnerStatus()).online, false);
+  assert.equal((await (await claim(dedicatedToken, 'banzhuan-dedicated')).json()).task, null);
+  const beforeOffline = await totals();
+  for (const response of await Promise.all([apiCreate(dedicatedQuote.quoteId, dedicatedRequestId), memberCreate()])) {
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'RUNNER_OFFLINE');
+  }
+  assert.deepEqual(await totals(), beforeOffline);
+  assert.equal((await ready(dedicatedToken, true)).status, 200);
+  assert.equal((await model3dRunnerStatus()).online, true);
+  const newResponse = await memberCreate();
+  assert.equal(newResponse.status, 202);
+  const accepted = await newResponse.json();
+  assert.equal((await (await memberCreate()).json()).id, accepted.id, 'same request can retry without double freeze');
+  const picked = (await (await claim(dedicatedToken, 'banzhuan-dedicated')).json()).task;
+  assert.equal(picked.id, waiting.id);
+  await failModel3D({ taskId: picked.id, leaseToken: picked.leaseToken, submitted: false }, 'dedicated');
+  const apiQuote = await quoteModel3D(a.context, input);
+  const apiResponse = await apiCreate(apiQuote.quoteId, randomUUID());
+  assert.equal(apiResponse.status, 202);
+  const acceptedApi = await apiResponse.json();
+  for (const expectedId of [accepted.id, acceptedApi.id]) {
+    const dryClaim = (await (await claim(dedicatedToken, 'banzhuan-dedicated')).json()).task;
+    assert.equal(dryClaim.id, expectedId);
+    assert.equal(dryClaim.dryRun, true);
+    await completeModel3D({ taskId: dryClaim.id, leaseToken: dryClaim.leaseToken, dryRun: true }, null, 'dedicated');
+  }
+  changeMode('dedicated-paused');
+  assert.equal((await (await claim(dedicatedToken, 'banzhuan-dedicated')).json()).task, null);
+  assert.equal((await claim(token, 'mac-gouki')).status, 401);
+  assert.equal(setIntake('draining').status, 1, 'reject restoring legacy access');
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: accepted.id, type: 'task_freeze' } }), 1);
+  assert.equal((await ownModel3DTask(a.context, unknown.id)).review_required, true);
+  result['dedicated_intake_identity_and_drain'] = 'PASS';
+  result['dedicated_rejection_and_idempotency_both_entries'] = 'PASS';
   if (process.env.MODEL3D_LOCAL_KEYS_FILE) writeFileSync(process.env.MODEL3D_LOCAL_KEYS_FILE, JSON.stringify({ memberKey: a.key, otherMemberKey: b.key, memberId: a.user.id, adminId: admin.id }), { mode: 0o600 });
   console.log(JSON.stringify({ ...result, dry_run_complete_replay: 'PASS', test_database: process.env.DATABASE_URL, provider_calls: 0 }, null, 2));
 }

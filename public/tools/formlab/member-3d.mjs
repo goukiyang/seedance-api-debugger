@@ -11,7 +11,7 @@ const views = ['front', 'left', 'right', 'back'];
 const statuses = {
   ready: '尚未提交', submitting: '提交结果待确认', queued: '等待执行端领取', running: '执行端已领取', generating: '生成中',
   succeeded: '已完成', failed: '失败', canceled: '已取消', review_required: '费用及原号待核对',
-  rejected: '提交未受理',
+  rejected: '提交未受理', runner_offline: '搬砖 暂不可接单',
 };
 const knownRejections = new Set(['QUOTE_EXPIRED', 'PRICING_CHANGED', 'ASSET_CHANGED', 'ASSET_UNAVAILABLE', 'DAILY_LIMIT',
   'DRY_RUN_REQUIRED', 'INVALID_KEY', 'KEY_ACCOUNT_MISMATCH', 'ACCOUNT_CHANGED', 'RATE_LIMIT', 'QUOTE_USED',
@@ -22,7 +22,7 @@ const submit = (label) => [['cancel', '取消', 'btn'], ['ok', label, 'primary']
 let connection;
 const activeBatches = new Set();
 const pending = new Set(['submitting', 'queued', 'running', 'generating']);
-const retryable = new Set(['ready', 'rejected', 'failed', 'canceled']);
+const retryable = new Set(['ready', 'rejected', 'failed', 'canceled', 'runner_offline']);
 
 async function memberFetch(account, key, operation, input, { original, range }) {
   const headers = { 'Content-Type': 'application/json', 'x-app-session-user': account, Authorization: 'Bearer ' + key };
@@ -197,8 +197,10 @@ async function showOriginal(api, records, row, account, key) {
     row = await refreshTask(records, row, account, key);
   } catch (error) {
     // An empty lookup cannot prove that an earlier POST was rejected.
-    row = { ...row, error: error.code === 'TASK_NOT_FOUND' && row.status === 'submitting'
-      ? '尚未查到受理回执，保留原请求号。' : error.message };
+    if (error.code !== 'TASK_NOT_FOUND' || row.status !== 'runner_offline') {
+      row = { ...row, error: error.code === 'TASK_NOT_FOUND' && row.status === 'submitting'
+        ? '尚未查到受理回执，保留原请求号。' : error.message };
+    }
   }
   const choices = [['cancel', '关闭', 'btn']];
   if (row.status === 'queued' && row.id) choices.push(['ok', '取消未领取任务', 'outline']);
@@ -239,10 +241,12 @@ async function submitRows(api, project, records, rows, account, key) {
         accepted++;
         records.save({ ...row, id: task.id, status: task.status, reservedPoints: task.reservedPoints });
       } catch (error) {
+        const offline = error.code === 'RUNNER_OFFLINE';
         const rejected = knownRejections.has(error.code);
-        records.save({ ...row, status: rejected ? 'rejected' : 'submitting', error: error.message });
+        records.save({ ...row, status: offline ? 'runner_offline' : rejected ? 'rejected' : 'submitting', error: error.message });
         const remainder = rows.length - index - 1;
-        throw Error('已受理 ' + accepted + ' 项。' + row.name + (rejected ? '未受理。' : '提交待确认，保留原号。') +
+        const message = offline ? '暂未受理，恢复后可按原请求号继续。' : rejected ? '未受理。' : '提交待确认，保留原号。';
+        throw Error('已受理 ' + accepted + ' 项。' + row.name + message +
           (remainder ? '剩余 ' + remainder + ' 项未发送。' : '') + ' ' + error.message);
       }
     }
@@ -280,7 +284,9 @@ async function retryBatch(api, project, records, original, account, key) {
   const rows = plans.map(({ row, quote }) => ({
     name: row.name, signature: row.signature, partId: row.partId, time: Date.now(),
     batchId, group, dryRun, assemblyVersion, config, batchSize: row.batchSize,
-    requestId: crypto.randomUUID(), previousRequestId: row.requestId, quoteId: quote.quoteId, status: 'ready',
+    requestId: row.status === 'runner_offline' ? row.requestId : crypto.randomUUID(),
+    previousRequestId: row.status === 'runner_offline' ? row.previousRequestId : row.requestId,
+    quoteId: quote.quoteId, status: 'ready',
   }));
   await submitRows(api, project, records, rows, account, key);
 }

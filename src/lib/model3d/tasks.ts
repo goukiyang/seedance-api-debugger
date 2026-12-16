@@ -6,6 +6,7 @@ import { CustomerApiError, requestId, recheckApiContext, type ApiContext, type A
 import { assertSingleModelDelivery, estimatedTripoCredits, model3dHash, normalizeModel3DInput, QUEUE_TIMEOUT_MS, sitePoints, type Model3DInput, type Model3DCostEvidence } from './contract';
 import { model3dSettings } from './settings';
 import { model3dSchemaReady } from './schema';
+import { requireModel3dIntake } from './intake';
 
 export async function inputAssets(tx: ApiTx, userId: string, ids: string[]) {
   const aliases = await tx.apiAsset.findMany({ where: { id: { in: ids }, active: true, customer: { user_id: userId } }, select: { id: true, asset_id: true } });
@@ -57,6 +58,7 @@ export async function createModel3DTask(context: ApiContext, raw: Record<string,
       if (prior.quote_id !== raw.quoteId) throw new CustomerApiError('IDEMPOTENCY_CONFLICT', '原请求号已经用于另一个报价。', 409);
       return model3dTaskView(prior);
     }
+    await requireModel3dIntake(tx);
     const quote = await tx.apiQuote.findFirst({ where: { id: raw.quoteId as string, customer_id: fresh.customer.id, product: 'model3d' } });
     if (!quote || quote.expires_at.getTime() <= Date.now()) throw new CustomerApiError('QUOTE_EXPIRED', '报价已过期，请重新报价。', 409);
     if (await tx.model3DTask.findUnique({ where: { quote_id: quote.id } })) throw new CustomerApiError('QUOTE_USED', '此报价已用于原任务。', 409);
