@@ -110,7 +110,7 @@ async function candidates(user: SessionUser, context: Pick<VideoPromptContext, '
       grants: { where: { user_id: user.id, can_view_instruction: true }, select: { user_id: true } } } });
   return rows.flatMap(skill => {
     const version = skill.published_version;
-    if (!version || privateOrigin('skill', skill.id, skill.owner_id) || skill.audience === 'project'
+    if (!version || privateOrigin('skill', skill.id) || skill.audience === 'project'
       && skill.owner_id !== user.id && skill.audience_project_id !== context.projectId) return [];
     const definition = storedTextDefinition(version.definition_json);
     if (definition.video === null || definition.video?.models.length && !definition.video.models.includes(context.model)
