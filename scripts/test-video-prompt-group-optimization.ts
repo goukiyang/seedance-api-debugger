@@ -98,7 +98,8 @@ async function main() {
     const { createAiSkill, readAiSkill } = await import('../src/lib/ai-skills/registry');
     const ordinary = await createAiSkill(user, { name: '提示词组作者新建的普通技能', description: '',
       definition: JSON.parse(definition_json) });
-    assert.equal((await readAiSkill(user, ordinary.id, 'owned')).canManage, true);
+    const editable = await readAiSkill(user, ordinary.id, 'owned');
+    assert('canManage' in editable && editable.canManage);
     policy.origins.push({ kind: 'skill', id: ordinary.id, ownerId });
     writePolicy();
     await assert.rejects(readAiSkill(user, ordinary.id, 'owned'), { status: 403 });
