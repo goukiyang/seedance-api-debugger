@@ -95,6 +95,15 @@ async function main() {
     }) } });
     const definition_json = JSON.stringify({ type: 'text', instruction: '保留明确要求。',
       fields: [{ key: 'text', label: '提示词', required: true }], triggers: [] });
+    const { createAiSkill, readAiSkill } = await import('../src/lib/ai-skills/registry');
+    const ordinary = await createAiSkill(user, { name: '提示词组作者新建的普通技能', description: '',
+      definition: JSON.parse(definition_json) });
+    assert.equal((await readAiSkill(user, ordinary.id, 'owned')).canManage, true);
+    policy.origins.push({ kind: 'skill', id: ordinary.id, ownerId });
+    writePolicy();
+    await assert.rejects(readAiSkill(user, ordinary.id, 'owned'), { status: 403 });
+    policy.origins.pop();
+    writePolicy();
     const skill = await prisma.aiSkill.create({ data: { owner_id: 'qa-skill-publisher', name: '合成公开技能', description: '',
       status: 'published', definition_json, grants: { create: { user_id: ownerId, can_view_instruction: true } } } });
     const release = await prisma.aiSkillVersion.create({ data: { skill_id: skill.id, number: 1, source_revision: 1,

@@ -19,9 +19,9 @@ export function isActiveSkillAccount(account: Prisma.UserGetPayload<{ select: ty
     && canUseCompanyTemplates(account));
 }
 
-export function assertOrdinarySkill(ownerId: string, skillId: string) {
-  if (privateOrigin('skill', skillId, ownerId)) {
-    throw new AuthError('此工单的隔离入口仅支持普通文字定义', 403);
+export function assertOrdinarySkill(skillId: string) {
+  if (privateOrigin('skill', skillId)) {
+    throw new AuthError('此入口仅支持普通文字 Skill', 403);
   }
 }
 
@@ -90,7 +90,7 @@ export async function listAiSkills(user: SessionUser, owned: boolean, after: str
   });
   const page = rows.slice(0, 30);
   const items = owned ? page.map(ownerOverview) : page.flatMap(skill => (
-    skill.published_version && !privateOrigin('skill', skill.id, skill.owner_id)
+    skill.published_version && !privateOrigin('skill', skill.id)
       ? [{ ...publishedOverview(skill.id, skill.published_version), source: skill.owner_id === user.id ? 'own' : 'shared',
           author: skill.owner.name || skill.owner.username, favorite: Boolean(skill.favorites.length), audience: skill.audience }] : []
   ));
@@ -103,7 +103,7 @@ export async function readAiSkill(user: SessionUser, id: string, view: 'auto' | 
       { owner: { feishu_tenant_key: user.feishu?.tenant_key ?? null }, status: 'published',
         grants: { some: { user_id: user.id, can_edit_draft: true } } }] } });
     if (own) {
-      assertOrdinarySkill(own.owner_id, own.id);
+      assertOrdinarySkill(own.id);
       if (own.owner_id !== user.id) {
         return { ...ownerOverview(own), definition: storedTextDefinition(own.definition_json), versions: [], shares: [],
           canManage: false, test: null, audience: own.audience, audienceProjectId: own.audience_project_id };
@@ -129,7 +129,7 @@ export async function readAiSkill(user: SessionUser, id: string, view: 'auto' | 
       grants: { where: { user_id: user.id }, select: { can_view_instruction: true, can_copy_config: true, can_edit_draft: true } } },
   });
   if (!row?.published_version) throw new AuthError('Skill 不存在或无权访问', 404);
-  assertOrdinarySkill(row.owner_id, row.id);
+  assertOrdinarySkill(row.id);
   return { ...publishedOverview(row.id, row.published_version),
     canView: row.owner_id === user.id || row.grants[0]?.can_view_instruction === true,
     canCopy: row.owner_id === user.id || row.grants[0]?.can_copy_config === true,
@@ -144,7 +144,7 @@ export async function readAiSkillVersion(user: SessionUser, id: string, versionI
     }] } }, include: { skill: { select: { owner_id: true } } },
   });
   if (!row) throw new AuthError('版本不存在或无权访问', 404);
-  assertOrdinarySkill(row.skill.owner_id, id);
+  assertOrdinarySkill(id);
   return { ...publishedOverview(id, row), definition: storedTextDefinition(row.definition_json),
     sourceRevision: row.source_revision, createdAt: row.created_at };
 }
@@ -155,7 +155,7 @@ export async function portableAiSkill(user: SessionUser, id: string) {
     { ...await availableAiSkills(user), grants: { some: { user_id: user.id, can_copy_config: true } } },
   ] }, include: { published_version: true } });
   if (!row) throw new AuthError('Skill 不存在或无权复制、导出', 404);
-  assertOrdinarySkill(row.owner_id, id);
+  assertOrdinarySkill(id);
   const source = row.owner_id === user.id ? row : row.published_version;
   if (!source) throw new AuthError('没有可以导出的版本', 404);
   const definition = storedTextDefinition(source.definition_json);
@@ -165,9 +165,9 @@ export async function portableAiSkill(user: SessionUser, id: string) {
 export async function setAiSkillFavorite(user: SessionUser, id: string, favorite: unknown) {
   if (typeof favorite !== 'boolean') throw new AuthError('收藏设置无效', 400);
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
-    const row = await tx.aiSkill.findFirst({ where: { id, ...await availableAiSkills(user, tx) }, select: { owner_id: true } });
+    const row = await tx.aiSkill.findFirst({ where: { id, ...await availableAiSkills(user, tx) }, select: { id: true } });
     if (!row) throw new AuthError('Skill 不存在或无权访问', 404);
-    assertOrdinarySkill(row.owner_id, id);
+    assertOrdinarySkill(id);
     const key = { skill_id: id, user_id: user.id };
     if (favorite) await tx.aiSkillFavorite.upsert({ where: { skill_id_user_id: key }, create: key, update: {} });
     else await tx.aiSkillFavorite.deleteMany({ where: key });
@@ -186,7 +186,7 @@ function draftData(body: Record<string, unknown>) {
 export async function createAiSkill(user: SessionUser, body: Record<string, unknown>) {
   const data = draftData(body);
   const id = randomUUID();
-  assertOrdinarySkill(user.id, id);
+  assertOrdinarySkill(id);
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const created = await tx.aiSkill.create({ data: { id, owner_id: user.id, original_author_id: user.id, ...data } });
     await tx.operationLog.create({ data: { operator_id: user.id, action: 'ai_skill_create', target_type: 'ai_skill', target_id: id } });
@@ -224,7 +224,7 @@ export async function changeAiSkill(user: SessionUser, id: string, body: Record<
       ...(action === 'save' ? [{ owner: { feishu_tenant_key: user.feishu?.tenant_key ?? null },
         status: 'published', grants: { some: { user_id: user.id, can_edit_draft: true } } }] : [])] } });
     if (!skill) throw new AuthError('Skill 不存在或无权管理', 404);
-    assertOrdinarySkill(user.id, id);
+    assertOrdinarySkill(id);
     if (skill.revision !== revision) throw new AuthError('Skill 已更新，请重新读取，当前输入可以保留', 409);
     if (skill.status === 'deleted' && action !== 'restore') throw new AuthError('请先恢复已删除的 Skill', 409);
 
@@ -345,7 +345,7 @@ export async function resolveAiSkill(user: SessionUser, id: string, draftRevisio
     include: { published_version: true, grants: { where: { user_id: user.id, can_view_instruction: true }, select: { user_id: true } } },
   });
   if (!row) throw new AuthError('Skill 不可用或无权执行', 404);
-  assertOrdinarySkill(row.owner_id, row.id);
+  assertOrdinarySkill(row.id);
   if (draftRevision !== null) {
     if (row.revision !== draftRevision) throw new AuthError('草稿已更新，请重新读取后试跑', 409);
     return { definition: storedTextDefinition(row.definition_json), versionId: null, testFingerprint: skillDraftFingerprint(row),
@@ -368,7 +368,7 @@ export async function matchAiSkills(user: SessionUser, body: Record<string, unkn
   const matches: Array<ReturnType<typeof publishedOverview> & { missingFields: string[] }> = [];
   for (const skill of candidates) {
     const version = skill.published_version;
-    if (!version || privateOrigin('skill', skill.id, skill.owner_id)) continue;
+    if (!version || privateOrigin('skill', skill.id)) continue;
     const definition = storedTextDefinition(version.definition_json);
     if (Object.keys(input).some(key => !definition.fields.some(field => field.key === key))) continue;
     const score = definition.triggers.filter(trigger => intent.includes(trigger)).length;

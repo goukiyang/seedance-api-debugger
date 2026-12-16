@@ -1272,11 +1272,11 @@ export default {
   },
   "src/lib/ai-skills/registry.ts": {
     "previous": null,
-    "current": "e3189eff3ffd533c171cfb22a824434774c2d131eb304bd7019af5890b33d571"
+    "current": "43d5ce21b8e89fe506c5fd422228d07d8271f218a57cba150e074e82daca84df"
   },
   "src/lib/ai-skills/runs.ts": {
     "previous": null,
-    "current": "554f7c78c87163dce964c9db2a79179a3ace7b4bb441f66f0faed28e77784c47"
+    "current": "f0bd2524297aaaed271acf5389f5f588becc1b1cec7cd0dd63b6e50c614dc899"
   },
   "src/lib/context/AppSessionContext.tsx": {
     "previous": "9a3a3b1ea8f18fe39226445e2139f62316fdcb14a7b800ce9e745120142ccbb2",
@@ -1296,6 +1296,6 @@ export default {
   },
   "src/lib/security/private-prompt-send.server.ts": {
     "previous": "5fd1c0e9f096069976ce746b27969cfa3246393d62e62ef8a7eff41c73ed6130",
-    "current": "d2b2c5ad577867a1dfe1b57bdebc1e766af25a89146412ce361556646c85fb1e"
+    "current": "fdace42712367e8b54e9c4ad785f604acd9e23bdcfa59096ddf7eb712993521e"
   }
 };

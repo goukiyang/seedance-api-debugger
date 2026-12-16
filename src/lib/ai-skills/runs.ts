@@ -97,7 +97,7 @@ export async function listAiSkillTestCases(user: SessionUser, skillId: string) {
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     select: { id: true, test_case_name: true, test_case_json: true, model: true, reasoning_effort: true, created_at: true },
   });
-  assertOrdinarySkill(user.id, skillId);
+  assertOrdinarySkill(skillId);
   return rows.map(row => ({ id: row.id, name: row.test_case_name, model: row.model, reasoningEffort: row.reasoning_effort,
     createdAt: row.created_at, ...(JSON.parse(row.test_case_json!) as TestCaseSnapshot) }));
 }
@@ -120,10 +120,9 @@ async function settleStaleRun(run: AiSkillRun) {
 }
 
 export async function readAiSkillRun(user: SessionUser, target: { id: string } | { request_key: string }) {
-  const run = await prisma.aiSkillRun.findFirst({ where: { ...target, ...await visibleRun(user) },
-    include: { skill: { select: { owner_id: true } } } });
+  const run = await prisma.aiSkillRun.findFirst({ where: { ...target, ...await visibleRun(user) } });
   if (!run) throw new AuthError('运行记录不存在或无权访问', 404);
-  assertOrdinarySkill(run.skill.owner_id, run.skill_id);
+  assertOrdinarySkill(run.skill_id);
   return runView(await settleStaleRun(run));
 }
 
@@ -133,11 +132,11 @@ export async function listAiSkillRuns(user: SessionUser, after: string | null) {
     orderBy: { id: 'desc' },
     take: 31,
     select: { id: true, skill_id: true, model: true, reasoning_effort: true, version_id: true, draft_revision: true,
-      status: true, created_at: true, finished_at: true, skill: { select: { owner_id: true } } },
+      status: true, created_at: true, finished_at: true },
   });
   const page = rows.slice(0, 30);
-  const items = page.flatMap(({ skill, ...run }) => {
-    if (privateOrigin('skill', run.skill_id, skill.owner_id)) return [];
+  const items = page.flatMap(run => {
+    if (privateOrigin('skill', run.skill_id)) return [];
     const status = run.status === 'running' && Date.now() - run.created_at.getTime() > staleMs ? 'unknown' : run.status;
     return [{ id: run.id, skillId: run.skill_id, model: run.model, reasoningEffort: run.reasoning_effort, versionId: run.version_id,
       draftRevision: run.draft_revision, status, createdAt: run.created_at, finishedAt: run.finished_at }];

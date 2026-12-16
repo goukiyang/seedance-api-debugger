@@ -27,11 +27,11 @@ export function assertPrivateSend(identity: PrivateSendIdentity, origins: Privat
     && destination.provider === identity.provider && destination.credentialVersion === version
     && destination.models.includes(identity.model);
   const credentialOnly = origins.every(origin => origin.kind === 'provider-credential' && origin.id === 'outbound-provider');
-  if ((!aiSkillText || credentialOnly) && policy?.destinations.some(matchesDestination)) return;
-  if (aiSkillText && policy?.aiSkillTextDestinations?.some(destination => matchesDestination(destination)
-    && (credentialOnly || origins.every(origin => destination.groups.some(group =>
-      group.kind === origin.kind && group.id === origin.id && group.ownerId === origin.ownerId))))) return;
-  throw new PrivatePromptError();
+  const approved = ((!aiSkillText || credentialOnly) && policy?.destinations.some(matchesDestination))
+    || (aiSkillText && policy?.aiSkillTextDestinations?.some(destination => matchesDestination(destination)
+      && (credentialOnly || origins.every(origin => destination.groups.some(group =>
+        group.kind === origin.kind && group.id === origin.id && group.ownerId === origin.ownerId)))));
+  if (!approved) throw new PrivatePromptError();
 }
 
 // Keep the check adjacent to the actual transport; a UI selection is not approval.
