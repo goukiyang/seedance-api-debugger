@@ -1535,3 +1535,5 @@ MV13–MV17已于2026-10-19 15:13:19Z保护部署v0.98.0，待用户手动验收
 [原单](todo/2026-12-10-model3d-member-api.md)记录提交前自动解冻、原号恢复与异常通知。
 
 - FormLab 0.171.2 取回原单 GLB 时按 4 MiB 分段，校验响应范围、版本和整件 SHA-256。服务端原有 Range、本人鉴权和审计保持不变。
+
+- [ ] [3D API OFFICE 专用执行端切换](todo/2026-12-10-model3d-member-api.md#office-专用执行端切换计划)，服务端和 FormLab 隔离验证通过，OFFICE 真机预检处理中，等待正式交接。

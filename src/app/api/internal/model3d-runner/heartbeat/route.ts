@@ -1,10 +1,11 @@
 import { apiJson, apiError, readJson, CustomerApiError } from '@/lib/customer-api/auth';
-import { authenticateModel3DRunner, claimModel3D, heartbeatModel3D, failModel3D, completeModel3D } from '@/lib/model3d/runner';
+import { authenticateModel3DRunner, heartbeatModel3D, reportOfficeReadiness } from '@/lib/model3d/runner';
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   try {
-    const secret = authenticateModel3DRunner(request);
+    const { kind } = await authenticateModel3DRunner(request);
     const body = await readJson(request);
-    return apiJson(await heartbeatModel3D(body));
+    if (typeof body.ready === 'boolean') return apiJson(await reportOfficeReadiness(body.ready, kind));
+    return apiJson(await heartbeatModel3D(body, kind));
   } catch (error) { return apiError(error); }
 }

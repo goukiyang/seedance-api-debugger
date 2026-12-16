@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'FormLab 大模型分段下载',
-  outline: ['下载中断时自动重试当前分段', '模型校验完整后再导入工作台']
+  title: '3D 执行端切换准备',
+  outline: ['接单暂停期间保留原任务和额度', 'OFFICE 恢复可用后可沿原请求号继续']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

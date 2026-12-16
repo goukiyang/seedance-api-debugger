@@ -7,8 +7,8 @@ import { authorizedImageResponse } from '@/lib/media/authorized-image-response';
 export const dynamic = 'force-dynamic';
 export async function GET(request: Request, { params }: { params: { taskId: string; assetId: string } }) {
   try {
-    const secret = authenticateModel3DRunner(request);
-    const asset = await runnerInput(params.taskId, params.assetId, new URL(request.url).searchParams, secret);
+    const { kind, secret } = await authenticateModel3DRunner(request);
+    const asset = await runnerInput(params.taskId, params.assetId, new URL(request.url).searchParams, secret, kind);
     const privatePath = await privateMediaPath(asset.original_url!);
     const response = privatePath
       ? await privateFileResponse(request, privatePath, (await stat(privatePath)).size, asset.mime_type || 'image/png')

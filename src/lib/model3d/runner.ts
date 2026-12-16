@@ -7,14 +7,27 @@ import type { Model3DTask } from '@prisma/client';
 import { LEASE_MS, type Model3DInput, type Model3DCostEvidence, sitePoints } from './contract';
 import { expireQueuedModel3DTasks, inputAssets, settleModel3DTask } from './tasks';
 import { saveModel3DFile, registerModel3DWork } from './storage';
+import {
+  LEGACY_RUNNER_SEEN, OFFICE_RUNNER_ID, model3dIntake, noteOfficeReadiness, officeReadiness,
+  requireRunnerCredential, type Model3dRunnerKind,
+} from './intake';
+export { model3dRunnerStatus } from './intake';
 
-export function authenticateModel3DRunner(request: Request) {
-  const secret = process.env.MODEL3D_RUNNER_TOKEN;
-  if (!secret || secret.length < 32) throw new CustomerApiError('RUNNER_NOT_CONFIGURED', '调度接入尚未配置。', 503);
-  const actual = request.headers.get('authorization') || '';
-  const expected = `Bearer ${secret}`;
-  if (actual.length !== expected.length || !timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) throw new CustomerApiError('INVALID_RUNNER', '需要调度凭证。', 401);
-  return secret;
+export async function authenticateModel3DRunner(request: Request) {
+  const office = process.env.MODEL3D_OFFICE_TOKEN;
+  const legacy = process.env.MODEL3D_RUNNER_TOKEN;
+  const actual = Buffer.from(request.headers.get('authorization') || '');
+  const matches = (secret?: string) => {
+    if (!secret || secret.length < 32) return false;
+    const expected = Buffer.from(`Bearer ${secret}`);
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  };
+  if (office && office !== legacy && matches(office)) return { kind: 'office' as const, secret: office };
+  if (legacy && matches(legacy)) {
+    requireRunnerCredential(await model3dIntake(prisma), 'legacy');
+    return { kind: 'legacy' as const, secret: legacy };
+  }
+  throw new CustomerApiError('INVALID_RUNNER', '需要调度凭证。', 401);
 }
 function text(value: unknown, name: string, required = true): string | null {
   if (!required && (value === null || value === undefined)) return null;
@@ -24,30 +37,42 @@ function text(value: unknown, name: string, required = true): string | null {
 function inputSignature(task: Model3DTask, assetId: string, expires: number, token: string) {
   return createHmac('sha256', token).update(JSON.stringify([task.id, task.lease_digest, assetId, expires])).digest('hex');
 }
-export const MODEL3D_RUNNER_SEEN = 'model3d-runner-seen:v1';
-/** Last contact from the runner, for the members' online indicator. Written at most once a minute. */
-async function noteRunnerSeen(runnerId: string | null) {
-  const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
+async function noteLegacyRunnerSeen(tx: ApiTx, runnerId: string | null) {
+  const key = LEGACY_RUNNER_SEEN;
+  const row = await tx.platformSetting.findUnique({ where: { key } });
   const last = row ? JSON.parse(row.value_json) as { runnerId: string; at: string } : null;
   if (last && last.runnerId === runnerId && Date.now() - Date.parse(last.at) < 60_000) return;
   const value_json = JSON.stringify({ runnerId, at: new Date().toISOString() });
-  await prisma.platformSetting.upsert({ where: { key: MODEL3D_RUNNER_SEEN }, create: { key: MODEL3D_RUNNER_SEEN, value_json }, update: { value_json } });
+  await tx.platformSetting.upsert({ where: { key }, create: { key, value_json }, update: { value_json } });
 }
-export async function model3dRunnerStatus() {
-  const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
-  const lastSeenAt = row ? (JSON.parse(row.value_json) as { at: string }).at : null;
-  // The runner polls every 15 s and beats every 60 s while busy; three minutes of silence means it is down.
-  return { online: !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000, lastSeenAt };
+
+export async function reportOfficeReadiness(ready: boolean, kind: Model3dRunnerKind) {
+  if (kind !== 'office') throw new CustomerApiError('INVALID_RUNNER', '需要 OFFICE 执行端凭证。', 401);
+  await retrySqliteBusy(() => noteOfficeReadiness(prisma, ready));
+  return { ok: true };
 }
-export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true) {
+
+export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true, kind: Model3dRunnerKind = 'legacy') {
   await requireModel3dSchema();
   const id = text(runnerId, 'runnerId')!;
-  await retrySqliteBusy(() => noteRunnerSeen(id));
-  await expireQueuedModel3DTasks();
+  if ((kind === 'office') !== (id === OFFICE_RUNNER_ID)) {
+    throw new CustomerApiError('INVALID_RUNNER', '执行端与凭证不匹配。', 401);
+  }
+  const mode = await model3dIntake(prisma);
+  requireRunnerCredential(mode, kind);
+  if (mode === kind) {
+    await expireQueuedModel3DTasks();
+  }
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
+    const current = await model3dIntake(tx);
+    requireRunnerCredential(current, kind);
+    if (current === 'draining' || current === 'unavailable' ||
+      (current === 'legacy' && kind !== 'legacy')) return { task: null };
+    if (kind === 'legacy') await noteLegacyRunnerSeen(tx, id);
+    const canTakeNew = current === 'legacy' || current === 'office' && (await officeReadiness(tx)).online;
     const now = new Date();
     const task = await tx.model3DTask.findFirst({ where: { review_required: false, settled_at: null,
-      OR: [{ status: 'queued' }, ...(canResume ? [
+      OR: [...(canTakeNew ? [{ status: 'queued', claimed_at: null }] : []), ...(canResume ? [
         { runner_id: id, status: { in: ['running', 'generating'] }, lease_until: { lte: now } },
       ] : [])] }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
     if (!task) return { task: null };
@@ -79,30 +104,30 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
     return { task: { id: task.id, leaseToken, resumeOnly: !!task.claimed_at, tripoTaskId: task.tripo_task_id, tool: input.tool, args, maxTripoCredits: task.max_tripo_credits, dryRun: task.dry_run } };
   }));
 }
-async function runnerTask(tx: ApiTx, body: Record<string, unknown>, allowCompleted = false) {
+async function runnerTask(tx: ApiTx, body: Record<string, unknown>, kind: Model3dRunnerKind, allowCompleted = false) {
+  requireRunnerCredential(await model3dIntake(tx), kind);
   const taskId = text(body.taskId, 'taskId')!, lease = text(body.leaseToken, 'leaseToken')!;
   const task = await tx.model3DTask.findUnique({ where: { id: taskId } });
-  if (!task || task.lease_digest !== digest(lease)) throw new CustomerApiError('LEASE_LOST', '租约已失效，请核对原任务。', 409);
+  if (!task || (task.runner_id === OFFICE_RUNNER_ID) !== (kind === 'office') || task.lease_digest !== digest(lease)) throw new CustomerApiError('LEASE_LOST', '租约已失效，请核对原任务。', 409);
   if (allowCompleted && (task.settled_at || task.review_required)) return task;
   if (task.review_required || task.settled_at || !['running', 'generating'].includes(task.status)
     || !task.lease_until || task.lease_until.getTime() <= Date.now()) throw new CustomerApiError('LEASE_LOST', '租约已失效，请核对原任务。', 409);
   return task;
 }
-export async function heartbeatModel3D(body: Record<string, unknown>) {
+export async function heartbeatModel3D(body: Record<string, unknown>, kind: Model3dRunnerKind = 'legacy') {
   if (!['queued', 'running', 'generating', 'uploading'].includes(String(body.stage))) throw new CustomerApiError('INVALID_STAGE', '执行阶段无效。');
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
-  const result = await retrySqliteBusy(() => prisma.$transaction(async tx => {
-    const task = await runnerTask(tx, body);
+  return retrySqliteBusy(() => prisma.$transaction(async tx => {
+    const task = await runnerTask(tx, body, kind);
     if (tripoId && task.tripo_task_id && tripoId !== task.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
     const stages = ['queued', 'running', 'generating', 'uploading'];
     const reported = body.stage as string;
     const stage = stages.indexOf(reported) >= stages.indexOf(task.stage) ? reported : task.stage;
     await tx.model3DTask.update({ where: { id: task.id }, data: { stage, status: ['generating', 'uploading'].includes(stage) ? 'generating' : 'running',
       ...(tripoId && { tripo_task_id: tripoId }), lease_until: new Date(Date.now() + LEASE_MS) } });
-    return { ok: true, runnerId: task.runner_id };
+    if (kind === 'legacy') await noteLegacyRunnerSeen(tx, task.runner_id);
+    return { ok: true };
   }));
-  await retrySqliteBusy(() => noteRunnerSeen(result.runnerId));
-  return { ok: true };
 }
 async function notifyReview(tx: ApiTx, taskId: string, reason: string) {
   const admins = await tx.user.findMany({ where: { role: 'admin', status: 'active', account_type: 'internal',
@@ -116,12 +141,12 @@ async function notifyReview(tx: ApiTx, taskId: string, reason: string) {
   }
 }
 
-export function failModel3D(body: Record<string, unknown>) {
+export function failModel3D(body: Record<string, unknown>, kind: Model3dRunnerKind = 'legacy') {
   if (typeof body.submitted !== 'boolean') throw new CustomerApiError('SUBMISSION_REQUIRED', '需要 submitted 状态。');
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
   const reason = typeof body.reason === 'string' ? body.reason.slice(0, 500) : '调度执行失败。';
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
-    const task = await runnerTask(tx, body, true);
+    const task = await runnerTask(tx, body, kind, true);
     if (task.settled_at || task.review_required) return { ok: true, status: task.status };
     if (tripoId && task.tripo_task_id && tripoId !== task.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
     // An identified provider task, a positive charge, or post-submit stage outweighs a false flag.
@@ -139,8 +164,8 @@ export function failModel3D(body: Record<string, unknown>) {
     return { ok: true, status: result.status };
   }));
 }
-export async function completeModel3D(body: Record<string, unknown>, file: File | null) {
-  const task = await prisma.$transaction(tx => runnerTask(tx, body, true));
+export async function completeModel3D(body: Record<string, unknown>, file: File | null, kind: Model3dRunnerKind = 'legacy') {
+  const task = await prisma.$transaction(tx => runnerTask(tx, body, kind, true));
   if (task.review_required) throw new CustomerApiError('REVIEW_REQUIRED', '原任务需要核对，预留积分保留。', 409);
   if (typeof body.dryRun !== 'boolean' || body.dryRun !== task.dry_run) throw new CustomerApiError('DRY_RUN_MISMATCH', '演练标记与原任务不一致。', 409);
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
@@ -149,7 +174,7 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
   const costEvidence = task.dry_run ? null : readCostEvidence(body.costEvidence, tripoId, credits);
   if (!task.dry_run && !costEvidence) {
     return retrySqliteBusy(() => prisma.$transaction(async tx => {
-      const current = await runnerTask(tx, body, true);
+      const current = await runnerTask(tx, body, kind, true);
       if (current.settled_at) throw new CustomerApiError('COMPLETION_CONFLICT', '回报缺少与原结算一致的扣款凭证。', 409);
       if (current.review_required) return { ok: true, status: current.status };
       await notifyReview(tx, current.id, '实际扣款凭证不足');
@@ -165,7 +190,7 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
   const saved = task.dry_run ? null : await saveModel3DFile(task, file);
   const hash = digest(JSON.stringify([tripoId, credits, task.dry_run, saved?.sha256 || null, costEvidence]));
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
-    const current = await runnerTask(tx, body, true);
+    const current = await runnerTask(tx, body, kind, true);
     if (current.settled_at) {
       if (current.completion_hash !== hash) throw new CustomerApiError('COMPLETION_CONFLICT', '回报与原结算不一致。', 409);
       return { ok: true, status: current.status };
@@ -192,11 +217,13 @@ function readCostEvidence(value: unknown, taskId: string | null, credits: unknow
     || typeof credits !== 'number' || credits <= 0 || e.credits !== credits || before - after !== credits) return null;
   return { source: 'tripo_balance_delta', taskId, balanceBefore: before, balanceAfter: after, credits };
 }
-export async function runnerInput(taskId: string, assetId: string, params: URLSearchParams, secret: string) {
+export async function runnerInput(taskId: string, assetId: string, params: URLSearchParams, secret: string, kind: Model3dRunnerKind = 'legacy') {
+  requireRunnerCredential(await model3dIntake(prisma), kind);
   const expires = Number(params.get('expires')), signature = params.get('signature') || '';
   if (!Number.isSafeInteger(expires) || expires <= Date.now() || expires > Date.now() + LEASE_MS) throw new CustomerApiError('INPUT_EXPIRED', '输入读取凭证已过期。', 403);
   const task = await prisma.model3DTask.findUnique({ where: { id: taskId } });
-  if (!task?.lease_until || task.lease_until.getTime() <= Date.now() || task.settled_at || task.review_required
+  if (!task?.lease_until || (task.runner_id === OFFICE_RUNNER_ID) !== (kind === 'office') ||
+    task.lease_until.getTime() <= Date.now() || task.settled_at || task.review_required
     || digest(signature) !== digest(inputSignature(task, assetId, expires, secret))) throw new CustomerApiError('INPUT_DENIED', '无权读取输入。', 403);
   const input = JSON.parse(task.input_json) as Model3DInput;
   if (!input.assetIds.includes(assetId)) throw new CustomerApiError('INPUT_DENIED', '图片不属于原任务。', 403);

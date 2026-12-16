@@ -3,7 +3,7 @@
 // sd2 as a second source of jobs: the daemon claims 3D tasks from sd2 (members' API requests), runs them in the
 // same serial queue as local agents, then uploads the model and reports the real cost.
 // Off unless ~/.sd2-tripo-runner/sd2.json exists: { "baseUrl": "https://sd2.youdooart.com", "runnerId": "mac-gouki" }.
-// The runner token is read from the macOS keychain (service "sd2-model3d-runner-token"), never from a file.
+// Windows reads the token from the process started by the DPAPI launcher; macOS uses its Keychain.
 //
 // Contract with sd2 (POST, JSON, header Authorization: Bearer <runner token>):
 //   /api/internal/model3d-runner/claim      { runnerId }                       -> { task: null | { id, leaseToken, tool, args, maxTripoCredits, dryRun } }
@@ -27,8 +27,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function startSd2Source({ enqueue, findJob, waitJob, tripo, delay = sleep }) {
   let cfg;
-  try { cfg = JSON.parse(await fs.readFile(CONFIG, 'utf8')); } catch { return false; }
-  // TRIPO_SD2_TOKEN is for local tests against a fake sd2 only.
+  try { cfg = JSON.parse((await fs.readFile(CONFIG, 'utf8')).replace(/^\uFEFF/, '')); } catch { return false; }
+  // The Windows launcher provides TRIPO_SD2_TOKEN without putting it in sd2.json.
   const token = process.env.TRIPO_SD2_TOKEN
     || (await promisify(execFile)('security', ['find-generic-password', '-s', 'sd2-model3d-runner-token', '-w'])).stdout.trim();
   const post = async (name, body, isForm) => {
@@ -47,23 +47,36 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo, delay =
   // Breaker: on a Tripo-side problem (logged out, verification, throttling) or 3 failures in a row, stop claiming
   // for 30 min. Not claiming makes sd2 show the runner offline after 3 min, so members are not fed failing orders.
   // Before resuming, one balance read checks the session is back.
-  let busy = false, fails = 0, pausedUntil = 0;
-  const pause = (why) => { pausedUntil = Date.now() + 30 * 60_000; console.log(new Date().toISOString(), '暂停接单 30 分钟：', why); };
+  const office = cfg.runnerId === 'office01';
+  let busy = false, fails = 0, pausedUntil = 0, checkedAt = 0;
+  const pause = (why) => {
+    pausedUntil = Date.now() + 30 * 60_000;
+    if (office) void post('heartbeat', { ready: false }).catch(() => {});
+    console.log(new Date().toISOString(), '暂停接单 30 分钟：', why);
+  };
   setInterval(async () => {
     if (busy || Date.now() < pausedUntil) return;
     busy = true;
     try {
-      if (pausedUntil) {
+      if (pausedUntil || office && Date.now() - checkedAt >= 60_000) {
         try {
           const balance = await tripo.getBalance();
           if (balance.space !== 'team' || balance.credits == null) return pause('团队空间或余额不可用');
         } catch (e) { return pause(`恢复前自检未通过：${e.message}`); }
-        pausedUntil = 0; fails = 0;
-        console.log(new Date().toISOString(), '自检通过，恢复接单');
+        if (office) {
+          await post('heartbeat', { ready: cfg.acceptTasks === true });
+          checkedAt = Date.now();
+        }
+        if (pausedUntil) {
+          pausedUntil = 0; fails = 0;
+          console.log(new Date().toISOString(), '自检通过，恢复接单');
+        }
       }
+      if (office && cfg.acceptTasks !== true) return;
       const { task } = await post('claim', { runnerId: cfg.runnerId, resumeOnly: true });
       if (!task) return;
       await runTask(task);
+      if (office) checkedAt = 0;
       const j = findJob((x) => x.sd2TaskId === task.id);
       if (j?.status === 'done') { fails = 0; return; }
       fails++;
