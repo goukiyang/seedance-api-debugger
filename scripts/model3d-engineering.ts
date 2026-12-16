@@ -75,7 +75,10 @@ async function main() {
   const claim1 = (await claimModel3D('engineering-runner', endpoint, token)).task!;
   assert.equal(claim1.id, original.id);
   await prisma.model3DTask.update({ where: { id: claim1.id }, data: { lease_until: new Date(Date.now() - LEASE_MS) } });
+  assert.equal((await claimModel3D('another-runner', endpoint, token)).task, null);
+  assert.equal((await claimModel3D('engineering-runner', endpoint, token, false)).task, null);
   const claim2 = (await claimModel3D('engineering-runner', endpoint, token)).task!;
+  assert.equal(claim2.resumeOnly, true);
   assert.equal(claim2.id, claim1.id); assert.notEqual(claim2.leaseToken, claim1.leaseToken);
   await assert.rejects(() => heartbeatModel3D({ taskId: claim1.id, leaseToken: claim1.leaseToken, stage: 'running' }), /租约/);
   await assert.rejects(() => cancelModel3DTask(a.context, claim1.id), /已被领取/);

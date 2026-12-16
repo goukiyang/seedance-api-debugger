@@ -33,6 +33,14 @@ async function main() {
     assert.equal(claim.id, task.id);
     return { taskId: task.id, leaseToken: claim.leaseToken, tripoTaskId: `provider-${task.id}`, tripoCredits: 40, dryRun };
   }
+  const beforeClick = await fixture();
+  const failed = { taskId: beforeClick.taskId, leaseToken: beforeClick.leaseToken, submitted: false, preSubmit: true };
+  await failModel3D(failed);
+  await failModel3D(failed);
+  const returned = await prisma.model3DTask.findUniqueOrThrow({ where: { id: beforeClick.taskId } });
+  assert.equal(returned.status, 'failed');
+  assert.equal(returned.refund_amount, returned.frozen_cost);
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: returned.id, type: 'task_failed_refund' } }), 1);
   const unverified = await fixture();
   assert.equal((await completeModel3D(unverified, null)).status, 'review_required');
   const row = await prisma.model3DTask.findUniqueOrThrow({ where: { id: unverified.taskId } });
@@ -53,6 +61,8 @@ async function main() {
   const retained = await prisma.model3DTask.findUniqueOrThrow({ where: { id: accepted.taskId } });
   assert.equal(retained.tripo_task_id, accepted.tripoTaskId); assert.equal(retained.review_required, true); assert.equal(retained.settled_at, null);
 
+  await failModel3D({ ...accepted, submitted: true });
+  assert.equal(await prisma.notification.count({ where: { target_user_id: admin.id, type: 'model3d_review_required', body: { contains: accepted.taskId } } }), 1);
   const verified = await fixture();
   const costEvidence = { source: 'tripo_balance_delta', taskId: verified.tripoTaskId, balanceBefore: 1000, balanceAfter: 960, credits: 40 };
   const json = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [] }], nodes: [] }));

@@ -23,7 +23,9 @@ const HOME = process.env.TRIPO_RUNNER_HOME || path.join(os.homedir(), '.sd2-trip
 const CONFIG = path.join(HOME, 'sd2.json');
 const INBOX = path.join(HOME, 'sd2-inputs');
 
-export async function startSd2Source({ enqueue, findJob, waitJob, tripo }) {
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export async function startSd2Source({ enqueue, findJob, waitJob, tripo, delay = sleep }) {
   let cfg;
   try { cfg = JSON.parse(await fs.readFile(CONFIG, 'utf8')); } catch { return false; }
   // TRIPO_SD2_TOKEN is for local tests against a fake sd2 only.
@@ -42,13 +44,32 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo }) {
 
   // ponytail: one sd2 task in flight at a time (claim waits until the previous model is uploaded). Fine while Tripo
   // runs jobs one by one anyway; claim several at once if sd2 queues get long.
-  let busy = false;
+  // Breaker: on a Tripo-side problem (logged out, verification, throttling) or 3 failures in a row, stop claiming
+  // for 30 min. Not claiming makes sd2 show the runner offline after 3 min, so members are not fed failing orders.
+  // Before resuming, one balance read checks the session is back.
+  let busy = false, fails = 0, pausedUntil = 0;
+  const pause = (why) => { pausedUntil = Date.now() + 30 * 60_000; console.log(new Date().toISOString(), '暂停接单 30 分钟：', why); };
   setInterval(async () => {
-    if (busy) return;
+    if (busy || Date.now() < pausedUntil) return;
     busy = true;
     try {
-      const { task } = await post('claim', { runnerId: cfg.runnerId });
-      if (task) await runTask(task);
+      if (pausedUntil) {
+        try {
+          const balance = await tripo.getBalance();
+          if (balance.space !== 'team' || balance.credits == null) return pause('团队空间或余额不可用');
+        } catch (e) { return pause(`恢复前自检未通过：${e.message}`); }
+        pausedUntil = 0; fails = 0;
+        console.log(new Date().toISOString(), '自检通过，恢复接单');
+      }
+      const { task } = await post('claim', { runnerId: cfg.runnerId, resumeOnly: true });
+      if (!task) return;
+      await runTask(task);
+      const j = findJob((x) => x.sd2TaskId === task.id);
+      if (j?.status === 'done') { fails = 0; return; }
+      fails++;
+      const err = String(j?.error || '');
+      if (/未登录|团队空间|浏览器|has been closed|连不上独立 Chrome|验证|人机|频繁|异常|限制|封禁|上限|captcha|too many|429|403/i.test(err)) pause(err.slice(0, 120));
+      else if (fails >= 3) pause(`连续 ${fails} 单失败，最近一单：${err.slice(0, 120)}`);
     } catch (e) {
       console.log(new Date().toISOString(), 'sd2 领任务出错', e.message);
     } finally {
@@ -57,18 +78,19 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo }) {
   }, cfg.pollSec ? cfg.pollSec * 1000 : 15_000);
 
   async function runTask(t) {
-    let stage = 'queued';
+    let stage = t.tripoTaskId ? 'generating' : 'queued';
     let job;
-    let queueAttempted = false;
+    let queueAttempted = !!t.resumeOnly || !!t.tripoTaskId;
     let lastResult;
     const beat = setInterval(() => post('heartbeat', { taskId: t.id, leaseToken: t.leaseToken, stage, ...(lastResult?.taskId && { tripoTaskId: lastResult.taskId }) }).catch(() => {}), 60_000);
     const report = { taskId: t.id, leaseToken: t.leaseToken };
     try {
       // A re-delivered task we already have a local record for must not be submitted again.
       job = findJob((j) => j.sd2TaskId === t.id);
-      queueAttempted = !!job;
-      if (job && job.status !== 'queued' && job.status !== 'running' && !t.dryRun) {
-        return await finish(job);
+      queueAttempted ||= !!job;
+      if (!job && queueAttempted) return await reconcile({ status: 'missing' });
+      if (job && job.status !== 'queued' && job.status !== 'running') {
+        return await reconcile(job);
       }
       if (!job) {
         const args = { ...(await localInputs(t)), max_credits: t.maxTripoCredits ?? 100, dry_run: !!t.dryRun };
@@ -77,27 +99,51 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo }) {
         job = await enqueue(t.tool, args, 'sd2', { sd2TaskId: t.id });
       }
       stage = 'running';
-      job = await waitJob(job.id);
-      await finish(job);
+      try {
+        job = await waitJob(job.id);
+      } catch (error) {
+        job = findJob(j => j.sd2TaskId === t.id);
+        if (!job) throw error;
+      }
+      await reconcile(job);
     } catch (e) {
       const r = lastResult || findJob((j) => j.sd2TaskId === t.id)?.result;
-      const knownUnsubmitted = r?.submitted === false || r?.dryRun === true;
+      const knownUnsubmitted = r?.dryRun === true || (r?.submitted === false && job?.submitPhase !== 'clicking');
+      if (/未登录|团队空间|has been closed|连不上独立 Chrome/.test(e.message)) pause('执行环境需恢复');
       await post('fail', { ...report, reason: e.message,
         submitted: !!r?.submitted || !!r?.taskId || (queueAttempted && !knownUnsubmitted),
-        tripoTaskId: r?.taskId ?? null, tripoCredits: r?.costEvidence?.credits ?? null }).catch(error => {
+        tripoTaskId: t.tripoTaskId ?? r?.taskId ?? null, tripoCredits: r?.costEvidence?.credits ?? null }).catch(error => {
         console.error('sd2 原单回报未送达，保留本地任务等待原号接续', t.id, error.message);
       });
     } finally {
       clearInterval(beat);
     }
 
-    async function finish(job) {
-      const r = job.result;
-      lastResult = r;
-      if (job.status !== 'done' || !r || (!r.submitted && !r.dryRun)) {
-        return post('fail', { ...report, reason: job.error || r?.refused || job.status, submitted: !!r?.submitted || !!r?.taskId || (!r && queueAttempted), tripoTaskId: r?.taskId ?? null, tripoCredits: r?.costEvidence?.credits ?? null });
+    // Retrying here can only read the durable original, query it or deliver its file.
+    // The enqueue path above is never part of a retry.
+    async function reconcile(original) {
+      for (let attempt = 0; ; attempt++) {
+        const current = findJob(j => j.sd2TaskId === t.id) || original;
+        const r = current.result;
+        lastResult = r;
+        const beforeClick = current.submitPhase === 'preparing' && ['failed', 'interrupted'].includes(current.status);
+        if (!t.tripoTaskId && !r?.taskId && !r?.submitted && (beforeClick || (r?.submitted === false && !r.dryRun && !current.submitPhase))) {
+          return post('fail', { ...report, reason: '生成前中断，未提交。', preSubmit: true, submitted: false,
+            tripoTaskId: null, tripoCredits: r?.costEvidence?.credits ?? null });
+        }
+        try {
+          if (current.status !== 'done' || (!r?.dryRun && (!r?.submitted || !r.taskId))) throw new Error('原任务提交结果未确认');
+          if (t.tripoTaskId && r.taskId !== t.tripoTaskId) throw new Error('原任务编号不一致');
+          return await finish(r);
+        } catch (error) {
+          if (attempt >= 3 || /sd2 .* 409:/.test(error.message)) throw error;
+          await delay(10_000 * 2 ** attempt);
+        }
       }
-      if (t.dryRun && !r.dryRun) throw new Error('演练任务返回了非演练结果，停止交付并核对原单');
+    }
+
+    async function finish(r) {
+      if (!!t.dryRun !== !!r.dryRun) throw new Error('演练任务返回了非演练结果，停止交付并核对原单');
       const meta = { ...report, tripoTaskId: r.taskId ?? null,
         tripoCredits: r.dryRun ? 0 : r.costEvidence?.credits ?? null,
         dryRun: !!r.dryRun, ...(!r.dryRun && { costEvidence: r.costEvidence ?? null }) };
@@ -108,11 +154,13 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo }) {
         stage = 'generating';
         // Persist acceptance before the first query/download can fail; periodic heartbeats may be 60s away.
         await post('heartbeat', { ...report, stage, tripoTaskId: r.taskId });
-        for (let s = await tripo.getTask(r.taskId); s.status !== 'done'; s = await tripo.getTask(r.taskId)) {
-          if (['not_found', 'failed', 'error', 'canceled', 'cancelled'].includes(s.status)) throw new Error(`Tripo 原任务 ${r.taskId} 状态 ${s.status}，需核对`);
-          await new Promise((res) => setTimeout(res, 30_000));
+        for (;;) {
+          const s = await tripo.getTask(r.taskId);
+          if (s.status === 'done') break;
+          if (s.status !== 'running') throw new Error('Tripo 原任务状态 ' + s.status);
+          await delay(30_000);
         }
-        if (!r.costEvidence) throw new Error('缺少绑定上游原号的实际扣款凭证，不按按钮报价结算');
+        if (!r.costEvidence || !(r.costEvidence.credits > 0)) throw new Error('缺少绑定上游原号的实际扣款凭证，不按按钮报价结算');
         stage = 'uploading';
         const file = await tripo.download(r.taskId, 'GLB');
         form.append('file', new Blob([await fs.readFile(file.path)], { type: 'model/gltf-binary' }), path.basename(file.path));

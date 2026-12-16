@@ -1,3 +1,4 @@
+import { createInAppNotification } from '@/lib/notifications';
 import { requireModel3dSchema } from './schema';
 import { randomBytes, timingSafeEqual, createHmac } from 'node:crypto';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
@@ -38,7 +39,7 @@ export async function model3dRunnerStatus() {
   // The runner polls every 15 s and beats every 60 s while busy; three minutes of silence means it is down.
   return { online: !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000, lastSeenAt };
 }
-export async function claimModel3D(runnerId: unknown, base: string, secret: string) {
+export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true) {
   await requireModel3dSchema();
   const id = text(runnerId, 'runnerId')!;
   await retrySqliteBusy(() => noteRunnerSeen(id));
@@ -46,7 +47,9 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const now = new Date();
     const task = await tx.model3DTask.findFirst({ where: { review_required: false, settled_at: null,
-      OR: [{ status: 'queued' }, { status: { in: ['running', 'generating'] }, lease_until: { lte: now } }] }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
+      OR: [{ status: 'queued' }, ...(canResume ? [
+        { runner_id: id, status: { in: ['running', 'generating'] }, lease_until: { lte: now } },
+      ] : [])] }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
     if (!task) return { task: null };
     const input = JSON.parse(task.input_json) as Model3DInput;
     try {
@@ -55,6 +58,7 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
     } catch (error) {
       if (!(error instanceof CustomerApiError) || !['ASSET_CHANGED', 'ASSET_UNAVAILABLE'].includes(error.code)) throw error;
       if (task.claimed_at) {
+        await notifyReview(tx, task.id, '已领取的输入发生变化');
         await tx.model3DTask.update({ where: { id: task.id }, data: { status: 'review_required', review_required: true,
           error_code: 'INPUT_CHANGED_AFTER_CLAIM', error_message: '原输入已变化，已领任务需核对；预留积分保留。', lease_until: null } });
       } else {
@@ -72,7 +76,7 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
     if (input.inputMode === 'single') args.image_url = urls[0];
     if (input.inputMode === 'multi') args.image_urls = urls;
     if (input.inputMode === 'multiview') args.view_urls = Object.fromEntries(['front', 'left', 'right', 'back'].map((view, i) => [view, urls[i]]));
-    return { task: { id: task.id, leaseToken, tool: input.tool, args, maxTripoCredits: task.max_tripo_credits, dryRun: task.dry_run } };
+    return { task: { id: task.id, leaseToken, resumeOnly: !!task.claimed_at, tripoTaskId: task.tripo_task_id, tool: input.tool, args, maxTripoCredits: task.max_tripo_credits, dryRun: task.dry_run } };
   }));
 }
 async function runnerTask(tx: ApiTx, body: Record<string, unknown>, allowCompleted = false) {
@@ -100,6 +104,18 @@ export async function heartbeatModel3D(body: Record<string, unknown>) {
   await retrySqliteBusy(() => noteRunnerSeen(result.runnerId));
   return { ok: true };
 }
+async function notifyReview(tx: ApiTx, taskId: string, reason: string) {
+  const admins = await tx.user.findMany({ where: { role: 'admin', status: 'active', account_type: 'internal',
+    OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }] }, select: { id: true } });
+  for (const admin of admins) {
+    await createInAppNotification(tx, {
+      targetUserId: admin.id, type: 'model3d_review_required', title: 'Tripo 任务需要核对',
+      body: '任务 ' + taskId + '。' + reason + '，预留积分已保留，请核对原任务，勿重复提交。',
+      metadata: { taskId },
+    });
+  }
+}
+
 export function failModel3D(body: Record<string, unknown>) {
   if (typeof body.submitted !== 'boolean') throw new CustomerApiError('SUBMISSION_REQUIRED', '需要 submitted 状态。');
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
@@ -111,12 +127,15 @@ export function failModel3D(body: Record<string, unknown>) {
     // An identified provider task, a positive charge, or post-submit stage outweighs a false flag.
     const unknown = body.submitted || tripoId || task.tripo_task_id || Number(body.tripoCredits) > 0 || ['generating', 'uploading'].includes(task.stage);
     if (unknown) {
+      await notifyReview(tx, task.id, tripoId || task.tripo_task_id ? '原任务的结果或费用尚未确认' : '无法确认是否已提交');
       await tx.model3DTask.update({ where: { id: task.id }, data: { status: 'review_required', review_required: true,
-        tripo_task_id: tripoId || task.tripo_task_id, error_code: 'SUBMISSION_UNCONFIRMED', error_message: '原任务是否已提交待核对，预留积分保留。', lease_until: null } });
+        tripo_task_id: tripoId || task.tripo_task_id, error_code: 'SUBMISSION_UNCONFIRMED',
+        error_message: tripoId || task.tripo_task_id ? '原任务结果或费用待核对，预留积分保留。' : '原任务是否已提交待核对，预留积分保留。',
+        lease_until: null } });
       return { ok: true, status: 'review_required' };
     }
     const result = await settleModel3DTask(tx, task, 'failed', 0, 0);
-    await tx.model3DTask.update({ where: { id: task.id }, data: { error_code: 'RUNNER_UNSUBMITTED', error_message: reason } });
+    await tx.model3DTask.update({ where: { id: task.id }, data: { stage: 'failed', error_code: 'RUNNER_UNSUBMITTED', error_message: body.preSubmit === true ? '生成前中断，预留积分已退回，可重新提交。' : reason } });
     return { ok: true, status: result.status };
   }));
 }
@@ -133,6 +152,7 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
       const current = await runnerTask(tx, body, true);
       if (current.settled_at) throw new CustomerApiError('COMPLETION_CONFLICT', '回报缺少与原结算一致的扣款凭证。', 409);
       if (current.review_required) return { ok: true, status: current.status };
+      await notifyReview(tx, current.id, '实际扣款凭证不足');
       await tx.model3DTask.update({ where: { id: current.id }, data: { status: 'review_required', review_required: true,
         tripo_task_id: tripoId || current.tripo_task_id, error_code: 'COST_UNVERIFIED', error_message: '实际扣款凭证待核对，未按报价结算；预留积分保留。', lease_until: null } });
       return { ok: true, status: 'review_required' };
