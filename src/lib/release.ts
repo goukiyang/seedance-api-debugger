@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'Youdooart 接入 SD2 创作服务',
-  outline: ['按站内可用模型和默认通道生图', '对话按实际账单扣分', '从统一素材库添加参考图，生成作品可跨设备查看']
+  title: 'Youdooart 参考图选择修复',
+  outline: ['首次打开素材库时等待账号加载', '实际换号后仍需重新选择素材']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

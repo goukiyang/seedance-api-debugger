@@ -5,9 +5,10 @@ import { useAppSession } from '@/lib/context/AppSessionContext';
 import { uploadFileToHistory } from '@/lib/http/file-upload';
 
 export default function Picker({ owner, limit }: { owner: string | null; limit: number }) {
-  const { user, loadingUser } = useAppSession();
+  const { user, hasLoadedUser, userLoadError } = useAppSession();
   const finish = (ids: string[]) => window.parent.postMessage({ type: 'youdooart-selection', owner, ids }, location.origin);
-  if (!owner || (!loadingUser && user?.id !== owner)) {
+  // ResourceLibraryPicker starts the session read when mounted outside the navigation shell.
+  if (!owner || (hasLoadedUser && !userLoadError && user?.id !== owner)) {
     return <button onClick={() => finish([])}>账号已变化，关闭并刷新工作台</button>;
   }
   return <ResourceLibraryPicker open imageOnly target="assets" currentCount={0} currentAssetIds={[]}
