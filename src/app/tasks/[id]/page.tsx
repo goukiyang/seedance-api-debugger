@@ -7,6 +7,7 @@ import DraftUpgradeAction from '@/components/creation/DraftUpgradeAction';
 import VideoCreationHistory from '@/components/creation/VideoCreationHistory';
 import { VideoFeishuStatus } from '@/components/generate/VideoFeishuStatus';
 import { PromptGroupHistory } from '@/components/generate/PromptGroupPicker';
+import { TaskOptimizationFeedback } from '@/components/generate/TaskPromptGroupOrigin';
 import type { ReferenceImageInput } from '@/lib/character-assets/types';
 import type { VideoPromptGroupRef } from '@/lib/video/prompt-groups';
 
@@ -2335,6 +2336,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
             </div>
 
             {task.video_prompt_groups?.length ? <PromptGroupHistory refs={task.video_prompt_groups} /> : null}
+            <TaskOptimizationFeedback taskId={task.id} />
 
             <details className="task-inline-details">
               <summary>查看完整提示词和参数</summary>

@@ -26,11 +26,13 @@ import { CharacterAssetPanel, useCharacterAssetDirectory } from '@/components/Ch
 import type { CharacterAssetDTO, ReferenceImageInput } from '@/lib/character-assets/types';
 import { readClientReferenceInputs, referenceInputKey, rebindReferenceMarkers } from '@/lib/character-assets/client-inputs';
 import { PromptEditor } from '@/components/PromptEditor';
+import { PromptOptimization } from '@/components/generate/PromptOptimization';
+import type { PromptOptimizationApplication, VideoPromptContext } from '@/lib/ai-skills/prompt-optimization-contract';
 import type { PromptMentionCandidate } from '@/components/PromptMentionPopover';
 import { ComposerStatusLine } from '@/components/ComposerStatusLine';
 import { ComposerActionBar, type ComposerProviderStatus, type ComposerSelectOption } from '@/components/ComposerActionBar';
 import { ErrorTranslator } from '@/components/ErrorTranslator';
-import { PromptGroupSelection } from '@/components/generate/PromptGroupPicker';
+import { PromptGroupSelection, type GroupOptimizationRequest } from '@/components/generate/PromptGroupPicker';
 import { parseVideoPromptGroupRefs, type VideoPromptGroupRef } from '@/lib/video/prompt-groups';
 import './generate/generate-redesign.css';
 import type { ReferenceAlbumSelection } from '@/components/ReferenceAlbumPicker';
@@ -401,6 +403,7 @@ function createModuleBuilderDraft(params: {
 }
 
 interface Props {
+  promptOptimizationEnabled?: boolean;
   videoRedesign?: boolean;
   videoSurface?: VideoInputSurface;
   allowVideoPromptGroups?: boolean;
@@ -467,6 +470,7 @@ interface Props {
   onSettingsOpenChange?: (open: boolean) => void;
   onSubmit: (params: {
     prompt: string;
+    promptOptimizationApplicationId?: string;
     videoPromptGroups?: VideoPromptGroupRef[];
     generationMode: GenerationMode;
     ratio: VideoRatio;
@@ -545,6 +549,7 @@ interface Props {
 }
 
 export function GenerationComposer({
+  promptOptimizationEnabled = false,
   videoRedesign = false,
   videoSurface,
   allowVideoPromptGroups = false,
@@ -683,7 +688,13 @@ export function GenerationComposer({
   // Composer 内部状态（受控于参数 props 透传）
   const [generationMode, setGenerationMode] = useState<GenerationMode>(DEFAULT_GENERATION_MODE);
   const referenceArrival = useMaterialArrival(`${workspace.workspace?.id || ''}:${generationMode}`);
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPromptValue] = useState('');
+  const [optimizationApplication, setOptimizationApplication] = useState<PromptOptimizationApplication | null>(null);
+  const [groupOptimization, setGroupOptimization] = useState<(GroupOptimizationRequest & { scope: string }) | null>(null);
+  const setPrompt = useCallback((value: React.SetStateAction<string>) => {
+    setPromptValue(value);
+    setOptimizationApplication(null);
+  }, []);
   const [promptAttempted, setPromptAttempted] = useState(false);
   const [videoPromptGroups, setVideoPromptGroups] = useState<VideoPromptGroupRef[]>([]);
   const promptGroupsEnabled = videoRedesign && Boolean(videoSurface) && allowVideoPromptGroups;
@@ -833,7 +844,7 @@ export function GenerationComposer({
     if (!snapshot) return null;
     const restoreTarget = onCaptureInputRecoveryTarget?.();
     const backup: TaskReuseInputBackup = { version: 1, hadInput: Boolean(prompt.trim() || videoPromptGroups.length || snapshot.items.length || settingsTouchedRef.current), workspace: snapshot,
-      fields: { prompt, videoPromptGroups, referenceImageInputs: referenceImageInputs === undefined ? undefined : orderedReferenceInputs, referenceImageIssue, characterAssetReferences, generationMode, ratio, duration, resolution, seed, generateAudio, returnLastFrame, watermark, resolutionApprovalConfirmed, draftMode, unapplied,
+      fields: { prompt, videoPromptGroups, promptOptimizationApplication: optimizationApplication, referenceImageInputs: referenceImageInputs === undefined ? undefined : orderedReferenceInputs, referenceImageIssue, characterAssetReferences, generationMode, ratio, duration, resolution, seed, generateAudio, returnLastFrame, watermark, resolutionApprovalConfirmed, draftMode, unapplied,
         ...(extensionSource ? { extensionSourceId: extensionSource } : {}),
         model: selectedModel, provider: selectedProvider, auxiliary: selectedAuxiliary, projectId: recoveryContextRef.current?.().projectId || '',
         videoBranchId: recoveryContextRef.current?.().videoBranchId || '', videoCardId: selectedVideoCardId || '' } };
@@ -850,7 +861,7 @@ export function GenerationComposer({
     } };
   }, [workspace.captureRecovery, selectedVideoCardId, prompt, videoPromptGroups, generationMode, ratio, duration, resolution, seed, generateAudio,
     returnLastFrame, watermark, draftMode, extensionSource, resolutionApprovalConfirmed, selectedModel, selectedProvider, selectedAuxiliary, onProviderChange, onModelChange, onAuxiliaryChange,
-    currentReferenceAlbumId, currentReferenceAlbumName, onCaptureInputRecoveryTarget, unapplied, referenceImageInputs, orderedReferenceInputs, referenceImageIssue, characterAssetReferences, restoreReferenceInputs]);
+    currentReferenceAlbumId, currentReferenceAlbumName, onCaptureInputRecoveryTarget, unapplied, referenceImageInputs, orderedReferenceInputs, referenceImageIssue, characterAssetReferences, restoreReferenceInputs, setPrompt, optimizationApplication]);
   const captureInputRecovery = useCallback(() => {
     const value = makeInputRecovery();
     if (!value) { setInputRecoveryIssue(true); setInputRecoveryMessage('当前输入或素材尚未确认，未替换；请先完成素材准备后重试。'); return false; }
@@ -885,7 +896,7 @@ export function GenerationComposer({
       if (completed?.applied.inputReplaced) setRecoveryBinding({ record: completed, side: 'undo', signature: '' });
       setInputRecoveryMessage('');
     } catch { /* Optional recovery never replaces current input during initialization. */ }
-  }, [workspace.workspace, workspace.loading, onModelChange, onProviderChange, onAuxiliaryChange, onCaptureInputRecoveryTarget, videoSurface, restoreReferenceInputs, reuseWorkspaceTabId]);
+  }, [workspace.workspace, workspace.loading, onModelChange, onProviderChange, onAuxiliaryChange, onCaptureInputRecoveryTarget, videoSurface, restoreReferenceInputs, reuseWorkspaceTabId, setPrompt]);
   useEffect(() => {
     if (!completedTaskReuse || !inputRecovery || !completedTaskReuse.applied.inputReplaced
       || inputRecovery.workspace.ownerId !== completedTaskReuse.accountId
@@ -907,7 +918,7 @@ export function GenerationComposer({
     setExtensionSource(videoSurface === 'normal' && typeof value.extensionSourceId === 'string' ? value.extensionSourceId : null);
     setUnapplied(value.unapplied); setSelectedModel(value.model); onModelChange?.(value.model);
     if (videoSurface !== 'ip' && value.auxiliary != null) onAuxiliaryChange?.(value.auxiliary);
-  }, [videoSurface, onModelChange, onAuxiliaryChange, restoreReferenceInputs]);
+  }, [videoSurface, onModelChange, onAuxiliaryChange, restoreReferenceInputs, setPrompt]);
   const makeModeRecovery = useCallback((draft: ModeInputDraft, current: WorkspaceInputRecovery): InputRecovery | null => {
     if (draft.workspace && (draft.workspace.ownerId !== current.ownerId || draft.workspace.tabId !== current.tabId || draft.workspace.workspaceId !== current.workspaceId)) return null;
     const snapshot = draft.workspace ? { ...draft.workspace, epoch: current.epoch } : current;
@@ -975,6 +986,10 @@ export function GenerationComposer({
           && Number.isFinite(saved.seed) && typeof saved.model === 'string') {
           const restoredGroups = parseVideoPromptGroupRefs(saved.videoPromptGroups);
           settingsTouchedRef.current = true; setPrompt(saved.prompt); restoreReferenceInputs(saved.referenceImageInputs, saved.referenceImageIssue, saved.characterAssetReferences); setVideoPromptGroups(restoredGroups); setGenerationMode(saved.generationMode); setRatio(saved.ratio);
+          const application = saved.promptOptimizationApplication;
+          if (application && typeof application.id === 'string' && application.id.length <= 80
+            && typeof application.projectId === 'string' && typeof application.workspaceId === 'string'
+            && application.groupKey === JSON.stringify(restoredGroups)) setOptimizationApplication(application);
           setDuration(saved.duration); setResolution(saved.resolution); setSeed(saved.seed); setGenerateAudio(saved.generateAudio === true);
           setReturnLastFrame(saved.returnLastFrame === true); setWatermark(saved.watermark === true); setResolutionApprovalConfirmed(false);
           setDraftMode(videoSurface === 'ip' ? false : saved.draftMode === true);
@@ -985,7 +1000,7 @@ export function GenerationComposer({
       }
     } catch { /* Invalid optional local data never blocks a new draft. */ }
     setOrdinaryDraftLoaded(ordinaryDraftKey);
-  }, [ordinaryDraftKey, ordinaryDraftLoaded, preferencesReady, studioHandoff, imageResultHandoff, reuseDraft, interactionLocked, onModelChange, modeSwitchReady, videoSurface, restoreReferenceInputs]);
+  }, [ordinaryDraftKey, ordinaryDraftLoaded, preferencesReady, studioHandoff, imageResultHandoff, reuseDraft, interactionLocked, onModelChange, modeSwitchReady, videoSurface, restoreReferenceInputs, setPrompt]);
   useEffect(() => {
     if (!ordinaryDraftKey || ordinaryDraftLoaded !== ordinaryDraftKey || !modeSwitchReady || studioHandoff || imageResultHandoff || interactionLocked
       || reuseDraft && reportedReuseAppliedRef.current !== `${reuseDraft.taskId}:${reuseDraft.reuseKey}`) return;
@@ -1126,7 +1141,7 @@ export function GenerationComposer({
     }
 
     setStudioSettingsReady(true);
-  }, [studioHandoff, modelOptions, auxiliaryOptions, selectedProvider, h3CapabilitiesReady, onProviderChange, onModelChange, onAuxiliaryChange]);
+  }, [studioHandoff, modelOptions, auxiliaryOptions, selectedProvider, h3CapabilitiesReady, onProviderChange, onModelChange, onAuxiliaryChange, setPrompt]);
 
   const studioUnsupportedReason = useMemo(() => {
     if (!studioHandoff) return null;
@@ -1656,7 +1671,7 @@ export function GenerationComposer({
       }
       setReuseReadCompleteKey(reuseKey);
     }).catch(() => onReuseDraftApplied?.(reuseDraft.taskId, reuseDraft.reuseKey, 'read_failed', '服务器已完成，参考区暂不可读。'));
-  }, [reuseDraft, studioHandoff, require1080pApproval, workspace, modelOptions, onModelChange, runWorkspaceOperation, restoreReferenceInputs, onReuseDraftApplied, videoSurface]);
+  }, [reuseDraft, studioHandoff, require1080pApproval, workspace, modelOptions, onModelChange, runWorkspaceOperation, restoreReferenceInputs, onReuseDraftApplied, videoSurface, setPrompt]);
 
   useEffect(() => {
     if (!reuseDraft || !onReuseDraftApplied || studioHandoff || workspace.loading || workspace.error) return;
@@ -1705,7 +1720,7 @@ export function GenerationComposer({
     if (model) { setSelectedModel(model); onModelChange?.(model); }
     appliedInitialSettingsRef.current = true;
     setImageResultDraftReady(true);
-  }, [imageResultHandoff, preferencesReady, imageResultDraftReady, initialSettings, onModelChange]);
+  }, [imageResultHandoff, preferencesReady, imageResultDraftReady, initialSettings, onModelChange, setPrompt]);
   useEffect(() => {
     if (!imageResultHandoff || !imageResultDraftReady) return;
     const timer = setTimeout(() => {
@@ -1812,6 +1827,9 @@ export function GenerationComposer({
     }
     await onSubmit({
       prompt,
+      promptOptimizationApplicationId: promptOptimizationEnabled && optimizationApplication && optimizationApplication.projectId === pricingProjectId
+        && optimizationApplication.workspaceId === workspace.workspace?.id
+        && optimizationApplication.groupKey === JSON.stringify(videoPromptGroups) ? optimizationApplication.id : undefined,
       ...(promptGroupsEnabled ? { videoPromptGroups } : {}),
       generationMode,
       ratio,
@@ -1881,6 +1899,10 @@ export function GenerationComposer({
     onSubmit,
     imageResultHandoff,
     prompt,
+    optimizationApplication,
+    promptOptimizationEnabled,
+    pricingProjectId,
+    workspace.workspace?.id,
     videoRedesign,
     promptGroupsEnabled,
     videoSurface,
@@ -1913,7 +1935,7 @@ export function GenerationComposer({
 
   const handlePromptChange = useCallback((nextPrompt: string) => {
     markReuseInputChanged();
-    setPrompt(nextPrompt);
+    setPromptValue(nextPrompt);
     if (referenceImageIssue?.startsWith('素材顺序已变化')) setReferenceImageIssue(null);
     if (agentPromptSnapshot !== null && nextPrompt !== agentPromptSnapshot) {
       setPromptUserEdited(true);
@@ -1978,7 +2000,7 @@ export function GenerationComposer({
     } finally {
       setAgentBusy(false);
     }
-  }, [demandText, selectedModifiers, selectedTemplate, selectedVideoCardId]);
+  }, [demandText, selectedModifiers, selectedTemplate, selectedVideoCardId, setPrompt]);
 
   const handleGenerateModuleBuilderDraft = useCallback(async () => {
     if (!canManageTemplates) {
@@ -2073,7 +2095,7 @@ export function GenerationComposer({
     setAgentPromptSnapshot(plan.prompt);
     setPromptUserEdited(false);
     setPrompt(plan.prompt);
-  }, [markReuseInputChanged]);
+  }, [markReuseInputChanged, setPrompt]);
 
   const handleSaveTemplate = useCallback(async (payload: Record<string, unknown>) => {
     if (!selectedTemplate) return false;
@@ -2114,7 +2136,7 @@ export function GenerationComposer({
     markReuseInputChanged();
     const result = rebindReferenceMarkers(prompt, orderedReferenceInputs, next);
     setPrompt(result.prompt); setReferenceImageIssue(result.issue); setReferenceImageInputs(next);
-  }, [markReuseInputChanged, prompt, orderedReferenceInputs]);
+  }, [markReuseInputChanged, prompt, orderedReferenceInputs, setPrompt]);
   const handleRemove = useCallback(async (assetId: string) => {
     if (assetId.startsWith('character:') || assetId.startsWith('site:')) {
       changeReferenceOrder(orderedReferenceInputs.filter(input => referenceInputKey(input) !== assetId)); return;
@@ -2242,7 +2264,7 @@ export function GenerationComposer({
       const next = appendReferenceMarkers(currentPrompt, labelsToInsert);
       return next.length <= MAX_GENERATION_PROMPT_CHARS ? next : currentPrompt;
     });
-  }, [addReferenceImagesAndGetLabels, prompt, resolvePendingMentionRequest]);
+  }, [addReferenceImagesAndGetLabels, prompt, resolvePendingMentionRequest, setPrompt]);
 
   const addUploadedAssetsAndGetLabels = useCallback(async (
     assetIds: string[],
@@ -2296,7 +2318,7 @@ export function GenerationComposer({
       const next = appendReferenceMarkers(currentPrompt, labelsToInsert);
       return next.length <= MAX_GENERATION_PROMPT_CHARS ? next : currentPrompt;
     });
-  }, [addUploadedAssetsAndGetLabels, prompt, resolvePendingMentionRequest]);
+  }, [addUploadedAssetsAndGetLabels, prompt, resolvePendingMentionRequest, setPrompt]);
 
   const handleMentionSelect = useCallback((candidate: PromptMentionCandidate) => {
     if (candidate.type === 'image') return candidate.token;
@@ -2391,6 +2413,15 @@ export function GenerationComposer({
   // ============================================================================
   // Render
   // ============================================================================
+
+  const videoOptimizationContext: Omit<VideoPromptContext, 'prompt'> | undefined = promptOptimizationEnabled && workspace.workspace ? {
+    projectId: pricingProjectId || '', workspaceId: workspace.workspace.id,
+    groupKey: JSON.stringify(videoPromptGroups), model: selectedModel,
+    referenceMode: generationMode, duration, ratio, resolution,
+    assetKeys: workspace.assets.map(asset => asset.assetId),
+  } : undefined;
+  const groupOptimizationScope = JSON.stringify([workspace.workspace?.owner_id, workspace.workspace?.id,
+    pricingProjectId, videoOptimizationContext?.groupKey]);
 
   return (
     <>
@@ -2874,6 +2905,18 @@ export function GenerationComposer({
         ) : (
           <PromptEditor
             compactVideo={videoRedesign}
+            beforeExpand={videoOptimizationContext && workspace.workspace && <PromptOptimization
+              key={JSON.stringify([workspace.workspace.owner_id, workspace.workspace.id, pricingProjectId, videoPromptGroups])}
+              ownerId={workspace.workspace.owner_id}
+              currentApplicationId={optimizationApplication?.id}
+              context={{ ...videoOptimizationContext, prompt }}
+              groupActions={videoPromptGroups.length ? {
+                run: () => setGroupOptimization({ action: 'run', scope: groupOptimizationScope }),
+                choose: openPersonal => setGroupOptimization({ action: 'choose', openPersonal, scope: groupOptimizationScope }),
+              } : undefined}
+              disabled={interactionLocked || isSubmitting}
+              onApply={(text, application) => { handlePromptChange(text); setOptimizationApplication(application); }}
+            />}
             insertReferenceRequest={insertReferenceRequest}
             validationMessage={ordinaryPromptMissing && promptAttempted ? '请填写本次要求或选择提示词组' : null}
             value={prompt}
@@ -2886,7 +2929,17 @@ export function GenerationComposer({
         )}
 
         {promptGroupsEnabled && <PromptGroupSelection refs={videoPromptGroups} disabled={interactionLocked || isSubmitting}
-          onChange={refs => { markReuseInputChanged(); setVideoPromptGroups(refs); }} onUploadFile={workspace.uploadAssetToHistory} />}
+          optimizationContext={videoOptimizationContext}
+          optimizationRequest={groupOptimization?.scope === groupOptimizationScope ? groupOptimization : undefined}
+          onCloseOptimization={() => setGroupOptimization(null)}
+          onChange={(refs, applicationId) => {
+            markReuseInputChanged();
+            setVideoPromptGroups(refs);
+            if (applicationId && videoOptimizationContext) {
+              setOptimizationApplication({ id: applicationId, projectId: videoOptimizationContext.projectId,
+                workspaceId: videoOptimizationContext.workspaceId, groupKey: JSON.stringify(refs) });
+            }
+          }} onUploadFile={workspace.uploadAssetToHistory} />}
 
         {/* 状态行 */}
         {(!videoRedesign || Boolean(composerStatus.message) && !submitError && composerStatus.message !== referenceMediaPreflightBlocker && !workspace.pendingWorkspaceAttach && composerStatus.message !== creationRecoveryMessage) && <ComposerStatusLine

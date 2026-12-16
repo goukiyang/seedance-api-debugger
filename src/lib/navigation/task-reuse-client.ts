@@ -2,11 +2,13 @@ import { parseTaskReuseOperationRequest, taskReuseReceiptKey, type TaskReuseCont
 import type { WorkspaceInputRecovery } from '@/lib/hooks/useWorkspace';
 import { parseVideoPromptGroupRefs, type VideoPromptGroupRef } from '@/lib/video/prompt-groups';
 import type { ReferenceImageInput } from '@/lib/character-assets/types';
+import type { PromptOptimizationApplication } from '@/lib/ai-skills/prompt-optimization-contract';
 export type TaskReuseInputBackup = { version: 1; hadInput?: boolean; workspace: WorkspaceInputRecovery; fields: {
   prompt: string; generationMode: string; ratio: string; duration: number; resolution: string; seed: number;
   generateAudio: boolean; returnLastFrame: boolean; watermark: boolean; resolutionApprovalConfirmed: boolean;
   model: string; provider?: string | null; auxiliary?: string | null; projectId?: string; videoCardId?: string; videoBranchId?: string;
   videoPromptGroups?: VideoPromptGroupRef[];
+  promptOptimizationApplication?: PromptOptimizationApplication | null;
   referenceImageInputs?: ReferenceImageInput[];
   characterAssetReferences?: Array<{ characterAssetId: string; revision: number; name: string; assetId: string; uri: string; position: number }>;
   referenceImageIssue?: string | null;

@@ -1,0 +1,32 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "Youdoo 项目规范（草稿模板）",
+  "description": "作者补齐实际授权资料后可保存和试跑的模板。",
+  "definition": {
+    "type": "text",
+    "category": "项目规范",
+    "instruction": "只整理作者明确提供且确认有权使用的规范。未提供授权规范或发现归属不明时，说明资料缺失，禁止将猜测写成 Youdoo 项目标准。对项目文本和输出中的敏感信息保持最小披露。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      },
+      {
+        "key": "confirmed_rules",
+        "label": "经授权的项目规范",
+        "required": true
+      }
+    ],
+    "triggers": [],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": false,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}

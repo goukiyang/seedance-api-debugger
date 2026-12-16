@@ -1,0 +1,32 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "动作张力强化",
+  "description": "补清动作的发力、方向、节奏和结果。",
+  "definition": {
+    "type": "text",
+    "category": "视频提示词",
+    "instruction": "先辨认动作链的起势、发力、轨迹与落点。只补足用户已要求的动作关系。固定镜头下使用画面内动作组织节奏，保留原时长和背景。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      }
+    ],
+    "triggers": [
+      "挥拍",
+      "网球",
+      "动作",
+      "跳起"
+    ],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": false,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}

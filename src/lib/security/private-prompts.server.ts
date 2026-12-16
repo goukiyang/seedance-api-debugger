@@ -13,13 +13,15 @@ export const ADMINISTERED_PRIVATE_ORIGIN = 'system:administrators';
 const administeredKinds = ['image-global', 'video-global', 'multiview-preset', 'multiview-action-format', 'multiview-action-sync', 'context-index', 'provider-credential'];
 export type PrivateBinding = { kind: string; id: string; field: string; origins: PrivateOrigin[] };
 export type PrivateKeyDomain = 'body' | 'index' | 'backup';
+type PrivatePromptDestination = { endpoint: string; provider: string; credentialVersion: string; models: string[] };
 export type PrivatePromptPolicy = {
   schema: 'private-prompt-policy.v1'; revision: string; state: PrivatePromptState; minimumReader: number;
   identities: Array<{ userId: string; tenant: string; subject: string; administrator?: boolean }>;
   origins: PrivateOrigin[];
   authorKinds: Array<{ ownerId: string; kinds: string[] }>;
   keys: Record<PrivateKeyDomain, { active: string; files: Record<string, string> }>;
-  destinations: Array<{ endpoint: string; provider: string; credentialVersion: string; models: string[] }>;
+  destinations: PrivatePromptDestination[];
+  aiSkillTextDestinations?: Array<PrivatePromptDestination & { groups: PrivateOrigin[] }>;
   consumers: string[];
   activation?: { inventoryId: string; restoreId: string; writerFenceId: string; attestationFile: string };
   migrationVerified?: { inventoryId: string; restoreId: string; remainingPlaintext: number };
@@ -110,12 +112,21 @@ export function privatePromptPolicy(): PrivatePromptPolicy | null {
     if (new Set(policy.identities.map(identity => identity.userId)).size !== policy.identities.length) return fail();
     if (!policy.consumers.length || !policy.consumers.every(identifier)
       || new Set(policy.consumers).size !== policy.consumers.length) return fail();
-    for (const destination of policy.destinations) {
+    const skillDestinations = policy.aiSkillTextDestinations === undefined ? [] : policy.aiSkillTextDestinations;
+    if (!Array.isArray(skillDestinations)) return fail();
+    for (const destination of [...policy.destinations, ...skillDestinations]) {
       if (!record(destination) || !identifier(destination.provider) || typeof destination.endpoint !== 'string'
         || typeof destination.credentialVersion !== 'string' || !/^ppidx:v1:[A-Za-z0-9_.:/-]+:[a-f0-9]{64}$/.test(destination.credentialVersion)
         || !Array.isArray(destination.models) || !destination.models.length || !destination.models.every(identifier)) return fail();
       const url = new URL(destination.endpoint);
       if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.href !== destination.endpoint) return fail();
+    }
+    for (const destination of skillDestinations) {
+      if (destination.provider !== 'musk' || !Array.isArray(destination.groups)) return fail();
+      for (const group of destination.groups) {
+        canonicalOrigins([group]);
+        if (group.kind !== 'skill' || !group.id.startsWith('video-group:')) return fail();
+      }
     }
     for (const origin of policy.origins) canonicalOrigins([origin]);
     for (const author of policy.authorKinds) {

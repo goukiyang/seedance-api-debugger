@@ -357,6 +357,11 @@ model User {
   video_studio_templates  VideoStudioTemplate[] @relation("VideoStudioTemplateOwner")
   video_studio_drafts     VideoStudioDraft[]    @relation("VideoStudioDraftOwner")
   video_studio_runs       VideoStudioRun[]      @relation("VideoStudioRunOwner")
+  ai_skills               AiSkill[]
+  ai_skill_grants          AiSkillGrant[]
+  ai_skill_runs            AiSkillRun[]
+  ai_skill_favorites       AiSkillFavorite[]
+  ai_prompt_optimizations  AiPromptOptimization[]
   owned_video_cards       VideoCard[]          @relation("VideoCardOwner")
   created_video_cards     VideoCard[]          @relation("VideoCardCreator")
   sealed_video_cards      VideoCard[]          @relation("VideoCardSealer")
@@ -1072,6 +1077,165 @@ model AgentRunStep {
   @@index([agent_run_id])
   @@index([step_key])
   @@index([sort_order])
+}
+
+model AiSkill {
+  id                   String   @id @default(cuid())
+  owner_id             String
+  name                 String
+  description          String
+  definition_json      String
+  status               String   @default("draft") // draft | published | disabled | deleted
+  revision             Int      @default(1)
+  published_version_id String?
+  original_author_id   String?
+  deleted_at           DateTime?
+  audience             String   @default("private")
+  audience_project_id  String?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  owner             User            @relation(fields: [owner_id], references: [id], onDelete: Restrict)
+  versions          AiSkillVersion[] @relation("AiSkillVersions")
+  published_version AiSkillVersion?  @relation("AiSkillPublishedVersion", fields: [published_version_id], references: [id], onDelete: SetNull)
+  grants            AiSkillGrant[]
+  favorites         AiSkillFavorite[]
+  runs              AiSkillRun[]
+
+  @@index([owner_id, updated_at, id])
+  @@index([status, updated_at, id])
+  @@index([published_version_id])
+}
+
+model AiSkillVersion {
+  id              String   @id @default(cuid())
+  skill_id        String
+  number          Int
+  source_revision Int
+  name            String
+  description     String
+  definition_json String
+  created_at      DateTime @default(now())
+
+  skill        AiSkill      @relation("AiSkillVersions", fields: [skill_id], references: [id], onDelete: Restrict)
+  published_by AiSkill[]    @relation("AiSkillPublishedVersion")
+  runs         AiSkillRun[]
+  optimizations AiPromptOptimization[]
+
+  @@unique([skill_id, number])
+}
+
+model AiSkillGrant {
+  skill_id   String
+  user_id    String
+  created_at DateTime @default(now())
+  can_view_instruction Boolean @default(false)
+  can_copy_config      Boolean @default(false)
+  can_edit_draft       Boolean @default(false)
+
+  skill AiSkill @relation(fields: [skill_id], references: [id], onDelete: Restrict)
+  user  User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([skill_id, user_id])
+  @@index([user_id, skill_id])
+}
+
+model AiSkillRun {
+  id               String    @id @default(cuid())
+  skill_id         String
+  user_id          String
+  version_id       String?
+  draft_revision   Int?
+  request_key      String
+  request_digest   String
+  model            String
+  reasoning_effort String?
+  reported_model   String?
+  status           String    @default("running") // running | succeeded | unknown | invalid_output
+  output           String?
+  usage_json       String?
+  provider_request String?
+  test_fingerprint String?
+  test_case_name   String?
+  test_case_json   String?
+  created_at       DateTime  @default(now())
+  finished_at      DateTime?
+
+  skill   AiSkill          @relation(fields: [skill_id], references: [id], onDelete: Restrict)
+  actor   User             @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  version AiSkillVersion? @relation(fields: [version_id], references: [id], onDelete: Restrict)
+
+  @@unique([user_id, request_key])
+  @@index([user_id, created_at, id])
+  @@index([skill_id, created_at])
+  @@index([version_id])
+  @@index([skill_id, test_fingerprint, status])
+}
+
+model AiSkillFavorite {
+  skill_id   String
+  user_id    String
+  created_at DateTime @default(now())
+
+  skill AiSkill @relation(fields: [skill_id], references: [id], onDelete: Cascade)
+  user  User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([skill_id, user_id])
+  @@index([user_id, created_at])
+}
+
+model AiPromptOptimization {
+  id               String   @id @default(cuid())
+  user_id          String
+  project_id       String
+  version_id       String
+  request_key      String
+  request_digest   String
+  context_json     String
+  context_revision String
+  chosen_skills_json String   @default("[]")
+  model            String
+  reasoning_effort String?
+  provider_request String?
+  usage_json       String?
+  status           String   @default("running")
+  result_json      String?
+  error            String?
+  created_at       DateTime @default(now())
+  finished_at      DateTime?
+
+  actor        User                  @relation(fields: [user_id], references: [id], onDelete: Restrict)
+  version      AiSkillVersion        @relation(fields: [version_id], references: [id], onDelete: Restrict)
+  applications AiPromptApplication[]
+
+  @@unique([user_id, request_key])
+  @@index([user_id, project_id, created_at])
+}
+
+model AiPromptApplication {
+  id              String   @id @default(cuid())
+  optimization_id String
+  edited_prompt   String
+  created_at      DateTime @default(now())
+  undone_at       DateTime?
+
+  optimization AiPromptOptimization @relation(fields: [optimization_id], references: [id], onDelete: Restrict)
+  generations  AiPromptGeneration[]
+
+  @@index([optimization_id, created_at])
+}
+
+model AiPromptGeneration {
+  task_id        String @id
+  application_id String
+  edited_again   Boolean
+  created_at     DateTime @default(now())
+  feedback_code  String?
+  feedback_at    DateTime?
+
+  application AiPromptApplication @relation(fields: [application_id], references: [id], onDelete: Restrict)
+
+  @@index([application_id])
 }
 
 model VideoStudioTemplate {

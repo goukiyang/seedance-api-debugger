@@ -11,6 +11,7 @@ export interface NavItem {
   externalOnlyHidden?: boolean;
   imageStudioOnly?: boolean;
   imageTemplatesOnly?: boolean;
+  aiSkillsOnly?: boolean;
 }
 
 export interface NavGroup {
@@ -69,7 +70,7 @@ export const shellRoutes = [
   '/admin/feedback',
 ] as const;
 
-const topbarOnlyShellRoutes = ['/tools/ultimate-canvas', '/tools/formlab', '/tools/ui-design', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/multiview', '/works'] as const;
+const topbarOnlyShellRoutes = ['/tools/ultimate-canvas', '/tools/formlab', '/tools/ui-design', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ai-skills', '/multiview', '/works'] as const;
 
 const shellRoutePrefixes = [
   '/tasks',
@@ -97,7 +98,7 @@ export const topbarQuickItems: NavItem[] = [
   { label: '资产', href: '/assets', match: ['/assets'], prefixMatch: true },
   { label: 'IP生成', href: '/generate/ip', match: ['/generate/ip'], prefixMatch: true },
   { label: '无限画布', href: '/tools/ultimate-canvas', match: ['/tools/ultimate-canvas'], prefixMatch: true, externalHidden: true },
-  { label: '工具', href: '/tools/avatar-studio', match: ['/cutout', '/tools/avatar-studio', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ui-design', '/multiview', '/tools/formlab'], prefixMatch: true },
+  { label: '工具', href: '/tools/avatar-studio', match: ['/cutout', '/tools/avatar-studio', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ui-design', '/tools/ai-skills', '/multiview', '/tools/formlab'], prefixMatch: true },
   { label: '管理中心', href: '/admin', match: ['/admin'], prefixMatch: true, adminOnly: true },
 ];
 
@@ -133,6 +134,7 @@ export const userNavGroups: NavGroup[] = [
     title: '工具',
     items: [
       { label: 'Youdooart', href: '/youdooart', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
+      { label: 'AI 技能中心', href: '/tools/ai-skills', prefixMatch: true, aiSkillsOnly: true },
       { label: 'UI 界面设计', href: '/tools/ui-design', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
       { label: '人物生成', href: '/tools/avatar-studio', prefixMatch: true, imageStudioOnly: true },
       { label: '角色参考图', href: '/tools/character-lab', prefixMatch: true, imageStudioOnly: true },
@@ -220,6 +222,7 @@ export function isNavItemVisible(
   item: NavItem,
   viewer: boolean | (AccountScopedUser & {
     works_preview?: boolean;
+    ai_skills?: boolean;
     feishu?: { user_id?: string | null; open_id?: string | null; union_id?: string | null; tenant_key?: string | null } | null;
   }) | null | undefined,
 ) {
@@ -229,6 +232,7 @@ export function isNavItemVisible(
     : !viewer || isExternalUser(viewer);
 
   if (item.adminOnly && !isAdmin) return false;
+  if (item.aiSkillsOnly && (typeof viewer === 'boolean' || viewer?.ai_skills !== true)) return false;
   if(item.href==='/cutout'&&typeof viewer!=='boolean'&&!canUseCutout(viewer))return false;
   if (item.href === '/works' && (typeof viewer === 'boolean' || viewer?.works_preview !== true)) return false;
   const companyImagesAllowed = typeof viewer === 'boolean' ? viewer : viewer?.account_type === 'internal'
