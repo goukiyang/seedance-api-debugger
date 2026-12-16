@@ -24,6 +24,7 @@ interface ReferenceLabel {
 
 interface Props {
   compactVideo?: boolean;
+  beforeExpand?: React.ReactNode;
   validationMessage?: string | null;
   value: string;
   onChange: (value: string) => void;
@@ -71,6 +72,7 @@ function fitTextareaHeight(textarea: HTMLTextAreaElement) {
 
 export function PromptEditor({
   compactVideo = false,
+  beforeExpand,
   validationMessage,
   value,
   onChange,
@@ -464,6 +466,7 @@ export function PromptEditor({
           </div>
         </div>
         <div className="composer-prompt-actions">
+          {beforeExpand}
           <button
             type="button"
             className="composer-prompt-tool-button"

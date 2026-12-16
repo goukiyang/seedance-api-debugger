@@ -123,6 +123,7 @@ type CreateTaskResponse = CreateResponse & {
 type WorkspaceBusyReason = 'read-error' | 'pending-attach' | 'uploading' | 'upload-failed' | 'saving' | 'picker-open' | 'loading' | null;
 
 type GenerationSubmitParams = {
+  promptOptimizationApplicationId?: string;
   videoPromptGroups?: VideoPromptGroupRef[];
   pricingRevision?: string | null;
   pricingQuoteToken?: string;
@@ -2854,6 +2855,8 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
     });
   }, [currentUser?.id, selectedProjectId, isIpSurface]);
 
+  const closedOriginalRequestId = creation.intent?.state === 'closed' && !creation.intent.accepted_task_id
+    && !creation.intent.batch_id ? creation.intent.request_id : null;
   const checkOriginalGenerationRequest = useCallback(async () => {
     if (!currentUser?.id || generationOperation.current) return;
     const captured = generationScope.current, operation = {};
@@ -2874,6 +2877,12 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
       if (!response.ok) throw new Error(data.message || data.error || '原请求暂时无法确认');
       if (!data.task?.id) {
         setSubmissionProgress(null);
+        if (closedOriginalRequestId === pending.key && sessionStorage.getItem(activeGenerationRequestStorageKey) === raw) {
+          sessionStorage.removeItem(activeGenerationRequestStorageKey);
+          setUnconfirmedGenerationRequest(false);
+          setGenerationNotice('原请求已结束，当前输入保留。');
+          return;
+        }
         setUnconfirmedGenerationRequest(true);
         setGenerationNotice('提交结果待确认，请继续查询原请求；不会重新生成');
         return;
@@ -2890,7 +2899,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
       setGenerationNotice(unconfirmed ? videoSubmissionUnknownMessage(data.task)! : '已恢复原任务，本次没有再次生成。当前输入保留。');
     } catch (cause) { if (isCurrent()) setGenerationNotice(cause instanceof Error ? cause.message : '原请求暂时无法确认'); }
     finally { if (generationOperation.current === operation) { generationOperation.current = null; setSubmitting(false); } }
-  }, [currentUser?.id, activeGenerationRequestStorageKey, studioRunId, isIpSurface, loadRecentTasksPage, creation.acceptTask]);
+  }, [currentUser?.id, activeGenerationRequestStorageKey, studioRunId, isIpSurface, loadRecentTasksPage, creation.acceptTask, closedOriginalRequestId]);
 
   useEffect(() => {
     if (unconfirmedGenerationRequest) void checkOriginalGenerationRequest();
@@ -3005,6 +3014,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
         ...(params.pricingQuoteToken ? { pricing_quote_token: params.pricingQuoteToken, pricing_fingerprint_version: 2 } : {}),
         ...(typeof params.quotedEstimatedCost === 'number' ? { max_estimated_cost: params.quotedEstimatedCost } : {}),
         prompt: params.prompt,
+        ...(params.promptOptimizationApplicationId ? { prompt_optimization_application_id: params.promptOptimizationApplicationId } : {}),
         ...(params.videoPromptGroups?.length ? { video_prompt_groups: params.videoPromptGroups, video_prompt_groups_contract: 1 } : {}),
         generation_mode: params.generationMode,
         ratio: params.extendVideo ? SEEDANCE_EXTENSION_RATIO : params.ratio,
@@ -3818,6 +3828,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
           }}>继续准备原图片</button>}
         </p>}
         {(imageResultRequested === false || Boolean(imageResultHandoff)) && <GenerationComposer
+          promptOptimizationEnabled={currentUser?.ai_skills === true}
           videoRedesign={normalVideoRedesign}
           videoSurface={normalVideoRedesign ? isIpSurface ? 'ip' : 'normal' : undefined}
           allowVideoPromptGroups={!hideExternalIpInternalControls}

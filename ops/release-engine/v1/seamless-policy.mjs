@@ -76,6 +76,10 @@ export const STAGED_MIGRATIONS = Object.freeze({
   [IMAGE_API_MIGRATION]: 'ops/sd2-image-api-migrate.py',
   [WORKS_PLAZA_MIGRATION]: 'ops/sd2-works-plaza-migrate.py',
   [MODEL3D_MIGRATION]: 'ops/sd2-model3d-migrate.py',
+  'prisma/migrations/20261214090000_ai_skill_platform/migration.sql': 'ops/sd2-ai-skill-migrate.py',
+  'prisma/migrations/20261214100000_ai_skill_reasoning/migration.sql': 'ops/sd2-ai-skill-migrate.py',
+  'prisma/migrations/20261215100000_ai_skill_v1/migration.sql': 'ops/sd2-ai-skill-migrate.py',
+  'prisma/migrations/20261215102500_ai_skill_test_cases/migration.sql': 'ops/sd2-ai-skill-migrate.py',
 });
 
 function persistedSchema(entry) {
@@ -110,6 +114,19 @@ export function assertSeamlessCompatible(previous, main, guard, read, bridges, v
         assert.ok(main.sourceFiles[file] && guard.sourceFiles[file] === main.sourceFiles[file],
           'Recovery artifact must retain video receipt closure and work operation sealing: ' + file);
       }
+    }
+  }
+  const skillMode = 'src/lib/ai-skills/build-mode.ts';
+  if (main.sourceFiles[skillMode]) {
+    const enabled = 'export const AI_SKILL_EXECUTION_ENABLED = true;';
+    assert.equal(read(main.root + '/' + skillMode).toString().trim(), enabled);
+    assert.ok(guard.sourceFiles[skillMode], 'Recovery build must contain the AI Skill build mode');
+    const disabled = read(guard.root + '/' + skillMode);
+    assert.equal(digest(disabled), guard.sourceFiles[skillMode], 'Recovery build mode must match its source manifest');
+    assert.equal(disabled.toString().trim(), enabled.replace('true', 'false'), 'Recovery build must pause new Skill runs');
+    for (const file of Object.keys(main.sourceFiles)) {
+      if (file === skillMode || !/^(?:src\/lib\/ai-skills\/|src\/app\/api\/(?:skills|skill-runs|prompt-optimizations)\/)/.test(file)) continue;
+      assert.equal(guard.sourceFiles[file], main.sourceFiles[file], 'Recovery build must retain Skill readers and routes: ' + file);
     }
   }
   const beforeSchema = persistedSchema(old), nextSchema = persistedSchema(main);

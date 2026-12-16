@@ -1,0 +1,31 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "分镜转视频提示词",
+  "description": "将用户提供的分镜内容整理成可生成的提示词。",
+  "definition": {
+    "type": "text",
+    "category": "视频提示词",
+    "instruction": "按原分镜顺序提取画面、主体动作、场景、镜头要求及素材引用，写成连续可执行的提示词。若原分镜与选定时长或镜头限制冲突，指出冲突并维持页面参数。不得补造缺失角色、情节或切换。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      }
+    ],
+    "triggers": [
+      "分镜",
+      "镜头表",
+      "镜头序列"
+    ],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": false,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}

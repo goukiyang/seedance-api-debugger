@@ -1,0 +1,31 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "角色一致性保护",
+  "description": "保留已有角色设定、素材引用和连续动作。",
+  "definition": {
+    "type": "text",
+    "category": "视频提示词",
+    "instruction": "区分不同角色及其动作，保留名称、描述和素材引用。未读到的视觉参考只保留标记并提示。避免根据文件名添加角色外观、服装或身份。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      }
+    ],
+    "triggers": [
+      "角色一致",
+      "角色",
+      "形象"
+    ],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": false,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}

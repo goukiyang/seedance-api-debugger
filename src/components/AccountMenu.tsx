@@ -25,6 +25,7 @@ export interface AccountMenuUser {
   avatar_url?: string | null;
   role?: 'admin' | 'user' | string | null;
   account_type?: 'internal' | 'external' | string | null;
+  ai_skills?: boolean;
   feishu?: { user_id?: string | null; open_id?: string | null; union_id?: string | null } | null;
 }
 

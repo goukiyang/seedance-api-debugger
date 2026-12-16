@@ -1,0 +1,31 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "一镜到底",
+  "description": "在单个连续镜头中整理动作、机位、遮挡和节奏。",
+  "definition": {
+    "type": "text",
+    "category": "视频提示词",
+    "instruction": "从原稿识别单镜头中的起势、中段和结束。保持空间与方向连续，禁止补转场或暗切。用户规定固定机位时，机位和镜头方向保持固定。保留时长、角色与素材引用。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      }
+    ],
+    "triggers": [
+      "一镜到底",
+      "单镜头",
+      "不切镜"
+    ],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": false,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}

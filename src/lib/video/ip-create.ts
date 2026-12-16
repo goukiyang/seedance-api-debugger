@@ -11,6 +11,7 @@ import { CreationError, isCreationV2 } from '@/lib/creation/contract';
 import { assertVideoCreationReady } from '@/lib/creation/context';
 import { acceptVideoCreationIntent } from '@/lib/creation/intents';
 import { enqueueVideoFeishuNotification } from '@/lib/video/feishu-notification';
+import { linkPromptOptimization } from '@/lib/ai-skills/prompt-optimization';
 import { VideoFeishuError } from '@/lib/video/feishu-contract';
 import { videoFeishuErrorText } from '@/lib/video/feishu-errors';
 import { assertLegacyCreationSourceLocks } from '@/lib/creation/lineage';
@@ -1507,6 +1508,8 @@ export async function createIpVideo(request: NextRequest, user: SessionUser,
         ? protectVideoPromptGroupTask({ ...taskData, id: randomUUID() }, videoGroups.origins) : taskData });
 
       if (apiAdmission) await apiAdmission.bindTask(tx, task.id);
+      await linkPromptOptimization(tx, user, project.id, workspaceId, JSON.stringify(groupRefs),
+        task.id, body.prompt_optimization_application_id, body.prompt);
       await enqueueVideoFeishuNotification(tx, user.id, task, creationBody.video_feishu);
       await acceptVideoCreationIntent(tx, user, creationBody, { taskId: task.id, cost: estimatedCost, pricingRevision: priceQuote.revision,
         ...(canvasAdmission ? { batchChildId: canvasAdmission.reference.child_id } : {}) });

@@ -1,0 +1,30 @@
+{
+  "schema": "sd2-ai-skill/v1",
+  "name": "Seedance 提示词适配",
+  "description": "把镜头动作和参考关系整理成适合当前视频模型的表述。",
+  "definition": {
+    "type": "text",
+    "category": "视频提示词",
+    "instruction": "依照当前选中的真实生成参数，把镜头运动、动作前后与主体关系写清楚。引用标记原样保留。对画幅和时长等已有参数只作一致性检查。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "输入内容",
+        "required": true
+      }
+    ],
+    "triggers": [
+      "Seedance",
+      "即梦"
+    ],
+    "video": {
+      "models": [],
+      "referenceModes": [],
+      "priority": 0,
+      "fallback": false,
+      "role": "primary",
+      "dependencies": [],
+      "conflicts": []
+    }
+  }
+}

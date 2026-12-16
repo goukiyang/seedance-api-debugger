@@ -134,8 +134,8 @@ export default {
     "current": "8a07bd7368786324b0e582fb41b0e800860e8ee23661660667f3d31b5f670cbe"
   },
   "src/lib/navigation/task-reuse-client.ts": {
-    "previous": "34e750bd4cd466e20373874edcc26b7028e75c7ce859912a36e3b060ccfd6006",
-    "current": "c6b913e7538547939bba8164fdd8fb2a6c10b121c21e4f6e6cb613312b2c1157"
+    "previous": "c6b913e7538547939bba8164fdd8fb2a6c10b121c21e4f6e6cb613312b2c1157",
+    "current": "e03ba98b3471130b9fc92fbb3fdba9d11a28f46b4355ba2f1d51800a449dc1c3"
   },
   "src/lib/pricing/video-context.ts": {
     "previous": "83d81c4a8ac2aec0aae3c039433cb7370396ec0d3117b93573b35e5079639fef",
@@ -281,8 +281,8 @@ export default {
     "current": "34a4448e5ad45a5da539469c8e88e1f0246c68ade21f0491ffa65084a1b016ea"
   },
   "src/lib/security/private-prompts.server.ts": {
-    "previous": "ae549459c929465abbe7afdebc302a19f81a0ab2af2e8569f76c382db755d246",
-    "current": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2"
+    "previous": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2",
+    "current": "ff29e9bc73536293bfb079d8def40bce5453859bf7313524f75b53e34dcc729a"
   },
   "src/app/api/tasks/[id]/reuse/route.ts": {
     "previous": "3235ddd39438362e0cfeb71e3b0323493dd508ea8a13a437b2518f12f2ca7bbb",
@@ -357,8 +357,8 @@ export default {
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
   "src/app/api/tasks/create/route.ts": {
-    "previous": "78075d22ca9ffa054c59f55970ab90cd5211ee11c23d2c3ddf8601a14a9a34aa",
-    "current": "de9ee9c8258d97895e65470ea00f3926df56a2218e2f596f6179204e5290785b"
+    "previous": "de9ee9c8258d97895e65470ea00f3926df56a2218e2f596f6179204e5290785b",
+    "current": "85847814e7c324aad4c7b7944acbbbda8e748c310d2cfe98b20723fe20ba4a94"
   },
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
@@ -438,8 +438,8 @@ export default {
     "current": "32eb4984669242769d528d47ad148dde0a71d214b8cbd07d8384bc8d4562d264"
   },
   "prisma/schema.prisma": {
-    "previous": "95c40c9e5665ad8dceabb68103b14fcc93574149c1cd4c22d7e64bad3f5081a3",
-    "current": "f87ea039805ff67ca569a2cd0f9b4ab4c01d37c07f5552999a8ea502816dbcd8"
+    "previous": "1a6106c960b86a8a73847c8c939f5e894e1d4f85136f28a626f57df10b3d71e1",
+    "current": "a8aff31fff4d882970141437ce6a35381db2ae6ad95753ca9aaa8cf00eac552c"
   },
   "src/app/api/admin/api-clients/route.ts": {
     "previous": null,
@@ -586,8 +586,8 @@ export default {
     "current": "2ec94015ea92bd365d12d6f93c8f62d328f5b096444b25009799b7af57f76523"
   },
   "src/lib/video/ip-create.ts": {
-    "previous": "0a774b9ae717a16538dd37c8cfcd13cdd6cfa5319fa38be20414a2f78a23bc60",
-    "current": "2e7c6fa6d74ecfa5819abe3aac8657224fb7ed8c182bb2004b774eeaaf5cb3f4"
+    "previous": "2e7c6fa6d74ecfa5819abe3aac8657224fb7ed8c182bb2004b774eeaaf5cb3f4",
+    "current": "b14baafbf14d38e24ad23559f63587f61b2d4437c073a93e139eeefea138f9dc"
   },
   "src/lib/video/local-cache.ts": {
     "previous": "ce13b18acf6ca3f30d3eeb0b179f63424009cedbebf1f858b7b1788298058018",
@@ -656,7 +656,7 @@ export default {
   // Signed download index reader only. No persisted data or account contracts.
   "src/lib/bridge/releases.ts": {
     "previous": "8938df8c8936bb941cf266c6423f3c138b780a00695bd4e99bbd60e120205dcd",
-    "current": "8557a36e52b55d3ae9f20475cfd6770304468059dfb4f2b9ed8827a41d16283d",
+    "current": "8557a36e52b55d3ae9f20475cfd6770304468059dfb4f2b9ed8827a41d16283d"
   },
   // 0.154.0 image open API (user approved 2026-12-04): image keys are a separate product on the same customer API
   // records; old code ignores ApiKey.product / ApiQuote.product and never reads ApiImageRequest. The image studio
@@ -687,8 +687,8 @@ export default {
   },
   // 0.155.0 works permissions, retained receipts, ranked snapshots and drained writer handoff.
   "prisma/schema.prisma": {
-    "previous": "5d272557c28bca86e39638ceec922c107e9e0e7a27c84242398f1b52c1e91919",
-    "current": "1a6106c960b86a8a73847c8c939f5e894e1d4f85136f28a626f57df10b3d71e1"
+    "previous": "1a6106c960b86a8a73847c8c939f5e894e1d4f85136f28a626f57df10b3d71e1",
+    "current": "a8aff31fff4d882970141437ce6a35381db2ae6ad95753ca9aaa8cf00eac552c"
   },
   "prisma/migrations/20261204090000_works_plaza_rebuild/migration.sql": {
     "previous": null,
@@ -880,8 +880,8 @@ export default {
     "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
   },
   "src/lib/navigation.ts": {
-    "previous": "10fcefcff0ded3fa4ec08474f7465ee4a5cca82d30afc2844189837a87337fa7",
-    "current": "6d24cdf36ebc8cb64d4aafe769a3b1326f30f7a1f9b56ff60751d5273b3fce45"
+    "previous": "6d24cdf36ebc8cb64d4aafe769a3b1326f30f7a1f9b56ff60751d5273b3fce45",
+    "current": "10e3d5d346c4b04cb0ea2a4cdb2602f52f3a53b5dfd6f20481a4e40eb6afcef3"
   },
   "src/lib/tools/formlab/api.mjs": {
     "previous": null,
@@ -916,8 +916,8 @@ export default {
     "current": "930e7c6072e1e26cf9ede45b33fe39ca7b345db069ed2861a67c13de67cd313a"
   },
   "src/lib/works/media.ts": {
-    "previous": "4ee79f1f728808ee6f9307dd49a8161576713729a38f2c702cd4d2f691862283",
-    "current": "59b37e80ad6b827934af49972e78063869e24559a7893187007f4aca20a7219f"
+    "previous": "59b37e80ad6b827934af49972e78063869e24559a7893187007f4aca20a7219f",
+    "current": "7dbf61397b75b5afd0e030cfa2010646afb0601e482f5f804f8ef8d70646870f"
   },
   "src/lib/works/video-source.ts": {
     "previous": null,
@@ -1188,5 +1188,114 @@ export default {
   "src/lib/navigation/task-reuse.ts": {
     "previous": "dfa5cd7bb7cad97a254429cfb35885b2335733a719bb2e3619ef3f9bedea1a35",
     "current": "2ffd68c1c28e37a786ec8808921815172a7d3c13710e54b341b59b8831a97a5d"
+  },
+  // AI Skills use additive storage and retain the existing generation and delivery protocols.
+  "prisma/migrations/20261214090000_ai_skill_platform/migration.sql": {
+    "previous": null,
+    "current": "e22e7e07ddb4937cbb6b5de4c0e20f8338d6aab3adee1b742ab2782697dd8a85"
+  },
+  "prisma/migrations/20261214100000_ai_skill_reasoning/migration.sql": {
+    "previous": null,
+    "current": "fa2687b82cba098c0478ff2aec3cafe05e2a465fc81bb464eb94eb1e6fcee1f7"
+  },
+  "prisma/migrations/20261215100000_ai_skill_v1/migration.sql": {
+    "previous": null,
+    "current": "e43199be7f29d569c8edb6709c19085b13ad019161a8b9f032771cb6f80ed0b9"
+  },
+  "prisma/migrations/20261215102500_ai_skill_test_cases/migration.sql": {
+    "previous": null,
+    "current": "3a4f71708b29bb3e5e74e1058686ee26f77b41e810837f15afc5ebf14a38e2e5"
+  },
+  "src/app/api/auth/me/route.ts": {
+    "previous": "b0c744c62e62c9042946dad25222ad142e41376cdb0234b30a90f6ee58837f24",
+    "current": "de66b2056a8a6ee8d7608990464a3f6acc9e78ce96ef4605d5beef5da67985e2"
+  },
+  "src/app/api/prompt-optimizations/[id]/route.ts": {
+    "previous": null,
+    "current": "a91e06c0d1acdcea64cc054d4874febb94b7a8550628e9abb50320c8cb8c5dba"
+  },
+  "src/app/api/prompt-optimizations/feedback/route.ts": {
+    "previous": null,
+    "current": "19fa1b14aff911d400dfe3009cc159ea61b19cd928779ea7377c42819956ea64"
+  },
+  "src/app/api/prompt-optimizations/route.ts": {
+    "previous": null,
+    "current": "db055f5ed9f14a4118463ca1fe11547f752e88939acc8a4bbbc0213891dddb1a"
+  },
+  "src/app/api/skill-runs/[id]/route.ts": {
+    "previous": null,
+    "current": "5f5015cafa0f1b06941734cac98198a99ac57c2f14857dd86776d97141d4d9a9"
+  },
+  "src/app/api/skill-runs/route.ts": {
+    "previous": null,
+    "current": "d813dcd4f13dee49bf77bea00dce63516fecb22e3c15f590a2d58e9ca9518818"
+  },
+  "src/app/api/skills/[id]/route.ts": {
+    "previous": null,
+    "current": "41eff8dc1d4263e02f2c5a759b53279d76cd5131c7b5bd01fbd1afa3e2210a2a"
+  },
+  "src/app/api/skills/match/route.ts": {
+    "previous": null,
+    "current": "67f66e0926c1d37b833e39461b825bc80b351216ecfdb262fac062e46b206653"
+  },
+  "src/app/api/skills/route.ts": {
+    "previous": null,
+    "current": "1ec0671ae5152921e18b276d5fd3304b435d4e01f09cedd0fcbfe1ef5ceba441"
+  },
+  "src/lib/ai-skills/access.server.ts": {
+    "previous": null,
+    "current": "5f543785cfc336c59a4bdf7d9762984b64c7256b05c6f36d0f15b048813c6ce3"
+  },
+  "src/lib/ai-skills/build-mode.ts": {
+    "previous": null,
+    "current": "df2e3925c8c08d65068db4e7dfe404f2a028703a65233562aca7bb54c6696301"
+  },
+  "src/lib/ai-skills/definition.ts": {
+    "previous": null,
+    "current": "47bf922113852067e3cc78894438db37adc12f2e3a1f17304b304073c2e0e7e3"
+  },
+  "src/lib/ai-skills/http.ts": {
+    "previous": null,
+    "current": "0c4068af5bf02670901cd0cb9b1410b451296052a57db127225e593764575bd9"
+  },
+  "src/lib/ai-skills/model-options.ts": {
+    "previous": null,
+    "current": "5cb846cc5038ccc28e7e456ebc8869a0c458ca2731dc4d8e9df3a9896c194d09"
+  },
+  "src/lib/ai-skills/prompt-optimization-contract.ts": {
+    "previous": null,
+    "current": "561b9fa3b0a37c11d84895d78b1faebd29b30e7c37031b0e845425d49e5ec4cf"
+  },
+  "src/lib/ai-skills/prompt-optimization.ts": {
+    "previous": null,
+    "current": "c6bddc32030d1e13ad0ec0a4ae5b6162a5e39f9441d5fae6b2826e919baf4db8"
+  },
+  "src/lib/ai-skills/registry.ts": {
+    "previous": null,
+    "current": "e3189eff3ffd533c171cfb22a824434774c2d131eb304bd7019af5890b33d571"
+  },
+  "src/lib/ai-skills/runs.ts": {
+    "previous": null,
+    "current": "554f7c78c87163dce964c9db2a79179a3ace7b4bb441f66f0faed28e77784c47"
+  },
+  "src/lib/context/AppSessionContext.tsx": {
+    "previous": "9a3a3b1ea8f18fe39226445e2139f62316fdcb14a7b800ce9e745120142ccbb2",
+    "current": "ac5984d6e0b534fb2db544f3ca3c90580d12458ece46eb6bb3775793019cd39e"
+  },
+  "src/lib/integrations/musk.ts": {
+    "previous": "5bcda593e5f797457e6d6dc3d661371f053ef013de249f44c3840615dc76195e",
+    "current": "ecf5959f344938755a212045362025f98611c8ebefe22b74c122e920d3b372ab"
+  },
+  "src/lib/video/prompt-groups.server.ts": {
+    "previous": "8f205b9f5704c7b2b423f193e4cf73bb6772a9ecc7e620875e5d541c1ca502c4",
+    "current": "3f4c66adfae425430b3b9a0d6118d42ed0875bab995e94ca7c2ad7e31c2ac82b"
+  },
+  "src/app/api/llm/models/route.ts": {
+    "previous": "ad98c30ccf18d2dfc39bf8c99eae67173b05afb54244801b4ff8184ab44cffa3",
+    "current": "3b4b9321cd74a33ea44a9f5d9e75bde1b540db6bfbbf7f7e77a09ded840c221c"
+  },
+  "src/lib/security/private-prompt-send.server.ts": {
+    "previous": "5fd1c0e9f096069976ce746b27969cfa3246393d62e62ef8a7eff41c73ed6130",
+    "current": "d2b2c5ad577867a1dfe1b57bdebc1e766af25a89146412ce361556646c85fb1e"
   }
 };

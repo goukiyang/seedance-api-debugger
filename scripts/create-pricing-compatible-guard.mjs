@@ -76,6 +76,13 @@ try {
     assert.equal(bytes, before, 'Works ranking recovery source must match the active main');
     changes[worksModePath] = before.replace('true', 'false') + '\n';
   }
+  const skillModePath = 'src/lib/ai-skills/build-mode.ts';
+  if (git(['ls-tree', '--name-only', source, '--', skillModePath]) === skillModePath) {
+    const mode = read(skillModePath);
+    const enabled = 'export const AI_SKILL_EXECUTION_ENABLED = true;';
+    assert.equal(mode, enabled, 'AI Skill recovery source must allow new main runs');
+    changes[skillModePath] = enabled.replace('true', 'false') + '\n';
+  }
   for (const [file, bytes] of Object.entries(changes)) {
     const blob = git(['hash-object', '-w', '--stdin'], { input: bytes });
     git(['update-index', '--add', '--cacheinfo', `100644,${blob},${file}`], { env });
