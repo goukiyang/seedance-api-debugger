@@ -9,12 +9,14 @@ import { StudioError } from './tasks';
  * Each kind proves its own origin inside the admission transaction.
  */
 export type StudioHeadlessSource =
+  | { kind: 'youdooart'; requestId: string }
   | { kind: 'ui_design'; source: UiTaskSource }
   | { kind: 'customer_api'; ownerId: string; requestId: string; customerId: string; keyId: string; agentId: string;
       onAccepted(tx: Prisma.TransactionClient, batchId: string): Promise<void> };
 
 export function headlessFingerprint(source: StudioHeadlessSource | undefined) {
   if (!source) return {};
+  if (source.kind === 'youdooart') return { youdooart: { requestId: source.requestId } };
   return source.kind === 'ui_design'
     ? { uiDesign: { requestId: source.source.requestId } }
     : { customerApi: { requestId: source.requestId } };

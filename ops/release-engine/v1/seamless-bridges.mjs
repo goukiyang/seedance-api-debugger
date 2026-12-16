@@ -678,8 +678,8 @@ export default {
     "current": "aab6e17a8af22bd38fb945f2c06fb145ffd4b90327ef55e858e840f98eed402a"
   },
   "src/lib/image-studio/headless-source.ts": {
-    "previous": "429d9f4277c9110d1204c0e782c5b68b31164a393d8f53d056eb849a20fe5adf",
-    "current": "ca2a929ea92a80e4e9c616f4b925a2944fcb3bcb805ecf6b00748c1545b7c81b"
+    "previous": "ca2a929ea92a80e4e9c616f4b925a2944fcb3bcb805ecf6b00748c1545b7c81b",
+    "current": "9bd11dd3f3b7dbe3c2e5675777ba9d803edc4cff59f00f7238786c813449afac"
   },
   "src/lib/ui-design/generation.ts": {
     "previous": "f6c0a3ee0276ca6daab385dc74128292699371f9105993f1a8b253cc50458ddc",
@@ -880,8 +880,8 @@ export default {
     "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
   },
   "src/lib/navigation.ts": {
-    "previous": "10fcefcff0ded3fa4ec08474f7465ee4a5cca82d30afc2844189837a87337fa7",
-    "current": "6d24cdf36ebc8cb64d4aafe769a3b1326f30f7a1f9b56ff60751d5273b3fce45"
+    "previous": "6d24cdf36ebc8cb64d4aafe769a3b1326f30f7a1f9b56ff60751d5273b3fce45",
+    "current": "1e208f493e3e6d7aeab08abeb1bda26f62ddc2aca7ed57a3a14b8a4ea7f86138"
   },
   "src/lib/tools/formlab/api.mjs": {
     "previous": null,

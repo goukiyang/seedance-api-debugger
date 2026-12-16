@@ -1,0 +1,19 @@
+/* composer attachment dialog */
+.attach-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 0 4px;
+}
+.attach-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 10px;
+  border-radius: var(--radius-8);
+  font-size: 14px;
+  color: var(--text-default);
+  text-align: left;
+}
+.attach-item:hover { background: var(--bg-overlay-hover); }

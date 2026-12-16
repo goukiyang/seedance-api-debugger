@@ -132,6 +132,7 @@ export const userNavGroups: NavGroup[] = [
   {
     title: '工具',
     items: [
+      { label: 'Youdooart', href: '/youdooart', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
       { label: 'UI 界面设计', href: '/tools/ui-design', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
       { label: '人物生成', href: '/tools/avatar-studio', prefixMatch: true, imageStudioOnly: true },
       { label: '角色参考图', href: '/tools/character-lab', prefixMatch: true, imageStudioOnly: true },

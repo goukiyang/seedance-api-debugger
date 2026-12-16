@@ -1,0 +1,283 @@
+/* Tool studio: cutout / enhance / precise edit / mockup / video extend */
+.ts-overlay { z-index: 1600; }
+.ts {
+  position: relative;
+  width: min(940px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: var(--shadow-300);
+  padding: 22px 24px 20px;
+}
+.ts::-webkit-scrollbar { display: none; }
+
+.ts-head { display: flex; align-items: flex-start; gap: 12px; padding-right: 28px; }
+.ts-badge {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: #141414;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ts-head-text { min-width: 0; }
+.ts-head-text h2 { margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--text-default); }
+.ts-head-text p { margin: 2px 0 0; font-size: 12.5px; line-height: 18px; color: var(--text-secondary); }
+.ts-close { top: 16px; right: 16px; }
+
+.ts-grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 286px;
+  gap: 20px;
+  min-height: 320px;
+}
+.ts-left { min-width: 0; }
+
+.ts-drop {
+  height: 100%;
+  min-height: 320px;
+  border: 1.5px dashed var(--border-l2);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--text-secondary);
+  background: #fcfcfc;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ts-drop:hover, .ts-drop.over { border-color: #141414; background: #f7f7f7; color: var(--text-default); }
+.ts-drop strong { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-default); }
+.ts-drop span { font-size: 12px; line-height: 18px; }
+
+.ts-stage-wrap { display: flex; flex-direction: column; gap: 8px; }
+.ts-stage {
+  position: relative;
+  min-height: 280px;
+  border-radius: 14px;
+  border: 1px solid var(--border-l1);
+  background: #f5f5f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: hidden;
+}
+.ts-stage.ts-checker {
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #ececec 25%, transparent 25%),
+    linear-gradient(-45deg, #ececec 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ececec 75%),
+    linear-gradient(-45deg, transparent 75%, #ececec 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+.ts-canvas { position: relative; line-height: 0; max-width: 100%; touch-action: none; }
+.ts-canvas img {
+  display: block;
+  max-width: 100%;
+  max-height: 300px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  user-select: none;
+}
+.ts-canvas.ts-pick { cursor: crosshair; }
+.ts-region {
+  position: absolute;
+  border: 1.5px solid #6f5bff;
+  background: rgba(111, 91, 255, 0.12);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+.ts-region span {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #6f5bff;
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.ts-busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(2px);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.ts-busy b { font-size: 18px; font-weight: 600; color: var(--text-default); font-variant-numeric: tabular-nums; }
+.ts-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  border: 2px solid rgba(0, 0, 0, 0.12);
+  border-top-color: #141414;
+  animation: ts-spin 0.9s linear infinite;
+}
+@keyframes ts-spin { to { transform: rotate(360deg); } }
+
+.ts-stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; }
+.ts-file {
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ts-link {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-default);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ts-link:disabled { opacity: 0.5; cursor: default; }
+.ts-compare {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-l2);
+  font-size: 11.5px;
+  color: var(--text-default);
+  background: #fff;
+  user-select: none;
+}
+
+.ts-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ts-field { display: flex; flex-direction: column; gap: 7px; }
+.ts-label { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-default); }
+.ts-hint { margin: 0; font-size: 11.5px; line-height: 17px; color: var(--text-tertiary); }
+.ts-note { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-secondary); }
+.ts-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.ts-chip {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-l1);
+  background: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-default);
+  white-space: nowrap;
+}
+.ts-chip:hover { border-color: var(--border-l2); }
+.ts-chip.on { border-color: #141414; background: #141414; color: #fff; }
+.ts-chip:disabled { opacity: 0.55; cursor: default; }
+.ts-products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ts-products .ts-chip { width: 100%; padding: 0 6px; }
+
+.ts-textarea {
+  width: 100%;
+  min-height: 64px;
+  border: 1px solid var(--border-l2);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--text-default);
+  outline: none;
+  resize: vertical;
+}
+.ts-textarea:focus { border-color: #141414; }
+
+.ts-run {
+  height: 40px;
+  border-radius: 10px;
+  background: #141414;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ts-run:hover { background: #2b2b2b; }
+.ts-run:disabled { opacity: 0.45; cursor: default; }
+
+.ts-error { margin: 0; font-size: 12px; line-height: 18px; color: #c02f2f; }
+.ts-cost { margin: 0; font-size: 11.5px; line-height: 16px; color: var(--text-tertiary); }
+
+.ts-result-actions { display: flex; gap: 8px; }
+.ts-secondary {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--border-l2);
+  background: #fff;
+  color: var(--text-default);
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ts-secondary:hover { background: var(--bg-overlay-hover); }
+
+/* video */
+.ts-video {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 286px;
+  gap: 20px;
+}
+.ts-video-main { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ts-video-el {
+  width: 100%;
+  max-height: 340px;
+  border-radius: 14px;
+  background: #000;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+}
+.ts-video-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; }
+.ts-video-side { display: flex; flex-direction: column; gap: 14px; }
+.ts-number {
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--border-l2);
+  border-radius: 9px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.ts-number:focus { border-color: #141414; }
+.ts-progress { height: 4px; border-radius: 9999px; background: #eee; overflow: hidden; }
+.ts-progress i { display: block; height: 100%; background: #141414; transition: width 0.15s linear; }
+.ts-video-result { display: flex; flex-direction: column; gap: 8px; }
+.ts-video-result video { width: 100%; border-radius: 10px; background: #000; }
+.ts-video-result .ts-cost { display: inline-flex; align-items: center; }
+.ts-video-result .ts-result-actions { align-items: center; }
+
+@media (max-width: 760px) {
+  .ts { padding: 18px 16px 16px; }
+  .ts-grid, .ts-video { grid-template-columns: minmax(0, 1fr); }
+  .ts-stage { min-height: 200px; }
+  .ts-canvas img { max-height: 240px; }
+  .ts-drop { min-height: 200px; }
+}

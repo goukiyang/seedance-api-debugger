@@ -1,0 +1,48 @@
+'use client';
+import { createContext, useContext, useEffect, useState } from 'react';
+import Link from '../lib/navigation';
+import { brand } from '../lib/workspace';
+import { Icon } from './Icon';
+import { withBase } from '../lib/base';
+
+const Service = createContext(null);
+export function useServiceStatus() { return useContext(Service); }
+export function useLocalMode() { return useServiceStatus() === false; }
+
+export default function Workspace({ children }) {
+  const [configured, setConfigured] = useState(null);
+  const [guide, setGuide] = useState(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => ctrl.abort(), 5000);
+    let mounted = true;
+    fetch(withBase('/api/status'), { cache: 'no-store', signal: ctrl.signal }).then((res) => res.ok ? res.json() : null)
+      .then((data) => { if (mounted) setConfigured(data?.aiConfigured === true); })
+      .catch(() => { if (mounted) setConfigured(false); })
+      .finally(() => clearTimeout(timeout));
+    const show = () => setGuide(true);
+    window.addEventListener('workspace-guide', show);
+    return () => { mounted = false; clearTimeout(timeout); ctrl.abort(); window.removeEventListener('workspace-guide', show); };
+  }, []);
+  useEffect(() => {
+    if (!guide) return;
+    const escape = (e) => { if (e.key === 'Escape') setGuide(false); };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [guide]);
+  return <Service.Provider value={configured}>
+    {children}
+    {guide && <div className="overlay workspace-help" onClick={() => setGuide(false)}>
+      <div className="small-dialog" role="dialog" aria-modal="true" aria-label="使用说明" onClick={(e) => e.stopPropagation()}>
+        <h2>{configured === false ? '本地模式' : brand}</h2>
+        <p className="sd-sub">{configured === false ? '无需登录或联网即可导入图片、编辑图层和导出画布。' : '用模板起草需求，或添加最多两张参考图。只有主动发送后才会请求 AI。'}</p>
+        <div className="help-topic"><b>图片和项目存在哪里？</b><p>素材和对话保存在当前浏览器，不会同步到另一台设备。历史保留最近 12 个项目，每个项目最多 6 张压缩图。重要作品请及时下载。</p></div>
+        <div className="help-topic"><b>如何分享作品？</b><p>在完整画布点击「分享」，下载单页 PNG 或导出可编辑的画布文件。不要把本机网址当作分享链接。</p></div>
+        <div className="help-topic"><b>{configured ? 'AI 已配置' : '如何启用 AI？'}</b><p>{configured ? '生成与图片处理会将描述和相关图片发送至配置的模型服务，并可能产生费用。' : '请按随包说明在服务端 app/.env.local 填入自己的密钥，重启服务并刷新页面。不要把密钥粘贴到对话框。'}</p></div>
+        <div className="sd-actions"><button autoFocus className="btn-secondary" onClick={() => setGuide(false)}>知道了</button>
+          <Link className="pg-btn" href="/canvas/" onClick={() => setGuide(false)}>打开画布</Link></div>
+        <button className="modal-close" aria-label="关闭使用说明" onClick={() => setGuide(false)}><Icon name="close" size={16} /></button>
+      </div>
+    </div>}
+  </Service.Provider>;
+}
