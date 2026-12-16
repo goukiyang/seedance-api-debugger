@@ -2,7 +2,7 @@ import { CustomerApiError, type ApiTx } from '@/lib/customer-api/auth';
 import { prisma } from '@/lib/prisma';
 
 export const OFFICE_RUNNER_ID = 'office01';
-export const officeIntakeRecoveryBuild = false;
+export const officeIntakeRecoveryBuild = true;
 export const LEGACY_RUNNER_SEEN = 'model3d-runner-seen:v1';
 const OFFICE_RUNNER_READY = 'model3d-office-ready:v1';
 export const MODEL3D_INTAKE = 'model3d-intake:v1';
