@@ -1691,7 +1691,7 @@ async function collectMemberResults(p, ready, batch, download) {
       await saveResult({ id, group, name: row.name, partId: row.partId, source: '站内 3D', format: 'glb', src, stats });
     }
     if (canAssemble && !p.models.some(model => model.id === assemblyId)) {
-      const { memberAssemblyVersion } = await import('./member-3d.mjs?v=4');
+      const { memberAssemblyVersion } = await import('./member-3d.mjs?v=5');
       const partIds = ready.map(row => row.partId);
       if (await memberAssemblyVersion(p, group, partIds) !== assemblyVersion) {
         notice('已保留站内模型。原画或部件选区有改动，可从 3D 工作台重新选择部件组装。');
@@ -2601,7 +2601,7 @@ async function start() {
       }
       if (actionName === 'generate-model') return generateFromPreview();
       if (actionName === 'process-member-3d') {
-        const { openMember3D } = await import('./member-3d.mjs?v=4');
+        const { openMember3D } = await import('./member-3d.mjs?v=5');
         return openMember3D({ modal, notice, collectMemberResults, project: () => project });
       }
       if (actionName === 'process-assembly') return assembleFromPreview();

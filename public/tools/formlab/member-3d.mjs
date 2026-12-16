@@ -4,6 +4,7 @@ import { asBlob, raster } from './image-tools.mjs';
 import { esc } from './icons.mjs';
 import { options } from './panels.mjs';
 import { uploadImageAssets } from './sd2-bridge.mjs?v=3';
+import { downloadGlb } from './glb-download.mjs';
 
 const endpoint = '/api/tools/formlab/member-3d';
 const views = ['front', 'left', 'right', 'back'];
@@ -23,8 +24,9 @@ const activeBatches = new Set();
 const pending = new Set(['submitting', 'queued', 'running', 'generating']);
 const retryable = new Set(['ready', 'rejected', 'failed', 'canceled']);
 
-async function memberFetch(account, key, operation, input, original) {
+async function memberFetch(account, key, operation, input, { original, range }) {
   const headers = { 'Content-Type': 'application/json', 'x-app-session-user': account, Authorization: 'Bearer ' + key };
+  if (range) headers.Range = range;
   if (original) headers['Idempotency-Key'] = original;
   return fetch(endpoint, {
     method: 'POST', headers, cache: 'no-store',
@@ -34,8 +36,7 @@ async function memberFetch(account, key, operation, input, original) {
 }
 
 async function request(account, key, operation, input = {}, original) {
-  const response = await memberFetch(account, key, operation, input, original);
-  if (operation === 'download' && response.ok) return response.blob();
+  const response = await memberFetch(account, key, operation, input, { original });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || data.error && !Object.hasOwn(data, 'taskId')) {
     throw Object.assign(Error(data?.error?.message || data?.error || '站内 3D 请求暂未确认，请保留原号。'), { code: data?.error?.code });
@@ -177,7 +178,7 @@ function watchBatch(api, project, records, batchId, account, key) {
       const ready = updated.filter(row => row.status === 'succeeded');
       if (project !== api.project() || !currentAccount()) return;
       if (ready.length && !await api.collectMemberResults(project, ready, updated, row =>
-        request(account, key, 'download', { id: row.requestId }))) {
+        downloadGlb(range => memberFetch(account, key, 'download', { id: row.requestId }, { range })))) {
         await new Promise(resolve => setTimeout(resolve, 6000));
         continue;
       }

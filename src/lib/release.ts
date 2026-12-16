@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'Tripo 任务自动核对',
-  outline: ['确认未提交时自动退回预留积分', '连接中断后按原任务号继续查询，避免重复生成']
+  title: 'FormLab 大模型分段下载',
+  outline: ['下载中断时自动重试当前分段', '模型校验完整后再导入工作台']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.
