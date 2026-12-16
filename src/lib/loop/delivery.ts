@@ -7,6 +7,7 @@ import {prepareFeishuVideoMessage} from '@/lib/video/feishu-delivery';
 import {uploadImageFeishuOriginal} from '@/lib/video/feishu-transport';
 import {ACTION,CARD,VIDEO,key,loadRequest,owner,type LoopRequest,type Job} from './store';
 import {directory} from './media';
+import {cardText} from './heading';
 import {schedule} from './schedule';
 
 function card(req: LoopRequest, meta: Job, images: string[]) {
@@ -30,11 +31,12 @@ function card(req: LoopRequest, meta: Job, images: string[]) {
       ],
     });
   }
-  const title = (meta.purpose === 'remind' ? '提醒 · ' : '') + req.title;
+  const {title, body} = cardText(req);
+  const content = meta.purpose === 'remind' ? '这件事还没收到你的答复。\n请在卡片上回复。\n' + body : body;
   return JSON.stringify({
     header:{title:plain(title),template:req.kind === 'hands' ? 'orange' : 'blue'},
     elements:[
-      {tag:'div',text:plain(req.project + (req.body ? '\n' + req.body.slice(0,4000) : ''))},
+      {tag:'div',text:plain(content.slice(0,4000))},
       ...images.map((img_key,i) => ({tag:'img',img_key,preview:true,alt:plain(images.length === 1 ? '截图' : i ? '改后' : '改前'),mode:'fit_horizontal'})),
       ...actions,
     ],

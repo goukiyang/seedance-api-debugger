@@ -7,8 +7,10 @@ import {owner} from '@/lib/loop/store';
 export function POST(request: Request) {
   return respond(async () => {
     machine(request);
-    const project = field((await feedbackActionJson(request)).project,80,'project');
+    const input = await feedbackActionJson(request);
+    const project = field(input.project,80,'project');
+    const version = input.version == null ? undefined : field(input.version,40,'version');
     await owner(db);
-    return db.$transaction(tx => heartbeat(tx,project));
+    return db.$transaction(tx => heartbeat(tx,project,version));
   });
 }

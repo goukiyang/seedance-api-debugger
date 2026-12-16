@@ -4,6 +4,8 @@
 
 ## 发起请求
 
+循环消息的 title 使用「项目 · 任务 · 版本」，body 首句写现状，第二句说明是否需要本人操作。提醒保留原抬头，单项目日报不重复项目名。
+
 向 /api/loop/requests 发送 POST。无附件可用 application/json，有附件用 multipart/form-data 并带 Content-Length。重试同一次操作时带相同 Idempotency-Key，每张新单用独立键。成功返回 id，按此匹配答复。queued 表示已持久保存，飞书送达另看投递回执。已有同键请求返回原 id 和 duplicate。
 
 | 字段 | 含义 |
@@ -22,7 +24,7 @@ decision 和 hands 的视频在飞书单独发送。fyi 合并到每天 18 点�
 
 GET /api/loop/replies?since=0 返回 replies 数组和下一次查询可用的 since。since 支持毫秒时间戳或 ISO 8601，返回严格晚于该时间的答复。先处理完当前批再保存游标，按 id 去重。每项含 id、project、kind、option、text、circles 和 time。option 为选项 id 或 null，text 保留原话。答复仅在飞书卡片内完成，circles 为空数组。点击选项或在卡片输入框发送原话，首次有效答复生效。
 
-POST /api/loop/heartbeat 接受 JSON，例如 `{"project":"旷野"}`。首次报活后开始监测，超过 60 分钟没有新报活就排入一张停摆卡。按「好了」只记录答复。下一次报活才会发恢复通知，并重新开启监测。
+POST /api/loop/heartbeat 接受 JSON，例如 `{"project":"旷野","version":"v0.3.3"}`，version 可选，供停机和恢复卡片使用。首次报活后开始监测，超过 60 分钟没有新报活就排入一张停摆卡。按「好了」只记录答复。下一次报活才会发恢复通知，并重新开启监测。
 
 ## 保存和权限
 

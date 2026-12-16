@@ -1,22 +1,25 @@
+import {digestText} from './heading';
 import { feedbackPrisma as db } from '@/lib/feedback/notification';
 import { HEARTBEAT, REQUEST, done, enqueue, key, loadRequest, loopScope, saveRequest, uid, type LoopRequest, type Tx } from './store';
 
 const hour = 3600000;
 const day = 24 * hour;
 
-function notice(project: string, stopped: boolean): LoopRequest {
+function notice(project: string, stopped: boolean, version = '版本未记录'): LoopRequest {
   return {id: uid(), project, kind: stopped ? 'hands' : 'fyi',
-    title: stopped ? project + ' 的循环停了，请看一下 Mac' : project + ' 的循环恢复了',
-    body: '', images: [], options: stopped ? [done] : []};
+    title: [project, '运行状态', version].join(' · '),
+    body: stopped ? '一小时没收到推进程序的消息。\n请看一下 Mac 是否在线。' : '推进程序恢复了。\n无需你动手。',
+    images: [], options: stopped ? [done] : []};
 }
 
-export async function heartbeat(tx: Tx, project: string) {
+export async function heartbeat(tx: Tx, project: string, version?: string) {
   const id = key('heartbeat:' + project);
   const previous = await tx.notification.findFirst({where: {...loopScope(), type: HEARTBEAT, id}});
   const now = new Date();
+  const metadata_json = JSON.stringify({version});
   await tx.notification.upsert({where: {id}, create: {...loopScope(), type: HEARTBEAT, title: project, id,
-    status: 'running', updated_at: now}, update: {status: 'running', updated_at: now}});
-  if (previous?.status === 'stopped') await saveRequest(tx, notice(project, false), 'recovery');
+    status: 'running', updated_at: now, metadata_json}, update: {status: 'running', updated_at: now, metadata_json}});
+  if (previous?.status === 'stopped') await saveRequest(tx, notice(project, false, version), 'recovery');
   return {project, time: now.toISOString(), recovered: previous?.status === 'stopped'};
 }
 
@@ -26,7 +29,7 @@ export async function schedule(now = Date.now()) {
   const stopped = await db.notification.findMany({where: stale, take: 20});
   for (const row of stopped) await db.$transaction(async tx => {
     const claim = await tx.notification.updateMany({where: {...stale, id: row.id}, data: {status: 'stopped'}});
-    if (claim.count) await saveRequest(tx, notice(row.title, true));
+    if (claim.count) await saveRequest(tx, notice(row.title, true, JSON.parse(row.metadata_json || '{}').version));
   });
 
   const waiting = {...loopScope(), type: REQUEST, status: 'awaiting', read_at: null,
@@ -43,14 +46,11 @@ export async function schedule(now = Date.now()) {
   const due = {...loopScope(), type: REQUEST, status: 'digest', created_at: {lt: new Date(midnight + 18 * hour)}};
   const rows = await db.notification.findMany({where: due, orderBy: {created_at: 'asc'}});
   if (!rows.length) return;
-  const items = rows.map(row => {
-    const req: LoopRequest = JSON.parse(row.metadata_json!);
-    return {id: row.id, title: req.project + ' · ' + row.title + (req.body ? ' — ' + req.body.slice(0, 220) : '')};
-  });
+  const date = new Date(midnight + 8 * hour).toISOString().slice(0, 10);
+  const summary = digestText(rows.map(row => JSON.parse(row.metadata_json!)), date);
   await db.$transaction(async tx => {
     const changed = await tx.notification.updateMany({where: due, data: {status: 'stored'}});
-    if (changed.count !== items.length) throw new Error('digest_changed');
-    await saveRequest(tx, {id, project: '循环日报', kind: 'fyi', title: '循环日报 · ' + items.length + ' 条',
-      body: items.map(item => item.title).join('\n').slice(0, 4000), images: [], options: []}, 'digest');
+    if (changed.count !== rows.length) throw new Error('digest_changed');
+    await saveRequest(tx, {id, ...summary, kind: 'fyi', images: [], options: []}, 'digest');
   });
 }
