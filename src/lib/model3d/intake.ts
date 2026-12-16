@@ -2,7 +2,7 @@ import { CustomerApiError, type ApiTx } from '@/lib/customer-api/auth';
 import { prisma } from '@/lib/prisma';
 
 export const DEDICATED_RUNNER_ID = 'banzhuan-dedicated';
-export const dedicatedIntakeRecoveryBuild = false;
+export const dedicatedIntakeRecoveryBuild = true;
 export const LEGACY_RUNNER_SEEN = 'model3d-runner-seen:v1';
 const DEDICATED_RUNNER_READY = 'model3d-dedicated-ready:v1';
 export const MODEL3D_INTAKE = 'model3d-intake:v1';
