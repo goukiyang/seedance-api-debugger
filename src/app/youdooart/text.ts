@@ -15,15 +15,16 @@ import { messages, parseReply } from './prompts';
 // This is a per-request authorization ceiling. Only the matching supplier receipt sets the price.
 const limitMicros = 100000;
 const reserve = reserveRolePointCents(limitMicros) / 100;
-export async function textOffer() {
+export async function textOffer(refresh = false) {
   const settings = await getMuskApiSettings();
   if (!isMuskApiReady(settings) || new URL(settings.base_url).origin !== 'https://api.muskapis.com') return null;
-  const catalog = await fetchMuskUpstreamModels(settings);
+  const catalog = await fetchMuskUpstreamModels(settings, { force: refresh });
   if (!catalog) return null;
   const access = await readModelAccessSettings();
   const models = (await resolveMuskChatModels(settings, catalog)).filter(model => supplementaryModelEnabled(access, 'text', model));
   if (!models.length) return null;
-  return { model: models.includes(settings.default_model) ? settings.default_model : models[0], models, reserve };
+  const activeDefault = models.includes(settings.default_model);
+  return { model: activeDefault ? settings.default_model : models[0], models, reserve, activeDefault };
 }
 
 type Receipt = {
@@ -120,10 +121,10 @@ export async function requestText(user: SessionUser, id: string, action: string,
   await prisma.platformSetting.update({ where: { key }, data: { value_json: JSON.stringify(receipt) } });
   const cost = await reconcileText(user.id, id);
   if (receipt.rejected) throw new StudioError('文字服务拒绝请求，已释放预留', 502);
-  if (!result || cost === null) throw new StudioError('文字结果或账单待核对，请勿重复提交。原编号 ' + id, 409);
+  if (!result) throw new StudioError('文字结果或账单待核对，请勿重复提交。原编号 ' + id, 409);
   try {
     return { ...parseReply(action, result.content), model, cost };
   } catch {
-    throw new StudioError('文字回复格式异常，已按原账单结算 ' + cost + ' 积分。原编号 ' + id, 502);
+    throw new StudioError('文字回复格式异常，' + (cost === null ? '账单待核对' : '已结算 ' + cost + ' 积分') + '。原编号 ' + id, 502);
   }
 }

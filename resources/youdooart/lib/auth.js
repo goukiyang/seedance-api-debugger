@@ -67,16 +67,35 @@ export async function requestAI(path, options) {
   } else {
     const { offer } = await (await fetch(withBase('/api/text-offer'), { cache: 'no-store' })).json();
     if (!offer) return Response.json({ error: '暂无可用的文字模型' }, { status: 503 });
-    if (!window.confirm(offer.model + ' · 本次文字调用预留 ' + offer.reserve + ' SD2 积分，按实际账单扣分，多余预留自动释放。确认发送？')) {
+    const requested = input.textModel;
+    const model = offer.models.includes(requested) ? requested : offer.model;
+    const note = requested && requested !== model ? requested + ' 已不可用，改用 '
+      : !requested && !offer.activeDefault ? '默认型号已不可用，改用 ' : '';
+    if (!window.confirm(note + model + ' · 本次文字调用预留 ' + offer.reserve + ' SD2 积分，按实际账单扣分，多余预留自动释放。确认发送？')) {
       return Response.json({ error: '已取消文字调用' }, { status: 400 });
     }
-    input.textModel = offer.model;
+    input.textModel = model;
     input.reserve = offer.reserve;
     const pendingKey = storageKey('text_pending_' + id);
     localStorage.setItem(pendingKey, id);
     const result = await send(JSON.stringify(input));
-    if (result.ok || result.status === 400 || result.status === 402) localStorage.removeItem(pendingKey);
-    return result;
+    if (!result.ok) {
+      if ([400, 402, 403].includes(result.status)) localStorage.removeItem(pendingKey);
+      return result;
+    }
+    const data = await result.json();
+    if (data.cost === null) {
+      for (const delay of [1500, 4000, 8000]) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        const bill = await fetch(withBase('/api/text-result?id=' + id), { headers: { 'x-owner': owner }, cache: 'no-store' });
+        if (!bill.ok) break;
+        Object.assign(data, await bill.json());
+        if (data.cost !== null) break;
+      }
+    }
+    if (data.cost !== null) localStorage.removeItem(pendingKey);
+    else window.alert('文字账单待核对，保留预留积分。原编号 ' + id + '，请勿重复发送。');
+    return Response.json(data);
   }
   const response = await send(JSON.stringify(input));
   if (response.status === 401) clearAuth();

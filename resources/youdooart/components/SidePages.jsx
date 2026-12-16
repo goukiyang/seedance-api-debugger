@@ -197,6 +197,19 @@ export function SchedulesView() {
 }
 
 export function ArtiView() {
+  const [offer, setOffer] = useState(null);
+  const [textModel, setTextModel] = useState('');
+  const [catalogError, setCatalogError] = useState('');
+  const refresh = async () => {
+    try {
+      const response = await fetch('/youdooart/api/text-offer', { cache: 'no-store' });
+      const data = await response.json();
+      if (!data.offer) throw new Error('暂无可用文字模型');
+      setOffer(data.offer);
+      setCatalogError('');
+    } catch (error) { setCatalogError('暂时无法更新文字模型，请稍后重试'); }
+  };
+  useEffect(() => { refresh(); }, []);
   const [messages, setMessages] = useState([
     { id: 'm0', role: 'bot', text: '你好，我是 Arti。说一句你想做的设计，我来帮你拆解思路、整理素材。' },
   ]);
@@ -222,12 +235,16 @@ export function ArtiView() {
       const response = await requestAI('/api/arti', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ uid: auth.id, prompt: text, context }),
+        body: JSON.stringify({ uid: auth.id, prompt: text, context, textModel }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.reply) throw new Error(data.error || 'Arti 暂时无法回复，请稍后重试。');
       saveAuth({ ...auth, credits: data.credits, spentCredits: data.spentCredits, spentTokens: data.spentTokens });
-      setMessages((ms) => [...ms, { id: id + 'b', role: 'bot', text: data.reply }]);
+      if (data.model !== textModel && textModel) {
+        setTextModel(data.model);
+        refresh();
+      }
+      setMessages((ms) => [...ms, { id: id + 'b', role: 'bot', text: data.reply, model: data.model, cost: data.cost }]);
     } catch (error) {
       setMessages((ms) => [...ms, { id: id + 'e', role: 'bot', error: true, text: error.message }]);
     } finally {
@@ -241,10 +258,21 @@ export function ArtiView() {
           {messages.map((m) => (
             <div key={m.id} className={`arti-msg ${m.role}`}>
               {m.role === 'bot' && <span className="arti-avatar" aria-hidden="true">A</span>}
-              <div className="arti-bubble">{m.text}</div>
+              <div className="arti-bubble">{m.text}
+                {m.model && <div><small>{m.model} · {m.cost === null ? '账单待核对' : m.cost + ' 积分'}</small></div>}
+              </div>
             </div>
           ))}
           {busy && <div className="arti-msg bot"><span className="arti-avatar">A</span><div className="arti-bubble">正在思考…</div></div>}
+        </div>
+        <div>
+          <select aria-label="对话模型" disabled={busy} value={textModel} onChange={e => setTextModel(e.target.value)}>
+            <option value="">自动选择{offer ? ' · ' + offer.model : ''}</option>
+            {textModel && !offer?.models.includes(textModel) && <option disabled value={textModel}>{textModel} · 已不可用</option>}
+            {offer?.models.map(model => <option key={model} value={model}>{model}</option>)}
+          </select>
+          <button type="button" className="pg-btn" disabled={busy} onClick={refresh}>更新</button>
+          {catalogError && <span role="alert">{catalogError}</span>}
         </div>
         <div className="arti-compose">
           <input

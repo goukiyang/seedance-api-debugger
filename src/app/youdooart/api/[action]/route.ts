@@ -22,7 +22,7 @@ async function handle(request: NextRequest, { params: { action } }: { params: { 
       if (action === 'session') return json({ id: user.id, name: user.name || user.username, credits: await credits(),
         models: await imageModels(user), works: await listWorks(user.id) });
       if (action === 'status') return json({ aiConfigured: true });
-      if (action === 'text-offer') return json({ offer: await textOffer() });
+      if (action === 'text-offer') return json({ offer: await textOffer(true) });
       if (request.headers.get('x-owner') !== user.id) return json({ error: '账号已切换，请刷新' }, 403);
       if (action === 'assets') {
         const assets = await ownedImages(user, request.nextUrl.searchParams.getAll('id'));
