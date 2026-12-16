@@ -21,24 +21,29 @@ export async function submitImage(owner: string, requestId: string, edit: boolea
   const selected = await imageChannelFor(model, quality, aspectRatio, edit);
   if (!selected) throw new StudioError('SD2 暂未开放该规格的 Musk 图片通道，未提交或扣分。', 409);
   const channelId = selected.channelId;
-  const imageChannel = await captureImageGenerationRequestChannel(model, quality, channelId);
+  const { revision } = await getImageStudioSettings();
+  const confirmed = body.confirm as Record<string, unknown> | undefined;
+  if (confirmed && (confirmed.channelId !== channelId || confirmed.revision !== revision
+      || typeof confirmed.amount !== 'number' || confirmed.amount < 0)) {
+    throw new StudioError('报价已变化，请重新确认', 409);
+  }
+  // 共享通道每次捕获都会生成新编号。确认时校验报价原快照，不能再捕获一次。
+  const imageChannel = confirmed
+    ? { channelId, configRevision: String(confirmed.config ?? '') }
+    : await captureImageGenerationRequestChannel(model, quality, channelId);
   if (!imageChannel || !isMuskImageGenerationChannel(await resolveImageGenerationChannelSnapshot(imageChannel, prisma, true, model))) {
     throw new StudioError('图片通道已变化，请重新获取报价', 409);
   }
-  const { revision } = await getImageStudioSettings();
   const referenceIds = edit ? [await saveReference(body.image, owner, requestId)] : [];
   const input = { requestId, prompt, count: 1, model, quality, resolution: '1K', aspectRatio, revision,
     channelId, imageChannel, referenceIds, draft: { styleGroupIds: [], skillIds: [],
       referencePolicy: { ...defaultStudioReferencePolicy(referenceIds), primaryIds: referenceIds, useFixedReferences: false } } };
   const source = { kind: 'youdooart' as const, requestId };
-  if (!body.confirm) {
+  if (!confirmed) {
     const quote = await prepareImageBillingQuote(owner, input, undefined, undefined, undefined, 0, undefined, source);
     return { model, confirm: { id: quote.billingQuoteId, revision, pricingRevision: quote.pricingRevision,
       amount: quote.estimatedCredits, config: imageChannel.configRevision, channelId } };
   }
-  const confirmed = body.confirm as Record<string, unknown>;
-  if (confirmed.revision !== revision || confirmed.config !== imageChannel.configRevision || confirmed.channelId !== channelId
-      || typeof confirmed.amount !== 'number' || confirmed.amount < 0) throw new StudioError('报价已变化，请重新确认', 409);
   await submitStudioBatch(owner, { ...input, billingQuoteId: confirmed.id ?? undefined, pricingRevision: confirmed.pricingRevision,
     maxEstimatedCost: confirmed.amount }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source);
   return { requestId };
