@@ -113,6 +113,7 @@ async function runDirectBackfill() {
         select: {
           id: true,
           provider: true,
+          model: true,
           local_status: true,
           provider_task_id: true,
           result_video_url: true,
