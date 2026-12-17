@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '普通视频支持两条 Seedance 2.0 线路',
-  outline: ['已配置的方舟线路可在普通视频页选择', '原有线路显示为 Seedance 2.0（海外）']
+  title: '普通视频补齐 Seedance 2.5 双线路',
+  outline: ['普通视频可按配置选择方舟 2.0 和 2.5', '原 2.5 线路显示为 Seedance 2.5（海外）']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

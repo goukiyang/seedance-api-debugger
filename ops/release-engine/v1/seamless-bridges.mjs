@@ -353,7 +353,7 @@ export default {
     "previous": "e5a50db569c503a834bdea0bd96baa49ef4d5dfdac0a9c921fc68f2785f11d36",
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
-  "src/app/api/tasks/create/route.ts": {"previous": "85847814e7c324aad4c7b7944acbbbda8e748c310d2cfe98b20723fe20ba4a94", "current": "a9e33b8e965ed869ac2816d9a588cc20c625d9983300527214408f861c006701"},
+  "src/app/api/tasks/create/route.ts": {"previous": "a9e33b8e965ed869ac2816d9a588cc20c625d9983300527214408f861c006701", "current": "5f594bef471c4945023d5929618d807006c303b6ead198e8f5c339afea1e9af8"},
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
     "current": "c0bcfa231176dce4206c998ec7956a04bfb46b3e295631fdc428320b8c19ea3d"
@@ -366,7 +366,7 @@ export default {
     "previous": "2141b2b4521cc77fdee2da74721dc53659a9f22779e03f496f8e19cc71ed16de",
     "current": "207b31d3644745b6fe3061d4fe8d4bc2ae3dc71e8495269db441343236af1969"
   },
-  "src/lib/generation-retry/video.ts": {"previous": "e2cc19ff04a4c0c8229defcf2d3c59782f80c8684a2490fe1ee0c9293dab71ab", "current": "7e2f5fbef5ce2a5a1c2d82586cef0c3aaff8cf9407bf54d45cced392393b31f6"},
+  "src/lib/generation-retry/video.ts": {"previous": "7e2f5fbef5ce2a5a1c2d82586cef0c3aaff8cf9407bf54d45cced392393b31f6", "current": "37a4825648972669edf173abe4515e92b9d72d6387bd9365e29620810e5ee9db"},
   "src/lib/hooks/useWorkspace.ts": {
     "previous": "ac13b950e540950d573833e38ea6692db1299805e126102c718b0cf8782fd93c",
     "current": "7e2d8a0446c40672034ecfb13cc0f6a1cb4340e472e74b90544fc7c3d6d09153"
@@ -411,7 +411,7 @@ export default {
     "previous": "b273f8a9b682f3c8bf10cc26486ec415cc021bf86660e9956c9aed51031c8196",
     "current": "e7d875afed4d249674ccaa38cd3d49b30258dadfb4557b21f35f578ce328f359"
   },
-  "src/lib/provider/volcengine-ip.ts": {"previous": "dc3b43e44ec5ec6b5971091818df6a22e8a3d6ff4a9fcaea21649ad197b48178", "current": "d2c624f774e05d2fa31955e4609acf280cd7925ba6c24e3b69b00ed5dcfe9122"},
+  "src/lib/provider/volcengine-ip.ts": {"previous": "d2c624f774e05d2fa31955e4609acf280cd7925ba6c24e3b69b00ed5dcfe9122", "current": "3226291af99bd11666c9bea44fd6d90bff1b7a0a34e41377c2c6731f25ebfc86"},
   "src/app/api/assets/picker/route.ts": {
     "previous": "cb3e3e7f143f2bf575d8ee6413ccb4cd558457ee207d8994e05d40d9b886fd6d",
     "current": "bf0fa76dd1c563c2260d57b765dace41db730b5383af5df04d2db616f792ba90"
@@ -615,7 +615,7 @@ export default {
     "current": "cf88e28eb1e2c019e25144a531d23df1b1533b96ff5c936d292e9f5d233eab30"
   },
   // Existing quote scopes retain their fingerprints when continuation is absent.
-  "src/app/api/tasks/estimate/route.ts": {"previous": "4902b41c1d5d6ec8c96d5de9ba16690c11deb629721eb2c11aa317440293e39f", "current": "ac0110654d790c6e66cd73e2b30c9c280d3df6805c35dba12abfa9efc25e35f5"},
+  "src/app/api/tasks/estimate/route.ts": {"previous": "ac0110654d790c6e66cd73e2b30c9c280d3df6805c35dba12abfa9efc25e35f5", "current": "a2ff865de10c7bac3af93e3620a9e35337694de2c4418f18bf534bb5c8d6f1b5"},
   "src/app/api/tools/ultimate-canvas/upload/route.ts": {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
@@ -1309,11 +1309,11 @@ export default {
     "previous": null,
     "current": "b0f8939a96da7bdea107bebd59fb42f58bc9b2048556ab741cbd00c9ce5812c5"
   },
-  "src/app/api/admin/integrations/seedance-ark/route.ts": {"previous": null, "current": "ac2b87a1edac202d77dd46f78a29bee8d37ad3d9e8c12dcbc81cc173fcdbde9b"},
-  "src/lib/integrations/seedance-ark.ts": {"previous": null, "current": "442e1dea9d5010d2820f2ea69deacb19b0283e35dc31a2f76b7bd70eb3e3cc34"},
-  "src/lib/pricing/catalog.ts": {"previous": "5844d3212792da3e6ef8330ed8a39c62bdd447adad99d2df0ee331ed82f94af6", "current": "96f21c4130b7a1f6a603baa3179242bdf42927c1e0959859b4136a7078952df2"},
+  "src/app/api/admin/integrations/seedance-ark/route.ts": {"previous": "ac2b87a1edac202d77dd46f78a29bee8d37ad3d9e8c12dcbc81cc173fcdbde9b", "current": "7954d9ee70b82aeae3be33ab5f39937249c69eedf0dfcaf3195a6aa8fe7ebc2a"},
+  "src/lib/integrations/seedance-ark.ts": {"previous": "442e1dea9d5010d2820f2ea69deacb19b0283e35dc31a2f76b7bd70eb3e3cc34", "current": "7870d8ee342aaa1dfd28115c2a2e62fe22dc6eadac4177f39ffdc20d525fa755"},
+  "src/lib/pricing/catalog.ts": {"previous": "96f21c4130b7a1f6a603baa3179242bdf42927c1e0959859b4136a7078952df2", "current": "669aaf73eaaf6676db3538943028572b33920f3a8f35dd8a00f4158312ed1b1d"},
   "src/lib/pricing/image-menu-inputs.ts": {"previous": "ef048bc73a56bf7a109673df46e0417c30f9f488c2a4fd279c071397fc64c91d", "current": "9fcc8df17acc3ccce0fa86227538a3238039f962d777ca59761177fc1ce614da"},
   "src/lib/pricing/pricing-authoring.ts": {"previous": "ebbd9ff2cc3255f6766421857613a07be7d1b56e89fab7d91ae39208663620b1", "current": "5cfc10d946023abf0530cac7b193aad4e8911ea616cb23d83ad7708cb0a8fefa"},
-  "src/lib/provider/seedance-ark.ts": {"previous": null, "current": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde"},
-  "src/lib/provider/seedance-models.ts": {"previous": "4790cead624c4f3d982e98c5e8f751326901df4ee8606739b6790ad912c7b78b", "current": "1803547fb7646ae5973bee39bd94c5a28d13e9f63b9b8e2a0bd64b8639af3fb0"}
+  "src/lib/provider/seedance-ark.ts": {"previous": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde", "current": "5613de3e2629a82ef37ec312c8ec133798d5a372124875e59f14c503a31c01e8"},
+  "src/lib/provider/seedance-models.ts": {"previous": "1803547fb7646ae5973bee39bd94c5a28d13e9f63b9b8e2a0bd64b8639af3fb0", "current": "7379ad52698155f0436d06752d1f1187f4b9c0b415a294503cf9a69e372b0236"}
 };
