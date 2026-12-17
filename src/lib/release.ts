@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '普通视频优先选择方舟线路',
-  outline: ['新建普通视频优先选择可用的方舟 2.0 或 2.5', '海外线路保留在型号菜单中供手动选择']
+  title: '3D 接单状态更新',
+  outline: ['指定电脑领取 3D 任务', '在线状态显示执行器版本，持续离线时通知管理员']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

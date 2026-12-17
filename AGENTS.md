@@ -253,6 +253,10 @@ VID-DL03：暂停下载timer只阻止下一轮启动，不停止正在执行的�
 7. 统一 diff：
    - 提供本轮允许范围内文件的 `git diff`。
 
+## 项目关系与复用入口
+
+- 3D 接单程序 tripo-runner 只在「搬砖」Windows 电脑运行（runnerId=banzhuan）。Mac 上只改 /Volumes/Data/Projects/tripo-runner 的代码，不运行 daemon、Chrome 或 MCP。上线步骤见该目录的 AGENTS.md。
+
 ## 发版更新提示（2026-10-25 用户规则）
 
 - 网站上的新版本更新提示只写一个更新标题和 2–4 条用户语言的大纲，不写详细更新内容；文案在 `src/lib/release.ts` 的 `title` / `outline`。

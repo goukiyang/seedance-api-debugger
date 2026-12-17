@@ -1,5 +1,9 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/lib/model3d/runner-offline-notice.ts": {
+    "previous": null,
+    "current": "1a5a97e47956c4f42d1a830000dea9d1ed86167560d8f899d430361ef2a14d20"
+  },
   "src/app/api/admin/model3d/access/route.ts": {
     "previous": null,
     "current": "07ba74e015d15f4ae59fc038e076fdd7d9b515cd683cc4a1ed41fbd2cab1a29e"
@@ -590,8 +594,8 @@ export default {
   },
   // Member API approval and feedback transport share the existing persisted schema.
   "scripts/process-feedback-deliveries.ts": {
-    "previous": "9130e35ea4ebc99df3b0d3509a5ee9a850b173240dd55ec38489a6d848f58642",
-    "current": "62c6139b8aec37456bd0a5f18bc1fcbdc406fe08cd36c9a80580442145222e27"
+    "previous": "62c6139b8aec37456bd0a5f18bc1fcbdc406fe08cd36c9a80580442145222e27",
+    "current": "be6a7519f8a0daa835de8f822b2643977f2a9b67ada681155789e55de75140f2"
   },
   "src/app/api/feishu/feedback-actions/route.ts": {
     "previous": "4f86f4717bf945b70c394969276bcf10157d1f682cd3b0af23c0e723a11b5a58",
@@ -971,8 +975,8 @@ export default {
     "current": "17228b2c8519333fce6cab0754e708b5cf877124323bb9a3c592df321d51501d"
   },
   "src/lib/model3d/settings.ts": {
-    "previous": "1c293ff210f3c143042e6fa81ee511fb8cbcc84e32e54e245a6a9f3efa76de58",
-    "current": "25261c5e1bae678a72f8bc6536f04929eb9aaaccfb85e15ae525adbc200e9c48"
+    "previous": "25261c5e1bae678a72f8bc6536f04929eb9aaaccfb85e15ae525adbc200e9c48",
+    "current": "96c290750b57df56bfcf27875422edf809676ef6c760fb12ec5c2e2410d3211b"
   },
   "src/lib/model3d/storage.ts": {
     "previous": null,
@@ -983,8 +987,8 @@ export default {
     "current": "d0525e74a864792ddaa904f2af122a9f222788f65234f903f0cdcc8ffcaf9e45"
   },
   "src/lib/model3d/runner.ts": {
-    "previous": "90a2dcc4a79b76cee0927ff93baff4fbbae5c573ab0dfce9548236397d9d2e95",
-    "current": "95abaf1dca10a862e24dea616409cc0445cb1b8bb67356fb68c67214005e8666"
+    "previous": "95abaf1dca10a862e24dea616409cc0445cb1b8bb67356fb68c67214005e8666",
+    "current": "c8c51a28718a7d3fac06d342292d38799be56ed92b78760ed82f1fcede16304e"
   },
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,
@@ -1027,8 +1031,8 @@ export default {
     "current": "546e7c1367f50ae4597155adfe2f53c974c4782184a82d1f99a858ac5354b767"
   },
   "src/app/api/internal/model3d-runner/claim/route.ts": {
-    "previous": "07cc6f1ce16e27bd87874e44de6390d629ac3e153dace916d0f1c754a9a35292",
-    "current": "0cc88ed3688f1682f8800b0498acba238d9f0e69bfc3f7d6bf6c1434f2936600"
+    "previous": "0cc88ed3688f1682f8800b0498acba238d9f0e69bfc3f7d6bf6c1434f2936600",
+    "current": "83699401dac08704836486e749a91c1f1d70c9a34cb671df2a77b7680edd21ce"
   },
   "src/app/api/internal/model3d-runner/inputs/[taskId]/[assetId]/route.ts": {
     "previous": null,
