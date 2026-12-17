@@ -707,7 +707,7 @@ export function GenerationComposer({
   const [generateAudio, setGenerateAudio] = useState(true);
   const [returnLastFrame, setReturnLastFrame] = useState(false);
   const [watermark, setWatermark] = useState(false);
-  const [selectedModel, setSelectedModel] = useState(modelOptions[0]?.id || '');
+  const [selectedModel, setSelectedModel] = useState(videoSurface === 'normal' ? '' : modelOptions[0]?.id || '');
   const [draftMode, setDraftMode] = useState(false);
   const [extensionSource, setExtensionSource] = useState<string | null>(null);
   const [referenceImageInputs, setReferenceImageInputs] = useState<ReferenceImageInput[] | undefined>();
@@ -1749,6 +1749,18 @@ export function GenerationComposer({
       setResolutionApprovalConfirmed(false);
     }
   }, [need1080pApproval]);
+
+  useEffect(() => {
+    if (videoSurface !== 'normal' || selectedModel || !modeSwitchReady || !preferencesReady
+      || ordinaryDraftLoaded !== ordinaryDraftKey || studioHandoff || imageResultHandoff || reuseDraft || interactionLocked) return;
+    // Fill only a new form after recovery. Overseas routes remain explicit choices.
+    const model = initialSettings?.model || modelOptions.find(option => isSeedanceArkModel(option.id))?.id;
+    if (model) {
+      setSelectedModel(model);
+      onModelChange?.(model);
+    }
+  }, [videoSurface, selectedModel, modeSwitchReady, preferencesReady, ordinaryDraftLoaded, ordinaryDraftKey,
+    studioHandoff, imageResultHandoff, reuseDraft, interactionLocked, initialSettings?.model, modelOptions, onModelChange]);
 
   useEffect(() => {
     if (videoSurface || !modeSwitchReady) return;
