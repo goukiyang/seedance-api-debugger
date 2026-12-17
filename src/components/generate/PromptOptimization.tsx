@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Sparkles, X } from 'lucide-react';
 import { useDialogDismiss } from '@/components/useDialogDismiss';
 import { skillError, skillRequest } from '@/app/tools/ai-skills/client';
+import { SkillImport } from '@/app/tools/ai-skills/import-skill';
 import { optimizationStrengths, sameVideoPromptContext, type OptimizationStrength, type PromptOptimizationHistoryItem, type PromptOptimizationRun,
   type PromptOptimizationApplication, type VideoPromptContext, type VideoSkillChoice } from '@/lib/ai-skills/prompt-optimization-contract';
 import { MAX_GENERATION_PROMPT_CHARS } from '@/lib/prompt/limits';
@@ -223,7 +225,7 @@ export function PromptOptimization({ ownerId, currentApplicationId, context, dis
         aria-haspopup="dialog" disabled={disabled || applying}
         onClick={() => groupActions ? groupActions.choose(showChoices) : showChoices()}><ChevronDown size={13} /></button>
     </span>
-    {open && <div ref={backdropRef} className="composer-prompt-expanded-overlay" role="presentation"
+    {open && createPortal(<div ref={backdropRef} className="composer-prompt-expanded-overlay" role="presentation"
       onClick={event => event.stopPropagation()}>
       <section ref={dialogRef} className="composer-prompt-expanded-panel" role="dialog" aria-modal="true" aria-label="一键优化">
         <div className="composer-prompt-expanded-head">
@@ -243,6 +245,7 @@ export function PromptOptimization({ ownerId, currentApplicationId, context, dis
             <button type="button" className="composer-prompt-tool-button" disabled={!context.projectId || readingHistory || busy || applying}
               onClick={() => history ? setHistory(null) : void readHistory()}>{history ? '关闭历史' : '项目优化历史'}</button>
           </div>
+          <SkillImport />
           {history && <div aria-label="项目优化历史">
             {history.length ? history.map(item => <button type="button" key={item.id} className="composer-prompt-tool-button"
               disabled={busy || applying} onClick={() => void openRun(`${endpoint}/${item.id}`)}>
@@ -291,6 +294,6 @@ export function PromptOptimization({ ownerId, currentApplicationId, context, dis
               onClick={() => void apply('apply')}>应用</button>}
         </div>
       </section>
-    </div>}
+    </div>, document.body)}
   </>;
 }

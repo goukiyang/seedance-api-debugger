@@ -6,6 +6,7 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { resultLabels, skillError, skillModelLabel, skillRequest, skillStateLabels, type ManagedCard,
   type NavigateSkill, type SkillCard, type SkillPage, type SkillResult } from './client';
 import style from './skills.module.css';
+import { SkillImport } from './import-skill';
 
 function useCursorList<T>(url: string) {
   const [page, setPage] = useState<SkillPage<T>>({ items: [], nextCursor: null });
@@ -61,9 +62,6 @@ export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; a
   const [ready, setReady] = useState(false);
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
-  const [importing, setImporting] = useState(false);
-  const [fileText, setFileText] = useState('');
-  const [preview, setPreview] = useState<{ name: string; description: string } | null>(null);
   const [notice, setNotice] = useState('');
   const filters = owned ? manageFilters : libraryFilters;
   const storageKey = `ai-skill-filter:${accountId}:${owned ? 'mine' : 'library'}`;
@@ -82,14 +80,6 @@ export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; a
   if (filter) params.set(owned ? 'status' : 'source', filter);
   if (search) params.set('q', search);
   const entries = useCursorList<SkillCard | ManagedCard>(ready ? `/api/skills?${params}` : '');
-  async function importFile() {
-    setImporting(true); setNotice('');
-    try {
-      const created = await skillRequest<ManagedCard>('/api/skills', { method: 'POST', body: { action: 'import', file: fileText } });
-      await navigate('edit', created.id);
-    } catch (error) { setNotice(skillError(error)); }
-    finally { setImporting(false); }
-  }
   return <section>
     <div className={style.contentHead}>
       <div>
@@ -98,26 +88,7 @@ export function SkillCatalog({ owned, accountId, navigate }: { owned: boolean; a
       </div>
       <button type="button" className={style.primary} onClick={() => void navigate('edit')}><Plus size={17} />新建技能</button>
     </div>
-    {owned && <details className={style.panel}>
-      <summary>导入 SKILL.md 或平台 JSON</summary>
-      <input aria-label="选择 Skill 配置" type="file" accept=".md,.json" disabled={importing} onChange={async event => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-        setPreview(null); setFileText(''); setNotice('');
-        if (file.size > 80_000) { setNotice('配置文件不能超过 80 KB'); return; }
-        setImporting(true);
-        try {
-          const fileContents = await file.text();
-          setPreview(await skillRequest('/api/skills', { method: 'POST', body: { action: 'preview-import', file: fileContents } }));
-          setFileText(fileContents);
-        } catch (error) { setNotice(skillError(error)); }
-        finally { setImporting(false); }
-      }} />
-      {preview && <div className={style.actions}>
-        <div><strong>{preview.name}</strong><p>{preview.description}</p></div>
-        <button type="button" className={style.btn} disabled={importing} onClick={() => void importFile()}>确认导入为草稿</button>
-      </div>}
-    </details>}
+    <SkillImport onImported={id => void navigate('edit', id)} />
     {notice && <p className={style.warning} role="status">{notice}</p>}
     <div className={style.catalog}>
       <aside className={style.filters} aria-label="技能筛选">
