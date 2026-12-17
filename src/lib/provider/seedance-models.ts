@@ -12,13 +12,14 @@ export const SEEDANCE_2_0_MODEL_ID = 'dreamina-seedance-2-0-260128';
 export const SEEDANCE_2_5_MODEL_ID = 'dreamina-seedance-2-5-260628';
 export const SEEDANCE_2_5_IP_MODEL_ID = 'doubao-seedance-2-5-260628';
 export const SEEDANCE_ARK_2_0_MODEL_ID = 'sd2-ark-seedance-2-0';
+export const SEEDANCE_ARK_2_5_MODEL_ID = 'sd2-ark-seedance-2-5';
 export function isSeedanceArkModel(value: unknown): boolean {
-  return value === SEEDANCE_ARK_2_0_MODEL_ID;
+  return value === SEEDANCE_ARK_2_0_MODEL_ID || value === SEEDANCE_ARK_2_5_MODEL_ID;
 }
 export const DEFAULT_SEEDANCE_VIDEO_MODEL_ID = SEEDANCE_2_0_MODEL_ID;
 
 export function isSeedance25Model(model?: string | null): boolean {
-  return model === SEEDANCE_2_5_MODEL_ID || model === SEEDANCE_2_5_IP_MODEL_ID;
+  return model === SEEDANCE_2_5_MODEL_ID || model === SEEDANCE_2_5_IP_MODEL_ID || model === SEEDANCE_ARK_2_5_MODEL_ID;
 }
 
 // Official model capability, not a reference-media or edit-pilot duration limit.
@@ -56,7 +57,7 @@ export const SEEDANCE_VIDEO_MODEL_OPTIONS: SeedanceVideoModelOption[] = [
   },
   {
     id: SEEDANCE_2_5_MODEL_ID,
-    label: 'Seedance 2.5',
+    label: 'Seedance 2.5（海外）',
     detail: '新一代视频模型',
     internal_credit_multiplier: 1.5,
   },
@@ -65,6 +66,7 @@ export const SEEDANCE_VIDEO_MODEL_OPTIONS: SeedanceVideoModelOption[] = [
 export const ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS: SeedanceVideoModelOption[] = [
   ...SEEDANCE_VIDEO_MODEL_OPTIONS,
   { id: SEEDANCE_ARK_2_0_MODEL_ID, label: 'Seedance 2.0', detail: '火山方舟标准版', internal_credit_multiplier: 1.0 },
+  { id: SEEDANCE_ARK_2_5_MODEL_ID, label: 'Seedance 2.5', detail: '火山方舟标准版', internal_credit_multiplier: 1.5 },
 ];
 
 const MODEL_IDS = new Set(SEEDANCE_VIDEO_MODEL_OPTIONS.map((option) => option.id));
@@ -77,7 +79,9 @@ function findSeedanceVideoModelOption(value: string | null | undefined): Seedanc
   if (!requested) {
     return SEEDANCE_VIDEO_MODEL_OPTIONS.find((option) => option.id === DEFAULT_SEEDANCE_VIDEO_MODEL_ID) || null;
   }
+  if (isSeedanceArkModel(requested)) return ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS.find(option => option.id === requested) || null;
   const normalized = requested.toLowerCase();
+  if (normalized === 'seedance 2.5') return SEEDANCE_VIDEO_MODEL_OPTIONS.find(option => option.id === SEEDANCE_2_5_MODEL_ID) || null;
   if (normalized === 'seedance 2.0') return SEEDANCE_VIDEO_MODEL_OPTIONS.find(option => option.id === SEEDANCE_2_0_MODEL_ID) || null;
   return SEEDANCE_VIDEO_MODEL_OPTIONS.find((option) => (
     option.id === requested
@@ -97,6 +101,7 @@ export function seedanceVideoModelLabel(modelId: string): string {
 export function seedanceVideoModelPricingLabel(value: string | null | undefined): string {
   const option = findSeedanceVideoModelOption(value);
   if (option?.id === SEEDANCE_2_0_MODEL_ID) return 'Seedance 2.0';
+  if (option?.id === SEEDANCE_2_5_MODEL_ID) return 'Seedance 2.5';
   if (option) return option.label;
   return typeof value === 'string' && value.trim() ? value.trim() : seedanceVideoModelLabel(DEFAULT_SEEDANCE_VIDEO_MODEL_ID);
 }

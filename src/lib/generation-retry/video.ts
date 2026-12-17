@@ -37,7 +37,7 @@ const binding = (id: string, origins: PrivateOrigin[], part: number) => origins.
 
 export async function freezeVideoRetry(task: VideoTask, input: Omit<FrozenVideoRetryInput, 'credentialHash' | 'baseUrl'>) {
   const h3 = input.provider === 'h3' ? await getH3ApiSettings() : null;
-  const ark = input.provider === 'seedance' && isSeedanceArkModel(task.model) ? await requireSeedanceArkConfig() : null;
+  const ark = input.provider === 'seedance' && isSeedanceArkModel(task.model) ? await requireSeedanceArkConfig(task.model) : null;
   const baseUrl = ark?.baseUrl || h3?.base_url || getProviderConfig().baseUrl;
   const credentialHash = retryHash(ark ? `${baseUrl}\n${ark.apiKey}\n${ark.model}` : `${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`);
   const arkConfiguration = ark ? sealPrivatePrompt(JSON.stringify(ark), arkBinding(task.id)) : undefined;
@@ -137,7 +137,7 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
   if (!record) throw new Error('retry_record_missing');
   const attempt = record.value.attempts.at(-1)!;
   const h3 = frozen.provider === 'h3' ? await getH3ApiSettings() : null;
-  const ark = isSeedanceArkModel(task.model) ? await requireSeedanceArkConfig() : null;
+  const ark = isSeedanceArkModel(task.model) ? await requireSeedanceArkConfig(task.model) : null;
   if (ark && !frozen.arkConfiguration) throw new Error('retry_frozen_provider_changed');
   const baseUrl = ark?.baseUrl || h3?.base_url || getProviderConfig().baseUrl;
   const currentCredentialHash = retryHash(ark ? `${baseUrl}\n${ark.apiKey}\n${ark.model}` : `${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`);

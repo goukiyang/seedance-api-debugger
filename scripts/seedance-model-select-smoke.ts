@@ -64,9 +64,9 @@ async function assertProviderPayloadModel() {
 
 async function main() {
   assert.equal(DEFAULT_SEEDANCE_VIDEO_MODEL_ID, SEEDANCE_2_0_MODEL_ID, 'Seedance 2.0 remains the default model');
-  assert.equal(seedanceVideoModelLabel(SEEDANCE_2_5_MODEL_ID), 'Seedance 2.5');
+  assert.equal(seedanceVideoModelLabel(SEEDANCE_2_5_MODEL_ID), 'Seedance 2.5（海外）');
   assert.ok(
-    SEEDANCE_VIDEO_MODEL_OPTIONS.some((option) => option.id === SEEDANCE_2_5_MODEL_ID && option.label === 'Seedance 2.5'),
+    SEEDANCE_VIDEO_MODEL_OPTIONS.some((option) => option.id === SEEDANCE_2_5_MODEL_ID && option.label === 'Seedance 2.5（海外）'),
     'Seedance 2.5 must be visible in model options',
   );
   assert.deepEqual(parseSeedanceVideoModel(null), { ok: true, model: SEEDANCE_2_0_MODEL_ID });

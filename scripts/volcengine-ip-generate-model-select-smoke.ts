@@ -32,8 +32,8 @@ assert.equal(
 );
 assert.equal(
   SEEDANCE_VIDEO_MODEL_OPTIONS.find((option) => option.id === 'dreamina-seedance-2-5-260628')?.label,
-  'Seedance 2.5',
-  'Standard generation should keep its existing Seedance 2.5 label',
+  'Seedance 2.5（海外）',
+  'Standard generation should identify the existing overseas Seedance 2.5 route',
 );
 assert.equal(
   volcengineIpCapabilities().find((option) => option.id === SEEDANCE_2_5_IP_MODEL_ID)?.internal_credit_multiplier,

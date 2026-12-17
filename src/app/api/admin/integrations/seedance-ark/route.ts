@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError } from '@/lib/auth/session';
 import { getAdminUser } from '@/lib/auth/api-helpers';
+import { SEEDANCE_ARK_2_5_MODEL_ID } from '@/lib/provider/seedance-models';
 import { SEEDANCE_ARK_API_SETTING_KEY, buildSeedanceArkSettingsPatch, getSeedanceArkApiSettings,
   isSeedanceArkApiReady, safeSeedanceArkConfigDto } from '@/lib/integrations/seedance-ark';
 
@@ -23,6 +24,9 @@ export async function PUT(request: NextRequest) {
     const saved = await prisma.$transaction(async tx => {
       const candidate = buildSeedanceArkSettingsPatch(await getSeedanceArkApiSettings(tx), body);
       if (candidate.enabled && !isSeedanceArkApiReady(candidate)) throw new Error('方舟普通视频启用前须设置完整配置和 API Key');
+      if (candidate.enabled_25 && !isSeedanceArkApiReady(candidate, SEEDANCE_ARK_2_5_MODEL_ID)) {
+        throw new Error('方舟普通视频 2.5 启用前须设置完整配置和 API Key');
+      }
       await tx.platformSetting.upsert({ where: { key: SEEDANCE_ARK_API_SETTING_KEY },
         update: { value_json: JSON.stringify(candidate), updated_by: admin.id },
         create: { key: SEEDANCE_ARK_API_SETTING_KEY, value_json: JSON.stringify(candidate), updated_by: admin.id } });

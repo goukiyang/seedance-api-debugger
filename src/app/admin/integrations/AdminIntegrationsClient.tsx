@@ -25,7 +25,7 @@ import workbenchStyles from './workbench.module.css';
 
 type UserSelectorType = 'id' | 'email' | 'username';
 const INTEGRATION_OBJECTS = [
-  ['image', '图片模型'], ['h3-video', '视频服务 · H3'], ['volcengine-ip', '视频服务 · 火山 IP'], ['seedance-ark', '视频服务 · Seedance 2.0'],
+  ['image', '图片模型'], ['h3-video', '视频服务 · H3'], ['volcengine-ip', '视频服务 · 火山 IP'], ['seedance-ark', '视频服务 · Seedance 方舟'],
   ['aimediakit-enhance-video', '视频超分 · AI MediaKit'], ['text', '文字服务 · Musk'], ['codex', '外部接入 · Codex 视频'],
 ] as const;
 
@@ -75,9 +75,11 @@ type VolcengineIpConfig = {
 
 type SeedanceArkConfig = {
   enabled: boolean; ready: boolean; base_url: string; default_model: string; api_key_configured: boolean;
+  model_25: string; enabled_25: boolean; ready_25: boolean;
 };
 const EMPTY_ARK_CONFIG: SeedanceArkConfig = { enabled: false, ready: false,
-  base_url: 'https://ark.cn-beijing.volces.com/api/v3', default_model: 'doubao-seedance-2-0-260128', api_key_configured: false };
+  base_url: 'https://ark.cn-beijing.volces.com/api/v3', default_model: 'doubao-seedance-2-0-260128', api_key_configured: false,
+  model_25: 'doubao-seedance-2-5-260628', enabled_25: false, ready_25: false };
 
 type AiMediaKitConfig = {
   enabled: boolean;
@@ -714,11 +716,12 @@ export default function AdminIntegrationsClient() {
     try {
       const response = await fetch('/api/admin/integrations/seedance-ark', { method: 'PUT',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: arkConfig.enabled,
-          base_url: arkConfig.base_url, default_model: arkConfig.default_model, api_key: arkApiKey, clear_api_key: clearArkApiKey }) });
+          base_url: arkConfig.base_url, default_model: arkConfig.default_model,
+          model_25: arkConfig.model_25, enabled_25: arkConfig.enabled_25, api_key: arkApiKey, clear_api_key: clearArkApiKey }) });
       const data = await response.json();
       if (!response.ok || !data.config) throw new Error(data.error || '保存结果尚未确认，输入已保留');
       setArkConfig(data.config); setArkApiKey(''); setClearArkApiKey(false);
-      setSubmitState({ type: 'success', message: 'Seedance 2.0 配置已保存' });
+      setSubmitState({ type: 'success', message: 'Seedance 方舟配置已保存' });
       saved = true;
     } catch (error) {
       setSubmitState({ type: 'error', message: error instanceof Error ? error.message : '保存结果尚未确认，输入已保留' });
@@ -1410,23 +1413,27 @@ export default function AdminIntegrationsClient() {
 
       </details></section>
       <section hidden={selectedObject !== 'seedance-ark'}>
-        <p>Seedance 2.0 · {arkConfig.ready ? '已启用' : arkConfig.enabled ? '配置未就绪' : '未启用'} · {arkConfig.api_key_configured ? 'Key 已设置' : 'Key 未设置'}</p>
+        <p>Seedance 方舟 · {arkConfig.ready ? '2.0 已启用' : arkConfig.enabled ? '2.0 配置未就绪' : '2.0 未启用'} · {arkConfig.ready_25 ? '2.5 已启用' : arkConfig.enabled_25 ? '2.5 配置未就绪' : '2.5 未启用'} · {arkConfig.api_key_configured ? 'Key 已设置' : 'Key 未设置'}</p>
         <details><summary>具体配置</summary>
           <form id="seedance-ark" className="codex-config-form" onSubmit={saveArkConfig}>
             <div className="codex-config-head">
-              <h2 className="section-title mb-0">Seedance 2.0 · 火山方舟</h2>
-              <label className="toggle-switch" aria-label="启用 Seedance 2.0 方舟接口">
-                <input type="checkbox" checked={arkConfig.enabled} onChange={event => setArkConfig(previous => ({ ...previous, enabled: event.target.checked }))} />
-                <span className="toggle-slider"></span>
-              </label>
+              <h2 className="section-title mb-0">Seedance · 火山方舟</h2>
             </div>
             <div className="codex-config-grid">
               <div className="form-group"><label className="form-label" htmlFor="ark-base-url">API 地址</label>
                 <input id="ark-base-url" className="input" value={arkConfig.base_url} readOnly /></div>
-              <div className="form-group"><label className="form-label" htmlFor="ark-model">Model ID</label>
+              <div className="form-group"><label className="form-label" htmlFor="ark-model">Seedance 2.0 Model ID</label>
                 <input id="ark-model" className="input" value={arkConfig.default_model} autoComplete="off" required maxLength={120}
                   onChange={event => setArkConfig(previous => ({ ...previous, default_model: event.target.value }))} />
-                <small className="text-gray">Seedance 2.0 标准型号或对应的 ep- 专用接入点</small></div>
+                <small className="text-gray">Seedance 2.0 标准型号或对应的 ep- 专用接入点</small>
+                <label><input type="checkbox" checked={arkConfig.enabled}
+                  onChange={event => setArkConfig(previous => ({ ...previous, enabled: event.target.checked }))} />启用 Seedance 2.0</label></div>
+              <div className="form-group"><label className="form-label" htmlFor="ark-model-25">Seedance 2.5 Model ID</label>
+                <input id="ark-model-25" className="input" value={arkConfig.model_25} autoComplete="off" required maxLength={120}
+                  onChange={event => setArkConfig(previous => ({ ...previous, model_25: event.target.value }))} />
+                <small className="text-gray">Seedance 2.5 标准型号或对应的 ep- 专用接入点</small>
+                <label><input type="checkbox" checked={arkConfig.enabled_25}
+                  onChange={event => setArkConfig(previous => ({ ...previous, enabled_25: event.target.checked }))} />启用 Seedance 2.5</label></div>
               <div className="form-group"><label className="form-label" htmlFor="ark-api-key">API Key</label>
                 <input id="ark-api-key" className="input" type="password" autoComplete="new-password" value={arkApiKey}
                   placeholder={arkConfig.api_key_configured ? '当前已设置，留空不变' : '输入方舟 API Key'}
@@ -1435,7 +1442,7 @@ export default function AdminIntegrationsClient() {
             <div className="codex-config-actions">
               <label className="codex-clear-token"><input type="checkbox" checked={clearArkApiKey}
                 disabled={!arkConfig.api_key_configured || Boolean(arkApiKey.trim())} onChange={event => setClearArkApiKey(event.target.checked)} />清除当前 API Key</label>
-              <button className="btn btn-primary sd2-loading-surface" data-busy={arkSaving} type="submit" disabled={arkSaving}>{arkSaving ? '正在保存' : '保存 Seedance 2.0 配置'}</button>
+              <button className="btn btn-primary sd2-loading-surface" data-busy={arkSaving} type="submit" disabled={arkSaving}>{arkSaving ? '正在保存' : '保存 Seedance 方舟配置'}</button>
             </div>
           </form>
         </details>

@@ -101,7 +101,7 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
     }
     if (body?.draft === true || body?.source_draft_task_id || body?.omni_reference_task_type === 'edit'
       || body?.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
-    try { await requireSeedanceArkConfig(); }
+    try { await requireSeedanceArkConfig(parsedModel.model); }
     catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
   }
   if (provider !== 'volcengine_mediakit' && !isSeedanceVideoDuration(duration, parsedModel.model)) return errorJson(seedanceVideoDurationError(parsedModel.model), 400);

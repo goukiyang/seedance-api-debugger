@@ -1266,7 +1266,7 @@ export function GenerationComposer({
       }
     }
     if (durationBlocker) return durationBlocker;
-    if (promptGroupsEnabled && draftMode && selectedModel !== SEEDANCE_2_5_MODEL_ID) return '样片与当前型号不兼容，请关闭样片或选择 Seedance 2.5';
+    if (promptGroupsEnabled && draftMode && selectedModel !== SEEDANCE_2_5_MODEL_ID) return '样片与当前型号不兼容，请关闭样片或选择 Seedance 2.5（海外）';
     if (draftMode && resolution !== SEEDANCE_DRAFT_RESOLUTION) {
       return { message: `样片仅支持 ${SEEDANCE_DRAFT_RESOLUTION}，当前 ${resolution} 参数已保留。请将清晰度改为 ${SEEDANCE_DRAFT_RESOLUTION}，或取消“${SEEDANCE_DRAFT_RESOLUTION}样片”后生成正式片。`, tone: 'hint' as const };
     }

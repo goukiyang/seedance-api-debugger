@@ -80,6 +80,7 @@ type PrivateConfig = {
 };
 
 export type VolcengineIpRequestOptions = {
+  capabilityModel?: string;
   privateOrigins?: PrivateOrigin[];
   fetchImpl?: typeof fetch;
   apiKey?: string;
@@ -300,16 +301,16 @@ export function buildVolcengineIpCreatePayload(
 // Ark limits apply to its own serialized payload, reserving a 36-character
 // client ID budget before the task exists. Ordinary gateway policy stays separate.
 export async function volcengineIpLocalReferenceTransport(input: CreateVideoInput & { model: string },
-  authorized: AuthorizedImage[], read?: (url: string) => Promise<Buffer>, signedUrlsSupported = true) {
+  authorized: AuthorizedImage[], read?: (url: string) => Promise<Buffer>, signedUrlsSupported = true, capabilityModel = input.model) {
   const mimeTypes: Record<string, string> = {
     'image/jpeg': 'image/jpeg', 'image/jpg': 'image/jpeg', 'image/png': 'image/png',
     'image/webp': 'image/webp', 'image/bmp': 'image/bmp', 'image/x-bmp': 'image/bmp',
     'image/x-ms-bmp': 'image/bmp', 'image/tiff': 'image/tiff', 'image/tif': 'image/tiff', 'image/gif': 'image/gif',
   };
-  if (input.model.includes('seedance-2-0')) Object.assign(mimeTypes, { 'image/heic': 'image/heic', 'image/heif': 'image/heif' });
+  if (capabilityModel.includes('seedance-2-0')) Object.assign(mimeTypes, { 'image/heic': 'image/heic', 'image/heif': 'image/heif' });
   return authorizedLocalReferenceTransport(input, authorized, {
-    buildPayload: value => buildVolcengineIpCreatePayload({ ...value, model: input.model,
-      client_request_id: value.client_request_id || value.clientRequestId || '00000000-0000-0000-0000-000000000000' }),
+    buildPayload: value => ({ ...buildVolcengineIpCreatePayload({ ...value, model: capabilityModel,
+      client_request_id: value.client_request_id || value.clientRequestId || '00000000-0000-0000-0000-000000000000' }), model: input.model }),
     mimeTypes,
     maxRequestBytes: signedUrlsSupported ? 64_000_000 : 8_000_000,
     boundedInline: !signedUrlsSupported,
@@ -777,8 +778,9 @@ export async function createVolcengineIpVideoTask(
   const config = await resolvePrivateConfig(options, true);
   const payload = buildVolcengineIpCreatePayload({
     ...input,
-    model: input.model?.trim() || config.model,
+    model: options?.capabilityModel || input.model?.trim() || config.model,
   });
+  if (options?.capabilityModel) payload.model = input.model?.trim() || config.model;
   try {
     const raw = await requestVolcengineIpJson(
       buildTaskUrl(config.baseUrl),

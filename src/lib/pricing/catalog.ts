@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getProviderConfig, isApiKeyConfigured } from '@/lib/provider/jimeng';
 import { ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceArkModel, seedanceVideoModelPricingLabel } from '@/lib/provider/seedance-models';
-import { getSeedanceArkApiSettings, isSeedanceArkApiReady } from '@/lib/integrations/seedance-ark';
+import { getSeedanceArkApiSettings, isSeedanceArkApiReady, seedanceArkConfiguredModel } from '@/lib/integrations/seedance-ark';
 import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady, VOLCENGINE_IP_API_SETTING_KEY } from '@/lib/integrations/volcengine-ip';
 import { getAiMediaKitApiSettings, isAiMediaKitApiReady, AIMEDIAKIT_API_SETTING_KEY } from '@/lib/integrations/aimediakit';
@@ -81,7 +81,7 @@ export async function assertPricingCatalogIdentity(identity: PricingAdminIdentit
     if (identity.channelId === 'seedance') {
       if (!ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS.some(model => model.id === identity.modelId)) reject();
       if (isSeedanceArkModel(identity.modelId)) {
-        if (!isSeedanceArkApiReady(await getSeedanceArkApiSettings(client, menu?.inputs.seedanceArk))) reject();
+        if (!isSeedanceArkApiReady(await getSeedanceArkApiSettings(client, menu?.inputs.seedanceArk), identity.modelId)) reject();
         if (specifications.pricingPurpose && specifications.pricingPurpose !== 'standard') reject();
       } else if (!isApiKeyConfigured()) reject();
       return;
@@ -205,12 +205,12 @@ export async function getPricingCatalog(client: PricingClient = prisma, menu?: P
       credential: pricingFingerprint(process.env.SEEDANCE_API_KEY || ''), models: seedance.model_options.map(model => ({ ...model, label: seedanceVideoModelPricingLabel(model.id) })) },
     process.env.SEEDANCE_API_KEY, 'environment');
     const ark = await getSeedanceArkApiSettings(client, menu?.inputs.seedanceArk);
-    const arkBinding = binding('seedance', ark, ark.api_key, pricingFingerprint(ark));
     for (const model of ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS) {
       const arkModel = isSeedanceArkModel(model.id);
-      const source = arkModel ? arkBinding : seedanceBinding;
-      const ready = arkModel ? isSeedanceArkApiReady(ark) : isApiKeyConfigured();
-      const enabled = arkModel ? ark.enabled : true;
+      const modelConfig = arkModel ? seedanceArkConfiguredModel(ark, model.id) : null;
+      const source = modelConfig ? binding('seedance', modelConfig, ark.api_key, pricingFingerprint(modelConfig)) : seedanceBinding;
+      const ready = arkModel ? isSeedanceArkApiReady(ark, model.id) : isApiKeyConfigured();
+      const enabled = modelConfig ? modelConfig.enabled : true;
       if (arkModel) {
         for (const resolution of ['480p', '720p', '1080p']) for (const referenceVideo of ['none', 'present']) {
           add(row({ kind: 'video', channelId: 'seedance', modelId: model.id, billingMode: 'fixed', unit: 'second',

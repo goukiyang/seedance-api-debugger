@@ -1101,7 +1101,7 @@ export async function POST(request: NextRequest) {
       }
       if (body.draft === true || body.source_draft_task_id || body.omni_reference_task_type === 'edit'
         || body.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
-      try { await requireSeedanceArkConfig(); }
+      try { await requireSeedanceArkConfig(selectedModel); }
       catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
     }
   }
@@ -2221,7 +2221,7 @@ export async function POST(request: NextRequest) {
 
   // --- Create snapshot ---
   if (groupRefs.length && requestedProvider !== H3_VIDEO_PROVIDER) {
-    if (isSeedanceArkModel(selectedModel)) await assertPrivateSeedanceArkDestination(videoGroups.origins);
+    if (isSeedanceArkModel(selectedModel)) await assertPrivateSeedanceArkDestination(videoGroups.origins, selectedModel);
     else assertPrivateSeedanceDestination(selectedModel, videoGroups.origins);
   }
   const content = requestedProvider === H3_VIDEO_PROVIDER ? [] : buildContentArray(providerInput);
