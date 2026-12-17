@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import sharp from 'sharp';
 import { videoPendingStatusLabel } from '../src/components/generate/video-submission-state';
+import { isSeedanceArkModel } from '../src/lib/provider/seedance-models';
 import { seedanceLocalReferenceTransport } from '../src/lib/provider/reference-image-transport';
 import { buildSeedanceVideoPayload, redactInlineImageTransport } from '../src/lib/provider/jimeng';
 import { videoDeliveryStageForTask, videoPlayableAvailableForTask } from '../src/lib/video/delivery-status';
@@ -150,6 +151,7 @@ async function main() {
   assert.ok(taskParams[0].initializer && ts.isObjectLiteralExpression(taskParams[0].initializer));
   assert.ok(identifier(property(taskParams[0].initializer, 'referenceImageIds'), 'generationReferenceImageIds'));
   const code = ts.transpileModule(`async function prepare() {
+    const selectedModel = providerInput.model;
     let seedanceReferenceTransport = {};
     ${branch.getText(ast)}
     return seedanceReferenceTransport;
@@ -174,7 +176,7 @@ async function main() {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { networkCalls++; throw new Error('Network prohibited in original-transport fixture'); };
   const context: Record<string, any> = {
-    Error,
+    Error, isSeedanceArkModel,
     requestedProvider: 'seedance', multiviewGeneration: { presetId: 'multiview-360' }, body: {},
     multiviewSystemReference: null, multiviewAction: null, actionImageForTransport: null,
     cleanSourceMetadata: (value: unknown) => value || {}, requestSource: { source_metadata: {} },
