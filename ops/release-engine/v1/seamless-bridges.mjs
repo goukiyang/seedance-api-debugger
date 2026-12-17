@@ -1210,8 +1210,8 @@ export default {
     "current": "67f66e0926c1d37b833e39461b825bc80b351216ecfdb262fac062e46b206653"
   },
   "src/app/api/skills/route.ts": {
-    "previous": "1ec0671ae5152921e18b276d5fd3304b435d4e01f09cedd0fcbfe1ef5ceba441",
-    "current": "bf60ff8e510b381295525e865204ef87259200c7131e2ede9149b55046ff6427"
+    "previous": "bf60ff8e510b381295525e865204ef87259200c7131e2ede9149b55046ff6427",
+    "current": "0dbb63fd6ded49d1f8737b4c31df3524f0dcc3fd99d573f4eab9795fb6305494"
   },
   "src/lib/ai-skills/access.server.ts": {
     "previous": null,
@@ -1222,8 +1222,8 @@ export default {
     "current": "df2e3925c8c08d65068db4e7dfe404f2a028703a65233562aca7bb54c6696301"
   },
   "src/lib/ai-skills/definition.ts": {
-    "previous": "47bf922113852067e3cc78894438db37adc12f2e3a1f17304b304073c2e0e7e3",
-    "current": "83b5a6e88ec580cce43b61bb33b40efa9d1e39ae407c33d9eb9171fa5a75dbf7"
+    "previous": "83b5a6e88ec580cce43b61bb33b40efa9d1e39ae407c33d9eb9171fa5a75dbf7",
+    "current": "2d11fa3b2b2e50e40a006f1bb1ab14c10411008eca024dd7f66e0b8629cf533e"
   },
   "src/lib/ai-skills/http.ts": {
     "previous": "0c4068af5bf02670901cd0cb9b1410b451296052a57db127225e593764575bd9",

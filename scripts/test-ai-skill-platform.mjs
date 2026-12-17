@@ -295,6 +295,34 @@ try {
   assert.equal(imported.status, 'draft');
   assert.equal(existsSync('/tmp/sd2-must-not-execute'), false);
 
+  const plainMarkdown = { fileName: '镜头提示词.MD', file: '{主体}\n\n## 动作\n保留角色与动作。' };
+  const plainPreview = await api(author, '/api/skills', 201, { action: 'preview-import', ...plainMarkdown });
+  assert.equal(plainPreview.name, '镜头提示词');
+  assert.equal(plainPreview.description, '');
+  assert.equal(plainPreview.definition.instruction, plainMarkdown.file);
+  const plainDraft = await api(author, '/api/skills', 201, { action: 'import', ...plainMarkdown });
+  assert.equal(plainDraft.name, plainPreview.name);
+  assert.equal(plainDraft.status, 'draft');
+  const plainExport = await api(author, `/api/skills/${plainDraft.id}?view=export`, 200);
+  assert.deepEqual(plainExport.definition, plainPreview.definition);
+
+  const partialHeader = await api(author, '/api/skills', 201, { action: 'preview-import', fileName: '灯光.md',
+    file: '---\r\ndescription: 保留简介\r\n---\r\n# 布光\r\n光源保持一致。' });
+  assert.equal(partialHeader.name, '灯光');
+  assert.equal(partialHeader.description, '保留简介');
+  assert.equal(partialHeader.definition.instruction, '# 布光\r\n光源保持一致。');
+  const namedHeader = await api(author, '/api/skills', 201, { action: 'preview-import', fileName: 'SKILL.md',
+    file: '---\nname: 显式名称\n---\n统一风格。' });
+  assert.equal(namedHeader.name, '显式名称');
+  const unnamedJson = await api(author, '/api/skills', 201, { action: 'preview-import', fileName: '电影词.json',
+    file: JSON.stringify({ ...plainExport, name: undefined }) });
+  assert.equal(unnamedJson.name, '电影词');
+  assert.equal(unnamedJson.definition.instruction, plainMarkdown.file);
+  await api(author, '/api/skills', 400, { action: 'preview-import', fileName: '空.md', file: '  ' });
+  const noBody = await api(author, '/api/skills', 400, { action: 'preview-import', fileName: '无正文.md', file: '---\nname: 技能\n---' });
+  assert.equal(noBody.error, '文件里没有可导入的技能正文');
+  await api(author, '/api/skills', 400, { action: 'preview-import', fileName: '坏格式.json', file: '# Markdown' });
+
   const longInstruction = '保留主体和镜头。\n'.repeat(6_000).trim();
   const longMarkdown = `---\nname: Long markdown Skill\ndescription: Test only\n---\n${longInstruction}`;
   assert.ok(Buffer.byteLength(longMarkdown) > 96 * 1024);

@@ -20,8 +20,8 @@ export function GET(request: Request) {
 export function POST(request: Request) {
   return aiSkillResponse(async user => {
     const body = await aiSkillBody(request, SKILL_IMPORT_REQUEST_MAX_BYTES);
-    if (body.action === 'preview-import') return parsePortableSkill(body.file);
-    if (body.action === 'import') return createAiSkill(user, parsePortableSkill(body.file));
+    if (body.action === 'preview-import') return parsePortableSkill(body.file, body.fileName);
+    if (body.action === 'import') return createAiSkill(user, parsePortableSkill(body.file, body.fileName));
     return createAiSkill(user, body);
   }, 201);
 }

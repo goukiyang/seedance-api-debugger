@@ -1,6 +1,8 @@
 import { AuthError } from '@/lib/auth/session';
 import { SKILL_IMPORT_MAX_BYTES, SKILL_IMPORT_MAX_KB, SKILL_INSTRUCTION_MAX_CHARS } from './limits';
 
+const SKILL_NAME_MAX_CHARS = 80;
+
 export type SkillTextField = { key: string; label: string; required: boolean };
 export type VideoSkillRoute = 'auto' | 'manual' | 'project' | 'model';
 
@@ -46,7 +48,7 @@ export function skillRevision(value: unknown) {
 }
 
 export function normalizeSkillDraft(body: Record<string, unknown>) {
-  const name = skillText(body.name, '名称', 80);
+  const name = skillText(body.name, '名称', SKILL_NAME_MAX_CHARS);
   const description = skillText(body.description, '简介', 300, true);
   const definition = skillObject(body.definition);
   if (definition.type !== 'text') throw new AuthError('当前仅支持普通文字 Skill', 400);
@@ -156,26 +158,32 @@ export function assertNoInstructionEcho(output: string, input: string, hidden: s
   }
 }
 
-export function parsePortableSkill(value: unknown) {
+export function parsePortableSkill(value: unknown, fileName?: unknown) {
   if (typeof value !== 'string' || !value.trim()) throw new AuthError('请选择有效的 Skill 配置文件', 400);
   if (Buffer.byteLength(value, 'utf8') > SKILL_IMPORT_MAX_BYTES) {
     throw new AuthError(`配置文件不能超过 ${SKILL_IMPORT_MAX_KB} KB`, 413);
   }
   const raw = value.trim();
+  const name = typeof fileName === 'string' ? fileName.split(/[\\/]/).at(-1)?.trim() ?? '' : '';
+  const fileTitle = name.replace(/\.(?:md|json)$/i, '').trim().slice(0, SKILL_NAME_MAX_CHARS) || '未命名技能';
+  const markdown = /\.md$/i.test(name);
   let draft: Record<string, unknown>;
-  if (raw.startsWith('{')) {
+  if (/\.json$/i.test(name) || (!markdown && raw.startsWith('{'))) {
     try { draft = skillObject(JSON.parse(raw)); }
     catch { throw new AuthError('无法读取 Skill JSON', 400); }
     if (draft.schema !== 'sd2-ai-skill/v1') throw new AuthError('不支持此 Skill JSON 版本', 400);
+    if (draft.name === undefined || draft.name === '') draft.name = fileTitle;
   } else {
-    const header = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]+)$/.exec(raw);
-    if (!header) throw new AuthError('SKILL.md 需要 name、description 和正文', 400);
-    const fields = Object.fromEntries(header[1].split(/\r?\n/).flatMap(line => {
+    const header = /^---[ \t]*\r?\n((?:[^\n]*\n)*?)---[ \t]*(?:\r?\n|$)/.exec(raw);
+    const metadata = header && (!header[1].trim() || /^[a-z][\w-]*:(?:[ \t]|$)/im.test(header[1])) ? header : null;
+    const fields = Object.fromEntries((metadata?.[1] ?? '').split(/\r?\n/).flatMap(line => {
       const match = /^(name|description):\s*(.+)$/.exec(line);
       return match ? [[match[1], match[2].trim().replace(/^(["'])(.*)\1$/, '$2')]] : [];
     }));
-    draft = { name: fields.name, description: fields.description,
-      definition: { type: 'text', instruction: header[2], fields: [{ key: 'text', label: '输入内容', required: true }] } };
+    const instruction = metadata ? raw.slice(metadata[0].length).trim() : raw;
+    if (!instruction) throw new AuthError('文件里没有可导入的技能正文', 400);
+    draft = { name: fields.name || fileTitle, description: fields.description,
+      definition: { type: 'text', instruction, fields: [{ key: 'text', label: '输入内容', required: true }] } };
   }
   const normalized = normalizeSkillDraft(draft);
   return { schema: 'sd2-ai-skill/v1', name: normalized.name, description: normalized.description,
