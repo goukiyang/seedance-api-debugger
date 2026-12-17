@@ -1,3 +1,9 @@
+## Seedance 2.5 工程脚本的隔离环境（2026-12-17）
+
+本地单独运行 `multiview-action-video-engineering.ts` 时，脚本执行页面片段所用的环境缺少 `hydrated` 绑定，未能跑完整个用例。另一个参考图脚本在本地缺少 `server-only` 的加载入口。两个现象均来自工程脚本；页面上的实际表现尚待验证。独立 IP 选型脚本的旧报价断言已在此前的测试漂移条目登记。[双线路工单](todo/2026-12-16-seedance-dual-route-plan.md)
+
+# 项目任务外发现报告
+
 # 项目任务外发现报告
 
 <!-- D-20261112-MEDIA-ERROR-COPY -->
