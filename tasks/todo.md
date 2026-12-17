@@ -1,6 +1,6 @@
 ## Seedance 2.0 方舟与海外版本
 
-[Seedance 2.0 双线路工单](todo/2026-12-16-seedance-dual-route-plan.md)。0.176.0 已无感部署，原线路显示「海外」。新方舟待配独立 Key 和费率，功能待用户手验。
+[Seedance 2.0 双线路工单](todo/2026-12-16-seedance-dual-route-plan.md)。0.176.0 已部署；正式网页已核海外线路报价和刷新保留。新方舟待配独立 Key 和核定费率，成片与结算待验。
 
 ## Customer API 视频超分与交付状态修复
 
