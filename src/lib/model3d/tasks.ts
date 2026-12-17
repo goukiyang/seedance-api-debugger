@@ -35,7 +35,8 @@ export async function quoteModel3D(context: ApiContext, raw: Record<string, unkn
   }));
 }
 export function model3dTaskView(task: Model3DTask) {
-  return { id: task.id, taskId: task.id, requestId: task.request_id, status: task.status, stage: task.stage, source: 'api', dryRun: task.dry_run,
+  const stage = task.status === 'generating' && task.stage === 'uploading' ? 'uploading' : task.status;
+  return { id: task.id, taskId: task.id, requestId: task.request_id, status: task.status, stage, source: 'api', dryRun: task.dry_run,
     reviewRequired: task.review_required, estimatedTripoCredits: task.estimated_credits, maxTripoCredits: task.max_tripo_credits,
     reservedPoints: task.frozen_cost, chargedPoints: task.actual_cost, refundedPoints: task.refund_amount,
     tripoCredits: task.tripo_credits, error: task.error_code ? { code: task.error_code, message: task.error_message } : null,

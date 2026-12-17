@@ -2,6 +2,19 @@
 import { createElement, useEffect, useState } from 'react';
 import styles from './Model3DPreview.module.css';
 import type { WorkCard } from '@/lib/works/types';
+
+export function model3DCoverUrl(work: WorkCard) {
+  return work.medium === 'model3d' && work.downloadUrl && work.previewStatus === 'ready'
+    ? `/api/works/${encodeURIComponent(work.id)}/model3d-cover?version=${encodeURIComponent(work.mediaVersion)}`
+    : null;
+}
+
+function Model3DListCover({ work }: { work: WorkCard }) {
+  const [failed, setFailed] = useState(false);
+  const url = model3DCoverUrl(work);
+  return url && !failed ? <img src={url} width={40} height={40} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /> : null;
+}
+
 export function Model3DPreview({ work }: { work: WorkCard }) {
   const [ready, setReady] = useState(false), [error, setError] = useState('');
   const source = work.detailPreviewUrl || work.previewUrl;
@@ -25,7 +38,8 @@ export function Model3DWorksPanel({ items }: { items: WorkCard[] }) {
   return <div className={styles.panel}>
     <div aria-label="3D 作品列表">{items.map(work => <button key={work.id} type="button" aria-pressed={current?.id === work.id}
       className={current?.id === work.id ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setSelected(work.id)}
-      style={{ display: 'block', width: '100%', marginBottom: 8, textAlign: 'left' }}>{work.title}</button>)}</div>
+      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', marginBottom: 8, textAlign: 'left' }}>
+      <Model3DListCover key={work.mediaVersion} work={work} />{work.title}</button>)}</div>
     {current && <section aria-label="3D 作品预览"><h2>{current.title}</h2><Model3DPreview key={current.mediaVersion} work={current} /></section>}
   </div>;
 }

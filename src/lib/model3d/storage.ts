@@ -55,10 +55,14 @@ export async function registerModel3DWork(tx: ApiTx, task: Model3DTask, version:
     preview_status: 'ready', preview_url: version.storage_key } });
   await tx.work.update({ where: { id: work.id }, data: { current_version_id: media.id } });
 }
-export async function model3DFileResponse(request: Request, version: Model3DVersion, download = false) {
+export async function model3DFilePath(version: Model3DVersion) {
   if (!/^[a-zA-Z0-9_-]+-[a-f0-9]{64}\.glb$/.test(version.storage_key)) throw new CustomerApiError('CONTENT_UNAVAILABLE', '原文件不可用。', 409);
   const root = await realpath(model3dStorageRoot()), file = path.join(root, version.storage_key);
   if (await realpath(file) !== file || (await stat(file)).size !== version.bytes) throw new CustomerApiError('CONTENT_UNAVAILABLE', '原文件不可用。', 409);
+  return file;
+}
+export async function model3DFileResponse(request: Request, version: Model3DVersion, download = false) {
+  const file = await model3DFilePath(version);
   const requested = request.headers.get('range'), range = requested ? parsePreviewRange(requested, version.bytes) : null;
   const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie',
     'Content-Type': 'model/gltf-binary', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes',

@@ -1,5 +1,13 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/app/api/works/[id]/model3d-cover/route.ts": {
+    "previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "current": "9d58b549b997f6b8d47f436ca6eb3cfa835e56dcf94669a912cca23b9e40ab75"
+  },
+  "src/lib/model3d/thumbnail.ts": {
+    "previous": null,
+    "current": "e906497ba69c00881650b11240658812007db151f42a3986a71c72c71e7bd36a"
+  },
   "src/lib/model3d/runner-offline-notice.ts": {
     "previous": null,
     "current": "1a5a97e47956c4f42d1a830000dea9d1ed86167560d8f899d430361ef2a14d20"
@@ -979,12 +987,12 @@ export default {
     "current": "96c290750b57df56bfcf27875422edf809676ef6c760fb12ec5c2e2410d3211b"
   },
   "src/lib/model3d/storage.ts": {
-    "previous": null,
-    "current": "606ba86a3f2a43211a8f053f2770357368bba64c3f9fcbca0c3a55c8dde1eb9d"
+    "previous": "606ba86a3f2a43211a8f053f2770357368bba64c3f9fcbca0c3a55c8dde1eb9d",
+    "current": "c826c77c58a5e472a261c4791041e381ace149294d1aab17a2afc4557ed83642"
   },
   "src/lib/model3d/tasks.ts": {
-    "previous": null,
-    "current": "d0525e74a864792ddaa904f2af122a9f222788f65234f903f0cdcc8ffcaf9e45"
+    "previous": "d0525e74a864792ddaa904f2af122a9f222788f65234f903f0cdcc8ffcaf9e45",
+    "current": "78e5aaad4732d4680e675c38e87a89f8f1a008af09e884e0d8449eb7fab13dd0"
   },
   "src/lib/model3d/runner.ts": {
     "previous": "95abaf1dca10a862e24dea616409cc0445cb1b8bb67356fb68c67214005e8666",
