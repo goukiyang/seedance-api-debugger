@@ -176,6 +176,20 @@ async function main() {
     const native: Params = { ...initial, provider: 'musk', protocol: 'gemini_native', model: 'gemini-3-pro-image-preview', size: '2K', quality: 'auto' };
     const nativeError = await run(native, [() => Response.json({ error: { message: secret, code: 429 } }, { status: 429 })]);
     assert.ok(nativeError.error instanceof StudioProviderError); assert.equal(nativeError.error.code, 'http_error');
+    const invalidArgument = await run(native, [() => Response.json({
+      error: { code: 400, status: 'INVALID_ARGUMENT', message: secret, details: [{ field: secret }] },
+    }, { status: 400 })]);
+    assert.ok(invalidArgument.error instanceof StudioProviderError);
+    assert.equal(invalidArgument.error.status, 400);
+    assert.deepEqual(invalidArgument.calls.map(call => call.method), ['POST']);
+    assert.equal(invalidArgument.observed[0].event.providerReasonCode, 'INVALID_ARGUMENT');
+    assert.equal(invalidArgument.observed[0].event.providerCauseConfirmed, null);
+    assert.equal(invalidArgument.observed[0].event.summary, '供应商返回参数无效；具体字段和费用需要按原请求核对。');
+    const conflictingStatus = diagnostics.buildStudioProviderErrorEvent({
+      phase: 'initial_request', dispatchObserved: true, transportHttpStatus: 502,
+      payload: { error: { code: 400, status: 'INVALID_ARGUMENT' } },
+    });
+    assert.equal(conflictingStatus.providerReasonCode, null);
     const nativeHtml = await run(native, [() => new Response('<html>synthetic</html>', { status: 503 })]);
     assert.ok(nativeHtml.error instanceof StudioProviderError); assert.equal(nativeHtml.error.code, 'invalid_or_oversize_response');
     let nativeObservedBytes: number | null = null;

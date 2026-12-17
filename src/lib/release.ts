@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '循环提醒标明任务和版本',
-  outline: ['一眼看到项目、任务和版本', '现状下方说明是否需要你动手']
+  title: '生图参数错误诊断',
+  outline: ['后台标明供应商返回的参数错误类别', '按原请求号核对结果和积分']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

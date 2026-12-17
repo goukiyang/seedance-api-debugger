@@ -384,6 +384,10 @@ export default {
     "previous": "d4f28e34e08c98d120a1fcaea7466454eab252cc5c4ec03d719c41939fe9e348",
     "current": "83a8ce910f302275e75d885b7b8e3810dae788f6306f8ff2c962596aac108a4d"
   },
+  "src/lib/image-studio/provider-error-diagnostics.ts": {
+    "previous": "715be31d133ea19295e8afe1a291db9fd7db6ea797db4893cddf1531b0938e97",
+    "current": "fadbf3eec474f0745e1a9c4d5a88c798e6503123fc6aca18adc4b4a5687a57c8"
+  },
   "src/lib/image-studio/worker.ts": {
     "previous": "0e32e1aae79b1db6c7d95eeca471c084084dc110c47b817b71d1bb929ec87fbc",
     "current": "f40fb506718ab355fd12bb8f5974f346709e9385643968a9f5e7dc3f9610ac99"

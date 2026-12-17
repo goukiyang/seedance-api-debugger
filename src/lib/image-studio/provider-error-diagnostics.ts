@@ -78,7 +78,8 @@ function ratio(value: unknown) {
 }
 function timestamp(value: unknown) { return typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value)) ? value : null; }
 export function providerErrorReason(value: unknown) {
-  return typeof value === 'string' && (/^service_http_[1-5]\d\d$/.test(value) || value === 'result_uncertain') ? value : null;
+  return typeof value === 'string' && (/^service_http_[1-5]\d\d$/.test(value)
+    || value === 'result_uncertain' || value === 'INVALID_ARGUMENT') ? value : null;
 }
 export function sanitizeStudioProviderErrorRequest(value: unknown): StudioProviderErrorRequest {
   const input = providerErrorObject(value) ? value : {};
@@ -112,6 +113,7 @@ function summary(event: Pick<StudioProviderErrorEvent, 'providerReasonCode' | 'l
     return `供应商声明内部服务返回 HTTP ${status}${supplierHttp(status)}；本站未证实具体原因。`;
   }
   if (event.providerReasonCode === 'result_uncertain') return '供应商声明结果尚未确认；费用结论仍须按原账单核对。';
+  if (event.providerReasonCode === 'INVALID_ARGUMENT') return '供应商返回参数无效；具体字段和费用需要按原请求核对。';
   if (event.localCode === 'generated_dimensions_mismatch') return '返图尺寸与请求不符；原图可用性和费用沿原流程处理。';
   if (event.localCode === 'generated_format_mismatch') return '返图格式与请求不符；原图和费用沿原流程处理。';
   if (event.providerStatus === 'success') return '供应商最新状态为成功；返图校验和费用仍沿原流程确认。';
@@ -130,13 +132,17 @@ export function buildStudioProviderErrorEvent(input: {
   bodyRead?: StudioProviderErrorEvent['bodyRead']; expectedSize?: unknown; actualWidth?: unknown; actualHeight?: unknown;
 }): StudioProviderErrorEvent {
   const root = providerErrorObject(input.payload) ? input.payload : {};
+  const error = own(root, 'error');
   const nested = providerErrorObject(own(root, 'safe_error')) ? own(root, 'safe_error') as Record<string, unknown>
-    : providerErrorObject(own(root, 'error')) ? own(root, 'error') as Record<string, unknown> : {};
+    : providerErrorObject(error) ? error : {};
   const field = (key: string) => own(nested, key) ?? own(root, key);
+  const nativeInvalidArgument = input.phase === 'initial_request' && input.transportHttpStatus === 400
+    && providerErrorObject(error) && own(error, 'code') === 400 && own(error, 'status') === 'INVALID_ARGUMENT';
   const observedAt = timestamp(input.observedAt) || new Date().toISOString();
   const event: StudioProviderErrorEvent = { phase: input.phase, observedAt, lastObservedAt: observedAt, occurrences: 1,
     dispatchObserved: input.dispatchObserved, transportHttpStatus: typeof input.transportHttpStatus === 'number' && input.transportHttpStatus >= 100 ? int(input.transportHttpStatus, 599) : null,
-    providerStatus: member(own(root, 'status'), STATUSES), providerReasonCode: providerErrorReason(field('reason_code')),
+    providerStatus: member(own(root, 'status'), STATUSES),
+    providerReasonCode: providerErrorReason(field('reason_code')) ?? (nativeInvalidArgument ? 'INVALID_ARGUMENT' : null),
     providerCauseConfirmed: bool(field('cause_confirmed')), providerErrorStage: member(field('error_stage') ?? field('stage'), STAGES),
     attempt: int(field('attempt')), imageRetryCount: int(field('image_retry_count')), recoveryCount: int(field('recovery_count')),
     clientDropped: bool(field('client_dropped')), localCode: member(input.localCode, LOCAL_CODES), expectedSize: size(input.expectedSize),
