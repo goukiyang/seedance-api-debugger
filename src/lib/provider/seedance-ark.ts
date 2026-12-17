@@ -6,7 +6,7 @@ import { buildVolcengineIpCreatePayload, createVolcengineIpVideoTask, getVolceng
 import type { AuthorizedImage } from './reference-image-transport';
 import { providerCreateDiagnostic, providerCreateKnownFailure, type ProviderCreateDiagnostic } from './create-diagnostic';
 
-export const SEEDANCE_ARK_SUBMISSIONS_ENABLED = true;
+export const SEEDANCE_ARK_SUBMISSIONS_ENABLED = false;
 export type SeedanceArkConfig = { apiKey: string; baseUrl: string; model: string };
 type ArkInput = CreateVideoInput & { generation_mode: GenerationMode; model?: string };
 
