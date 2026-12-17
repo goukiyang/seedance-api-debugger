@@ -1202,16 +1202,16 @@ export default {
     "current": "d813dcd4f13dee49bf77bea00dce63516fecb22e3c15f590a2d58e9ca9518818"
   },
   "src/app/api/skills/[id]/route.ts": {
-    "previous": null,
-    "current": "41eff8dc1d4263e02f2c5a759b53279d76cd5131c7b5bd01fbd1afa3e2210a2a"
+    "previous": "41eff8dc1d4263e02f2c5a759b53279d76cd5131c7b5bd01fbd1afa3e2210a2a",
+    "current": "2263b52dcfb3dd14f25ba80cb443789cc624040f29643e7a90d50983196a908f"
   },
   "src/app/api/skills/match/route.ts": {
     "previous": null,
     "current": "67f66e0926c1d37b833e39461b825bc80b351216ecfdb262fac062e46b206653"
   },
   "src/app/api/skills/route.ts": {
-    "previous": null,
-    "current": "1ec0671ae5152921e18b276d5fd3304b435d4e01f09cedd0fcbfe1ef5ceba441"
+    "previous": "1ec0671ae5152921e18b276d5fd3304b435d4e01f09cedd0fcbfe1ef5ceba441",
+    "current": "bf60ff8e510b381295525e865204ef87259200c7131e2ede9149b55046ff6427"
   },
   "src/lib/ai-skills/access.server.ts": {
     "previous": null,
@@ -1222,12 +1222,16 @@ export default {
     "current": "df2e3925c8c08d65068db4e7dfe404f2a028703a65233562aca7bb54c6696301"
   },
   "src/lib/ai-skills/definition.ts": {
-    "previous": null,
-    "current": "47bf922113852067e3cc78894438db37adc12f2e3a1f17304b304073c2e0e7e3"
+    "previous": "47bf922113852067e3cc78894438db37adc12f2e3a1f17304b304073c2e0e7e3",
+    "current": "83b5a6e88ec580cce43b61bb33b40efa9d1e39ae407c33d9eb9171fa5a75dbf7"
   },
   "src/lib/ai-skills/http.ts": {
+    "previous": "0c4068af5bf02670901cd0cb9b1410b451296052a57db127225e593764575bd9",
+    "current": "5e2277aef07c9b6a8fb950cb06fad36a46797431844bd8bb72d976f249259af3"
+  },
+  "src/lib/ai-skills/limits.ts": {
     "previous": null,
-    "current": "0c4068af5bf02670901cd0cb9b1410b451296052a57db127225e593764575bd9"
+    "current": "47524dacde39f305dac59785b2f1d37fbb4bbceb638d86f81b5400cd6393ec25"
   },
   "src/lib/ai-skills/model-options.ts": {
     "previous": null,

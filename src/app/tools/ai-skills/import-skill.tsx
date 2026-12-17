@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { SKILL_IMPORT_MAX_BYTES, SKILL_IMPORT_MAX_KB } from '@/lib/ai-skills/limits';
 import { skillBase, skillError, skillRequest, type ManagedCard } from './client';
 import style from './skills.module.css';
 
@@ -14,7 +15,7 @@ export function SkillImport({ onImported }: { onImported?: (id: string) => void 
 
   async function previewFile(file: File) {
     setPreview(null); setFileText(''); setCreated(null); setNotice('');
-    if (file.size > 80_000) { setNotice('配置文件不能超过 80 KB'); return; }
+    if (file.size > SKILL_IMPORT_MAX_BYTES) { setNotice(`配置文件不能超过 ${SKILL_IMPORT_MAX_KB} KB`); return; }
     setImporting(true);
     try {
       const contents = await file.text();
@@ -36,7 +37,7 @@ export function SkillImport({ onImported }: { onImported?: (id: string) => void 
 
   return <details className={style.panel}>
     <summary>导入技能</summary>
-    <label className={style.stack}>SKILL.md 或平台 JSON
+    <label className={style.stack}>SKILL.md 或平台 JSON（最大 {SKILL_IMPORT_MAX_KB} KB）
       <input aria-label="选择 Skill 配置" type="file" accept=".md,.json" disabled={importing} onChange={event => {
         const file = event.currentTarget.files?.[0];
         if (!file) return;

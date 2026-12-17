@@ -9,6 +9,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/lib/auth/password.ts';
+import { SKILL_IMPORT_MAX_BYTES, SKILL_INSTRUCTION_MAX_CHARS } from '../src/lib/ai-skills/limits.ts';
 
 const baselineSchema = process.argv[2];
 assert(baselineSchema && existsSync(baselineSchema), 'Pass a pre-Skill Prisma schema as the first argument');
@@ -293,6 +294,28 @@ try {
   const imported = await api(author, '/api/skills', 201, { action: 'import', file: importFile });
   assert.equal(imported.status, 'draft');
   assert.equal(existsSync('/tmp/sd2-must-not-execute'), false);
+
+  const longInstruction = '保留主体和镜头。\n'.repeat(6_000).trim();
+  const longMarkdown = `---\nname: Long markdown Skill\ndescription: Test only\n---\n${longInstruction}`;
+  assert.ok(Buffer.byteLength(longMarkdown) > 96 * 1024);
+  const longPreview = await api(author, '/api/skills', 201, { action: 'preview-import', file: longMarkdown });
+  assert.equal(longPreview.definition.instruction, longInstruction);
+  const longDraft = await api(author, '/api/skills', 201, { action: 'import', file: longMarkdown });
+  const longDraftUrl = `/api/skills/${longDraft.id}`;
+  const revisedDefinition = { ...longPreview.definition, instruction: longInstruction + '\n保持背景。' };
+  await api(author, longDraftUrl, 200, { action: 'save', revision: longDraft.revision,
+    name: longDraft.name, description: longDraft.description, definition: revisedDefinition }, 'PATCH');
+  const longExport = await api(author, longDraftUrl + '?view=export', 200);
+  assert.equal(longExport.definition.instruction, revisedDefinition.instruction);
+  const longJson = JSON.stringify({ ...longExport, name: 'Long JSON Skill' });
+  const fileAtLimit = longJson.padEnd(longJson.length + SKILL_IMPORT_MAX_BYTES - Buffer.byteLength(longJson));
+  const importedJson = await api(author, '/api/skills', 201, { action: 'import', file: fileAtLimit });
+  assert.equal(importedJson.status, 'draft');
+  assert.equal((await api(author, `/api/skills/${importedJson.id}?view=owned`, 200)).definition.instruction,
+    revisedDefinition.instruction);
+  await api(author, '/api/skills', 413, { action: 'preview-import', file: fileAtLimit + ' ' });
+  await api(author, '/api/skills', 400, { action: 'preview-import',
+    file: JSON.stringify({ ...longExport, definition: { ...longExport.definition, instruction: 'a'.repeat(SKILL_INSTRUCTION_MAX_CHARS + 1) } }) });
 
   const project = await db.project.create({ data: { name: 'Skill QA', owner_user_id: 'author', created_by: 'author', type: 'personal' } });
   const workspace = await db.workspace.create({ data: { owner_id: 'author' } });

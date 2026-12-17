@@ -1,4 +1,5 @@
 import { AuthError } from '@/lib/auth/session';
+import { SKILL_IMPORT_MAX_BYTES, SKILL_IMPORT_MAX_KB, SKILL_INSTRUCTION_MAX_CHARS } from './limits';
 
 export type SkillTextField = { key: string; label: string; required: boolean };
 export type VideoSkillRoute = 'auto' | 'manual' | 'project' | 'model';
@@ -52,7 +53,7 @@ export function normalizeSkillDraft(body: Record<string, unknown>) {
   if (['tools', 'scripts', 'secrets', 'credentials', 'endpoint', 'knowledge'].some(key => Object.hasOwn(definition, key))) {
     throw new AuthError('文字 Skill 不能配置工具、密钥或外部资料读取', 400);
   }
-  const instruction = skillText(definition.instruction, '指令', 8000);
+  const instruction = skillText(definition.instruction, '指令', SKILL_INSTRUCTION_MAX_CHARS);
   if (!Array.isArray(definition.fields) || !definition.fields.length || definition.fields.length > 8) {
     throw new AuthError('请提供 1 至 8 个文字输入字段', 400);
   }
@@ -156,7 +157,11 @@ export function assertNoInstructionEcho(output: string, input: string, hidden: s
 }
 
 export function parsePortableSkill(value: unknown) {
-  const raw = skillText(value, '导入文件', 24_000).replace(/^\uFEFF/, '');
+  if (typeof value !== 'string' || !value.trim()) throw new AuthError('请选择有效的 Skill 配置文件', 400);
+  if (Buffer.byteLength(value, 'utf8') > SKILL_IMPORT_MAX_BYTES) {
+    throw new AuthError(`配置文件不能超过 ${SKILL_IMPORT_MAX_KB} KB`, 413);
+  }
+  const raw = value.trim();
   let draft: Record<string, unknown>;
   if (raw.startsWith('{')) {
     try { draft = skillObject(JSON.parse(raw)); }

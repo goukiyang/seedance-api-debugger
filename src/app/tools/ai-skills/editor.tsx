@@ -6,6 +6,7 @@ import { RelativeTime } from '@/components/RelativeTime';
 import { useProductDialog } from '@/components/useProductDialog';
 import { usePageExitRisk } from '@/lib/hooks/page-exit-guard';
 import type { SkillTextField, TextSkillDefinition } from '@/lib/ai-skills/definition';
+import { SKILL_INSTRUCTION_MAX_CHARS } from '@/lib/ai-skills/limits';
 import { skillError, skillRequest, skillStateLabels, type ManagedCard, type ManagedSkill, type NavigateSkill } from './client';
 import style from './skills.module.css';
 
@@ -178,7 +179,7 @@ export default function SkillEditor({ id, navigate }: { id: string; navigate: Na
             onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
           <label className={style.field}><span>简介 <small>选填</small></span><input maxLength={300} value={draft.description}
             onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
-          <label className={style.field}><span>技能指令</span><textarea required rows={8} maxLength={8000} value={draft.instruction}
+          <label className={style.field}><span>技能指令</span><textarea required rows={8} maxLength={SKILL_INSTRUCTION_MAX_CHARS} value={draft.instruction}
             onChange={event => setDraft({ ...draft, instruction: event.target.value })} /></label>
           <label className={style.field}><span>匹配词 <small>选填，用逗号分隔</small></span><input maxLength={500} value={draft.triggers}
             onChange={event => setDraft({ ...draft, triggers: event.target.value })} /></label>

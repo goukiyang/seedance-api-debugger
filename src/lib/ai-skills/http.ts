@@ -19,7 +19,7 @@ export async function aiSkillResponse(handle: (user: SessionUser) => Promise<unk
   }
 }
 
-export async function aiSkillBody(request: Request) {
+export async function aiSkillBody(request: Request, maximum = 96 * 1024) {
   const host = request.headers.get('host');
   const origin = request.headers.get('origin');
   const forwarded = request.headers.get('x-forwarded-proto');
@@ -31,7 +31,6 @@ export async function aiSkillBody(request: Request) {
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new AuthError('请提交 JSON', 415);
   }
-  const maximum = 96 * 1024;
   if (Number(request.headers.get('content-length') || 0) > maximum) throw new AuthError('请求内容过大', 413);
   const reader = request.body?.getReader();
   if (!reader) throw new AuthError('缺少请求正文', 400);
