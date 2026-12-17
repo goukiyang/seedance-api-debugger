@@ -2,6 +2,21 @@ import { prisma } from '@/lib/prisma';
 import { CustomerApiError, type ApiTx } from '@/lib/customer-api/auth';
 import { MODEL3D_APPROVAL, MODEL3D_SETTINGS } from './contract';
 
+export const MODEL3D_RUNNER_SEEN = 'model3d-runner-seen:v1';
+type Model3DRunnerContact = { runnerId: string; at: string; version?: string | null };
+
+export function configuredModel3DRunnerId() {
+  return process.env.MODEL3D_RUNNER_ID || null;
+}
+
+export async function model3dRunnerContact() {
+  const runnerId = configuredModel3DRunnerId();
+  if (!runnerId) return null;
+  const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
+  const contact = row ? JSON.parse(row.value_json) as Model3DRunnerContact : null;
+  return contact?.runnerId === runnerId ? contact : null;
+}
+
 export type Model3DSettings = { pointsPerCredit: number | null; dailyCredits: number; memberDailyCredits: Record<string, number>; revision: number };
 export async function model3dSettings(tx: Pick<ApiTx, 'platformSetting'> = prisma): Promise<Model3DSettings> {
   const row = await tx.platformSetting.findUnique({ where: { key: MODEL3D_SETTINGS } });

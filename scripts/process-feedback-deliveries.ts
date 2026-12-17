@@ -8,6 +8,7 @@ import { processMemberApiRenewalDeliveries } from '../src/lib/customer-api/membe
 import { processVideoFeishuDeliveries } from '../src/lib/video/feishu-delivery';
 import { processImageFeishuDeliveries } from '../src/lib/image-studio/feishu-delivery';
 import { processBridgeFeishuDeliveries } from '../src/lib/bridge/feishu-delivery';
+import { processModel3DRunnerOfflineNotice } from '../src/lib/model3d/runner-offline-notice';
 import { feedbackPrisma as prisma } from '../src/lib/feedback/notification';
 import { prisma as videoPrisma } from '../src/lib/prisma';
 import { createHash, randomUUID } from 'node:crypto';
@@ -16,11 +17,11 @@ import path from 'node:path';
 
 async function deliveries() {
   // These queues own different notification types. One unavailable queue must not starve the others.
-  const names = ['feedback', 'retest', 'video', 'image', 'bridge', 'approval', 'memberApiRenewal', 'videoDeliveryAttention', 'videoRefundNotice', 'loop'];
+  const names = ['feedback', 'retest', 'video', 'image', 'bridge', 'approval', 'memberApiRenewal', 'videoDeliveryAttention', 'videoRefundNotice', 'loop', 'model3dRunnerOffline'];
   const outcomes = await Promise.allSettled([processFeedbackDeliveries(), processFeedbackRetestDeliveries(),
     processVideoFeishuDeliveries(1), processImageFeishuDeliveries(1), processBridgeFeishuDeliveries(1),
     processApprovalDeliveries(), processMemberApiRenewalDeliveries(), processVideoDeliveryAttentionAlerts(),
-    processVideoRefundNotices(), processLoopDeliveries()]);
+    processVideoRefundNotices(), processLoopDeliveries(), processModel3DRunnerOfflineNotice()]);
   const failedQueues = names.filter((_, index) => outcomes[index].status === 'rejected');
   if (failedQueues.length) process.exitCode = 1;
   return { queues: Object.fromEntries(outcomes.map((item, index) => [names[index], item.status === 'fulfilled' ? item.value : null])), failedQueues };
