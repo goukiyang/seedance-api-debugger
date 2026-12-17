@@ -1,5 +1,6 @@
 import type { Prisma, VideoTask } from '@prisma/client';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
+import { isSeedanceArkModel } from '@/lib/provider/seedance-models';
 import { getVideoTaskStatusByClientRequestId } from '@/lib/provider/jimeng';
 import { enqueueVideoDeliveryJob } from '@/lib/video/delivery-queue';
 import { VIDEO_SUBMISSION_ENDED, VIDEO_SUBMISSION_NEEDS_REVIEW, videoReconciliationPolicy } from '@/lib/video/reconciliation-policy';
@@ -79,7 +80,7 @@ export async function reconcileVideoSubmission(task: VideoTask, now = new Date()
     const signal = AbortSignal.timeout(30_000);
     const status = callbackId
       ? await (await import('@/lib/provider/video-task-status')).getProviderTaskStatus({ ...task, provider_task_id: callbackId }, { signal })
-      : task.provider === 'seedance' ? await getVideoTaskStatusByClientRequestId(key, signal) : null;
+      : task.provider === 'seedance' && !isSeedanceArkModel(task.model) ? await getVideoTaskStatusByClientRequestId(key, signal) : null;
     if (!status) waitingReason = '该线路无法按原请求号查单，尚未收到服务商回执';
     else if (status.client_request_id && status.client_request_id !== key) waitingReason = '服务商回执与原请求号不匹配';
     else if (callbackId && status.provider_task_id !== callbackId && status.client_request_id !== key) {

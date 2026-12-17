@@ -44,7 +44,7 @@ import { useVideoPricing } from '@/lib/pricing/use-video-pricing';
 import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { taskDetailHref } from '@/lib/navigation/return-to';
 import { seedanceReferenceMediaCapabilities, validateSeedanceReferenceMediaPreflight } from '@/lib/provider/reference-media-policy';
-import { SEEDANCE_2_5_MODEL_ID, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
+import { SEEDANCE_2_5_MODEL_ID, isSeedanceArkModel, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
 import { SEEDANCE_DRAFT_RESOLUTION } from '@/lib/provider/seedance-draft';
 import type { GenerationDefaults } from '@/lib/preferences/generation';
 import { readImageResultVideoDraft, saveImageResultVideoDraft, type ImageResultVideoHandoff } from '@/lib/image-result-next/video-draft';
@@ -1361,6 +1361,7 @@ export function GenerationComposer({
     if (need1080pApproval && !resolutionApprovalConfirmed) {
       return '1080p 生成需要先确认审批通过。';
     }
+    if (draftMode && isSeedanceArkModel(selectedModel)) return '当前线路暂不支持样片，请取消样片后继续；输入已保留。';
     if (draftMode && !seedanceDraft.createEnabled) {
       return seedanceDraft.message;
     }

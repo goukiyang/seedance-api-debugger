@@ -14,7 +14,7 @@ export type CapturedPricingImageInputs = CapturedImageBillingInputs & Readonly<{
 export type CapturedPricingMenuInputs = Readonly<{
   image: CapturedPricingImageInputs;
   policy: string | null; policyRevision: string | null; authoring: string | null;
-  ip: string | null; enhance: string | null; h3: string | null; imageConsumer: string | null;
+  seedanceArk?: string | null; ip: string | null; enhance: string | null; h3: string | null; imageConsumer: string | null;
 }>;
 export type PricingMenuSources = {
   inputs: CapturedPricingMenuInputs; channels: ImageGenerationChannels;
@@ -27,7 +27,7 @@ const FIXED_KEYS = [
   'image_generation_legacy_model_api_v1:shared', 'image_generation_legacy_model_api_v1:banana',
   'gpt_image_studio_v1', 'image_generation_model_defaults_v1', 'image_actual_billing_intent_v1',
   'pricing_policy_v1', 'pricing_authoring_v1', 'pricing_worker_capability_v1:image',
-  'volcengine_ip_api_v1', 'aimediakit_enhance_video_api_v1', 'h3_video_api_v1',
+  'seedance_ark_api_v1', 'volcengine_ip_api_v1', 'aimediakit_enhance_video_api_v1', 'h3_video_api_v1',
 ] as const;
 
 /** One statement snapshot, with only current references and explicitly discovered proof keys. */
@@ -69,6 +69,6 @@ export async function capturePricingMenuInputs(proofKeys: readonly string[] = []
     bananaModels: raw('image_generation_legacy_model_api_v1:banana'), studio: raw('gpt_image_studio_v1'),
     defaults: raw('image_generation_model_defaults_v1'), intent: raw('image_actual_billing_intent_v1'), versions, proofs },
     policy: raw('pricing_policy_v1'), policyRevision, authoring: raw('pricing_authoring_v1'),
-    ip: raw('volcengine_ip_api_v1'), enhance: raw('aimediakit_enhance_video_api_v1'), h3: raw('h3_video_api_v1'),
+    seedanceArk: raw('seedance_ark_api_v1'), ip: raw('volcengine_ip_api_v1'), enhance: raw('aimediakit_enhance_video_api_v1'), h3: raw('h3_video_api_v1'),
     imageConsumer: raw('pricing_worker_capability_v1:image') };
 }

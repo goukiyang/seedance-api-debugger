@@ -18,6 +18,7 @@ const activeCacheTasks = new Map<string, Promise<LocalVideoCacheResult>>();
 
 export type CacheableVideoTask = {
   id: string;
+  model: string | null;
   provider?: string | null;
   local_status: string | null;
   provider_task_id: string | null;

@@ -533,6 +533,9 @@ async function resolvePrivateConfig(
   options: VolcengineIpRequestOptions | undefined,
   requireModel: boolean,
 ): Promise<PrivateConfig> {
+  if (options?.apiKey?.trim() && options.baseUrl?.trim() && options.model?.trim()) {
+    return { apiKey: options.apiKey.trim(), model: options.model.trim(), baseUrl: cleanBaseUrl(options.baseUrl) };
+  }
   const settings = await getVolcengineIpApiSettings();
   const apiKey = (options?.apiKey || settings.api_key || '').trim();
   const model = (options?.model || settings.default_model || '').trim();

@@ -4,7 +4,8 @@ import { getSessionUser, errorJson } from '@/lib/auth/api-helpers';
 import { AuthError } from '@/lib/auth/session';
 import { assertInternalOnly } from '@/lib/access/feature-guard';
 import { quoteVideoPricing, publicVideoPricing, videoPricingError, logVideoPricingFailure, type VideoPricingInput } from '@/lib/pricing/video';
-import { parseSeedanceVideoModel, isSeedanceVideoDuration, seedanceVideoDurationError } from '@/lib/provider/seedance-models';
+import { parseSeedanceVideoModel, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
+import { requireSeedanceArkConfig } from '@/lib/provider/seedance-ark';
 import { authenticateCodexVideoApi, hasCodexApiAuthSignal, CodexApiAuthError } from '@/lib/integrations/codex';
 import type { VideoResolution } from '@/types';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady } from '@/lib/integrations/volcengine-ip';
@@ -91,6 +92,18 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
   const parsedModel = provider === 'volcengine_ip' || provider === 'h3' ? { ok: true as const, model: requestedModel! }
     : provider === 'volcengine_mediakit' ? { ok: true as const, model: 'enhance-video' } : parseSeedanceVideoModel(requestedModel);
   if (!parsedModel.ok) return errorJson(parsedModel.message, 400);
+  if (isSeedanceArkModel(parsedModel.model)) {
+    if (provider !== 'seedance' || hasCodexApiAuthSignal(request) || body?.multiview_generation !== undefined
+      || body?.multiview_preset_version !== undefined || searchParams.has('multiview_preset_version') || body?.multiview_action !== undefined
+      || body?.template_id || body?.template_studio_run_id || body?.agent_run_id || body?.canvas_video_batch !== undefined
+      || body?.canvas_document_id || body?.canvas_node_id || body?.canvas_references !== undefined || body?.client_name === 'ultimate_canvas') {
+      return errorJson('此型号当前仅供普通视频生成页报价。', 403);
+    }
+    if (body?.draft === true || body?.source_draft_task_id || body?.omni_reference_task_type === 'edit'
+      || body?.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
+    try { await requireSeedanceArkConfig(); }
+    catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
+  }
   if (provider !== 'volcengine_mediakit' && !isSeedanceVideoDuration(duration, parsedModel.model)) return errorJson(seedanceVideoDurationError(parsedModel.model), 400);
   if (!(provider === 'volcengine_mediakit' ? ['240p', '360p', '480p', '540p', '720p', '1080p', '2k', '4k'] : ['480p', '720p', '1080p']).includes(resolution)) return errorJson('resolution 无效', 400);
   const toolVersion = searchParams.get('tool_version') || 'standard';

@@ -19,6 +19,7 @@ async function main() {
   try {
     const result = await cacheTaskVideoToLocal({
       id: `timeout-smoke-${Date.now()}`,
+      model: 'dreamina-seedance-2-0-260128',
       local_status: 'succeeded',
       provider_task_id: 'provider-timeout-smoke',
       result_video_url: `http://127.0.0.1:${address.port}/slow.mp4`,

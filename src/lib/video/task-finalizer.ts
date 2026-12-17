@@ -446,6 +446,7 @@ async function cacheAndMaybeThumbnail(
     cacheResult = await withLocalCacheSlot(() => cacheTaskVideoToLocal({
       id: task.id,
       provider: task.provider,
+      model: task.model,
       local_status: task.local_status,
       provider_task_id: task.provider_task_id,
       result_video_url: task.result_video_url,

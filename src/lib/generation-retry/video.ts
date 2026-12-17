@@ -14,11 +14,14 @@ import { prepareReferenceVideoDelivery, type ReferenceVideoDelivery } from '@/li
 import { stageReferenceImageDelivery, prepareReferenceImageDelivery, type ReferenceImageDelivery } from '@/lib/provider/reference-image-delivery.server';
 import { providerCreateFailureUserMessage, type ProviderCreateDiagnostic } from '@/lib/provider/create-diagnostic';
 import type { SessionUser } from '@/lib/auth/session';
+import { isSeedanceArkModel } from '@/lib/provider/seedance-models';
+import { requireSeedanceArkConfig, seedanceArkPayload, createSeedanceArkTask, type SeedanceArkConfig } from '@/lib/provider/seedance-ark';
+import { sealPrivatePrompt, openPrivatePrompt, ADMINISTERED_PRIVATE_ORIGIN } from '@/lib/security/private-prompts.server';
 
 type SeedanceInput = Parameters<typeof createVideoTask>[0];
 export type FrozenVideoRetryInput = { provider: 'seedance' | 'h3'; input: SeedanceInput | H3GeneratePayload;
   privateOrigins: PrivateOrigin[]; sensitiveRecipe: boolean; referenceVideoDelivery?: ReferenceVideoDelivery;
-  referenceImageDelivery?: ReferenceImageDelivery; credentialHash: string; baseUrl: string };
+  referenceImageDelivery?: ReferenceImageDelivery; credentialHash: string; baseUrl: string; arkConfiguration?: string };
 export class SafeVideoPending extends Error {
   constructor(public state: 'retry_wait' | 'submission_unknown', public diagnostic?: ProviderCreateDiagnostic) { super(state); }
 }
@@ -34,11 +37,13 @@ const binding = (id: string, origins: PrivateOrigin[], part: number) => origins.
 
 export async function freezeVideoRetry(task: VideoTask, input: Omit<FrozenVideoRetryInput, 'credentialHash' | 'baseUrl'>) {
   const h3 = input.provider === 'h3' ? await getH3ApiSettings() : null;
-  const baseUrl = h3?.base_url || getProviderConfig().baseUrl;
-  const credentialHash = retryHash(`${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`);
-  const images = input.provider === 'seedance' ? await stageReferenceImageDelivery(task, input.input as SeedanceInput,
+  const ark = input.provider === 'seedance' && isSeedanceArkModel(task.model) ? await requireSeedanceArkConfig() : null;
+  const baseUrl = ark?.baseUrl || h3?.base_url || getProviderConfig().baseUrl;
+  const credentialHash = retryHash(ark ? `${baseUrl}\n${ark.apiKey}\n${ark.model}` : `${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`);
+  const arkConfiguration = ark ? sealPrivatePrompt(JSON.stringify(ark), arkBinding(task.id)) : undefined;
+  const images = input.provider === 'seedance' && !ark ? await stageReferenceImageDelivery(task, input.input as SeedanceInput,
     input.sensitiveRecipe && input.privateOrigins.length > 0) : null;
-  const frozen: FrozenVideoRetryInput = { ...input, ...(images ? { input: images.input, referenceImageDelivery: images.delivery } : {}), baseUrl, credentialHash };
+  const frozen: FrozenVideoRetryInput = { ...input, ...(images ? { input: images.input, referenceImageDelivery: images.delivery } : {}), baseUrl, credentialHash, ...(arkConfiguration ? { arkConfiguration } : {}) };
   const serialized = JSON.stringify(frozen), chunks: string[] = [];
   for (let start = 0; start < serialized.length; start += 500000) chunks.push(writePrivatePrompt(serialized.slice(start, start + 500000), binding(task.id, input.privateOrigins, chunks.length)));
   const file = payloadPath(task.id);
@@ -48,7 +53,7 @@ export async function freezeVideoRetry(task: VideoTask, input: Omit<FrozenVideoR
   const dir = await fs.open(path.dirname(file), 'r'); try { await dir.sync(); } finally { await dir.close(); }
   await prisma.$transaction(async tx => {
     await beginRetry({ kind: 'video', taskId: task.id, ownerId: task.owner_user_id || task.user_id!, inputHash: retryHash(serialized),
-      scope: { provider: input.provider, protocol: input.provider, endpoint: input.provider === 'h3' ? 'h3.generate' : 'seedance.createVideoTask',
+      scope: { provider: input.provider, protocol: input.provider, endpoint: ark ? 'seedance.ark.createVideoTask' : input.provider === 'h3' ? 'h3.generate' : 'seedance.createVideoTask',
         model: task.model, channel: input.provider, revision: retryHash(`${baseUrl}\n${task.pricing_snapshot || ''}`), credential: credentialHash } }, tx);
     await tx.videoTask.update({ where: { id: task.id }, data: { local_status: 'retry_submitting' } });
   });
@@ -60,6 +65,15 @@ async function readFrozen(task: VideoTask) {
   const record = await readRetry('video', task.id);
   if (!record || retryHash(serialized) !== record.value.inputHash) throw new Error('retry_frozen_input_changed');
   return JSON.parse(serialized) as FrozenVideoRetryInput;
+}
+
+const arkBinding = (id: string) => ({ kind: 'provider-credential', id: `seedance-ark:${id}`, field: 'configuration',
+  origins: [{ kind: 'provider-credential', id: 'seedance-ark', ownerId: ADMINISTERED_PRIVATE_ORIGIN }] });
+
+export async function getFrozenSeedanceArkConfig(taskId: string): Promise<SeedanceArkConfig> {
+  const frozen = await readFrozen({ id: taskId } as VideoTask);
+  if (!frozen.arkConfiguration) throw new Error('原方舟任务配置无法读取，请核对原单。');
+  return JSON.parse(openPrivatePrompt(frozen.arkConfiguration, arkBinding(taskId))) as SeedanceArkConfig;
 }
 
 export async function handleVideoRetryFailure(task: VideoTask, failure: RetryFailure) {
@@ -123,9 +137,11 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
   if (!record) throw new Error('retry_record_missing');
   const attempt = record.value.attempts.at(-1)!;
   const h3 = frozen.provider === 'h3' ? await getH3ApiSettings() : null;
-  const baseUrl = h3?.base_url || getProviderConfig().baseUrl;
-  if (retryHash(`${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`) !== frozen.credentialHash
-    || h3 && !h3.enabled) throw new Error('retry_frozen_provider_changed');
+  const ark = isSeedanceArkModel(task.model) ? await requireSeedanceArkConfig() : null;
+  if (ark && !frozen.arkConfiguration) throw new Error('retry_frozen_provider_changed');
+  const baseUrl = ark?.baseUrl || h3?.base_url || getProviderConfig().baseUrl;
+  const currentCredentialHash = retryHash(ark ? `${baseUrl}\n${ark.apiKey}\n${ark.model}` : `${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`);
+  if (currentCredentialHash !== frozen.credentialHash || h3 && !h3.enabled) throw new Error('retry_frozen_provider_changed');
   const owner = await prisma.user.findUnique({ where: { id: record.value.ownerId } });
   if (!owner || owner.status !== 'active' || owner.expires_at && owner.expires_at <= new Date()
     || !['admin', 'user'].includes(owner.role) || !['internal', 'external'].includes(owner.account_type)
@@ -169,7 +185,8 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
     }
   }
   if (frozen.provider === 'seedance') {
-    const payload = buildSeedanceVideoPayload({ ...seedanceInput, clientRequestId: attempt.key, client_request_id: attempt.key });
+    const attemptInput = { ...seedanceInput, clientRequestId: attempt.key, client_request_id: attempt.key };
+    const payload = ark ? seedanceArkPayload(attemptInput, ark) : buildSeedanceVideoPayload(attemptInput);
     if (Buffer.byteLength(JSON.stringify(payload)) > SEEDANCE_INLINE_REQUEST_MAX_BYTES) {
       if (await closeUnsentReferenceVideo(task)) throw new SafeVideoPreparationFailed('参考图片压缩后的请求仍超过8MB，本次未发送，原预留已退回。');
       throw new Error('参考图片请求超过8MB，尚未发送');
@@ -182,6 +199,7 @@ export async function dispatchFrozenVideoRetry(task: VideoTask, frozen: FrozenVi
       ? await createH3VideoJob({ ...frozen.input as H3GeneratePayload,
           metadata: { ...(frozen.input as H3GeneratePayload).metadata, external_task_id: attempt.key } },
         { baseUrl: frozen.baseUrl, apiToken: h3?.api_token || undefined, idempotencyKey: attempt.key, privateOrigins: frozen.privateOrigins, signal: AbortSignal.timeout(300000) })
+      : ark ? await createSeedanceArkTask({ ...seedanceInput, clientRequestId: attempt.key, client_request_id: attempt.key }, ark, frozen.privateOrigins, AbortSignal.timeout(300000), value => { diagnostic = value; onDiagnostic?.(value); })
       : await createVideoTask({ ...seedanceInput, clientRequestId: attempt.key, client_request_id: attempt.key }, value => { diagnostic = value; onDiagnostic?.(value); },
         { sensitiveRecipe: frozen.sensitiveRecipe, privateOrigins: frozen.privateOrigins, signal: AbortSignal.timeout(300000) });
     // The provider id and attempt receipt are durable before returning to any

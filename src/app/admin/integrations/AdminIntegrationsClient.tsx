@@ -25,7 +25,7 @@ import workbenchStyles from './workbench.module.css';
 
 type UserSelectorType = 'id' | 'email' | 'username';
 const INTEGRATION_OBJECTS = [
-  ['image', '图片模型'], ['h3-video', '视频服务 · H3'], ['volcengine-ip', '视频服务 · 火山 IP'],
+  ['image', '图片模型'], ['h3-video', '视频服务 · H3'], ['volcengine-ip', '视频服务 · 火山 IP'], ['seedance-ark', '视频服务 · Seedance 2.0'],
   ['aimediakit-enhance-video', '视频超分 · AI MediaKit'], ['text', '文字服务 · Musk'], ['codex', '外部接入 · Codex 视频'],
 ] as const;
 
@@ -72,6 +72,12 @@ type VolcengineIpConfig = {
   model_configured: boolean;
   missing: Array<'api_key' | 'model'>;
 };
+
+type SeedanceArkConfig = {
+  enabled: boolean; ready: boolean; base_url: string; default_model: string; api_key_configured: boolean;
+};
+const EMPTY_ARK_CONFIG: SeedanceArkConfig = { enabled: false, ready: false,
+  base_url: 'https://ark.cn-beijing.volces.com/api/v3', default_model: 'doubao-seedance-2-0-260128', api_key_configured: false };
 
 type AiMediaKitConfig = {
   enabled: boolean;
@@ -409,6 +415,10 @@ export default function AdminIntegrationsClient() {
   const [saving, setSaving] = useState(false);
   const [muskSaving, setMuskSaving] = useState(false);
   const [muskTesting, setMuskTesting] = useState(false);
+  const [arkConfig, setArkConfig] = useState<SeedanceArkConfig>(EMPTY_ARK_CONFIG);
+  const [arkApiKey, setArkApiKey] = useState('');
+  const [clearArkApiKey, setClearArkApiKey] = useState(false);
+  const [arkSaving, setArkSaving] = useState(false);
   const [volcengineSaving, setVolcengineSaving] = useState(false);
   const [aiMediaKitSaving, setAiMediaKitSaving] = useState(false);
   const [h3Saving, setH3Saving] = useState(false);
@@ -451,6 +461,7 @@ export default function AdminIntegrationsClient() {
   const settingsSubmit = useSettingsPageSubmit({
     codex: { config, entered: Boolean(token), clearToken },
     musk: { config: muskConfig, entered: Boolean(muskApiKey), clearMuskApiKey },
+    ark: { config: arkConfig, entered: Boolean(arkApiKey), clearArkApiKey },
     volcengine: { config: volcengineConfig, entered: Boolean(volcengineApiKey), clearVolcengineApiKey },
     mediakit: { config: aiMediaKitConfig, entered: Boolean(aiMediaKitApiKey), clearAiMediaKitApiKey },
     h3: { config: h3Config, apiEntered: Boolean(h3ApiToken), adminEntered: Boolean(h3AdminToken), clearH3ApiToken, clearH3AdminToken },
@@ -537,19 +548,21 @@ export default function AdminIntegrationsClient() {
 
   const loadConfig = async () => {
     try {
-      const [codexRes, muskRes, volcengineRes, aiMediaKitRes, h3Res] = await Promise.all([
+      const [codexRes, muskRes, volcengineRes, aiMediaKitRes, h3Res, arkRes] = await Promise.all([
         fetch('/api/admin/integrations/codex', { cache: 'no-store' }),
         fetch('/api/admin/integrations/musk', { cache: 'no-store' }),
         fetch('/api/admin/integrations/volcengine-ip', { cache: 'no-store' }),
         fetch('/api/admin/integrations/aimediakit', { cache: 'no-store' }),
         fetch('/api/admin/integrations/h3', { cache: 'no-store' }),
+        fetch('/api/admin/integrations/seedance-ark', { cache: 'no-store' }),
       ]);
-      const [codexData, muskData, volcengineData, aiMediaKitData, h3Data] = await Promise.all([
+      const [codexData, muskData, volcengineData, aiMediaKitData, h3Data, arkData] = await Promise.all([
         codexRes.json(),
         muskRes.json(),
         volcengineRes.json(),
         aiMediaKitRes.json(),
         h3Res.json(),
+        arkRes.json(),
       ]);
 
       if (!codexRes.ok) {
@@ -572,6 +585,11 @@ export default function AdminIntegrationsClient() {
         setSubmitState({ type: 'error', message: h3Data.error || '读取 H3 配置失败' });
         return;
       }
+      if (!arkRes.ok) {
+        setSubmitState({ type: 'error', message: arkData.error || '读取 Seedance 2.0 配置失败' });
+        return;
+      }
+      setArkConfig(arkData.config || EMPTY_ARK_CONFIG);
       setConfig(codexData.config || EMPTY_CONFIG);
       const nextMusk = {
         ...(muskData.config || EMPTY_MUSK_CONFIG),
@@ -684,6 +702,28 @@ export default function AdminIntegrationsClient() {
       });
     } finally {
       setMuskTesting(false);
+    }
+  };
+
+  const saveArkConfig = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!settingsSubmit.start()) return;
+    let saved = false;
+    setArkSaving(true);
+    setSubmitState(null);
+    try {
+      const response = await fetch('/api/admin/integrations/seedance-ark', { method: 'PUT',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: arkConfig.enabled,
+          base_url: arkConfig.base_url, default_model: arkConfig.default_model, api_key: arkApiKey, clear_api_key: clearArkApiKey }) });
+      const data = await response.json();
+      if (!response.ok || !data.config) throw new Error(data.error || '保存结果尚未确认，输入已保留');
+      setArkConfig(data.config); setArkApiKey(''); setClearArkApiKey(false);
+      setSubmitState({ type: 'success', message: 'Seedance 2.0 配置已保存' });
+      saved = true;
+    } catch (error) {
+      setSubmitState({ type: 'error', message: error instanceof Error ? error.message : '保存结果尚未确认，输入已保留' });
+    } finally {
+      setArkSaving(false); settingsSubmit.finish('ark', saved);
     }
   };
 
@@ -1369,6 +1409,37 @@ export default function AdminIntegrationsClient() {
       </form>
 
       </details></section>
+      <section hidden={selectedObject !== 'seedance-ark'}>
+        <p>Seedance 2.0 · {arkConfig.ready ? '已启用' : arkConfig.enabled ? '配置未就绪' : '未启用'} · {arkConfig.api_key_configured ? 'Key 已设置' : 'Key 未设置'}</p>
+        <details><summary>具体配置</summary>
+          <form id="seedance-ark" className="codex-config-form" onSubmit={saveArkConfig}>
+            <div className="codex-config-head">
+              <h2 className="section-title mb-0">Seedance 2.0 · 火山方舟</h2>
+              <label className="toggle-switch" aria-label="启用 Seedance 2.0 方舟接口">
+                <input type="checkbox" checked={arkConfig.enabled} onChange={event => setArkConfig(previous => ({ ...previous, enabled: event.target.checked }))} />
+                <span className="toggle-slider"></span>
+              </label>
+            </div>
+            <div className="codex-config-grid">
+              <div className="form-group"><label className="form-label" htmlFor="ark-base-url">API 地址</label>
+                <input id="ark-base-url" className="input" value={arkConfig.base_url} readOnly /></div>
+              <div className="form-group"><label className="form-label" htmlFor="ark-model">Model ID</label>
+                <input id="ark-model" className="input" value={arkConfig.default_model} autoComplete="off" required maxLength={120}
+                  onChange={event => setArkConfig(previous => ({ ...previous, default_model: event.target.value }))} />
+                <small className="text-gray">Seedance 2.0 标准型号或对应的 ep- 专用接入点</small></div>
+              <div className="form-group"><label className="form-label" htmlFor="ark-api-key">API Key</label>
+                <input id="ark-api-key" className="input" type="password" autoComplete="new-password" value={arkApiKey}
+                  placeholder={arkConfig.api_key_configured ? '当前已设置，留空不变' : '输入方舟 API Key'}
+                  onChange={event => { setArkApiKey(event.target.value); if (event.target.value.trim()) setClearArkApiKey(false); }} /></div>
+            </div>
+            <div className="codex-config-actions">
+              <label className="codex-clear-token"><input type="checkbox" checked={clearArkApiKey}
+                disabled={!arkConfig.api_key_configured || Boolean(arkApiKey.trim())} onChange={event => setClearArkApiKey(event.target.checked)} />清除当前 API Key</label>
+              <button className="btn btn-primary sd2-loading-surface" data-busy={arkSaving} type="submit" disabled={arkSaving}>{arkSaving ? '正在保存' : '保存 Seedance 2.0 配置'}</button>
+            </div>
+          </form>
+        </details>
+      </section>
       <section hidden={selectedObject !== 'volcengine-ip'}>
       <p>火山 IP · {volcengineStatusText} · {volcengineConfig.default_model || '未设置型号'}</p>
       <details><summary>具体配置</summary>
