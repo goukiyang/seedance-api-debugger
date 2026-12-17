@@ -84,6 +84,7 @@ const taskSelect = {
   source_type: true,
   source_metadata_json: true,
   provider: true,
+  model: true,
   prompt: true,
   local_status: true,
   provider_task_id: true,

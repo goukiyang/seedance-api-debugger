@@ -45,6 +45,7 @@ export async function GET(
         id: true,
         source_type: true,
         provider: true,
+        model: true,
         public_video_url: true,
         local_video_path: true,
         result_video_url: true,

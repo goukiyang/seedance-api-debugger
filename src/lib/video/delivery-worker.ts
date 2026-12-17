@@ -40,6 +40,7 @@ async function loadTaskForDelivery(taskId: string) {
     select: {
       id: true,
       provider: true,
+      model: true,
       generation_mode: true,
       local_status: true,
       source_type: true,

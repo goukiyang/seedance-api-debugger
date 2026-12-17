@@ -45,7 +45,7 @@ import {
   type GenerationDefaults,
 } from '@/lib/preferences/generation';
 import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelLabel, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
-import { SEEDANCE_2_5_MODEL_ID, SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
+import { SEEDANCE_2_5_MODEL_ID, ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
 import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { usePricingModelAvailability } from '@/lib/pricing/use-model-availability';
 import { RecentTaskFilters } from './RecentTaskFilters';
@@ -1197,7 +1197,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
     ? h3VideoConfig?.lora_options || []
     : [];
   const normalModelOptions = useMemo<ComposerSelectOption[]>(() => {
-    const options = SEEDANCE_VIDEO_MODEL_OPTIONS.map((option) => option.id === SEEDANCE_2_5_MODEL_ID
+    const options = ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS.map((option) => option.id === SEEDANCE_2_5_MODEL_ID
       ? {
           ...option,
           detail: `${option.detail} · ${seedanceDraftCapability.create_enabled ? '支持样片 Draft' : '样片 Draft 待供应商确认'}`,

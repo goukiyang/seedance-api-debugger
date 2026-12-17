@@ -69,7 +69,8 @@ import {
 import { createVideoTask, buildContentArray, isApiKeyConfigured } from '@/lib/provider/jimeng';
 import type { ProviderCreateDiagnostic } from '@/lib/provider/create-diagnostic';
 import { seedanceLocalReferenceTransport } from '@/lib/provider/reference-image-transport';
-import { parseSeedanceVideoModel, seedanceRatioFollowsFirstFrame, isSeedanceVideoDuration, seedanceVideoDurationError } from '@/lib/provider/seedance-models';
+import { parseSeedanceVideoModel, seedanceRatioFollowsFirstFrame, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
+import { requireSeedanceArkConfig, seedanceArkLocalReferenceTransport, assertPrivateSeedanceArkDestination } from '@/lib/provider/seedance-ark';
 import {
   validateSeedanceEditMode,
   validateSeedanceEditReference,
@@ -963,7 +964,7 @@ export async function POST(request: NextRequest) {
     return errorJson(error instanceof Error ? error.message : 'provider 无效', 400);
   }
 
-  if (requestedProvider === 'seedance' && !isApiKeyConfigured()) {
+  if (requestedProvider === 'seedance' && !isSeedanceArkModel(body.model) && !isApiKeyConfigured()) {
     return errorJson('请在环境变量中配置 SEEDANCE_API_KEY', 500);
   }
 
@@ -1091,6 +1092,18 @@ export async function POST(request: NextRequest) {
     const parsedModel = parseSeedanceVideoModel(body.model);
     if (!parsedModel.ok) return errorJson(parsedModel.message, 400);
     selectedModel = parsedModel.model;
+    if (isSeedanceArkModel(selectedModel)) {
+      if (requestSource.source_type !== 'web' || requestedTemplateId || requestedAgentRunId || requestedStudioRunId
+        || privateMultiviewIntent || body.multiview_action !== undefined || body.canvas_video_batch !== undefined
+        || body.canvas_document_id || body.canvas_node_id || body.canvas_references !== undefined
+        || cleanSourceMetadata(body.source_metadata).canvas_document_id || body.client_name === 'ultimate_canvas') {
+        return errorJson('此型号当前仅供普通视频生成页使用，请保留原输入选择原线路。', 403);
+      }
+      if (body.draft === true || body.source_draft_task_id || body.omni_reference_task_type === 'edit'
+        || body.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
+      try { await requireSeedanceArkConfig(); }
+      catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
+    }
   }
 
   if (!isSeedanceVideoDuration(duration, selectedModel)) {
@@ -2147,7 +2160,9 @@ export async function POST(request: NextRequest) {
   // Each caller has authorized its images above; private URLs are not upstream-fetch grants.
   if (requestedProvider === 'seedance') {
     try {
-      seedanceReferenceTransport = await seedanceLocalReferenceTransport(
+      seedanceReferenceTransport = isSeedanceArkModel(selectedModel)
+        ? await seedanceArkLocalReferenceTransport({ ...providerInput, model: selectedModel }, generationReferenceImages)
+        : await seedanceLocalReferenceTransport(
         { ...providerInput, callback_url: requestCallbackUrl || undefined },
         [...generationReferenceImages, ...(actionImageForTransport ? [actionImageForTransport] : [])],
         undefined,
@@ -2205,7 +2220,10 @@ export async function POST(request: NextRequest) {
   }
 
   // --- Create snapshot ---
-  if (groupRefs.length && requestedProvider !== H3_VIDEO_PROVIDER) assertPrivateSeedanceDestination(selectedModel, videoGroups.origins);
+  if (groupRefs.length && requestedProvider !== H3_VIDEO_PROVIDER) {
+    if (isSeedanceArkModel(selectedModel)) await assertPrivateSeedanceArkDestination(videoGroups.origins);
+    else assertPrivateSeedanceDestination(selectedModel, videoGroups.origins);
+  }
   const content = requestedProvider === H3_VIDEO_PROVIDER ? [] : buildContentArray(providerInput);
   if (multiviewGeneration) assertPrivateSeedanceDestination(selectedModel);
   const snapshot = await createTaskSnapshot({

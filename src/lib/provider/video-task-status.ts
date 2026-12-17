@@ -1,3 +1,6 @@
+import { isSeedanceArkModel } from './seedance-models';
+import { getSeedanceArkTaskStatus } from './seedance-ark';
+import { getFrozenSeedanceArkConfig } from '@/lib/generation-retry/video';
 import type { ProviderStatusResponse } from '@/types';
 import { getAiMediaKitTaskStatus } from './aimediakit-enhance-video';
 import { H3_VIDEO_PROVIDER, getH3TaskStatus } from './h3';
@@ -105,6 +108,8 @@ export async function getProviderTaskStatus(
   try { result = await (frozen ? provider === VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT
     ? getAiMediaKitTaskStatus(providerTaskId, { ...frozen, signal: options.signal })
     : getVolcengineIpTaskStatus(providerTaskId, { ...frozen, signal: options.signal })
+    : provider === VIDEO_TASK_PROVIDER_SEEDANCE && isSeedanceArkModel(task.model)
+    ? getSeedanceArkTaskStatus(providerTaskId, await getFrozenSeedanceArkConfig(task.id || ''), options.signal)
     : provider === VIDEO_TASK_PROVIDER_SEEDANCE
     ? fetchers.seedance(providerTaskId, { ...seedanceQueryContext(task), ...(options.signal ? { signal: options.signal } : {}) })
     : provider === H3_VIDEO_PROVIDER && options.signal && !options.fetchers ? getH3TaskStatus(providerTaskId, { signal: options.signal })

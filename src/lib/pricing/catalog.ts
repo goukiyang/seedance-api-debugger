@@ -3,7 +3,8 @@ import type { PricingMenuSources } from './image-menu-inputs';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getProviderConfig, isApiKeyConfigured } from '@/lib/provider/jimeng';
-import { SEEDANCE_VIDEO_MODEL_OPTIONS } from '@/lib/provider/seedance-models';
+import { ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceArkModel, seedanceVideoModelPricingLabel } from '@/lib/provider/seedance-models';
+import { getSeedanceArkApiSettings, isSeedanceArkApiReady } from '@/lib/integrations/seedance-ark';
 import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 import { getVolcengineIpApiSettings, isVolcengineIpApiReady, VOLCENGINE_IP_API_SETTING_KEY } from '@/lib/integrations/volcengine-ip';
 import { getAiMediaKitApiSettings, isAiMediaKitApiReady, AIMEDIAKIT_API_SETTING_KEY } from '@/lib/integrations/aimediakit';
@@ -78,7 +79,11 @@ export async function assertPricingCatalogIdentity(identity: PricingAdminIdentit
       || specifications.referenceVideo && !['none', 'present', 'unknown'].includes(specifications.referenceVideo)
       || specifications.pricingPurpose && !['standard', 'draft', 'draft_upgrade', 'unknown'].includes(specifications.pricingPurpose)) reject();
     if (identity.channelId === 'seedance') {
-      if (!SEEDANCE_VIDEO_MODEL_OPTIONS.some(model => model.id === identity.modelId) || !isApiKeyConfigured()) reject();
+      if (!ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS.some(model => model.id === identity.modelId)) reject();
+      if (isSeedanceArkModel(identity.modelId)) {
+        if (!isSeedanceArkApiReady(await getSeedanceArkApiSettings(client, menu?.inputs.seedanceArk))) reject();
+        if (specifications.pricingPurpose && specifications.pricingPurpose !== 'standard') reject();
+      } else if (!isApiKeyConfigured()) reject();
       return;
     }
     if (identity.channelId === 'volcengine_ark') {
@@ -197,9 +202,24 @@ export async function getPricingCatalog(client: PricingClient = prisma, menu?: P
   if (!capability || capability === 'seedance') {
     const seedance = getProviderConfig();
     const seedanceBinding = binding('seedance', { base: seedance.baseUrl,
-      credential: pricingFingerprint(process.env.SEEDANCE_API_KEY || ''), models: seedance.model_options },
+      credential: pricingFingerprint(process.env.SEEDANCE_API_KEY || ''), models: seedance.model_options.map(model => ({ ...model, label: seedanceVideoModelPricingLabel(model.id) })) },
     process.env.SEEDANCE_API_KEY, 'environment');
-    for (const model of SEEDANCE_VIDEO_MODEL_OPTIONS) {
+    const ark = await getSeedanceArkApiSettings(client, menu?.inputs.seedanceArk);
+    const arkBinding = binding('seedance', ark, ark.api_key, pricingFingerprint(ark));
+    for (const model of ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS) {
+      const arkModel = isSeedanceArkModel(model.id);
+      const source = arkModel ? arkBinding : seedanceBinding;
+      const ready = arkModel ? isSeedanceArkApiReady(ark) : isApiKeyConfigured();
+      const enabled = arkModel ? ark.enabled : true;
+      if (arkModel) {
+        for (const resolution of ['480p', '720p', '1080p']) for (const referenceVideo of ['none', 'present']) {
+          add(row({ kind: 'video', channelId: 'seedance', modelId: model.id, billingMode: 'fixed', unit: 'second',
+            specifications: { resolution, referenceVideo, pricingPurpose: 'standard' } },
+          `${model.label} ${resolution} · ${referenceVideo === 'present' ? '带参考视频' : '无参考视频'}`, '火山方舟视频',
+          enabled, ready, null, '方舟普通视频接口未就绪', ['普通生成', resolution], false), source);
+        }
+        continue;
+      }
       for (const resolution of ['480p', '720p', '1080p']) {
         add(row({ kind: 'video', channelId: 'seedance', modelId: model.id,
           billingMode: 'fixed', unit: 'second', specifications: { resolution, referenceVideo: 'none', pricingPurpose: 'standard' } },
