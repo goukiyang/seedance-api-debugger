@@ -1,3 +1,7 @@
+## Seedance 2.0 方舟与海外版本
+
+[新增独立方舟接口及选项命名计划](todo/2026-12-16-seedance-dual-route-plan.md)。仅规划，待实施。
+
 ## Customer API 视频超分与交付状态修复
 
 - [原工单](todo/2026-12-14-customer-video-enhance.md)承接私有原片临时链接、生成页重复刷新、内部客户 API 超分创建三项，按同批发布验收。
