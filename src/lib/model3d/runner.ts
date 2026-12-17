@@ -7,6 +7,7 @@ import type { Model3DTask } from '@prisma/client';
 import { LEASE_MS, type Model3DInput, type Model3DCostEvidence, sitePoints } from './contract';
 import { expireQueuedModel3DTasks, inputAssets, settleModel3DTask } from './tasks';
 import { saveModel3DFile, registerModel3DWork } from './storage';
+import { configuredModel3DRunnerId, model3dRunnerContact, MODEL3D_RUNNER_SEEN } from './settings';
 
 export function authenticateModel3DRunner(request: Request) {
   const secret = process.env.MODEL3D_RUNNER_TOKEN;
@@ -16,6 +17,15 @@ export function authenticateModel3DRunner(request: Request) {
   if (actual.length !== expected.length || !timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) throw new CustomerApiError('INVALID_RUNNER', '需要调度凭证。', 401);
   return secret;
 }
+export function requireModel3DClaimRunner(runnerId: unknown) {
+  const expected = configuredModel3DRunnerId();
+  if (!expected) throw new CustomerApiError('RUNNER_NOT_CONFIGURED', '调度接入尚未配置。', 503);
+  if (runnerId !== expected) {
+    const received = typeof runnerId === 'string' ? runnerId.slice(0, 180) : null;
+    console.warn(`[model3d-runner] claim rejected runnerId=${JSON.stringify(received)}`);
+    throw new CustomerApiError('RUNNER_ID_MISMATCH', '该执行器无权领取 3D 任务。', 403);
+  }
+}
 function text(value: unknown, name: string, required = true): string | null {
   if (!required && (value === null || value === undefined)) return null;
   if (typeof value !== 'string' || !value.trim() || value.length > 180) throw new CustomerApiError('INVALID_RUNNER_BODY', `${name} 无效。`);
@@ -24,25 +34,27 @@ function text(value: unknown, name: string, required = true): string | null {
 function inputSignature(task: Model3DTask, assetId: string, expires: number, token: string) {
   return createHmac('sha256', token).update(JSON.stringify([task.id, task.lease_digest, assetId, expires])).digest('hex');
 }
-export const MODEL3D_RUNNER_SEEN = 'model3d-runner-seen:v1';
-/** Last contact from the runner, for the members' online indicator. Written at most once a minute. */
-async function noteRunnerSeen(runnerId: string | null) {
-  const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
-  const last = row ? JSON.parse(row.value_json) as { runnerId: string; at: string } : null;
-  if (last && last.runnerId === runnerId && Date.now() - Date.parse(last.at) < 60_000) return;
-  const value_json = JSON.stringify({ runnerId, at: new Date().toISOString() });
+/** Heartbeats keep the version from the most recent claim. */
+async function noteRunnerSeen(runnerId: string | null, version?: string | null) {
+  if (!runnerId || runnerId !== configuredModel3DRunnerId()) return;
+  const last = await model3dRunnerContact();
+  const reportedVersion = version === undefined ? last?.version ?? null : version;
+  if (last && (last.version ?? null) === reportedVersion && Date.now() - Date.parse(last.at) < 60_000) return;
+  const value_json = JSON.stringify({ runnerId, at: new Date().toISOString(), version: reportedVersion });
   await prisma.platformSetting.upsert({ where: { key: MODEL3D_RUNNER_SEEN }, create: { key: MODEL3D_RUNNER_SEEN, value_json }, update: { value_json } });
 }
 export async function model3dRunnerStatus() {
-  const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
-  const lastSeenAt = row ? (JSON.parse(row.value_json) as { at: string }).at : null;
+  const contact = await model3dRunnerContact();
+  const lastSeenAt = contact?.at ?? null;
   // The runner polls every 15 s and beats every 60 s while busy; three minutes of silence means it is down.
-  return { online: !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000, lastSeenAt };
+  return { online: !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000, lastSeenAt,
+    runnerId: contact?.runnerId ?? configuredModel3DRunnerId(), version: contact?.version ?? null };
 }
-export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true) {
+export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true, version?: unknown) {
   await requireModel3dSchema();
   const id = text(runnerId, 'runnerId')!;
-  await retrySqliteBusy(() => noteRunnerSeen(id));
+  const reportedVersion = text(version, 'version', false)?.trim() ?? null;
+  await retrySqliteBusy(() => noteRunnerSeen(id, reportedVersion));
   await expireQueuedModel3DTasks();
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const now = new Date();
