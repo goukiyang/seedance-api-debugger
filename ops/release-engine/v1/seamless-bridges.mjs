@@ -1,7 +1,7 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
   "src/app/api/works/[id]/model3d-cover/route.ts": {
-    "previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "previous": null,
     "current": "9d58b549b997f6b8d47f436ca6eb3cfa835e56dcf94669a912cca23b9e40ab75"
   },
   "src/lib/model3d/thumbnail.ts": {
