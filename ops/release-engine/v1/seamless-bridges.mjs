@@ -107,10 +107,7 @@ export default {
   // 0.153.1 status and settlement in one guarded transaction (audit A4) and 403 for refused access (A12). Settlement
   // still reads the frozen amount inside its own transaction, so an old and a new finalizer racing on one task cannot
   // charge twice; status responses only drop callback data.
-  "src/lib/video/task-finalizer.ts": {
-    "previous": "27bf4803fd3336f947651593a2b68722e02846aa2216b1aa5b5770ab23b10e92",
-    "current": "a7928323b92c521b8e9286876d131a54860c7b2960196967da90420a17e3ad7f"
-  },
+  "src/lib/video/task-finalizer.ts": {"previous": "a7928323b92c521b8e9286876d131a54860c7b2960196967da90420a17e3ad7f", "current": "5831d0a583f4afd84995776a758cdfcfac2c092be28069ad767653a9d93c2470"},
   "scripts/finalize-pending-videos.ts": {
     "previous": "d83e096c40273eea87a670c2bdd82729311775550df5f77cb37b2c00d61e3e83",
     "current": "bbeffcacf1e686931f6683dd022c6a3d41e0d05b7b330e021a75bf56724f66d4"
@@ -356,10 +353,7 @@ export default {
     "previous": "e5a50db569c503a834bdea0bd96baa49ef4d5dfdac0a9c921fc68f2785f11d36",
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
-  "src/app/api/tasks/create/route.ts": {
-    "previous": "de9ee9c8258d97895e65470ea00f3926df56a2218e2f596f6179204e5290785b",
-    "current": "85847814e7c324aad4c7b7944acbbbda8e748c310d2cfe98b20723fe20ba4a94"
-  },
+  "src/app/api/tasks/create/route.ts": {"previous": "85847814e7c324aad4c7b7944acbbbda8e748c310d2cfe98b20723fe20ba4a94", "current": "a9e33b8e965ed869ac2816d9a588cc20c625d9983300527214408f861c006701"},
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
     "current": "c0bcfa231176dce4206c998ec7956a04bfb46b3e295631fdc428320b8c19ea3d"
@@ -372,10 +366,7 @@ export default {
     "previous": "2141b2b4521cc77fdee2da74721dc53659a9f22779e03f496f8e19cc71ed16de",
     "current": "207b31d3644745b6fe3061d4fe8d4bc2ae3dc71e8495269db441343236af1969"
   },
-  "src/lib/generation-retry/video.ts": {
-    "previous": "4cff6b9ef8c9f226af5a992504f0722357f740f82c99b07595905ea10f063b30",
-    "current": "e2cc19ff04a4c0c8229defcf2d3c59782f80c8684a2490fe1ee0c9293dab71ab"
-  },
+  "src/lib/generation-retry/video.ts": {"previous": "e2cc19ff04a4c0c8229defcf2d3c59782f80c8684a2490fe1ee0c9293dab71ab", "current": "7e2f5fbef5ce2a5a1c2d82586cef0c3aaff8cf9407bf54d45cced392393b31f6"},
   "src/lib/hooks/useWorkspace.ts": {
     "previous": "ac13b950e540950d573833e38ea6692db1299805e126102c718b0cf8782fd93c",
     "current": "7e2d8a0446c40672034ecfb13cc0f6a1cb4340e472e74b90544fc7c3d6d09153"
@@ -420,10 +411,7 @@ export default {
     "previous": "b273f8a9b682f3c8bf10cc26486ec415cc021bf86660e9956c9aed51031c8196",
     "current": "e7d875afed4d249674ccaa38cd3d49b30258dadfb4557b21f35f578ce328f359"
   },
-  "src/lib/provider/volcengine-ip.ts": {
-    "previous": "afee7e76f66f5fdc0fb3ddf09fad019dbe7fded4b21d1a9d206747010296b6d9",
-    "current": "dc3b43e44ec5ec6b5971091818df6a22e8a3d6ff4a9fcaea21649ad197b48178"
-  },
+  "src/lib/provider/volcengine-ip.ts": {"previous": "dc3b43e44ec5ec6b5971091818df6a22e8a3d6ff4a9fcaea21649ad197b48178", "current": "d2c624f774e05d2fa31955e4609acf280cd7925ba6c24e3b69b00ed5dcfe9122"},
   "src/app/api/assets/picker/route.ts": {
     "previous": "cb3e3e7f143f2bf575d8ee6413ccb4cd558457ee207d8994e05d40d9b886fd6d",
     "current": "bf0fa76dd1c563c2260d57b765dace41db730b5383af5df04d2db616f792ba90"
@@ -481,10 +469,7 @@ export default {
     "previous": "99e23216c99d4ca078f6d935963acadbcbd551596295f28fd170c3cd81468e0f",
     "current": "58e6093258825a4174fb27c57f4eecc5febeb65b41aeecbf9f1ff4714a513efe"
   },
-  "src/app/api/video/thumbnail/[id]/route.ts": {
-    "previous": "8579392ecc844f2ac9439313e2bb259f98a806bdb148e030acf5726afa12033d",
-    "current": "8a7e5cf3920868b4d772909e681df67d048abc00e0972dd258f1dc05abc64ba3"
-  },
+  "src/app/api/video/thumbnail/[id]/route.ts": {"previous": "8a7e5cf3920868b4d772909e681df67d048abc00e0972dd258f1dc05abc64ba3", "current": "1aca553f400aeedb43347074e05c513c55274410cec89714662ef9b749ea2f69"},
   "src/lib/approvals.ts": {
     "previous": "3ce420ba5ca830ac191b1e8d67b22a5e4b94c11963108e2a4576fcebb846749f",
     "current": "00e40cd14e0f0293b3d861aff18de6c4836119eb0772f0c5cb8ae31672d31e30"
@@ -573,10 +558,7 @@ export default {
     "previous": "5d5fada44fa95eba9b93865ff4206387e680a2c31adb1edae0019bcf813a1470",
     "current": "9fcc684c4381b8f28b826562c500d02612bae0cf432488c7b07c4adee6058733"
   },
-  "src/lib/provider/video-task-status.ts": {
-    "previous": "21cf7d156236a7975dd4005d1b8de1546c89f8a18c3adfcea88902155081b2c0",
-    "current": "20a2caee2b7db6ec1ccef3e8b7162219eee06211de4f325a83c00acbc1726d4a"
-  },
+  "src/lib/provider/video-task-status.ts": {"previous": "20a2caee2b7db6ec1ccef3e8b7162219eee06211de4f325a83c00acbc1726d4a", "current": "0cd2b361de5f19634db5e1d34fa18569ccaa49be30a831dbfc5464866f2106ca"},
   "src/lib/tasks/paid-generation-guard.ts": {
     "previous": "26983d545134f71ae82f5ded7ba8e3eb9c06cedd903ee47ac0a3864f43e6b2f0",
     "current": "d704ee9e0efb8cbd2e2d73327caadc7a2c5d7bb16dc0d682a5b61e2023dd8ff7"
@@ -593,10 +575,7 @@ export default {
     "previous": "2e7c6fa6d74ecfa5819abe3aac8657224fb7ed8c182bb2004b774eeaaf5cb3f4",
     "current": "b14baafbf14d38e24ad23559f63587f61b2d4437c073a93e139eeefea138f9dc"
   },
-  "src/lib/video/local-cache.ts": {
-    "previous": "ce13b18acf6ca3f30d3eeb0b179f63424009cedbebf1f858b7b1788298058018",
-    "current": "793325d5a51b42d1d8546bd70935b3d197c3be7cd55f48bc875d9996df42e289"
-  },
+  "src/lib/video/local-cache.ts": {"previous": "793325d5a51b42d1d8546bd70935b3d197c3be7cd55f48bc875d9996df42e289", "current": "430e19ff00145683ea37978dd5706cd0aed61b43f80092c4d0154f23018fc76c"},
   "src/lib/video/save-lock.ts": {
     "previous": "0a84283f3ef47d7efe96978937b242e972b2c376b3b376dd5d5c37173c16516c",
     "current": "e62805c6baec6c83074f0ae1a3041e7f24021bc6adeb59f80ffe87f7bb3633d0"
@@ -636,10 +615,7 @@ export default {
     "current": "cf88e28eb1e2c019e25144a531d23df1b1533b96ff5c936d292e9f5d233eab30"
   },
   // Existing quote scopes retain their fingerprints when continuation is absent.
-  "src/app/api/tasks/estimate/route.ts": {
-    "previous": "1b550912ff6ad7aa388c3b56073e45eab5ed55ac4b077ba6d47357dfb108571f",
-    "current": "4902b41c1d5d6ec8c96d5de9ba16690c11deb629721eb2c11aa317440293e39f"
-  },
+  "src/app/api/tasks/estimate/route.ts": {"previous": "4902b41c1d5d6ec8c96d5de9ba16690c11deb629721eb2c11aa317440293e39f", "current": "ac0110654d790c6e66cd73e2b30c9c280d3df6805c35dba12abfa9efc25e35f5"},
   "src/app/api/tools/ultimate-canvas/upload/route.ts": {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
@@ -843,10 +819,7 @@ export default {
     "previous": "925729b28d57523fdb3f64d099c44a6c7eab0ceecd0a5aac366ac316679cc150",
     "current": "13a604ccf78d23e973825107cd3f41963939aba9c0922e2502e556e3112e463e"
   },
-  "src/lib/video/bulk-download.ts": {
-    "previous": "b835c8f33a50e41590ab4bc4929d4a2510d5e92323bc204f1283e0af00e0dc51",
-    "current": "a820ec0f49349710ef81a5ae4c21a07ad75a1f02d6290b145b57cd13c4dff119"
-  },
+  "src/lib/video/bulk-download.ts": {"previous": "a820ec0f49349710ef81a5ae4c21a07ad75a1f02d6290b145b57cd13c4dff119", "current": "c4c61a40ed9feae29d0466c2bb0bf02b2a6a75e256ddb9e8a198a414bc052b16"},
   "src/lib/video/delivery-diagnostic.ts": {
     "previous": null,
     "current": "c26c6a228866d629759fde74f40f75242740b686002fbe1b9dfda2bf75033a75"
@@ -855,10 +828,7 @@ export default {
     "previous": "83d4a841418988412a016fa8ad48af4c6a34dd5817176c6166d3765b444d7d0a",
     "current": "626f1ca8c316afb02540924729467be4777aff8966233b92aed44672f14e9ba2"
   },
-  "src/lib/video/delivery-worker.ts": {
-    "previous": "76c13393c5cde2955d9cdfadbaf25e18988ecc15b5fde071bce09e63f1013a2c",
-    "current": "e0f9005e20a74d8753cb36d344f4162c379c8c2bd4c7159840754e466693fa55"
-  },
+  "src/lib/video/delivery-worker.ts": {"previous": "e0f9005e20a74d8753cb36d344f4162c379c8c2bd4c7159840754e466693fa55", "current": "3bb0c7c41c77cb64aa4d005e794185db81ab49dd0ab2986c7ee94811b5363a3b"},
   "src/lib/video/media-ingest.ts": {
     "previous": "024ffab4bf1eb828ca229e4cad5675ce57eb08b9e007e3638cb617e97e9c9bfd",
     "current": "77085d73c9e6b71c7a10b946d06268eec2fb5463be9061d21419e0a6c953aff5"
@@ -963,10 +933,7 @@ export default {
     "previous": "a138e1a413913d9f13527275126022a0156a6d4dbde81f21cb320e98f96e4409",
     "current": "3df4e53927b3fc22525fd6cbfebf2d511ed445eb02ef1dc2915ebb4a96a605b8"
   },
-  "src/lib/generation-retry/video-reconciliation.ts": {
-    "previous": "f679d592e737daa22c8b1e70fdade8f786ad8d21c13331984cbde6fb3f184b10",
-    "current": "809e50fe0d0009fa1649ddb4fd98a992ba9a9ed359d109460dec3392a6ea7fec"
-  },
+  "src/lib/generation-retry/video-reconciliation.ts": {"previous": "809e50fe0d0009fa1649ddb4fd98a992ba9a9ed359d109460dec3392a6ea7fec", "current": "964b8f390e3ed18d87ee5b80bccb1d777a4c667960318884952f1016b6cce76e"},
   "src/lib/video/refund-notice.ts": {
     "previous": null,
     "current": "43c4a03ae65d749ccd30ae9c05ca0a6a3c3490709538d31ea8ad1310fce95f13"
@@ -1341,5 +1308,11 @@ export default {
   "src/lib/loop/heading.ts": {
     "previous": null,
     "current": "b0f8939a96da7bdea107bebd59fb42f58bc9b2048556ab741cbd00c9ce5812c5"
-  }
+  },
+  "src/app/api/admin/integrations/seedance-ark/route.ts": {"previous": null, "current": "ac2b87a1edac202d77dd46f78a29bee8d37ad3d9e8c12dcbc81cc173fcdbde9b"},
+  "src/lib/integrations/seedance-ark.ts": {"previous": null, "current": "442e1dea9d5010d2820f2ea69deacb19b0283e35dc31a2f76b7bd70eb3e3cc34"},
+  "src/lib/pricing/catalog.ts": {"previous": "5844d3212792da3e6ef8330ed8a39c62bdd447adad99d2df0ee331ed82f94af6", "current": "96f21c4130b7a1f6a603baa3179242bdf42927c1e0959859b4136a7078952df2"},
+  "src/lib/pricing/image-menu-inputs.ts": {"previous": "ef048bc73a56bf7a109673df46e0417c30f9f488c2a4fd279c071397fc64c91d", "current": "9fcc8df17acc3ccce0fa86227538a3238039f962d777ca59761177fc1ce614da"},
+  "src/lib/provider/seedance-ark.ts": {"previous": null, "current": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde"},
+  "src/lib/provider/seedance-models.ts": {"previous": "4790cead624c4f3d982e98c5e8f751326901df4ee8606739b6790ad912c7b78b", "current": "1803547fb7646ae5973bee39bd94c5a28d13e9f63b9b8e2a0bd64b8639af3fb0"}
 };
