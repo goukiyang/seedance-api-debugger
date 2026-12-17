@@ -2,7 +2,7 @@ import { pricingCanonical } from './catalog';
 import { compareDecimal, multiplyDecimal, normalizeDecimal, roundDecimal, divideDecimal, subtractDecimal } from './math';
 import type { PricingAdminIdentity, PricingAdminRow } from './admin-contract';
 import type { PricingAuthoring, PricingAuthoringEntry } from './pricing-authoring-contract';
-import { SEEDANCE_VIDEO_MODEL_OPTIONS, SEEDANCE_2_5_IP_MODEL_ID } from '@/lib/provider/seedance-models';
+import { SEEDANCE_VIDEO_MODEL_OPTIONS, SEEDANCE_2_0_MODEL_ID, SEEDANCE_2_5_MODEL_ID, SEEDANCE_2_5_IP_MODEL_ID } from '@/lib/provider/seedance-models';
 import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 
 export function emptyPricingAuthoring(policyRevision: string): PricingAuthoring {
@@ -74,7 +74,7 @@ export function assertPricingBaseRelation(parent: PricingAdminIdentity, child: P
     return;
   }
   if (factor !== '1.5' || parent.kind !== 'video' || child.kind !== 'video' || parent.channelId !== 'seedance' || child.channelId !== parent.channelId
-    || !/seedance.*2[.\-]0/i.test(parent.modelId) || !/seedance.*2[.\-]5/i.test(child.modelId)
+    || parent.modelId !== SEEDANCE_2_0_MODEL_ID || child.modelId !== SEEDANCE_2_5_MODEL_ID
     || parent.billingMode !== 'fixed' || child.billingMode !== 'fixed'
     || pricingCanonical(parent.specifications) !== pricingCanonical(child.specifications)
     || !parent.specifications.resolution || parent.specifications.referenceVideo !== 'none'

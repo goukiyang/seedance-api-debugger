@@ -197,7 +197,13 @@ async function run() {
       snapshot = await getAdminPricingSnapshot(actor, tx);
       await assert.rejects(() => quoteVideoPricing({ ...normal, referenceVideo: 'present', pricingPurpose: 'draft' }, tx), /人民币价格/,
         'A stored legacy fixed rule cannot price a new paid request');
+      const { SEEDANCE_ARK_2_0_MODEL_ID, SEEDANCE_VIDEO_MODEL_OPTIONS } = await import('@/lib/provider/seedance-models');
+      const arkRows = snapshot.rows.filter(row => row.identity.modelId === SEEDANCE_ARK_2_0_MODEL_ID);
+      assert.deepEqual(arkRows.map(row => [row.identity.specifications.resolution, row.identity.specifications.referenceVideo]).sort(),
+        ['480p', '720p', '1080p'].flatMap(resolution => ['none', 'present'].map(reference => [resolution, reference])).sort());
+      assert.ok(arkRows.every(row => row.identity.specifications.pricingPurpose === 'standard' && !row.enabled && row.baseCny === null));
       const parents = snapshot.rows.filter(row => row.identity.channelId === 'seedance'
+        && SEEDANCE_VIDEO_MODEL_OPTIONS.some(model => model.id === row.identity.modelId)
         && row.identity.specifications.referenceVideo === 'none' && row.identity.specifications.pricingPurpose === 'standard');
       const aliases = snapshot.rows.filter(row => row.identity.kind === 'video' && Object.keys(row.identity.specifications).length === 1);
       assert.equal(parents.length, 6); assert.equal(aliases.length, 16);
@@ -224,6 +230,8 @@ async function run() {
       }
       const generation20 = parents.find(row => row.identity.modelId === normal.model && row.identity.specifications.resolution === '720p')!;
       const generation25 = parents.find(row => row.identity.modelId !== normal.model && row.identity.specifications.resolution === '720p')!;
+      const arkParent = arkRows.find(row => row.identity.specifications.resolution === '720p' && row.identity.specifications.referenceVideo === 'none')!;
+      assert.throws(() => assertPricingBaseRelation(arkParent.identity, generation25.identity, '1.5'));
       await save({ kind: 'save', changes: { rows: [{ id: generation25.id,
         baseRelation: { parentId: generation20.id, factor: '1.5' } }] } }, true);
       await save({ kind: 'save', changes: { rows: [{ id: generation20.id,
