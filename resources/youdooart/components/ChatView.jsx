@@ -12,7 +12,7 @@ import { ensureSession, saveAuth, clearAuth, useAuth } from '../lib/auth';
 import { beginProject, finishProject, saveProjectThread, updateProjectImage, useProjects } from '../lib/projects';
 import { parseSize, probeSize } from '../lib/layers';
 import { readLayers as readClipboardLayers } from '../lib/clipboard';
-import { IMAGE_MODES, MODE_ORDER, modeInfo, currentMode } from '../lib/models';
+import { IMAGE_MODES, MODE_ORDER, modeInfo, currentMode, referenceIssue } from '../lib/models';
 
 // A short, human title for the canvas layer that receives this picture.
 function shortTitle(text) {
@@ -25,17 +25,21 @@ function shortTitle(text) {
 }
 
 const RATIOS = [
-  { key: 'A', label: '竖版 3:4', size: '1024x1536' },
-  { key: 'B', label: '竖版 9:16', size: '1024x1536' },
-  { key: 'C', label: '横版 16:9', size: '1536x1024' },
-  { key: 'D', label: '方版 1:1', size: '1024x1024' },
+  { key: 'A', label: '竖版 3:4' },
+  { key: 'B', label: '竖版 9:16' },
+  { key: 'C', label: '横版 16:9' },
+  { key: 'D', label: '方版 1:1' },
 ];
 
 // The three tiers select real relay models (see lib/models.js), and each one
 // also carries a quality knob so the upstream call matches the label.
 const MODES = IMAGE_MODES;
 
-const sizeOf = (ratio) => RATIOS.find((r) => r.label === ratio)?.size || '1024x1024';
+function requestedRatio(mode, answer) {
+  const selected = modeInfo(mode);
+  const ratio = answer?.match(/\d+:\d+/)?.[0];
+  return selected.ratios?.includes(ratio) ? ratio : selected.ratio;
+}
 
 function buildQuestions(prompt) {
   const poster = /海报|婚礼|邀请函|贺卡|封面|主视觉|banner|Banner/.test(prompt);
@@ -73,10 +77,10 @@ function buildQuestions(prompt) {
 }
 
 function thinkingSteps(prompt, answers, mode, refCount, turnCount) {
-  const ratio = answers?.ratio || '方版 1:1';
+  const ratio = requestedRatio(mode, answers?.ratio);
   const style = answers?.style || '自动匹配';
   const copy = answers?.copy || '未指定，按画面留白处理';
-  const size = sizeOf(ratio);
+  const size = `${modeInfo(mode).resolution} · ${ratio}`;
   const quality = MODES[mode]?.quality || 'high';
   return [
     { label: '理解需求', text: `任务：「${prompt}」。归类为视觉生成，输出单张静态图片。` },
@@ -122,7 +126,7 @@ async function sizeForEdit(source) {
 function composePrompt(text, answers) {
   if (!answers) return text;
   const lines = [text];
-  if (answers.ratio) lines.push(`交付画幅：${answers.ratio}（${sizeOf(answers.ratio)}）。`);
+  if (answers.ratio) lines.push(`交付画幅：${answers.ratio}。`);
   if (answers.style) lines.push(`风格方向：${answers.style}。`);
   if (answers.copy) lines.push(`画面文字：${answers.copy}。`);
   return lines.join('\n');
@@ -713,7 +717,7 @@ export default function ChatView({
           uid: current.id,
           prompt: imagePrompt,
           references: refList.map(r => r.dataUrl).filter(Boolean),
-          size: sizeOf(answers?.ratio),
+          aspect_ratio: requestedRatio(mode, answers?.ratio),
           quality: MODES[mode]?.quality || 'high',
           mode,
         }),
@@ -1007,6 +1011,8 @@ export default function ChatView({
     const text = draft.trim();
     if (!text || busy || readingRefs) return;
     if (local) { showGuide(); return; }
+    const issue = referenceIssue(mode, editSource ? 1 : refs.length);
+    if (issue) { setToast(issue); return; }
     const attach = refs.slice();
     const source = editSource;
     setDraft('');
@@ -1018,17 +1024,17 @@ export default function ChatView({
   const addRefFiles = async (files) => {
     const list = Array.from(files || []).filter((file) => file.src || /^image\//i.test(file.type || ''));
     if (!list.length) return;
-    if (refs.length >= 2) {
-      setToast('最多添加 2 张参考图');
+    const issue = referenceIssue(mode, refs.length + list.length);
+    if (issue) {
+      setToast(issue);
       return;
     }
     if (readingRefs) return;
     setReadingRefs(true);
     try {
-      const room = 2 - refs.length;
       const prepared = [];
-      for (const file of list.slice(0, room)) prepared.push(await prepareRef(file));
-      setRefs((prev) => [...prev, ...prepared].slice(0, 2));
+      for (const file of list) prepared.push(await prepareRef(file));
+      setRefs((prev) => [...prev, ...prepared]);
     } catch (err) {
       setToast(err.message || '参考图读取失败');
     } finally { setReadingRefs(false); }
@@ -1307,7 +1313,7 @@ export default function ChatView({
               <button
                 className="chat-plus"
                 aria-label="添加参考图"
-                onClick={() => pickAssets(2 - refs.length).then(addRefFiles).catch(e => setToast(e.message))}
+                onClick={() => pickAssets(modeInfo(mode).maxReferences - refs.length).then(addRefFiles).catch(e => setToast(e.message))}
               >
                 <Icon name="plus" size={18} />
               </button>

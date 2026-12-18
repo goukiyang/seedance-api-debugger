@@ -2,7 +2,7 @@ import { storageKey } from '../lib/base';
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { IMAGE_MODES, MODE_ORDER, presets, currentMode } from '../lib/models';
+import { IMAGE_MODES, MODE_ORDER, presets, currentMode, modeInfo } from '../lib/models';
 
 function Spark() {
   return (
@@ -25,6 +25,7 @@ export default function ModelPicker({
   const setMode = (key) => {
     try { sessionStorage.setItem(storageKey('lovart_mode'), key); } catch {}
     setModeState(key);
+    setSelection(modeInfo(key));
     onModeChange?.(key);
   };
   const ref = useRef(null);
@@ -51,8 +52,13 @@ export default function ModelPicker({
     };
   }, [open]);
 
-  const current = IMAGE_MODES[mode];
-  if (!current) return <span>暂无可用模型</span>;
+  const [spec, setSelection] = useState(() => modeInfo(mode));
+  const setSpec = (field, value) => {
+    sessionStorage.setItem(storageKey(field), value);
+    setSelection(modeInfo(mode));
+  };
+  const current = spec.key === mode ? spec : modeInfo(mode);
+  if (!current.model) return <span>暂无可用模型</span>;
 
   return (
     <div className="mp-wrap" ref={ref}>
@@ -85,10 +91,18 @@ export default function ModelPicker({
                 </button>
               ))}
             </div>
-            <p className="mp-desc">按 SD2 默认通道报价 · {current.resolution}</p>
+            <p className="mp-desc">按 SD2 默认通道报价 · {current.maxReferences ? `参考图最多 ${current.maxReferences} 张` : '仅文生图'}</p>
             <select aria-label="SD2 模型和画质" style={{ width: '100%' }} value={mode} onChange={e => setMode(e.target.value)}>
               {MODE_ORDER.map(key => <option value={key} key={key}>{IMAGE_MODES[key].label} · {IMAGE_MODES[key].quality}</option>)}
             </select>
+            <div className="mp-row">
+              <select aria-label="分辨率" value={current.resolution} onChange={e => setSpec('resolution', e.target.value)}>
+                {current.resolutions.map(value => <option key={value}>{value}</option>)}
+              </select>
+              <select aria-label="生图比例" value={current.ratio} onChange={e => setSpec('ratio', e.target.value)}>
+                {current.ratios.map(value => <option key={value} value={value}>{value === 'auto' ? '自动比例' : value}</option>)}
+              </select>
+            </div>
             <label className="mp-row">
               <input type="checkbox" defaultChecked={sessionStorage.getItem(storageKey('plan')) === '1'}
                 onChange={e => sessionStorage.setItem(storageKey('plan'), e.target.checked ? '1' : '0')} />

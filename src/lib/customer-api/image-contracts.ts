@@ -6,7 +6,11 @@ import {
 import { STUDIO_RATIOS } from '@/lib/image-studio/ratios';
 import { MAX_REFERENCE_IMAGES } from '@/lib/image-studio/limits';
 import { defaultImageResolution, supportsStudioFourToOne } from '@/lib/image-generation/resolution';
-import { IMAGE_25_QUALITY_MODEL, isImage25Quality } from '@/lib/image-studio/quality-routing';
+import { IMAGE_25_QUALITY_MODEL, IMAGE_25_MEDIUM_REFERENCE_LIMIT } from '@/lib/image-studio/quality-routing';
+import { imageStudioChannelModels, imageStudioPricingChannelId, imageStudioChannelReadyForModel } from '@/lib/image-studio/channel-selection';
+import { canvasImageChannelProjection, sharedImageStudioChannelIssue } from '@/lib/image-studio/shared-capabilities';
+import { getPricingModelAvailability } from '@/lib/pricing/policy';
+import { pricingModelAvailable } from '@/lib/pricing/model-availability-contract';
 import { getPricingImageChannelOptions } from '@/lib/pricing/image';
 import { CustomerApiError, digest, stringList, type ApiContext } from './auth';
 import { ALL_IMAGE_MODELS } from './account-eligibility';
@@ -42,20 +46,34 @@ export async function availableImageModels(context: ApiContext) {
 }
 
 export async function availableStudioImageModels(allowed: (model: ImageStudioModel) => boolean) {
-  const options = await getPricingImageChannelOptions();
-  const channels = new Map(options.items.map(channel => [channel.id, channel]));
+  const [options, prices] = await Promise.all([getPricingImageChannelOptions(), getPricingModelAvailability()]);
+  const selectable = new Set(imageStudioChannelModels(options, IMAGE_STUDIO_NEW_REQUEST_MODELS));
   return IMAGE_STUDIO_NEW_REQUEST_MODELS.filter(allowed).flatMap(model => {
+    if (!selectable.has(model) || !pricingModelAvailable(prices, 'image', model)) return [];
     const capabilities = imageModelCapabilities(model);
-    if (model !== IMAGE_25_QUALITY_MODEL) return channels.get('original')?.models[model]?.ready ? [capabilities] : [];
-
-    const routes = options.defaultRoutes?.qualityRoutes?.[IMAGE_25_QUALITY_MODEL];
-    const qualities = capabilities.qualities.filter(quality => {
-      const channel = isImage25Quality(quality) ? routes?.[quality] : undefined;
-      return channel !== undefined && channels.get(channel)?.models[model]?.ready === true;
+    // Pricing already resolves original via resolveImageGenerationRequestChannel.
+    // Use the template's concrete pricing channel, including separate quality routes.
+    const quality_options = capabilities.qualities.flatMap(quality => {
+      const id = imageStudioPricingChannelId(options, model, 'original', quality);
+      const channel = options.items.find(item => item.id === id);
+      if (!channel || !imageStudioChannelReadyForModel(channel, model)) return [];
+      const { referenceLimit } = canvasImageChannelProjection(channel, model);
+      if (referenceLimit === null) return [];
+      const resolutions = capabilities.resolutions.filter(resolution =>
+        pricingModelAvailable(prices, 'image', model, { quality, resolution }, id)
+        && !sharedImageStudioChannelIssue(channel, model, { quality, resolution }));
+      if (!resolutions.length) return [];
+      const limit = model === IMAGE_25_QUALITY_MODEL && quality === 'medium'
+        ? Math.min(referenceLimit, IMAGE_25_MEDIUM_REFERENCE_LIMIT) : referenceLimit;
+      return [{ quality, resolutions, max_reference_images: limit }];
     });
-    if (!qualities.length) return [];
-    const defaultQuality = qualities.includes(capabilities.default_quality) ? capabilities.default_quality : undefined;
-    return [{ ...capabilities, qualities, default_quality: defaultQuality }];
+    if (!quality_options.length) return [];
+    const qualities = quality_options.map(item => item.quality);
+    const resolutions = capabilities.resolutions.filter(r => quality_options.some(item => item.resolutions.includes(r)));
+    return [{ ...capabilities, qualities, resolutions, quality_options,
+      default_quality: qualities.includes(capabilities.default_quality) ? capabilities.default_quality : undefined,
+      default_resolution: resolutions.includes(capabilities.default_resolution) ? capabilities.default_resolution : undefined,
+      max_reference_images: Math.max(...quality_options.map(item => item.max_reference_images)) }];
   });
 }
 

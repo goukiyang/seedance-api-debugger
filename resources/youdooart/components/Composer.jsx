@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from '../lib/navigation';
 import Link from '../lib/navigation';
 import { Icon } from './Icon';
+import { currentMode, modeInfo, referenceIssue } from '../lib/models';
 import ModelPicker from './ModelPicker';
 import { useLocalMode } from './Workspace';
 import { pickAssets, prepareRef } from '../lib/media';
@@ -21,6 +22,7 @@ const CHIPS = [
 export default function Composer({ template }) {
   const [value, setValue] = useState('');
   const [index, setIndex] = useState(0);
+  const [mode, setMode] = useState(currentMode);
   const [refs, setRefs] = useState([]);
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
@@ -45,12 +47,13 @@ export default function Composer({ template }) {
   useEffect(() => { if (template) insert(templateText(template)); }, [template]);
   const add = async (items) => {
     if (!items.length || reading) return;
-    if (refs.length + items.length > 2) { setError('最多添加 2 张参考图'); return; }
+    const issue = referenceIssue(mode, refs.length + items.length);
+    if (issue) { setError(issue); return; }
     setError('');
     setReading(true);
     try {
       const prepared = await Promise.all(items.map((a) => prepareRef(a.src || a, a.name)));
-      setRefs((current) => [...current, ...prepared].slice(0, 2));
+      setRefs((current) => [...current, ...prepared]);
     } catch (e) { setError(e.message); }
     finally { setReading(false); }
   };
@@ -58,6 +61,8 @@ export default function Composer({ template }) {
     const prompt = value.trim();
     if (!prompt || reading || sending) return;
     if (local) { showGuide(); return; }
+    const issue = referenceIssue(mode, refs.length);
+    if (issue) { setError(issue); return; }
     try {
       sessionStorage.setItem(storageKey('lovart_pending_design'), JSON.stringify({ prompt, refs }));
     } catch { setError('浏览器临时空间不足。请减小图片或直接在新对话添加。'); return; }
@@ -89,10 +94,10 @@ export default function Composer({ template }) {
         </div>
         {error && <span className="workspace-error" role="alert">{error}</span>}
         <div className="composer-bar">
-          <button className="c-icon" aria-label="添加参考图" disabled={reading} title="添加参考图，也可以拖入或粘贴图片" data-testid="agent-input-bottom-more-button" aria-haspopup="dialog" onClick={() => pickAssets(2 - refs.length).then(add).catch(e => setError(e.message))}><Icon name="plus" size={18} /></button>
+          <button className="c-icon" aria-label="添加参考图" disabled={reading} title="添加参考图，也可以拖入或粘贴图片" data-testid="agent-input-bottom-more-button" aria-haspopup="dialog" onClick={() => pickAssets(modeInfo(mode).maxReferences - refs.length).then(add).catch(e => setError(e.message))}><Icon name="plus" size={18} /></button>
           {reading && <span className="prep-label" role="status">正在处理图片…</span>}
           <div className="composer-right">
-            <ModelPicker placement="down" />
+            <ModelPicker placement="down" mode={mode} onModeChange={setMode} />
             <button className={`send-btn${value.trim() ? '' : ' idle'}`} aria-label="发送" disabled={!value.trim() || reading || sending} onClick={submit}>
               <Icon name="sendUp" size={18} strokeWidth={1.8} />
             </button>

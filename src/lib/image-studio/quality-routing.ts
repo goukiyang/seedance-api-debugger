@@ -17,6 +17,8 @@ export function parseImageQualityRouteSnapshot(value: unknown): ImageQualityRout
   return { model: row.model, quality: row.quality, revision: Number(row.revision) };
 }
 
+export const IMAGE_25_MEDIUM_REFERENCE_LIMIT = 7;
+
 export function assertImageQualityReferenceCount(route: ImageQualityRouteSnapshot | undefined, count: number) {
-  if (route?.quality === 'medium' && count > 7) throw new Error('中等档主图和各类参考图合计最多7张；原素材已保留，请调整后再生成');
+  if (route?.quality === 'medium' && count > IMAGE_25_MEDIUM_REFERENCE_LIMIT) throw new Error('中等档主图和各类参考图合计最多7张；原素材已保留，请调整后再生成');
 }

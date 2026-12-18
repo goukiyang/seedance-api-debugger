@@ -45,12 +45,14 @@ export async function listWorks(owner: string) {
 export async function submitImage(user: SessionUser, requestId: string, edit: boolean, body: Record<string, unknown>) {
   const spec = normalizeImageInput({
     model: body.model, quality: body.quality, resolution: body.resolution,
-    aspect_ratio: body.size === '1024x1536' ? '2:3' : body.size === '1536x1024' ? '3:2' : '1:1',
+    aspect_ratio: body.aspect_ratio ?? (body.size === '1024x1536' ? '2:3' : body.size === '1536x1024' ? '3:2' : '1:1'),
     prompt: edit ? editPrompt(body) : body.prompt, reference_assets: body.referenceIds,
   });
   const { model, quality, resolution, prompt, aspect_ratio: aspectRatio, reference_assets: referenceIds } = spec;
   const selected = (await imageModels(user)).find(item => item.id === model);
-  if (!selected || !selected.qualities.some(q => q === quality)) throw new StudioError('型号或画质不可用，请刷新后重新选择', 409);
+  const option = selected?.quality_options.find(item => item.quality === quality);
+  if (!option || !option.resolutions.some(value => value === resolution)) throw new StudioError('型号、画质或分辨率不可用，请刷新后重新选择', 409);
+  if (referenceIds.length > option.max_reference_images) throw new StudioError(`当前规格最多支持 ${option.max_reference_images} 张参考图`, 400);
   if (edit && !referenceIds.length) throw new StudioError('请先选择原图', 400);
   await ownedImages(user, referenceIds);
   const channelId = await resolveImageGenerationRequestChannel(model, undefined, prisma, quality) || 'original';
