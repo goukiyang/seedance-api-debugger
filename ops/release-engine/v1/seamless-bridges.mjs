@@ -1,5 +1,7 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // 0.176.9: the authenticated 3D readiness PATCH adds a separate settings key.
+  // The reservation gate reads it only for new requests; existing tasks retain the old write contract.
   "src/app/api/works/[id]/model3d-cover/route.ts": {
     "previous": null,
     "current": "9d58b549b997f6b8d47f436ca6eb3cfa835e56dcf94669a912cca23b9e40ab75"
@@ -995,20 +997,20 @@ export default {
     "current": "17228b2c8519333fce6cab0754e708b5cf877124323bb9a3c592df321d51501d"
   },
   "src/lib/model3d/settings.ts": {
-    "previous": "25261c5e1bae678a72f8bc6536f04929eb9aaaccfb85e15ae525adbc200e9c48",
-    "current": "96c290750b57df56bfcf27875422edf809676ef6c760fb12ec5c2e2410d3211b"
+    "previous": "96c290750b57df56bfcf27875422edf809676ef6c760fb12ec5c2e2410d3211b",
+    "current": "57affe8976b53228d9c9ed28a50a9ecabc9cf36b06bc192a1b9caa217c38257b"
   },
   "src/lib/model3d/storage.ts": {
     "previous": "606ba86a3f2a43211a8f053f2770357368bba64c3f9fcbca0c3a55c8dde1eb9d",
     "current": "c826c77c58a5e472a261c4791041e381ace149294d1aab17a2afc4557ed83642"
   },
   "src/lib/model3d/tasks.ts": {
-    "previous": "d0525e74a864792ddaa904f2af122a9f222788f65234f903f0cdcc8ffcaf9e45",
-    "current": "78e5aaad4732d4680e675c38e87a89f8f1a008af09e884e0d8449eb7fab13dd0"
+    "previous": "78e5aaad4732d4680e675c38e87a89f8f1a008af09e884e0d8449eb7fab13dd0",
+    "current": "d8d0560f6006f2ab22e4e6f83fd5f93b9bf54cabb12294380af10aa9d9880973"
   },
   "src/lib/model3d/runner.ts": {
-    "previous": "95abaf1dca10a862e24dea616409cc0445cb1b8bb67356fb68c67214005e8666",
-    "current": "c8c51a28718a7d3fac06d342292d38799be56ed92b78760ed82f1fcede16304e"
+    "previous": "c8c51a28718a7d3fac06d342292d38799be56ed92b78760ed82f1fcede16304e",
+    "current": "6f91572f146b95db3621b8ce71e5887d6b3b0048a386b78e08b17fce837a69da"
   },
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,
@@ -1051,8 +1053,8 @@ export default {
     "current": "546e7c1367f50ae4597155adfe2f53c974c4782184a82d1f99a858ac5354b767"
   },
   "src/app/api/internal/model3d-runner/claim/route.ts": {
-    "previous": "0cc88ed3688f1682f8800b0498acba238d9f0e69bfc3f7d6bf6c1434f2936600",
-    "current": "83699401dac08704836486e749a91c1f1d70c9a34cb671df2a77b7680edd21ce"
+    "previous": "83699401dac08704836486e749a91c1f1d70c9a34cb671df2a77b7680edd21ce",
+    "current": "b16f4207eb3fdd483a88f75ce85b2c17f592e213ff3b7ddc0bb46bc8181944db"
   },
   "src/app/api/internal/model3d-runner/inputs/[taskId]/[assetId]/route.ts": {
     "previous": null,
