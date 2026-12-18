@@ -658,8 +658,20 @@ export default {
     "current": "826ee8e26fc28dddcff1836caaac18834441b9792cedd771fc03f6f5e0c29fe4"
   },
   "src/lib/customer-api/image-contracts.ts": {
-    "previous": "6f41b2749b11e7e9d16ab4c4ba26a7680c18383390f8a9604cd04018e3881ac4",
-    "current": "4b64417fa302dd6e7853ffca90d0ef52e30785d056ccd0ff84aa28027c29ce3e"
+    "previous": "4b64417fa302dd6e7853ffca90d0ef52e30785d056ccd0ff84aa28027c29ce3e",
+    "current": "69596eb2d941af24cdb8670ab1642fdebdab72282b0db58b13f05a9fec0a7edb"
+  },
+  "src/lib/image-studio/channel-selection.ts": {
+    "previous": null,
+    "current": "d1b9b6735a1e53c97c3f7d9fac5104ae7f68a1906b503cfba50dfbc9058852b0"
+  },
+  "src/lib/image-studio/channels.ts": {
+    "previous": "8db041d71445a7f5c85113a10a9a4a6b3a8e597b84f291121657c1b90038e9bb",
+    "current": "0857b8e34d599b677e6db0e2f410d3cbd752020a9adf2483aed2fe66be5cd8bd"
+  },
+  "src/lib/image-studio/quality-routing.ts": {
+    "previous": "64c01e5468f89a602ebe510f4d19404be7c39f820f8175c7c5ad4db0be04dfe3",
+    "current": "2aef356d1a5a69471f3ff6694a46e0fe663281b2eff9c771be3a555110dbcd0b"
   },
   "src/lib/customer-api/images.ts": {
     "previous": "dc1425d391c2d79924e9335c82e4461ac986e5dd673a702c9527ac3d4d823196",
