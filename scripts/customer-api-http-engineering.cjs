@@ -103,15 +103,15 @@ async function main() {
     if (url.hostname === 'media.fixture.invalid') {
       return new Response(mp4, { headers: { 'content-type': 'video/mp4', 'content-length': String(mp4.length) } });
     }
-    if (url.hostname === 'seedance.fixture.invalid') {
-      if (url.pathname === '/call' && init.method === 'POST') {
+    if (url.hostname === 'ark.cn-beijing.volces.com') {
+      if (url.pathname === '/api/v3/contents/generations/tasks' && init.method === 'POST') {
         standardCreates++;
         standardPayload = JSON.parse(init.body);
-        return Response.json({ id: 'fixture-standard-' + standardCreates,
-          echoed_reference: standardPayload.content.find(entry => entry.type === 'image_url')?.image_url.url });
+        return Response.json({ id: 'fixture-standard-' + standardCreates });
       }
-      assert.equal(url.pathname, '/getResult');
-      return Response.json({ id: JSON.parse(init.body).id, status: 'succeeded',
+      assert.match(url.pathname, /^\/api\/v3\/contents\/generations\/tasks\/fixture-standard-/);
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer synthetic-standard-key');
+      return Response.json({ id: url.pathname.split('/').pop(), status: 'succeeded',
         content: { video_url: 'https://media.fixture.invalid/original.mp4' } });
     }
     assert.equal(url.hostname, 'ark.fixture.invalid', 'External transport is forbidden');
@@ -220,7 +220,7 @@ async function main() {
   await prisma.apiConfiguration.create({ data: { id: 'global', enabled: true, license_confirmed: true,
     concurrency_limit: 8, storage_limit_bytes: 40_000_000n, max_output_bytes: 2_000_000n } });
   const webPriceInput = { provider: 'volcengine_ip', model: 'doubao-seedance-2-5-260628', resolution: '720p', duration: 5 };
-  const standardWebPriceInput = { provider: 'seedance', model: 'dreamina-seedance-2-0-260128', resolution: '720p',
+  const standardWebPriceInput = { provider: 'seedance', model: 'sd2-ark-seedance-2-0', resolution: '720p',
     duration: 5, referenceVideo: 'none', pricingPurpose: 'standard' };
   async function setWebPrice(amount, input = webPriceInput) {
     const snapshot = await getAdminPricingSnapshot(admin, prisma);
@@ -240,6 +240,10 @@ async function main() {
     const preview = await previewAdminPricing(admin, change, prisma);
     assert.equal((await saveAdminPricing(admin, { ...change, operationId: randomBytes(16).toString('hex'), previewToken: preview.previewToken }, prisma)).state, 'succeeded');
   }
+  await prisma.platformSetting.create({ data: { key: 'seedance_ark_api_v1', value_json: JSON.stringify({
+    enabled: true, api_key: 'synthetic-standard-key', base_url: 'https://ark.cn-beijing.volces.com/api/v3',
+    default_model: 'doubao-seedance-2-0-260128',
+  }) } });
   await prisma.platformSetting.create({ data: { key: 'volcengine_ip_api_v1', value_json: JSON.stringify({
     enabled: true, api_key: process.env.VOLCENGINE_IP_API_KEY, base_url: process.env.VOLCENGINE_IP_BASE_URL, default_model: webPriceInput.model,
   }) } });
@@ -565,6 +569,13 @@ async function main() {
     assertError(await read(await call('POST', 'video/quotes', stranger, quoteBody)), 403, 'MODEL_DENIED');
     const numberedQuote = await read(await call('POST', 'video/quotes', first, quoteBody));
     assert.equal(numberedQuote.code, 200, JSON.stringify(numberedQuote));
+    const savedQuote = await prisma.apiQuote.findUniqueOrThrow({ where: { id: numberedQuote.body.id } });
+    const { arkBinding, ...legacyPrice } = JSON.parse(savedQuote.pricing_json);
+    assert.ok(arkBinding);
+    const legacyQuote = await prisma.apiQuote.create({ data: { ...savedQuote, id: 'fixture-video-legacy-quote', pricing_json: JSON.stringify(legacyPrice) } });
+    assertError(await read(await call('POST', 'video/tasks', first, {
+      input: numberedQuote.body.input, quote_id: legacyQuote.id,
+    }, 'ordinary-legacy-quote-fixture')), 409, 'QUOTE_CHANGED');
     const numberedRequest = 'ordinary-missing-prompt-reference';
     const missingReference = await read(await call('POST', 'video/tasks', first,
       { input: numberedQuote.body.input, quote_id: numberedQuote.body.id }, numberedRequest));
@@ -589,6 +600,21 @@ async function main() {
     assert.equal(receipt.request_id, correctedRequest);
     assert.equal(standardCreates, 1);
     assert.equal(await prisma.creditLedger.count({ where: { related_task_id: receipt.task_id, type: 'task_freeze' } }), 1);
+    assert.equal(standardPayload.model, 'doubao-seedance-2-0-260128');
+    const ark = await prisma.platformSetting.findUniqueOrThrow({ where: { key: 'seedance_ark_api_v1' } });
+    await prisma.platformSetting.update({ where: { id: ark.id }, data: {
+      value_json: JSON.stringify({ ...JSON.parse(ark.value_json), enabled: false, api_key: 'rotated-synthetic-key' }),
+    } });
+    const replay = await read(await call('POST', 'video/tasks', first, revisedBody, correctedRequest));
+    assert.equal(replay.body.id, corrected.body.id);
+    assert.equal(standardCreates, 1);
+    const originalOptions = await require('../src/lib/generation-retry/video').getFrozenSeedanceArkConfig(receipt.task_id);
+    assert.equal(originalOptions.apiKey, 'synthetic-standard-key');
+    const currentTask = await prisma.videoTask.findUniqueOrThrow({ where: { id: receipt.task_id } });
+    const status = await require('../src/lib/provider/seedance-ark').getSeedanceArkTaskStatus(currentTask.provider_task_id, originalOptions);
+    assert.equal(status.local_status, 'succeeded');
+    assert.equal(status.result_video_url, 'https://media.fixture.invalid/original.mp4');
+    console.log('PASS stale overseas quote rejection, accepted original replay after disable, and original Ark credential status read');
     console.log('PASS original 400 PROMPT_REFERENCE_ERROR (图1、图2) without receipt/freeze; corrected 202 with one provider call; asset, specification, permission and balance errors');
     return;
   }
@@ -848,10 +874,8 @@ async function main() {
   assert.equal(ordinaryTask.source_type, 'customer_api');
   assert.equal(ordinaryTask.model, standardWebPriceInput.model);
   assert.equal(ordinaryTask.provider_task_id, 'fixture-standard-1');
-  assert.equal(standardPayload.model, standardWebPriceInput.model);
+  assert.equal(standardPayload.model, 'doubao-seedance-2-0-260128');
   const standardReference = standardPayload.content.find(entry => entry.type === 'image_url').image_url.url;
-  assert.ok(ordinaryTask.raw_create_response?.includes('?[redacted]'));
-  assert.ok(!ordinaryTask.raw_create_response.includes(new URL(standardReference).searchParams.get('signature')));
   const ordinaryImage = await providerMedia.GET(new Request(standardReference), { params: { id: assetId } });
   assert.deepEqual(Buffer.from(await ordinaryImage.arrayBuffer()), image);
   const ordinaryReplay = await read(await call('POST', 'video/tasks', replacement, ordinaryBody, 'ordinary-fixture-original'));

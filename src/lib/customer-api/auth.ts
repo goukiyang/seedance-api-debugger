@@ -172,9 +172,9 @@ export async function authenticateCustomerApi(request: Request, scope: ApiScope,
 
 export function apiModelAllowed(context: ApiContext, model: string) {
   const models = stringList(context.key.models_json);
-  if (model === PUBLIC_STANDARD_MODEL) {
+  if (model === PUBLIC_STANDARD_MODEL && context.user.account_type === 'internal') {
     // The same approved member video Key can use ordinary generation without reissuing older keys.
-    return context.product === 'video' && context.user.account_type === 'internal' && models.includes(PUBLIC_IP_MODEL);
+    return context.product === 'video' && (models.includes(PUBLIC_STANDARD_MODEL) || models.includes(PUBLIC_IP_MODEL));
   }
   return models.includes(model)
     && (context.user.account_type !== 'external' || stringList(context.customer.models_json).includes(model));

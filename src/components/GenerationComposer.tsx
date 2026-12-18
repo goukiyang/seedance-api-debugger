@@ -1251,6 +1251,8 @@ export function GenerationComposer({
     if (!modeSwitchReady) return { message: '正在接续当前输入，请保留页面', tone: 'progress' as const };
     if (characterBlocker) return characterBlocker;
     if (videoSurface && !promptGroupsEnabled && videoPromptGroups.length) return '当前账号尚不能使用所选提示词组，原选择已保留，请先核对账号。';
+    const unavailable = modelOptions.find(option => option.id === selectedModel && option.disabled);
+    if (unavailable) return unavailable.disabledReason || '当前型号不可用。';
     if (videoSurface && !modelOptions.some(option => option.id === selectedModel)) return '当前型号不可用，原参数已保留，请明确选择可用型号。';
     if (imageResultHandoff) {
       if (!imageResultDraftReady || workspace.loading) return { message: '正在恢复这次图片接续草稿', tone: 'progress' as const };
@@ -3122,6 +3124,7 @@ export function GenerationComposer({
           durationModel={durationModel}
           onModelChange={(model) => {
             if (videoModelChoices) { selectVideoModel(model); return; }
+            if (modelOptions.find(option => option.id === model)?.disabled) return;
             markStudioParameterCorrected('model');
             setSelectedModel(model);
             onModelChange?.(model);

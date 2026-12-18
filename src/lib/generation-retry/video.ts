@@ -35,9 +35,9 @@ const payloadPath = (id: string) => {
 const binding = (id: string, origins: PrivateOrigin[], part: number) => origins.length
   ? { kind: 'video-task', id, field: `retry-input-${part}`, origins } : null;
 
-export async function freezeVideoRetry(task: VideoTask, input: Omit<FrozenVideoRetryInput, 'credentialHash' | 'baseUrl'>) {
+export async function freezeVideoRetry(task: VideoTask, input: Omit<FrozenVideoRetryInput, 'credentialHash' | 'baseUrl'>, arkOverride?: SeedanceArkConfig) {
   const h3 = input.provider === 'h3' ? await getH3ApiSettings() : null;
-  const ark = input.provider === 'seedance' && isSeedanceArkModel(task.model) ? await requireSeedanceArkConfig(task.model) : null;
+  const ark = input.provider === 'seedance' && isSeedanceArkModel(task.model) ? arkOverride ?? await requireSeedanceArkConfig(task.model) : null;
   const baseUrl = ark?.baseUrl || h3?.base_url || getProviderConfig().baseUrl;
   const credentialHash = retryHash(ark ? `${baseUrl}\n${ark.apiKey}\n${ark.model}` : `${baseUrl}\n${h3?.api_token || process.env.SEEDANCE_API_KEY || ''}`);
   const arkConfiguration = ark ? sealPrivatePrompt(JSON.stringify(ark), arkBinding(task.id)) : undefined;

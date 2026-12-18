@@ -6,6 +6,7 @@ import { maintainAccountSessionBinding } from '@/lib/auth/session-account-bindin
 import { normalizeDecimal } from '@/lib/pricing/math';
 import { API_SCOPES, CustomerApiError, digest, newApiKey, requestId, stringList, type ApiTx } from './auth';
 import { budgetPeriod, PUBLIC_IP_MODEL } from './contracts';
+import { API_VIDEO_MODELS } from './account-eligibility';
 import { publicUsage } from './usage';
 import { memberApiRenewalAdminStatus } from './member-api-renewal-delivery';
 
@@ -121,7 +122,7 @@ export async function mutateApiAdmin(actorId: string, body: Record<string, unkno
         if (!changed.count) throw new CustomerApiError('VERSION_CONFLICT', '客户设置已更新。', 409);
         result = { customer_id: id, saved: true };
       } else if (body.action === 'save') {
-        const models = list(body.models, [PUBLIC_IP_MODEL], '模型范围');
+        const models = list(body.models, [...API_VIDEO_MODELS], '模型范围');
         const data = { name: text(body.name, '客户名称'), models_json: JSON.stringify(models),
           create_enabled: boolean(body.create_enabled, '新建状态'), read_enabled: boolean(body.read_enabled, '读取状态'),
           license_confirmed: boolean(body.license_confirmed, '许可状态'),
@@ -134,22 +135,24 @@ export async function mutateApiAdmin(actorId: string, body: Record<string, unkno
           customerReady({ ...customer, ...data });
           if (!customer.create_enabled && body.confirm_enable !== true) throw new CustomerApiError('ENABLE_CONFIRMATION', '请确认此客户的售价和额度后启用。', 409);
         }
-        if (!Array.isArray(body.rates) || body.rates.length !== 3) throw new CustomerApiError('INVALID_SETTING', '请提交完整三档规格费率。');
-        const seen = new Set<string>(); let enabledRates = 0;
+        if (!Array.isArray(body.rates) || body.rates.length > API_VIDEO_MODELS.length * 3) throw new CustomerApiError('INVALID_SETTING', '费率规格无效。');
+        const seen = new Set<string>(); const enabledModels = new Set<string>();
         for (const raw of body.rates) {
           if (!raw || typeof raw !== 'object') throw new CustomerApiError('INVALID_SETTING', '费率无效。');
           const rate = raw as Record<string, unknown>, resolution = text(rate.resolution, '分辨率');
-          if (!['480p', '720p', '1080p'].includes(resolution) || seen.has(resolution)) throw new CustomerApiError('INVALID_SETTING', '费率规格无效。');
-          seen.add(resolution);
+          const model = API_VIDEO_MODELS.find(value => value === (rate.model ?? PUBLIC_IP_MODEL));
+          const spec = model + ':' + resolution;
+          if (!model || !['480p', '720p', '1080p'].includes(resolution) || seen.has(spec)) throw new CustomerApiError('INVALID_SETTING', '费率规格无效。');
+          seen.add(spec);
           const amount = positive(rate.cny_per_second, '人民币/秒', 1_000_000, 8), enabled = boolean(rate.enabled, '费率状态');
           if (enabled && !amount) throw new CustomerApiError('PRICE_REQUIRED', '启用规格必须设置明确售价。');
-          if (enabled) enabledRates++;
-          const old = await tx.apiRate.findUnique({ where: { customer_id_model_resolution: { customer_id: id, model: PUBLIC_IP_MODEL, resolution } } });
-          if (amount) await tx.apiRate.upsert({ where: { customer_id_model_resolution: { customer_id: id, model: PUBLIC_IP_MODEL, resolution } },
-            create: { customer_id: id, model: PUBLIC_IP_MODEL, resolution, cny_per_second: amount, enabled }, update: { cny_per_second: amount, enabled, revision: { increment: 1 } } });
+          if (enabled) enabledModels.add(model);
+          const old = await tx.apiRate.findUnique({ where: { customer_id_model_resolution: { customer_id: id, model, resolution } } });
+          if (amount) await tx.apiRate.upsert({ where: { customer_id_model_resolution: { customer_id: id, model, resolution } },
+            create: { customer_id: id, model, resolution, cny_per_second: amount, enabled }, update: { cny_per_second: amount, enabled, revision: { increment: 1 } } });
           else if (old) await tx.apiRate.update({ where: { id: old.id }, data: { enabled: false, revision: { increment: 1 } } });
         }
-        if (data.create_enabled && !enabledRates) throw new CustomerApiError('PRICE_REQUIRED', '至少启用一个有明确售价的规格。', 409);
+        if (data.create_enabled && (!models.length || models.some(model => !enabledModels.has(model)))) throw new CustomerApiError('PRICE_REQUIRED', '每个开放型号至少启用一个有明确售价的规格。', 409);
         const changed = await tx.apiCustomer.updateMany({ where: { id, revision: customer.revision }, data: { ...data, revision: { increment: 1 } } });
         if (!changed.count) throw new CustomerApiError('VERSION_CONFLICT', '客户设置已更新。', 409);
         result = { customer_id: id, saved: true };

@@ -6,7 +6,7 @@ const prismaPath = require.resolve('../src/lib/prisma');
 assert.equal(require.cache[prismaPath], undefined, 'Run in a fresh engineering process');
 require.cache[prismaPath] = { id: prismaPath, filename: prismaPath, loaded: true,
   exports: { prisma: new Proxy({}, { get() { throw new Error('Database access is forbidden in pure checks'); } }) } } as NodeModule;
-const { normalizeVideoInput, inputHash, budgetPeriod } = require('../src/lib/customer-api/contracts') as typeof import('../src/lib/customer-api/contracts');
+const { normalizeVideoInput, internalApiVideoModel, inputHash, budgetPeriod } = require('../src/lib/customer-api/contracts') as typeof import('../src/lib/customer-api/contracts');
 const { fixedPricingCredits } = require('../src/lib/pricing/math') as typeof import('../src/lib/pricing/math');
 const { parsePreviewRange } = require('../src/lib/media/preview-response') as typeof import('../src/lib/media/preview-response');
 const { videoTaskGuidance } = require('../src/lib/customer-api/tasks') as typeof import('../src/lib/customer-api/tasks');
@@ -15,6 +15,12 @@ const { customerApiContract, customerApiTaskUrl } = require('../src/lib/customer
 // Pure input/math/parser checks and source wiring only. No database or provider calls.
 const input = { model: 'seedance-2.5-ip', prompt: 'test prompt', duration: 5, resolution: '720p' };
 const normalized = normalizeVideoInput(input);
+assert.equal(internalApiVideoModel('seedance-2.0'), 'sd2-ark-seedance-2-0');
+assert.equal(internalApiVideoModel('seedance-2.5'), 'sd2-ark-seedance-2-5');
+assert.equal(internalApiVideoModel('seedance-2.5-ip'), 'doubao-seedance-2-5-260628');
+assert.equal(normalizeVideoInput({ ...input, model: 'seedance-2.5', duration: 30 }).duration, 30);
+assert.throws(() => normalizeVideoInput({ ...input, model: 'seedance-2.0', duration: 30 }));
+
 assert.equal(inputHash(normalized), inputHash(normalizeVideoInput({ ...input, seed: -1, ratio: '16:9', image_assets: [] })));
 for (const key of ['user_id', 'customer_id', 'project_id', 'reference_image_urls', 'callback_url', 'source_metadata']) {
   assert.throws(() => normalizeVideoInput({ ...input, [key]: 'untrusted' }));

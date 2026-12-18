@@ -16,6 +16,12 @@ export const SEEDANCE_ARK_2_5_MODEL_ID = 'sd2-ark-seedance-2-5';
 export function isSeedanceArkModel(value: unknown): boolean {
   return value === SEEDANCE_ARK_2_0_MODEL_ID || value === SEEDANCE_ARK_2_5_MODEL_ID;
 }
+export const SEEDANCE_OVERSEAS_DISABLED_REASON = '海外线路已暂停接收普通视频新单，请选择方舟型号。';
+
+export function isSeedanceOverseasModel(value: unknown): boolean {
+  return value === SEEDANCE_2_0_MODEL_ID || value === SEEDANCE_2_5_MODEL_ID;
+}
+
 export const DEFAULT_SEEDANCE_VIDEO_MODEL_ID = SEEDANCE_2_0_MODEL_ID;
 
 export function isSeedance25Model(model?: string | null): boolean {

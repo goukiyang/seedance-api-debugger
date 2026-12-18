@@ -4,7 +4,7 @@ import { getSessionUser, errorJson } from '@/lib/auth/api-helpers';
 import { AuthError } from '@/lib/auth/session';
 import { assertInternalOnly } from '@/lib/access/feature-guard';
 import { quoteVideoPricing, publicVideoPricing, videoPricingError, logVideoPricingFailure, type VideoPricingInput } from '@/lib/pricing/video';
-import { parseSeedanceVideoModel, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
+import { parseSeedanceVideoModel, isSeedanceOverseasModel, SEEDANCE_OVERSEAS_DISABLED_REASON, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
 import { requireSeedanceArkConfig } from '@/lib/provider/seedance-ark';
 import { authenticateCodexVideoApi, hasCodexApiAuthSignal, CodexApiAuthError } from '@/lib/integrations/codex';
 import type { VideoResolution } from '@/types';
@@ -92,11 +92,13 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
   const parsedModel = provider === 'volcengine_ip' || provider === 'h3' ? { ok: true as const, model: requestedModel! }
     : provider === 'volcengine_mediakit' ? { ok: true as const, model: 'enhance-video' } : parseSeedanceVideoModel(requestedModel);
   if (!parsedModel.ok) return errorJson(parsedModel.message, 400);
+  const ordinaryWebQuote = provider === 'seedance' && !hasCodexApiAuthSignal(request) && !(body?.multiview_generation !== undefined
+    || body?.multiview_preset_version !== undefined || searchParams.has('multiview_preset_version') || body?.multiview_action !== undefined
+    || body?.template_id || body?.template_studio_run_id || body?.agent_run_id || body?.canvas_video_batch !== undefined
+    || body?.canvas_document_id || body?.canvas_node_id || body?.canvas_references !== undefined || body?.client_name === 'ultimate_canvas');
+  if (ordinaryWebQuote && isSeedanceOverseasModel(parsedModel.model)) return errorJson(SEEDANCE_OVERSEAS_DISABLED_REASON, 409);
   if (isSeedanceArkModel(parsedModel.model)) {
-    if (provider !== 'seedance' || hasCodexApiAuthSignal(request) || body?.multiview_generation !== undefined
-      || body?.multiview_preset_version !== undefined || searchParams.has('multiview_preset_version') || body?.multiview_action !== undefined
-      || body?.template_id || body?.template_studio_run_id || body?.agent_run_id || body?.canvas_video_batch !== undefined
-      || body?.canvas_document_id || body?.canvas_node_id || body?.canvas_references !== undefined || body?.client_name === 'ultimate_canvas') {
+    if (!ordinaryWebQuote) {
       return errorJson('此型号当前仅供普通视频生成页报价。', 403);
     }
     if (body?.draft === true || body?.source_draft_task_id || body?.omni_reference_task_type === 'edit'

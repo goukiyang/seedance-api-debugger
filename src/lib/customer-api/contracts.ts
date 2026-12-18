@@ -1,23 +1,29 @@
-import { SEEDANCE_2_0_MODEL_ID, SEEDANCE_2_5_IP_MODEL_ID, isSeedanceVideoDuration, seedanceVideoDurationOptions } from '@/lib/provider/seedance-models';
+import { SEEDANCE_ARK_2_0_MODEL_ID, SEEDANCE_ARK_2_5_MODEL_ID, seedanceRatioFollowsFirstFrame, SEEDANCE_2_5_IP_MODEL_ID, isSeedanceVideoDuration, seedanceVideoDurationOptions } from '@/lib/provider/seedance-models';
 import { volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 import { seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
 import { RESOLUTION_OPTIONS } from '@/types';
 import { exceedsGenerationPromptLimit } from '@/lib/prompt/limits';
 import { apiModelAllowed, CustomerApiError, digest, type ApiContext } from './auth';
-import { PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
+import { API_VIDEO_MODELS, PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL, PUBLIC_STANDARD_25_MODEL } from './account-eligibility';
 
 export { PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
 export const INTERNAL_IP_MODEL = SEEDANCE_2_5_IP_MODEL_ID;
 export const API_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
 const MODES = ['all_in_one_reference', 'first_last_frame', 'smart_multi_frame'];
-const VIDEO_MODELS = [PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL] as const;
+const INTERNAL_MODELS = {
+  [PUBLIC_IP_MODEL]: INTERNAL_IP_MODEL,
+  [PUBLIC_STANDARD_MODEL]: SEEDANCE_ARK_2_0_MODEL_ID,
+  [PUBLIC_STANDARD_25_MODEL]: SEEDANCE_ARK_2_5_MODEL_ID,
+};
 
 export function internalApiVideoModel(model: string) {
-  return model === PUBLIC_STANDARD_MODEL ? SEEDANCE_2_0_MODEL_ID : INTERNAL_IP_MODEL;
+  const internal = API_VIDEO_MODELS.find(id => id === model);
+  if (!internal) throw new CustomerApiError('INVALID_INPUT', '视频型号无效。');
+  return INTERNAL_MODELS[internal];
 }
 
 function videoResolutions(model: string): readonly string[] {
-  return model === PUBLIC_STANDARD_MODEL ? RESOLUTION_OPTIONS : volcengineIpModelResolutions(INTERNAL_IP_MODEL);
+  return model === PUBLIC_IP_MODEL ? volcengineIpModelResolutions(INTERNAL_IP_MODEL) : RESOLUTION_OPTIONS;
 }
 
 export type ApiVideoInput = {
@@ -33,7 +39,7 @@ export function normalizeVideoInput(value: unknown): ApiVideoInput {
   const allowed = ['model', 'prompt', 'duration', 'resolution', 'ratio', 'generation_mode', 'seed', 'generate_audio', 'watermark',
     'image_assets', 'video_assets', 'audio_assets', 'first_frame_asset', 'last_frame_asset', 'frame_assets'];
   if (Object.keys(v).some(k => !allowed.includes(k))) throw new CustomerApiError('UNKNOWN_FIELD', 'input 包含不支持的字段；请仅使用协议中的参数。');
-  const model = VIDEO_MODELS.find(id => id === v.model);
+  const model = API_VIDEO_MODELS.find(id => id === v.model);
   if (!model || typeof v.prompt !== 'string' || !v.prompt.trim() || Boolean(exceedsGenerationPromptLimit(v.prompt))) throw new CustomerApiError('INVALID_INPUT', '型号或提示词无效。');
   const internalModel = internalApiVideoModel(model);
   const duration = v.duration, resolution = v.resolution, ratio = v.ratio ?? '16:9', mode = v.generation_mode ?? 'all_in_one_reference';
@@ -62,11 +68,11 @@ export function normalizeVideoInput(value: unknown): ApiVideoInput {
 
 export function inputHash(input: ApiVideoInput) { return digest(JSON.stringify(input)); }
 export function publicModels(context: ApiContext) {
-  return VIDEO_MODELS.filter(model => apiModelAllowed(context, model)).map(model => {
+  return API_VIDEO_MODELS.filter(model => apiModelAllowed(context, model)).map(model => {
     const internalModel = internalApiVideoModel(model);
     return { id: model, durations: seedanceVideoDurationOptions(internalModel), resolutions: videoResolutions(model),
       ratios: API_RATIOS, generation_modes: MODES, reference_media: seedanceReferenceMediaCapabilities(internalModel),
-      first_frame_ratio: model === PUBLIC_IP_MODEL ? 'adaptive' : 'requested' };
+      first_frame_ratio: seedanceRatioFollowsFirstFrame(internalModel, 'first_last_frame') ? 'adaptive' : 'requested' };
   });
 }
 

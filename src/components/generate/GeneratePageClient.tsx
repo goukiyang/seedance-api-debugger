@@ -45,7 +45,7 @@ import {
   type GenerationDefaults,
 } from '@/lib/preferences/generation';
 import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelLabel, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
-import { SEEDANCE_2_5_MODEL_ID, ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceArkModel, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
+import { SEEDANCE_2_5_MODEL_ID, ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceArkModel, isSeedanceOverseasModel, SEEDANCE_OVERSEAS_DISABLED_REASON, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
 import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { usePricingModelAvailability } from '@/lib/pricing/use-model-availability';
 import { RecentTaskFilters } from './RecentTaskFilters';
@@ -1197,12 +1197,10 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
     ? h3VideoConfig?.lora_options || []
     : [];
   const normalModelOptions = useMemo<ComposerSelectOption[]>(() => {
-    const options = ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS.map((option) => option.id === SEEDANCE_2_5_MODEL_ID
-      ? {
-          ...option,
-          detail: `${option.detail} · ${seedanceDraftCapability.create_enabled ? '支持样片 Draft' : '样片 Draft 待供应商确认'}`,
-        }
-      : option);
+    const options: ComposerSelectOption[] = ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS.map(option =>
+      isSeedanceOverseasModel(option.id) && !studioHandoff
+        ? { ...option, disabled: true, disabledReason: SEEDANCE_OVERSEAS_DISABLED_REASON }
+        : option);
     options.sort((a, b) => Number(isSeedanceArkModel(b.id)) - Number(isSeedanceArkModel(a.id)));
     const canSeeH3 = h3Ready || currentUser?.role === 'admin';
     if (canSeeH3) {
@@ -1216,8 +1214,8 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
     }
     return options.filter(option => option.id === H3_INLINE_MODEL_ID
       ? modelAvailable('h3', selectedH3Preset?.id || h3VideoConfig?.default_preset_id || '')
-      : modelAvailable('video', option.id, {}, 'seedance'));
-  }, [currentUser?.role, h3Ready, h3VideoConfig, seedanceDraftCapability.create_enabled, selectedH3Lora?.label, selectedH3Preset?.label, selectedH3Preset?.id, modelAvailable]);
+      : option.disabled || modelAvailable('video', option.id, {}, 'seedance'));
+  }, [currentUser?.role, h3Ready, h3VideoConfig, studioHandoff, selectedH3Lora?.label, selectedH3Preset?.label, selectedH3Preset?.id, modelAvailable]);
   const ipDisabledReason = ipVideoStatus === 'ready' ? null : ipVideoStatus === 'loading' ? '正在确认IP线路'
     : ipVideoStatus === 'unknown' ? '暂时无法确认IP线路' : ipVideoStatus === 'disabled' ? 'IP线路已停用' : 'IP线路暂不可用';
   const ipModelOptions = VOLCENGINE_IP_MODEL_OPTIONS.filter(option => modelAvailable('video', option.id, {}, 'volcengine_ark')).map(option => ({ ...option,

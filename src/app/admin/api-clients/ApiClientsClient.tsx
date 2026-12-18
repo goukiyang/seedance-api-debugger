@@ -11,7 +11,7 @@ import styles from './api-clients.module.css';
 type Configuration = { enabled: boolean; license_confirmed: boolean; concurrency_limit: number | null; storage_limit_bytes: string | null; max_output_bytes: string | null; revision: number };
 type Row = { id: string; name: string; member_owned: boolean; create_enabled: boolean; read_enabled: boolean; balance_points: number; frozen_points: number; daily_points: number | null; monthly_points: number | null; last_used_at: string | null };
 type KeyRow = { id: string; product: string; name: string; agent_id: string; prefix: string; active: boolean; expires_at: string; scopes_json: string; requests_per_minute: number; last_used_at: string | null };
-type Rate = { resolution: string; cny_per_second: number | null; enabled: boolean };
+type Rate = { model: string; resolution: string; cny_per_second: number | null; enabled: boolean };
 type Customer = { id: string; user_id: string; name: string; revision: number; create_enabled: boolean; read_enabled: boolean; license_confirmed: boolean;
   timezone: string; models_json: string; points_per_cny: number | null; max_task_points: number | null; daily_points: number | null; monthly_points: number | null;
   concurrency_limit: number | null; storage_limit_bytes: string | null; upload_limit_bytes: string | null; retention_policy: string | null; rates: Rate[]; keys: KeyRow[]; has_bound_key: boolean; member_owned?: boolean; keys_next_cursor: string | null;
@@ -21,7 +21,13 @@ type Usage = { balance_points: number; frozen_points: number; day_used_points: n
 type Snapshot = { actor_id: string; configuration: Configuration; customers?: Row[]; next_cursor?: string | null; customer?: Customer; usage?: Usage };
 type Fields = Record<string, string | boolean>;
 type Draft = { revision: number; fields: Fields };
-const endpoint = '/api/admin/api-clients', model = 'seedance-2.5-ip', MiB = 1024 * 1024;
+const endpoint = '/api/admin/api-clients', MiB = 1024 * 1024;
+const models = [
+  { id: 'seedance-2.5-ip', label: 'Seedance 2.5 · IP 线路' },
+  { id: 'seedance-2.0', label: 'Seedance 2.0 · 方舟' },
+  { id: 'seedance-2.5', label: 'Seedance 2.5 · 方舟' },
+];
+const resolutions = ['480p', '720p', '1080p'];
 const scopeLabels: Record<string, string> = { 'models:read': '查看型号', 'assets:write': '上传素材', 'video:write': '报价与生成', 'video:read': '查询任务', 'content:read': '下载成品', 'usage:read': '查看用量' };
 const feeLabels: Record<string, string> = { reserved: '已冻结', charged: '已扣点', refunded: '已退回' };
 const renewalStatusLabels = { active: '有效', expired: '到期未续约', offboarded: '离职停用' };
@@ -31,10 +37,18 @@ const mb = (v: string | null) => v == null ? '' : String(Number(v) / MiB);
 const toBytes = (v: string | boolean) => v === '' ? null : String(Number(v) * MiB);
 function customerFields(c: Customer): Fields {
   const fields: Fields = { name: c.name, create_enabled: c.create_enabled, read_enabled: c.read_enabled, license_confirmed: c.license_confirmed,
-    model_enabled: JSON.parse(c.models_json).includes(model), points_per_cny: value(c.points_per_cny), max_task_points: value(c.max_task_points),
+    points_per_cny: value(c.points_per_cny), max_task_points: value(c.max_task_points),
     daily_points: value(c.daily_points), monthly_points: value(c.monthly_points), concurrency_limit: value(c.concurrency_limit),
     storage_mb: mb(c.storage_limit_bytes), upload_mb: mb(c.upload_limit_bytes), retention_policy: c.retention_policy || '' };
-  for (const resolution of ['480p', '720p', '1080p']) { const rate = c.rates.find(r => r.resolution === resolution); fields[`rate_${resolution}`] = value(rate?.cny_per_second); fields[`enabled_${resolution}`] = rate?.enabled === true; }
+  const allowed = JSON.parse(c.models_json);
+  for (const { id } of models) {
+    fields[`model_${id}`] = allowed.includes(id);
+    for (const resolution of resolutions) {
+      const rate = c.rates.find(r => r.model === id && r.resolution === resolution);
+      fields[`rate_${id}_${resolution}`] = value(rate?.cny_per_second);
+      fields[`enabled_${id}_${resolution}`] = rate?.enabled === true;
+    }
+  }
   return fields;
 }
 function globalFields(c: Configuration): Fields { return { enabled: c.enabled, license_confirmed: c.license_confirmed, concurrency_limit: value(c.concurrency_limit), storage_mb: mb(c.storage_limit_bytes), output_mb: mb(c.max_output_bytes) }; }
@@ -46,6 +60,7 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
   const [pending, setPending] = useState<Record<string, unknown> | null>(null), [busy, setBusy] = useState(false), [reading, setReading] = useState(false);
   const [notice, setNotice] = useState(''), [token, setToken] = useState(''), [newOpen, setNewOpen] = useState(false), [denied, setDenied] = useState(false);
   const [name, setName] = useState(''), [timezone, setTimezone] = useState(''), [keyName, setKeyName] = useState(''), [agentId, setAgentId] = useState(''), [expires, setExpires] = useState(''), [rpm, setRpm] = useState('');
+  const [keyModels, setKeyModels] = useState<string[]>([]);
   const [scopes, setScopes] = useState<string[]>(Object.keys(scopeLabels));
   const alive = useRef(true), readSequence = useRef(0), writeLock = useRef(false);
   const { confirm, productDialog } = useProductDialog();
@@ -152,11 +167,18 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
       confirmed = await confirm(`开通「${fields.name}」的新生成？单笔上限 ${fields.max_task_points || '未设置'} 点，日预算 ${fields.daily_points || '未设置'} 点，月预算 ${fields.monthly_points || '未设置'} 点。仅按下方已启用规格售价收费。`, { title: '确认客户开通', confirmLabel: '确认开通' });
       if (!confirmed) return;
     }
-    const { model_enabled, storage_mb, upload_mb, ...rest } = fields;
-    for (const resolution of ['480p', '720p', '1080p']) { delete rest[`rate_${resolution}`]; delete rest[`enabled_${resolution}`]; }
-    await write({ action: 'save', customer_id: c.id, revision: baseRevision, ...rest, models: model_enabled ? [model] : [],
-      storage_limit_bytes: toBytes(storage_mb), upload_limit_bytes: toBytes(upload_mb), confirm_enable: confirmed,
-      rates: ['480p', '720p', '1080p'].map(resolution => ({ resolution, cny_per_second: fields[`rate_${resolution}`], enabled: fields[`enabled_${resolution}`] })) });
+    const { storage_mb, upload_mb, ...rest } = fields;
+    const enabledModels = models.filter(({ id }) => fields[`model_${id}`]).map(({ id }) => id);
+    const rates = models.flatMap(({ id }) => {
+      delete rest[`model_${id}`];
+      return resolutions.map(resolution => {
+        const rate = `rate_${id}_${resolution}`, enabled = `enabled_${id}_${resolution}`;
+        delete rest[rate]; delete rest[enabled];
+        return { model: id, resolution, cny_per_second: fields[rate], enabled: fields[enabled] };
+      });
+    });
+    await write({ action: 'save', customer_id: c.id, revision: baseRevision, ...rest, models: enabledModels,
+      storage_limit_bytes: toBytes(storage_mb), upload_limit_bytes: toBytes(upload_mb), confirm_enable: confirmed, rates });
   }
   async function saveGlobal(event: FormEvent) {
     event.preventDefault(); if (!snapshot) return;
@@ -227,8 +249,14 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
         </form> : <form className={styles.section} onSubmit={saveCustomer}>
           <div className={styles.grid}>{input('name', '客户名称', false, 'text')}{input('points_per_cny', '点 / 元')}{input('max_task_points', '单笔上限（点）')}</div>
           <div className={styles.options}>{toggle('create_enabled', '允许新生成')}{toggle('read_enabled', '允许访问已有结果')}{toggle('license_confirmed', '客户素材与使用许可已核实')}</div>
-          <h3>型号与客户售价</h3>{toggle('model_enabled', 'Seedance 2.5 · IP 线路')}
-          <div className={styles.rates}>{['480p', '720p', '1080p'].map(resolution => <div key={resolution}>{toggle(`enabled_${resolution}`, resolution)}{input(`rate_${resolution}`, '人民币 / 秒', false, 'number', '0.00000001')}</div>)}</div>
+          <h3>型号与客户售价</h3>
+          {models.map(({ id, label }) => <div key={id}>
+            {toggle(`model_${id}`, label)}
+            <div className={styles.rates}>{resolutions.map(resolution => <div key={resolution}>
+              {toggle(`enabled_${id}_${resolution}`, resolution)}
+              {input(`rate_${id}_${resolution}`, '人民币 / 秒', false, 'number', '0.00000001')}
+            </div>)}</div>
+          </div>)}
           <h3>预算与容量</h3><p className={styles.muted}>固定预算时区：{c.timezone}</p>
           <div className={styles.grid}>{input('daily_points', '日预算（点）')}{input('monthly_points', '月预算（点）')}{input('concurrency_limit', '客户总并发', false, 'number', '1')}
             {input('storage_mb', '客户存储上限（MiB）', false, 'number', '1')}{input('upload_mb', '单文件上传上限（MiB）', false, 'number', '1')}</div>
@@ -237,13 +265,17 @@ export default function ApiClientsClient({ actorId }: { actorId: string }) {
         </form>}
         <section className={styles.section}><h3>Key</h3>{c.member_owned ? <p className={styles.muted}>审批通过后，成员在个人页领取本人 Key。</p> : c.has_bound_key ? <p className={styles.muted}>此客户已绑定 Key。补发前请先吊销原 Key。</p> : <details><summary>发放 Key</summary><form className={styles.keyForm} onSubmit={e => {
           e.preventDefault(); const date = new Date(expires); if (!Number.isFinite(date.getTime())) { setNotice('请选择有效截止时间。'); return; }
-          void write({ action: 'issue_key', customer_id: c.id, revision: c.revision, name: keyName, agent_id: agentId, expires_at: date.toISOString(), requests_per_minute: rpm, scopes, models: [model] });
+          void write({ action: 'issue_key', customer_id: c.id, revision: c.revision, name: keyName, agent_id: agentId, expires_at: date.toISOString(), requests_per_minute: rpm, scopes, models: scopes.includes('video:write') ? keyModels.filter(id => JSON.parse(c.models_json).includes(id)) : [models[0].id] });
         }}><div className={styles.grid}><label className={styles.field}><span>Key 名称</span><input className="input" required value={keyName} onChange={e => setKeyName(e.target.value)} /></label>
           <label className={styles.field}><span>Agent 标识</span><input className="input" required maxLength={64} value={agentId} onChange={e => setAgentId(e.target.value)} /></label>
           <label className={styles.field}><span>有效期至</span><input className="input" type="datetime-local" required value={expires} onChange={e => setExpires(e.target.value)} /></label>
           <label className={styles.field}><span>每分钟请求数</span><input className="input" type="number" min={1} max={10000} step={1} required value={rpm} onChange={e => setRpm(e.target.value)} /></label></div>
           <div className={styles.options}>{Object.entries(scopeLabels).map(([scope, label]) => <label className={styles.check} key={scope}><input type="checkbox" checked={scopes.includes(scope)} onChange={e => setScopes(old => e.target.checked ? [...old, scope] : old.filter(v => v !== scope))} />{label}</label>)}</div>
-          <p className={styles.muted}>型号：Seedance 2.5 · IP。</p><button className="btn btn-primary" type="submit"><KeyRound size={16} />发放 Key</button>
+          {scopes.includes('video:write') && <div className={styles.options}>
+            {models.filter(({ id }) => JSON.parse(c.models_json).includes(id)).map(({ id, label }) =>
+              <label key={id}><input type="checkbox" checked={keyModels.includes(id)}
+                onChange={event => setKeyModels(previous => event.target.checked ? [...previous, id] : previous.filter(value => value !== id))} />{label}</label>)}
+          </div>}<button className="btn btn-primary" type="submit"><KeyRound size={16} />发放 Key</button>
         </form></details>}
           <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>名称 / 前缀</th><th>状态</th><th>有效期至</th><th>范围</th><th>最近使用</th><th /></tr></thead><tbody>{c.keys.map(key => <tr key={key.id}>
             <td>{key.product === 'image' ? '图片 · ' : '视频 · '}{key.name}<br /><code>{key.agent_id}</code><br /><code title={key.id}>{key.prefix}… · {key.id.slice(-8)}</code></td><td>{!key.active ? '已吊销' : new Date(key.expires_at).getTime() <= Date.now() ? '已过期' : '有效'}</td><td>{new Date(key.expires_at).toLocaleString()}</td>

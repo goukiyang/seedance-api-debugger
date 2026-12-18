@@ -19,7 +19,7 @@ def main():
     parser.add_argument('--file', type=Path)
     parser.add_argument('--mime', default='image/png')
     parser.add_argument('--prompt', required=True)
-    parser.add_argument('--model', choices=('seedance-2.5-ip', 'seedance-2.0'), default='seedance-2.5-ip')
+    parser.add_argument('--model', choices=('seedance-2.5-ip', 'seedance-2.0', 'seedance-2.5'), default='seedance-2.5-ip')
     parser.add_argument('--duration', required=True, type=int)
     parser.add_argument('--resolution', required=True)
     parser.add_argument('--max-cost-points', required=True, type=float)

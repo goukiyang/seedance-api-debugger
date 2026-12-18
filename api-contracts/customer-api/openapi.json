@@ -3292,10 +3292,11 @@
         "properties": {
           "model": {
             "type": "string",
-            "description": "Use a model from GET /models. seedance-2.0 is available to approved internal members.",
+            "description": "Use a model from GET /models. seedance-2.0 and seedance-2.5 use the standard Ark route when authorized. seedance-2.5-ip uses the IP route.",
             "enum": [
               "seedance-2.5-ip",
-              "seedance-2.0"
+              "seedance-2.0",
+              "seedance-2.5"
             ]
           },
           "prompt": {

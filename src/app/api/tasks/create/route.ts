@@ -69,7 +69,7 @@ import {
 import { createVideoTask, buildContentArray, isApiKeyConfigured } from '@/lib/provider/jimeng';
 import type { ProviderCreateDiagnostic } from '@/lib/provider/create-diagnostic';
 import { seedanceLocalReferenceTransport } from '@/lib/provider/reference-image-transport';
-import { parseSeedanceVideoModel, seedanceRatioFollowsFirstFrame, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
+import { parseSeedanceVideoModel, isSeedanceOverseasModel, SEEDANCE_OVERSEAS_DISABLED_REASON, seedanceRatioFollowsFirstFrame, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
 import { requireSeedanceArkConfig, seedanceArkLocalReferenceTransport, assertPrivateSeedanceArkDestination } from '@/lib/provider/seedance-ark';
 import {
   validateSeedanceEditMode,
@@ -726,8 +726,8 @@ export async function POST(request: NextRequest) {
   if (expectedActor && expectedActor !== user.id) return NextResponse.json({ error: '账号已变化，请重新确认当前账号；原输入保留，尚未生成', code: 'pricing_actor_changed' }, { status: 409 });
   try {
     // Trusted API callers have their own authorization. Browser sessions still use the feature guard.
-    const isAuthorizedInternalApi = user.account_type === 'internal' && (api || requestSource.source_type === 'codex_api');
-    if (!isAuthorizedInternalApi) {
+    const isAuthorizedApi = api || (user.account_type === 'internal' && requestSource.source_type === 'codex_api');
+    if (!isAuthorizedApi) {
       assertFeatureAllowed(user, 'standard_generate', '外部账号无权使用普通生成，请使用 IP 生成。');
     }
   } catch (error) {
@@ -1053,6 +1053,11 @@ export async function POST(request: NextRequest) {
   const h3Settings = requestedProvider === H3_VIDEO_PROVIDER ? await getH3ApiSettings() : null;
   let selectedModel: string;
   let selectedH3Lora: ReturnType<typeof resolveH3LoraOption> | null = null;
+  const ordinaryWebVideo = requestSource.source_type === 'web' && !(requestedTemplateId || requestedAgentRunId || requestedStudioRunId
+      || privateMultiviewIntent || body.multiview_action !== undefined || body.canvas_video_batch !== undefined
+      || body.canvas_document_id || body.canvas_node_id || body.canvas_references !== undefined
+      || cleanSourceMetadata(body.source_metadata).canvas_document_id || body.client_name === 'ultimate_canvas');
+
   if (requestedProvider === H3_VIDEO_PROVIDER) {
     if (!h3Settings || !isH3Operational(h3Settings)) {
       return errorJson('H3 本地生成服务未就绪，请管理员先在 API 设置页保存配置并测试连接通过。', 503);
@@ -1093,11 +1098,8 @@ export async function POST(request: NextRequest) {
     if (!parsedModel.ok) return errorJson(parsedModel.message, 400);
     selectedModel = parsedModel.model;
     if (isSeedanceArkModel(selectedModel)) {
-      if (requestSource.source_type !== 'web' || requestedTemplateId || requestedAgentRunId || requestedStudioRunId
-        || privateMultiviewIntent || body.multiview_action !== undefined || body.canvas_video_batch !== undefined
-        || body.canvas_document_id || body.canvas_node_id || body.canvas_references !== undefined
-        || cleanSourceMetadata(body.source_metadata).canvas_document_id || body.client_name === 'ultimate_canvas') {
-        return errorJson('此型号当前仅供普通视频生成页使用，请保留原输入选择原线路。', 403);
+      if (!api?.admission.ark && !ordinaryWebVideo) {
+        return errorJson('此型号仅供普通视频生成和获准的客户 API 使用。', 403);
       }
       if (body.draft === true || body.source_draft_task_id || body.omni_reference_task_type === 'edit'
         || body.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
@@ -1545,22 +1547,27 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  if (requestedProvider === 'seedance' && ordinaryWebVideo && isSeedanceOverseasModel(selectedModel)) {
+    return errorJson(SEEDANCE_OVERSEAS_DISABLED_REASON, 409);
+  }
+
   // Existing accepted requests return above without recalculating today's quote.
   let priceQuote: VideoPricingQuote;
   let pricingContext: VideoPricingContext;
+  const usesExternalApiPrice = Boolean(api && user.account_type === 'external');
   let requireScopeCredential = false;
   let pricingCredential = body.pricing_quote_token;
   try {
     pricingContext = await resolveVideoPricingContext(user, { ...body, project_id: project.id, video_card_id: videoCardId,
       provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, draft: draftRequested });
-    priceQuote = await quoteVideoPricing({ provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, context: pricingContext });
+    priceQuote = usesExternalApiPrice ? api!.admission.priceQuote : await quoteVideoPricing({ provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, context: pricingContext });
     requireVideoPricingRevision(priceQuote, body.pricing_revision);
-    if (api && (api.admission.priceQuote.charge?.ruleId !== priceQuote.charge?.ruleId
+    if (api && !usesExternalApiPrice && (api.admission.priceQuote.charge?.ruleId !== priceQuote.charge?.ruleId
       || api.admission.priceQuote.pricing.estimatedCost !== priceQuote.pricing.estimatedCost)) {
       throw new CustomerApiError('QUOTE_CHANGED', '网页报价已变化，请重新报价。', 409);
     }
-    requireScopeCredential = videoExtensionRequested || Boolean(groupRefs.length || multiviewAction || multiviewGeneration?.settingsBinding)
-      || Boolean(body.pricing_quote_token) || await videoPricingRequiresContext(selectedModel, priceQuote.identity.channelId);
+    requireScopeCredential = !usesExternalApiPrice && (videoExtensionRequested || Boolean(groupRefs.length || multiviewAction || multiviewGeneration?.settingsBinding)
+      || Boolean(body.pricing_quote_token) || await videoPricingRequiresContext(selectedModel, priceQuote.identity.channelId));
     if (requireScopeCredential) {
       if (api) pricingCredential = issueVideoPricingCredential(pricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
       verifyVideoPricingCredential(pricingCredential, pricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
@@ -2387,7 +2394,7 @@ export async function POST(request: NextRequest) {
       await assertLegacyCreationSourceLocks(tx, user, creationBody, project.id);
       await assertCanvasVideoAdmission(tx, user, body, canvasAdmission, { projectId: project.id,
         videoCardId, branchId: videoBranch?.id || null, amount: estimatedCost });
-      await assertVideoPricingAcceptance(priceQuote, body.pricing_revision, tx);
+      if (!usesExternalApiPrice) await assertVideoPricingAcceptance(priceQuote, body.pricing_revision, tx);
       if (multiviewAction) {
         const fresh = await resolveMultiviewActionVideoInput(user, creationBody, tx, true);
         if (!fresh || fresh.action.prompt !== multiviewAction.action.prompt || fresh.action.assetId !== multiviewAction.action.assetId) {
@@ -2594,7 +2601,7 @@ export async function POST(request: NextRequest) {
               account_type: user.account_type,
               user_profile: user.user_profile,
               status: user.status,
-            }, estimatedCost, task.id);
+            }, estimatedCost, task.id, { balanceOnly: usesExternalApiPrice });
             freezeSnapshot = freeze.snapshot;
 
             await tx.creditLedger.create({
@@ -2868,7 +2875,7 @@ export async function POST(request: NextRequest) {
       sensitiveRecipe: Boolean(groupRefs.length || multiviewGeneration || multiviewAction),
       referenceVideoDelivery,
       privateOrigins: groupRefs.length ? videoGroups.origins : multiviewAction ? multiviewAction.action.origins : multiviewGeneration ? privateMultiviewOrigins() : [],
-    });
+    }, api?.admission.ark);
     const providerResult = await dispatchFrozenVideoRetry(retryTask, frozenRetry,
       diagnostic => { seedanceDiagnostic.value = diagnostic; });
 
