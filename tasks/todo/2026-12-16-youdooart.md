@@ -43,3 +43,7 @@ v0.173.1 已部署，待用户手动验收。提交 `82306ca9b`，BUILD `jpjHPHt
 
 ### 第四步 · 站内生图模型选项
 从线上 0.176.7（4234e473f）新开 codex/youdooart-models-1217。正式站同一内部账号按模板页与 Youdooart 的目录函数只读比对，改前都是 Banana 2.1、Banana Pro、GPT Image 2.5 Flare、2.5 Sunburst、2.6 Flare、2.6 Sunburst。原接口已经按新请求默认通道映射，并未漏掉 FluxPort。模板页能另选通道，默认线路不可用时不自动改走别家。共享目录改用模板页同一通道和计费检查，保留账号及 Key 范围。分画质核对分辨率、比例和参考图数量，防止超限后才报价或丢图。只读复核，不调供应商。
+
+- 12 月 18 日 12:07，功能 f65393f7c，兼容记录及正式部署 10c33f787，版本 0.176.8。计划 e610055b-3fd4-4aff-b0ec-02344ff1fba1 完成，常驻 BUILD 8URvmKiltz-pk9eS7h5H5，回退 3d0cd5b7。公网版本、健康、工作台脚本摘要、网站及图片服务与四个定时器均已核对。首次预检因未登记四个共享文件未放行，核实后补齐精确哈希；上批临时构建入口还引用 3D 专项，从本次原生检查继续，未重复构建。
+- 上线后同一内部账号，正式运行目录执行模板页通道与价格筛选和 Youdooart 选择器 loadModels，逐个比较 ID 与顺序相等。两边均为 Banana 2.1、Banana Pro、GPT Image 2.5 Flare、GPT Image 2.5 Sunburst、GPT Image 2.6 Flare、GPT Image 2.6 Sunburst。改前同名单。GPT Image 2 不在可用名单，旧 Banana 2 仅保留历史。
+- 21 个型号与画质组合，当前均有 1K、2K、4K。2.5 Flare 仅文生图，另五款当前可用档上限 10 张。2.5 Sunburst 当前仅 max。统一选图及服务端校验跟随上限，文字策划仍限 2 张。离线核对 Key 筛选、规格传递与上限。未改权限、价格和供应商开关，未生图。Chrome 扩展连接中断，未在浏览器中展开下拉，待用户手动验收。
