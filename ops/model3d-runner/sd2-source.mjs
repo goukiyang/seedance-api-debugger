@@ -6,7 +6,7 @@
 // The runner token is read from the macOS keychain (service "sd2-model3d-runner-token"), never from a file.
 //
 // Contract with sd2 (POST, JSON, header Authorization: Bearer <runner token>):
-//   /api/internal/model3d-runner/claim      { runnerId }                       -> { task: null | { id, leaseToken, tool, args, maxTripoCredits, dryRun } }
+//   /api/internal/model3d-runner/claim      { runnerId }              -> { task: null | { id, leaseToken, tool, args, maxTripoCredits, dryRun } }
 //   /api/internal/model3d-runner/heartbeat  { taskId, leaseToken, stage }      -> { ok }   (lease is 10 min; we beat every 60 s)
 //   /api/internal/model3d-runner/complete   multipart: meta = JSON { taskId, leaseToken, tripoTaskId, tripoCredits, dryRun, quote? },
 //                                           file = the GLB (absent for dry runs)
@@ -31,9 +31,9 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo, delay =
   // TRIPO_SD2_TOKEN is for local tests against a fake sd2 only.
   const token = process.env.TRIPO_SD2_TOKEN
     || (await promisify(execFile)('security', ['find-generic-password', '-s', 'sd2-model3d-runner-token', '-w'])).stdout.trim();
-  const post = async (name, body, isForm) => {
+  const post = async (name, body, isForm, method = 'POST') => {
     const r = await fetch(`${cfg.baseUrl}/api/internal/model3d-runner/${name}`, {
-      method: 'POST',
+      method,
       headers: { authorization: `Bearer ${token}`, ...(!isForm && { 'content-type': 'application/json' }) },
       body: isForm ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
@@ -44,23 +44,26 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo, delay =
 
   // ponytail: one sd2 task in flight at a time (claim waits until the previous model is uploaded). Fine while Tripo
   // runs jobs one by one anyway; claim several at once if sd2 queues get long.
-  // Breaker: on a Tripo-side problem (logged out, verification, throttling) or 3 failures in a row, stop claiming
-  // for 30 min. Not claiming makes sd2 show the runner offline after 3 min, so members are not fed failing orders.
-  // Before resuming, one balance read checks the session is back.
-  let busy = false, fails = 0, pausedUntil = 0;
+  // A readiness update cannot take a task, even during a server version change.
+  const publishReadiness = (ready) => post('claim', { runnerId: cfg.runnerId, ready }, false, 'PATCH');
+  let busy = false, fails = 0, pausedUntil = 0, checkedAt = 0, ready = false;
   const pause = (why) => { pausedUntil = Date.now() + 30 * 60_000; console.log(new Date().toISOString(), '暂停接单 30 分钟：', why); };
   setInterval(async () => {
     if (busy || Date.now() < pausedUntil) return;
     busy = true;
     try {
-      if (pausedUntil) {
-        try {
-          const balance = await tripo.getBalance();
-          if (balance.space !== 'team' || balance.credits == null) return pause('团队空间或余额不可用');
-        } catch (e) { return pause(`恢复前自检未通过：${e.message}`); }
-        pausedUntil = 0; fails = 0;
-        console.log(new Date().toISOString(), '自检通过，恢复接单');
+      if (pausedUntil || Date.now() - checkedAt >= 60_000) {
+        const balance = await tripo.checkReadiness().catch(() => null);
+        const available = balance?.space === 'team' && balance.credits != null;
+        await publishReadiness(available);
+        if (available && (!ready || pausedUntil)) console.log(new Date().toISOString(), '自检通过，恢复接单');
+        if (!available && ready) console.log(new Date().toISOString(), '专用浏览器的团队登录不可用，暂停领单');
+        if (pausedUntil) fails = 0;
+        pausedUntil = 0;
+        ready = available;
+        checkedAt = Date.now();
       }
+      if (!ready) return;
       const { task } = await post('claim', { runnerId: cfg.runnerId, resumeOnly: true });
       if (!task) return;
       await runTask(task);
@@ -68,8 +71,13 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo, delay =
       if (j?.status === 'done') { fails = 0; return; }
       fails++;
       const err = String(j?.error || '');
-      if (/未登录|团队空间|浏览器|has been closed|连不上独立 Chrome|验证|人机|频繁|异常|限制|封禁|上限|captcha|too many|429|403/i.test(err)) pause(err.slice(0, 120));
-      else if (fails >= 3) pause(`连续 ${fails} 单失败，最近一单：${err.slice(0, 120)}`);
+      if (/未登录|团队空间|浏览器|has been closed|连不上独立 Chrome|验证|人机|频繁|异常|限制|封禁|上限|captcha|too many|429|403/i.test(err)) {
+        pause(err.slice(0, 120));
+        await publishReadiness(false);
+      } else if (fails >= 3) {
+        pause(`连续 ${fails} 单失败，最近一单：${err.slice(0, 120)}`);
+        await publishReadiness(false);
+      }
     } catch (e) {
       console.log(new Date().toISOString(), 'sd2 领任务出错', e.message);
     } finally {
@@ -109,7 +117,10 @@ export async function startSd2Source({ enqueue, findJob, waitJob, tripo, delay =
     } catch (e) {
       const r = lastResult || findJob((j) => j.sd2TaskId === t.id)?.result;
       const knownUnsubmitted = r?.dryRun === true || (r?.submitted === false && job?.submitPhase !== 'clicking');
-      if (/未登录|团队空间|has been closed|连不上独立 Chrome/.test(e.message)) pause('执行环境需恢复');
+      if (/未登录|团队空间|has been closed|连不上独立 Chrome/.test(e.message)) {
+        pause('执行环境需恢复');
+        await publishReadiness(false).catch(() => {});
+      }
       await post('fail', { ...report, reason: e.message,
         submitted: !!r?.submitted || !!r?.taskId || (queueAttempted && !knownUnsubmitted),
         tripoTaskId: t.tripoTaskId ?? r?.taskId ?? null, tripoCredits: r?.costEvidence?.credits ?? null }).catch(error => {

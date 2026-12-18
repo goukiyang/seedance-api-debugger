@@ -1,7 +1,17 @@
 import { resolveSitePublicBaseUrl } from '@/lib/assets/site-url';
 import { apiJson, apiError, readJson } from '@/lib/customer-api/auth';
 import { authenticateModel3DRunner, claimModel3D, requireModel3DClaimRunner } from '@/lib/model3d/runner';
+import { reportModel3DRunnerReadiness } from '@/lib/model3d/settings';
 export const dynamic = 'force-dynamic';
+export async function PATCH(request: Request) {
+  try {
+    authenticateModel3DRunner(request);
+    const body = await readJson(request);
+    requireModel3DClaimRunner(body.runnerId);
+    return apiJson(await reportModel3DRunnerReadiness(body.runnerId, body.ready));
+  } catch (error) { return apiError(error); }
+}
+
 export async function POST(request: Request) {
   try {
     const secret = authenticateModel3DRunner(request);

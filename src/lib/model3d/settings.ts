@@ -1,8 +1,10 @@
-import { prisma } from '@/lib/prisma';
+import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { CustomerApiError, type ApiTx } from '@/lib/customer-api/auth';
 import { MODEL3D_APPROVAL, MODEL3D_SETTINGS } from './contract';
 
 export const MODEL3D_RUNNER_SEEN = 'model3d-runner-seen:v1';
+const MODEL3D_RUNNER_READINESS = 'model3d-runner-readiness:v1';
+const MODEL3D_RUNNER_READINESS_MS = 3 * 60_000;
 type Model3DRunnerContact = { runnerId: string; at: string; version?: string | null };
 
 export function configuredModel3DRunnerId() {
@@ -15,6 +17,24 @@ export async function model3dRunnerContact() {
   const row = await prisma.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
   const contact = row ? JSON.parse(row.value_json) as Model3DRunnerContact : null;
   return contact?.runnerId === runnerId ? contact : null;
+}
+
+export async function model3dRunnerReady(tx: Pick<ApiTx, 'platformSetting'> = prisma) {
+  const runnerId = configuredModel3DRunnerId();
+  if (!runnerId) return false;
+  const row = await tx.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_READINESS } });
+  const state = row ? JSON.parse(row.value_json) as { runnerId: string; readyAt: number | null } : null;
+  return state?.runnerId === runnerId && state.readyAt != null && Date.now() - state.readyAt < MODEL3D_RUNNER_READINESS_MS;
+}
+
+export async function reportModel3DRunnerReadiness(runnerId: unknown, ready: unknown) {
+  if (typeof ready !== 'boolean') throw new CustomerApiError('INVALID_RUNNER_BODY', 'ready 无效。');
+  const key = MODEL3D_RUNNER_READINESS;
+  await retrySqliteBusy(() => {
+    const value_json = JSON.stringify({ runnerId, readyAt: ready ? Date.now() : null });
+    return prisma.platformSetting.upsert({ where: { key }, create: { key, value_json }, update: { value_json } });
+  });
+  return { ok: true };
 }
 
 export type Model3DSettings = { pointsPerCredit: number | null; dailyCredits: number; memberDailyCredits: Record<string, number>; revision: number };

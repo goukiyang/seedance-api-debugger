@@ -4,7 +4,7 @@ import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { allocateTaskCredits, settleTaskCredits } from '@/lib/credits/policy';
 import { CustomerApiError, requestId, recheckApiContext, type ApiContext, type ApiTx } from '@/lib/customer-api/auth';
 import { assertSingleModelDelivery, estimatedTripoCredits, model3dHash, normalizeModel3DInput, QUEUE_TIMEOUT_MS, sitePoints, type Model3DInput, type Model3DCostEvidence } from './contract';
-import { model3dSettings } from './settings';
+import { model3dRunnerReady, model3dSettings } from './settings';
 import { model3dSchemaReady } from './schema';
 
 export async function inputAssets(tx: ApiTx, userId: string, ids: string[]) {
@@ -57,6 +57,9 @@ export async function createModel3DTask(context: ApiContext, raw: Record<string,
     if (prior) {
       if (prior.quote_id !== raw.quoteId) throw new CustomerApiError('IDEMPOTENCY_CONFLICT', '原请求号已经用于另一个报价。', 409);
       return model3dTaskView(prior);
+    }
+    if (!await model3dRunnerReady(tx)) {
+      throw new CustomerApiError('MODEL3D_RUNNER_UNAVAILABLE', '3D 暂停接单，本次未创建任务或预留积分，请稍后重试。', 503);
     }
     const quote = await tx.apiQuote.findFirst({ where: { id: raw.quoteId as string, customer_id: fresh.customer.id, product: 'model3d' } });
     if (!quote || quote.expires_at.getTime() <= Date.now()) throw new CustomerApiError('QUOTE_EXPIRED', '报价已过期，请重新报价。', 409);

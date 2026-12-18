@@ -27,7 +27,9 @@ const server = http.createServer(async (req, res) => {
     body = JSON.parse((await request.formData()).get('meta'));
   } else body = JSON.parse(bytes.toString());
   let result = { ok: true };
-  if (name === 'claim') {
+  if (name === 'claim' && req.method === 'PATCH') {
+    assert.equal(body.ready, true);
+  } else if (name === 'claim') {
     const id = cases[index++];
     result = { task: id ? { id, leaseToken: `lease-${id}`, tool: 'tripo_text_to_3d', maxTripoCredits: 100,
       resumeOnly: id === 'missing', dryRun: id === 'dry_success', args: { fixtureCase: id, ...(id === 'input_fetch' && { image_url: `${base}/denied-input` }) } } : null };
@@ -62,6 +64,7 @@ await startSd2Source({
     return job;
   },
   tripo: {
+    async checkReadiness() { return { space: 'team', credits: 1000 }; },
     async getTask(id) {
       if (id === 'provider-transient' && ++queryCount === 1) throw new Error('temporary disconnect');
       if (['provider-query_error', 'provider-replay_query_error'].includes(id)) throw new Error('synthetic accepted query failure'); return { status: 'done' }; },

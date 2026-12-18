@@ -7,6 +7,7 @@ import { requestMemberApi, claimMemberApiKey } from '../src/lib/customer-api/mem
 import { decideApproval } from '../src/lib/approvals';
 import { quoteModel3D, createModel3DTask, ownModel3DTask, cancelModel3DTask, expireQueuedModel3DTasks, settleModel3DTask } from '../src/lib/model3d/tasks';
 import { claimModel3D, heartbeatModel3D, completeModel3D, failModel3D } from '../src/lib/model3d/runner';
+import { reportModel3DRunnerReadiness } from '../src/lib/model3d/settings';
 import { normalizeModel3DInput, MODEL3D_SETTINGS, LEASE_MS, QUEUE_TIMEOUT_MS } from '../src/lib/model3d/contract';
 
 if (!process.env.DATABASE_URL?.includes('model3d-local') || process.env.MODEL3D_DRY_RUN_ONLY !== '1') throw new Error('Isolated local dry-run database required');
@@ -21,6 +22,7 @@ async function create(ctx: ApiContext) {
   return createModel3DTask(ctx, { quoteId: quote.quoteId }, randomUUID());
 }
 async function main() {
+  process.env.MODEL3D_RUNNER_ID = 'engineering-runner';
   // Finish the real client's connection setup before timing fixture writes.
   await prisma.$queryRawUnsafe('SELECT 1');
   const normalArgs = normalizeModel3DInput(input).args;
@@ -41,6 +43,7 @@ async function main() {
     return { user, key: key.token, context: await context(key.token) };
   }
   const a = await member('member-a'), b = await member('member-b');
+  await reportModel3DRunnerReadiness('engineering-runner', true);
   await assert.rejects(() => quoteModel3D(a.context, { tool: 'tripo_text_to_3d', args: { prompt: 'local-only', model_type: 'smart_mesh', quantity: 2 }, dryRun: true }), /一个模型/);
   const original = await create(a.context);
   await assert.rejects(() => ownModel3DTask(b.context, original.id), /任务不存在/);
@@ -53,9 +56,17 @@ async function main() {
   result['2_nonmember_refused'] = 'PASS';
   const quote = await quoteModel3D(a.context, input), requestId = randomUUID();
   const first = await createModel3DTask(a.context, { quoteId: quote.quoteId }, requestId);
+  await reportModel3DRunnerReadiness('engineering-runner', false);
   const second = await createModel3DTask(a.context, { quoteId: quote.quoteId }, requestId);
   assert.equal(first.id, second.id);
   assert.equal(await prisma.creditLedger.count({ where: { related_task_id: first.id, type: 'task_freeze' } }), 1);
+  const unavailable = await quoteModel3D(a.context, input);
+  const ledgerBefore = await prisma.creditLedger.count({ where: { user_id: a.user.id } });
+  await assert.rejects(() => createModel3DTask(a.context, { quoteId: unavailable.quoteId }, randomUUID()), /3D 暂停接单/);
+  assert.equal(await prisma.creditLedger.count({ where: { user_id: a.user.id } }), ledgerBefore);
+  assert.equal(await prisma.model3DTask.count({ where: { quote_id: unavailable.quoteId } }), 0);
+  await reportModel3DRunnerReadiness('engineering-runner', true);
+  result['offline_without_reservation'] = 'PASS';
   result['3_idempotency'] = 'PASS';
   const expired = await quoteModel3D(a.context, input);
   await prisma.apiQuote.update({ where: { id: expired.quoteId }, data: { expires_at: new Date(Date.now() - 1) } });

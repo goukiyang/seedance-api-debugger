@@ -7,7 +7,7 @@ import type { Model3DTask } from '@prisma/client';
 import { LEASE_MS, type Model3DInput, type Model3DCostEvidence, sitePoints } from './contract';
 import { expireQueuedModel3DTasks, inputAssets, settleModel3DTask } from './tasks';
 import { saveModel3DFile, registerModel3DWork } from './storage';
-import { configuredModel3DRunnerId, model3dRunnerContact, MODEL3D_RUNNER_SEEN } from './settings';
+import { configuredModel3DRunnerId, model3dRunnerContact, model3dRunnerReady, MODEL3D_RUNNER_SEEN } from './settings';
 
 export function authenticateModel3DRunner(request: Request) {
   const secret = process.env.MODEL3D_RUNNER_TOKEN;
@@ -44,11 +44,11 @@ async function noteRunnerSeen(runnerId: string | null, version?: string | null) 
   await prisma.platformSetting.upsert({ where: { key: MODEL3D_RUNNER_SEEN }, create: { key: MODEL3D_RUNNER_SEEN, value_json }, update: { value_json } });
 }
 export async function model3dRunnerStatus() {
-  const contact = await model3dRunnerContact();
+  const [contact, ready] = await Promise.all([model3dRunnerContact(), model3dRunnerReady()]);
   const lastSeenAt = contact?.at ?? null;
   // The runner polls every 15 s and beats every 60 s while busy; three minutes of silence means it is down.
   return { online: !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000, lastSeenAt,
-    runnerId: contact?.runnerId ?? configuredModel3DRunnerId(), version: contact?.version ?? null };
+    runnerId: contact?.runnerId ?? configuredModel3DRunnerId(), version: contact?.version ?? null, ready };
 }
 export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true, version?: unknown) {
   await requireModel3dSchema();

@@ -7,13 +7,14 @@ import { requestMemberApi, claimMemberApiKey } from '../src/lib/customer-api/mem
 import { decideApproval } from '../src/lib/approvals';
 import { quoteModel3D, createModel3DTask, expireQueuedModel3DTasks } from '../src/lib/model3d/tasks';
 import { claimModel3D, heartbeatModel3D, completeModel3D, failModel3D, model3dRunnerStatus } from '../src/lib/model3d/runner';
-import { revokeModel3DAccess, model3dAccessList } from '../src/lib/model3d/settings';
+import { revokeModel3DAccess, model3dAccessList, reportModel3DRunnerReadiness } from '../src/lib/model3d/settings';
 import { MODEL3D_SETTINGS, QUEUE_TIMEOUT_MS, normalizeModel3DInput } from '../src/lib/model3d/contract';
 
 if (!process.env.DATABASE_URL?.includes('model3d-local-closure') || process.env.MODEL3D_DRY_RUN_ONLY !== '1') throw new Error('Dedicated isolated closure database required');
 async function main() {
   process.env.MODEL3D_RUNNER_ID = 'closure-fixture';
   await prisma.$queryRawUnsafe('SELECT 1');
+  await reportModel3DRunnerReadiness('closure-fixture', true);
   const suffix = randomUUID();
   const admin = await prisma.user.create({ data: { name: 'closure admin', username: `closure-admin-${suffix}`, email: `admin-${suffix}@example.invalid`, password_hash: 'local-only', role: 'admin' } });
   const member = await prisma.user.create({ data: { name: 'closure member', username: `closure-${suffix}`, email: `${suffix}@example.invalid`, password_hash: 'local-only' } });
@@ -107,6 +108,8 @@ async function main() {
     verified_receipt_settles_once: 'PASS', receipt_saved_in_ledger: 'PASS', changed_receipt_replay_refused: 'PASS', independent_dry_task_zero: 'PASS', providerCalls: 0 }));
 }
 async function paidAdmissionOnly() {
+  process.env.MODEL3D_RUNNER_ID = 'closure-fixture';
+  await reportModel3DRunnerReadiness('closure-fixture', true);
   const key = JSON.parse(readFileSync(process.env.MODEL3D_LOCAL_KEYS_FILE!, 'utf8')).memberKey;
   const ctx = await authenticateCustomerApi(new Request('http://127.0.0.1/api/v1/3d/models', { headers: { authorization: `Bearer ${key}` } }), 'model3d:write', ['model3d']);
   const input = { tool: 'tripo_text_to_3d', args: { prompt: 'isolated quote only, never dispatched' }, dryRun: false };
