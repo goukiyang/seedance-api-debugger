@@ -1,6 +1,6 @@
 ## 全站生图失败原因与待核对反馈
 
-[线上排查、入口清单、API 示例与验收](todo/2026-10-22-image-error-recording-fix.md#image-feedback-20261219)。正式站近 7 天的 11 张确认失败图都给了相同提示，其中 7 张未保留可识别的具体原因码。网站和 API 共用原因、动作与原号的方案已整理，待实施。
+[全站生图反馈方案](todo/2026-10-22-image-error-recording-fix.md#image-feedback-20261219)。每张图一句原因，网站和 API 一致。待实施。
 
 # V1.2 剩余模块落地 Todo
 
