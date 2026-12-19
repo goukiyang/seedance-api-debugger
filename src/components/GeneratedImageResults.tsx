@@ -187,7 +187,8 @@ function GeneratedImageResultCard<T extends GeneratedImageResult>({ item, scope,
       {compactInformation && !item.media && <div className={styles.pendingStatus}>
         <div className={styles.pendingStatusMain}>
           {waitDisplay && item.pending ? <ImageGenerationWaiting display={waitDisplay} visible={visible} inline />
-            : <span role="status" className={styles.phase}>{waitDisplay?.label || item.status}</span>}
+            : <span role="status" className={styles.phase}>{item.generationWait?.status === 'failed' || item.generationWait?.status === 'uncertain'
+              ? resultError || waitDisplay?.label || item.status : waitDisplay?.label || item.status}</span>}
         </div>
       </div>}
       {coverReactions ? <div className={styles.coverReactions}>{reactions}{!moreMenu && <div className={styles.coverPin}>{renderReactionAction?.(item)}</div>}</div> : reactions}

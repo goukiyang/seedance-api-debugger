@@ -1,3 +1,4 @@
+import { imageReason, imageReasonMessage, pendingImageResult, unknownImageFailure } from '@/lib/image-studio/image-issue.mjs';
 import type { Prisma } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CapturedPricingImageInputs } from '@/lib/pricing/image-menu-inputs';
@@ -2969,14 +2970,6 @@ async function parseJsonResponse(response: Response) {
   }
 }
 
-function upstreamErrorMessage(data: Record<string, unknown>, fallbackStatus: number) {
-  return pickOutputString(data, ['message', 'error', 'detail'])
-    || (data.error && typeof data.error === 'object'
-      ? pickOutputString(data.error as Record<string, unknown>, ['message', 'code'])
-      : null)
-    || `图形生成 API 调用失败 (HTTP ${fallbackStatus})`;
-}
-
 const GEMINI_IMAGE_MODELS = new Set([
   'gemini-nano-banana-2.1',
   'gemini-3.1-flash-image-preview',
@@ -3024,7 +3017,7 @@ async function createGeminiImageGeneration(params: {
   const data = await parseJsonResponse(response);
   if (!response.ok) {
     throw new ImageGenerationApiError(
-      upstreamErrorMessage(data, response.status),
+      imageReasonMessage(imageReason(data)) ?? unknownImageFailure,
       response.status,
       'image_generation_upstream_error',
     );
@@ -3032,7 +3025,7 @@ async function createGeminiImageGeneration(params: {
 
   const images = extractGeminiGeneratedImages(data);
   if (images.length === 0) {
-    throw new ImageGenerationApiError('图形生成 API 未返回图片', 502, 'image_generation_empty_output');
+    throw new ImageGenerationApiError(imageReasonMessage(imageReason(data)) ?? '未返回图片', 502, 'image_generation_empty_output');
   }
 
   return {
@@ -3064,7 +3057,7 @@ async function createOpenAiImageGeneration(params: {
   const data = await parseJsonResponse(response);
   if (!response.ok) {
     throw new ImageGenerationApiError(
-      upstreamErrorMessage(data, response.status),
+      imageReasonMessage(imageReason(data)) ?? unknownImageFailure,
       response.status,
       'image_generation_upstream_error',
     );
@@ -3072,7 +3065,7 @@ async function createOpenAiImageGeneration(params: {
 
   const images = extractSeedreamGeneratedImages(data);
   if (images.length === 0) {
-    throw new ImageGenerationApiError('图形生成 API 未返回图片', 502, 'image_generation_empty_output');
+    throw new ImageGenerationApiError(imageReasonMessage(imageReason(data)) ?? '未返回图片', 502, 'image_generation_empty_output');
   }
 
   return {
@@ -3205,11 +3198,8 @@ export async function createImageGeneration(params: {
   } catch (error) {
     if (error instanceof ImageGenerationApiError) throw error;
     if (error instanceof StudioProviderError) {
-      const message = error.code === 'invalid_json'
-        ? '图片服务未返回有效结果，请管理员检查生图接口地址；请勿连续重复生成'
-        : error.code === 'timeout'
-          ? '图片服务响应超时，上游结果尚未确认，请勿连续重复生成'
-          : `图片服务处理失败（${error.code}${error.status ? `，HTTP ${error.status}` : ''}）`;
+      const message = ['timeout', 'async_unconfirmed', 'network'].includes(error.code)
+        ? pendingImageResult : error.publicReason ?? unknownImageFailure;
       throw new ImageGenerationApiError(message, error.code === 'timeout' ? 504 : 502, `image_generation_${error.code}`);
     }
     if (error instanceof Error && error.name === 'AbortError') {

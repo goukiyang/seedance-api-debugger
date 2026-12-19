@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: 'Youdooart 生图选项',
-  outline: ['模型和画质跟随站内可用通道', '可选分辨率和比例，参考图上限随规格更新']
+  title: '生图失败原因',
+  outline: ['网站和 API 逐张提示原因', '待核结果单独标明']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

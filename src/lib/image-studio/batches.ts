@@ -538,7 +538,7 @@ export async function studioBatchView(owner: string, id: string, includeItems = 
       return { ordinal: item.ordinal, sourceName: item.sourceName, taskId: item.taskId, status: statuses[index],
         ...(task ? { feishu: feishu.get(task.id) } : {}),
         error: mismatch && asset ? studioDimensionMismatchNotice(mismatch.validation)
-          : external ? externalStudioTaskError(task?.error, statuses[index]) : task?.error,
+          : externalStudioTaskError(task?.error, statuses[index], external),
         resultDisposition: mismatch ? mismatch.code === 'generated_format_mismatch' ? 'format_mismatch' as const : 'dimensions_mismatch' as const : null,
         outputIssue: task ? studioOutputIssue(task) : null, inputMainPreview,
         ...(task && deliveryByTask.has(task.id) ? { delivery: deliveryByTask.get(task.id) } : {}),

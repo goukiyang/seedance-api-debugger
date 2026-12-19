@@ -1,3 +1,4 @@
+import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -61,7 +62,7 @@ async function tasksForPlans(user: SessionUser, plans: CharacterLabPlan[]) {
     if (!task) { mapped[plan.id] = null; continue; }
     const mismatch = studioOutputMismatch(task), asset = studioTaskHasViewableOutput(task) ? byAsset.get(task.asset_id || '') : undefined;
     mapped[plan.id] = { id: task.id, status: publicImageTaskStatus(task.status),
-      error: mismatch && asset ? studioDimensionMismatchNotice(mismatch.validation) : task.error,
+      error: mismatch && asset ? studioDimensionMismatchNotice(mismatch.validation) : imageIssue(publicImageTaskStatus(task.status), task.error)?.message ?? task.error,
       resultDisposition: mismatch ? mismatch.code === 'generated_format_mismatch' ? 'format_mismatch' : 'dimensions_mismatch' : null,
       billing: imageBillingView(task, user.id, false),
       asset: asset ? { ...asset, url: studioAssetUrl(asset.id), thumbnailUrl: studioAssetUrl(asset.id, true) } : null };

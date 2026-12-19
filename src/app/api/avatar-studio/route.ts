@@ -1,3 +1,4 @@
+import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
 import { traceHttpRequest, tracePhase } from '@/lib/performance/request-trace';
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, getSession } from '@/lib/auth/session';
@@ -46,7 +47,7 @@ async function sourceTask(owner:string,id?:string) {
   const task=await prisma.imageStudioTask.findFirst({where:{id,owner_id:owner,deleted_at:null}});
   const mismatch=task&&studioDimensionMismatch(task);
   const asset=task?.asset_id&&studioTaskHasViewableOutput(task)?await prisma.asset.findFirst({where:{id:task.asset_id,owner_id:owner,status:'active',type:'image'}}):null;
-  return task?{id:task.id,ordinal:1,status:publicImageTaskStatus(task.status),resultDisposition:mismatch?mismatch.code==='generated_format_mismatch'?'format_mismatch':'dimensions_mismatch':null,error:mismatch&&asset?studioDimensionMismatchNotice(mismatch.validation):task.error,snapshot:historicalImageSupplier(task.snapshot_json),billing:imageBillingView(task,owner,false),asset:asset?{id:asset.id,original_url:studioAssetUrl(asset.id),thumbnail_url:studioAssetUrl(asset.id,true),file_name:asset.file_name,mime_type:asset.mime_type}:null}:null;
+  return task?{id:task.id,ordinal:1,status:publicImageTaskStatus(task.status),resultDisposition:mismatch?mismatch.code==='generated_format_mismatch'?'format_mismatch':'dimensions_mismatch':null,error:mismatch&&asset?studioDimensionMismatchNotice(mismatch.validation):imageIssue(publicImageTaskStatus(task.status), task.error)?.message ?? task.error,snapshot:historicalImageSupplier(task.snapshot_json),billing:imageBillingView(task,owner,false),asset:asset?{id:asset.id,original_url:studioAssetUrl(asset.id),thumbnail_url:studioAssetUrl(asset.id,true),file_name:asset.file_name,mime_type:asset.mime_type}:null}:null;
 }
 
 export const dynamic = 'force-dynamic';

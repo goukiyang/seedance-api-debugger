@@ -1,3 +1,4 @@
+import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -195,12 +196,13 @@ export async function projectImageRequest(context: ApiContext, receipt: ApiImage
     const status = raw === 'canceled' ? 'cancelled' : raw;
     const ready = studioTaskHasViewableOutput(task) && task.status === 'succeeded';
     const reviewRequired = status === 'uncertain';
+    const issue = imageIssue(status, task.error);
     return { index, status: ['queued', 'running', 'succeeded', 'failed', 'cancelled'].includes(status) ? status : 'running',
       content_url: ready ? `/api/v1/images/tasks/${receipt.id}/images/${index}/content` : null,
       links: { content: ready ? `${self}/images/${index}/content` : null },
       review_required: reviewRequired,
-      error: reviewRequired ? '图片结果待核对，请保留原请求号。'
-        : status === 'failed' ? task.error || '生成失败' : null };
+      error: issue?.message ?? null,
+      issue: issue ? { code: issue.code } : null };
   });
   const done = images.every(image => TERMINAL.has(image.status));
   const reviewRequired = !done && images.every(image => image.review_required || TERMINAL.has(image.status));

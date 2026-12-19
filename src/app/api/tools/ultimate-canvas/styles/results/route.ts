@@ -1,3 +1,4 @@
+import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError } from '@/lib/auth/session';
@@ -165,7 +166,12 @@ export async function POST(request: NextRequest) {
     const succeededCount = tasks.filter(task => task.status === 'succeeded').length;
     const missingOutputCount = succeededCount - outputByAsset.size;
     if (missingOutputCount > 0) outputErrors.push('有已完成图片当前不可用或尚未加入素材区。');
-    const taskErrors = tasks.filter(task => task.status !== 'succeeded' && task.error).map(task => task.error!.trim()).filter(Boolean);
+    const taskErrors = tasks.flatMap((task, index) => {
+      const status = publicImageTaskStatus(task.status);
+      const message = imageIssue(status, task.error)?.message ?? task.error;
+      if (status === 'succeeded' || !message) return [];
+      return [tasks.length > 1 ? `第 ${index + 1} 张：${message}` : message];
+    });
     const errors = Array.from(new Set([...taskErrors, ...outputErrors])).join('\n').slice(0, 1200);
     const status = unconfirmedTasks.length > 0 ? 'unconfirmed' : pending
       ? (activeTasks.length > 0 && activeTasks.every(task => publicImageTaskStatus(task.status) === 'queued') ? 'queued' : 'running')

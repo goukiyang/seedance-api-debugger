@@ -111,7 +111,7 @@ export async function uiJobStatus(user: SessionUser, id: string) {
   const batchId = createHash('sha256').update(`${user.id}:${job.id}`).digest('hex');
   const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: batchId }, select: { id: true, asset_id: true, status: true, error: true, usage_json: true } });
   return { job, receipt, tasks: tasks.map(task => ({ id: task.id, status: publicImageTaskStatus(task.status),
-    error: user.account_type === 'external' ? externalStudioTaskError(task.error, publicImageTaskStatus(task.status)) : task.error,
+    error: externalStudioTaskError(task.error, publicImageTaskStatus(task.status), user.account_type === 'external'),
     outputIssue: studioOutputIssue(task), assetId: studioTaskHasViewableOutput(task) ? task.asset_id : null,
     url: studioTaskHasViewableOutput(task) && task.asset_id ? `/api/tools/ui-design/media?id=${task.asset_id}` : null })) };
 }

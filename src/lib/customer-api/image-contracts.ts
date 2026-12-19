@@ -99,7 +99,8 @@ export function normalizeImageInput(value: unknown): ApiImageInput {
     throw new CustomerApiError('INVALID_SPECIFICATION', '质量、分辨率或比例不受此型号支持。');
   }
   const refs = v.reference_assets ?? [];
-  if (!Array.isArray(refs) || refs.length > MAX_REFERENCE_IMAGES
+  if (Array.isArray(refs) && refs.length > MAX_REFERENCE_IMAGES) throw new CustomerApiError('REFERENCE_LIMIT', `参考图过多，最多 ${MAX_REFERENCE_IMAGES} 张`);
+  if (!Array.isArray(refs)
     || refs.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(id)) || new Set(refs).size !== refs.length) {
     throw new CustomerApiError('INVALID_ASSET', `参考图最多 ${MAX_REFERENCE_IMAGES} 张，且编号不能重复。`);
   }

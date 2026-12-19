@@ -169,6 +169,9 @@ def main():
             args.output_dir.mkdir(parents=True, exist_ok=True)
             saved = 0
             for image in task['images']:
+                if image.get('review_required') or image['status'] == 'failed':
+                    print(f"Image {image['index'] + 1}: {(image.get('issue') or {}).get('code', '')} {image.get('error') or ''}")
+                    continue
                 content = image.get('links', {}).get('content') or image['content_url']
                 if not content:
                     continue

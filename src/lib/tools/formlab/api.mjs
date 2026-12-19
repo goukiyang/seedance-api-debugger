@@ -1,3 +1,4 @@
+import { imageReason, imageReasonMessage, unknownImageFailure } from '../../image-studio/image-issue.mjs';
 import { readRanking, sources, limits, roles, partImageModel } from '../../../../public/tools/formlab/routing.mjs';
 import { imageModel, imageProviders, imageRatios, imageSizes, imagePixelSize, maxImageReferences } from '../../../../public/tools/formlab/image-models.mjs';
 import { faceRange, modelFormats, modelMime, modelOptionIssue, textureQualities } from '../../../../public/tools/formlab/model-options.mjs';
@@ -81,6 +82,8 @@ async function callJSON(url, key, body, method = 'POST', extra = {}, signal) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || (result.code && result.code !== 0)) {
+    const imageCall = body?.response_format?.type === 'image' || /\/images\/(edits|generations)$/.test(url);
+    const reason = imageCall && imageReasonMessage(imageReason(result));
     const detail = result.error?.message ?? result.message ?? result.error_msg ?? result.detail;
     const messages = {
       401: 'API 密钥无效',
@@ -98,7 +101,7 @@ async function callJSON(url, key, body, method = 'POST', extra = {}, signal) {
         ? detail.replace(/data:image\/\S+|https?:\/\/\S+|[A-Za-z0-9_-]{34,}/g, '…').slice(0, 350)
         : '';
     throw Object.assign(
-      new Error(messages[response.status] ?? (clean || '供应商请求失败（HTTP ' + response.status + '）')),
+      new Error(reason || messages[response.status] || (imageCall ? unknownImageFailure : clean || '供应商请求失败（HTTP ' + response.status + '）')),
       { status: response.ok ? 422 : response.status },
     );
   }
@@ -438,7 +441,7 @@ async function generateViewSheet(body, model, key, signal) {
   const endpoint=openai?'https://api.openai.com/v1/images/edits':'https://ark.cn-beijing.volces.com/api/v3/images/generations';
   const result=await callJSON(endpoint,key,data,'POST',{},signal);
   const output=result.data?.[0];
-  requireValue(output?.b64_json,imageProviders[model.provider]+' 未返回图片',502);
+  requireValue(output?.b64_json,imageReasonMessage(imageReason(result)) ?? '未返回图片',502);
   const returned = output.output_format || format;
   return imageResult(model.id, 'image/' + (returned === 'jpg' ? 'jpeg' : returned),
     output.b64_json, imageProviders[model.provider]);
@@ -454,12 +457,12 @@ async function googleImage(references, prompt, aspectRatio, key, signal, model=p
     },
     'POST', googleHeaders(key), signal,
   );
-  requireValue(!result.status || result.status === 'completed', 'Nano Banana 未完成图片生成', 502);
+  requireValue(!result.status || result.status === 'completed', imageReasonMessage(imageReason(result)) ?? '未返回图片', 502);
   const content = Array.isArray(result.steps)
     ? result.steps.filter((step) => step.type === 'model_output').flatMap((step) => step.content || [])
     : result.outputs || [];
   const output = content.findLast((item) => item.type === 'image' && !item.thought && item.data);
-  requireValue(output, 'Nano Banana 没有返回图片，请检查输入或更换参考图', 502);
+  requireValue(output, imageReasonMessage(imageReason(result)) ?? '未返回图片', 502);
   return imageResult(model,output.mime_type,output.data,'Nano Banana');
 }
 function imageResult(model,mime,data,service) {

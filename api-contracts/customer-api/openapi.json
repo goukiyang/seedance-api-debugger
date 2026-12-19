@@ -3824,6 +3824,12 @@
                   "type": "string",
                   "nullable": true
                 },
+                "issue": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": { "code": { "type": "string" } },
+                  "required": ["code"]
+                },
                 "links": {
                   "type": "object",
                   "properties": {

@@ -161,7 +161,7 @@ function studioTaskPhase(task: StudioTask) {
   if (['cancelled', 'canceled'].includes(task.status)) return '已取消';
   if (studioOutputMismatchDisposition(task.resultDisposition) && task.asset) return '图片已返回 · 规格不符';
   if (task.status === 'failed') return task.delivery?.phase === 'stopped' ? '原图交付停止' : '未能交付图片';
-  if (studioTaskAsyncRecovery(task)) return '结果待核对';
+  if (studioTaskAsyncRecovery(task)) return task.error || '结果待核对，请勿重复提交';
   const phase = task.delivery?.phase;
   return ({ queued: '等待生成', provider: '生成中', unknown: '生成结果待确认', download: '原图下载中', recover: '恢复原图中', validate: '图片校验中', save: '保存中', stopped: '原图交付停止', failed: '未能交付图片', ready: studioTaskHasViewableImage(task) ? '已完成' : task.status === 'succeeded' ? '图片已移除' : '生成结果待确认' } as Record<string, string>)[phase || '']
     || (task.status === 'running' ? '生成中' : task.status === 'queued' ? '等待生成' : task.status === 'uncertain' ? '生成结果待确认' : '未能交付图片');

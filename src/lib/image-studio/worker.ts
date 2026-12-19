@@ -1,3 +1,4 @@
+import { unknownImageFailure } from '@/lib/image-studio/image-issue.mjs';
 import { prisma } from '@/lib/prisma';
 import { imageRetryGenerator, promoteImageRetry, RetryScheduled, RetryExhausted } from '@/lib/generation-retry/image';
 import { privateImageTaskOrigins, transformPrivateImageTask } from './private-storage.server';
@@ -175,7 +176,7 @@ async function executeStudioTask(task: ImageStudioTask, generate: typeof request
   } catch (error) {
     if (error instanceof RetryScheduled) return;
     if (error instanceof RetryExhausted) {
-      if (await finishStudioTask(task, 'failed', { error: '安全重试已结束，未交付图片；按原合同释放一次预留。' })) await completeToolFlowTask(task.id);
+      if (await finishStudioTask(task, 'failed', { error: error.message || unknownImageFailure })) await completeToolFlowTask(task.id);
       return;
     }
     if (isPrivatePromptError(error) && (providerStarted || recovery)) {
@@ -475,7 +476,7 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
   } catch (error) {
     if (error instanceof RetryScheduled) return;
     if (error instanceof RetryExhausted) {
-      if (await finishStudioTask(task, 'failed', { error: '安全重试已结束，未交付图片；按原合同释放一次预留。' })) await completeToolFlowTask(task.id);
+      if (await finishStudioTask(task, 'failed', { error: error.message || unknownImageFailure })) await completeToolFlowTask(task.id);
       return;
     }
     if (isPrivatePromptError(error) && recovering) {
@@ -523,7 +524,7 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
     }
     if (code === 'async_failed' && asyncReceipt) {
       await updateStudioAsyncReceipt(asyncReceipt, { state: 'failed' });
-      const finished = await finishStudioTask(task, 'failed', { error: '原异步图片任务已明确失败，未重新生成；预留已按原合同处理。' });
+      const finished = await finishStudioTask(task, 'failed', { error: detail?.publicReason ?? unknownImageFailure });
       if (finished) await completeToolFlowTask(task.id);
       return;
     }

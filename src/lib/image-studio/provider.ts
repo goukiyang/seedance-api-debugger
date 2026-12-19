@@ -1,3 +1,4 @@
+import { imageReason, imageReasonMessage } from '@/lib/image-studio/image-issue.mjs';
 import { IMAGE_STUDIO_MODELS } from './settings';
 import { retryFailure, type RetryFailure } from '@/lib/generation-retry/contracts';
 import { PrivatePromptError, type PrivateOrigin } from '@/lib/security/private-prompts.server';
@@ -101,6 +102,9 @@ function providerErrorCollector(model: string, resumed: boolean, callback?: Stud
       events.set(key, { request, event, onlyIfRecorded }); captured = !onlyIfRecorded;
     },
     failure(error: unknown) {
+      if (error instanceof StudioProviderError && error.stage !== 'download' && identityEvidence !== 'conflict') {
+        error.publicReason = imageReasonMessage(imageReason(payload));
+      }
       if (captured) return;
       if (error instanceof StudioProviderError) {
         if (error.stage === 'download') { phase = 'download'; status = error.status; payload = undefined; }
@@ -232,6 +236,7 @@ const POLL_STATUSES = new Set<StudioPollStatus>(['pending', 'queued', 'dispatchi
   'uncertain', 'client_disconnected', 'paused', 'canceled']);
 
 export class StudioProviderError extends Error {
+  publicReason?: string;
   retryFailure?: RetryFailure;
   constructor(public stage: 'request' | 'response' | 'download', public code: string, public status?: number, public diagnostics?: StudioDownloadDiagnostics, public retryable = false, public poll?: StudioPollDiagnostics) {
     super(`图片服务处理失败（${code}）`);

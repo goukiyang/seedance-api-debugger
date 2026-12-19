@@ -1,3 +1,4 @@
+import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -1258,7 +1259,12 @@ export async function completeToolFlowTask(taskId: string) {
     } else {
       failedTaskIds.add(task.id);
     }
-    const tasks = await tx.imageStudioTask.findMany({ where: { tool_flow_run_id: toolFlowRunId, tool_flow_node_id: toolFlowNodeId }, select: { id: true, status: true } });
+    const tasks = await tx.imageStudioTask.findMany({ where: { tool_flow_run_id: toolFlowRunId, tool_flow_node_id: toolFlowNodeId },
+      orderBy: { ordinal: 'asc' }, select: { id: true, status: true, error: true } });
+    const reasons = tasks.flatMap((item, index) => {
+      const issue = imageIssue(publicPricingTaskState(item.status), item.error);
+      return issue ? [tasks.length > 1 ? `第 ${index + 1} 张：${issue.message}` : issue.message] : [];
+    });
     const allDone = tasks.length > 0 && tasks.every((item) => TERMINAL_TASK_STATUSES.has(publicPricingTaskState(item.status)));
     await tx.toolFlowNodeRun.update({ where: { id: node.id }, data: {
       output_asset_ids: stringify(Array.from(successIds)),
@@ -1266,7 +1272,7 @@ export async function completeToolFlowTask(taskId: string) {
       ...(allDone ? {
         status: successIds.size ? 'succeeded' : 'failed',
         finished_at: new Date(),
-        ...(!successIds.size ? { error: '图片生成失败' } : failedTaskIds.size ? { error: '部分图片生成失败，成功结果已保留。' } : {}),
+        error: reasons.join('，') || (failedTaskIds.size ? '有图片未完成' : null),
       } : {}),
     } });
     await refreshToolFlowCredits(tx, run.id);

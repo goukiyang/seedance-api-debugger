@@ -251,6 +251,8 @@ W08 未开始。发布前必须增量应用新表，备份现有数据库和私�
 
 `billing_mode=actual` 的型号按实际用量结算：受理时按报价冻结，完成后以 `charged_points` 为准，多退少补都在站内账本里完成。报价是一次性的：一份报价只能受理一个原请求号，换号需要重新报价。提交真实生成同样须带 `X-Paid-Generation-Intent: user_authorized_real_provider` 与 `X-Paid-Generation-Reason: customer_authorized_image_generation`。
 
+逐张读取 `images[].error` 显示提示，程序按 `images[].issue.code` 分支。正常时两者为 null。先判断单图 `review_required`，待核只查原号。例：`{"status":"failed","error":"内容审核未通过","issue":{"code":"CONTENT_REJECTED"}}`。
+
 图片任务沿用 `queued / running / succeeded / partially_succeeded / failed / cancelled`。用批次的 `links.self` 查询，用每张图的 `links.content` 直接下载。单张待核对时仍可继续等待同批处理中图片。任务级 `review_required=true` 时停止自动轮询，保留同一请求号按需查询。是否已结算看 `fee_status`，部分成功时只对成功的图扣点。提交超时用 `GET /api/v1/images/requests/{原请求号}` 查原请求。
 
 完整可恢复示例：[image_client.py](image_client.py)（仅 Python 标准库，运行即可能产生真实费用）。

@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { ImageStudioTask } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { studioTaskState, studioBillingState } from '@/lib/image-studio/pricing-state';
-import { requestStudioImages } from '@/lib/image-studio/provider';
+import { requestStudioImages, StudioProviderError } from '@/lib/image-studio/provider';
 import { beginRetry, markRetrySent, acceptRetry, planRetry, readRetry, retryHash, advanceRetry } from './store';
 import type { RetryFailure } from './contracts';
 
@@ -55,7 +55,9 @@ export function imageRetryGenerator(task: ImageStudioTask, generate: typeof requ
         });
         if (scheduled) throw new RetryScheduled();
         const final = await readRetry('image', task.id);
-        if (final?.value.state === 'failed' && final.value.attempts.at(-1)!.state === 'free_failed') throw new RetryExhausted();
+        if (final?.value.state === 'failed' && final.value.attempts.at(-1)!.state === 'free_failed') {
+          throw new RetryExhausted(error instanceof StudioProviderError ? error.publicReason : undefined);
+        }
       }
       throw error;
     }

@@ -1,3 +1,4 @@
+import { imageIssue } from './image-issue.mjs';
 /** Provider/source errors can quote an internal recipe. External responses keep only an action. */
 export function externalStudioErrorMessage(status: number, insufficientCredits = false) {
   if (insufficientCredits) return '可用点数不足，请申请点数或联系管理员后继续';
@@ -7,9 +8,10 @@ export function externalStudioErrorMessage(status: number, insufficientCredits =
   return status >= 500 ? '本次操作暂未确认，请保留输入并查询原编号，不要重复生成' : '本次设置无法使用，请核对当前输入和生成参数';
 }
 
-export function externalStudioTaskError(error: string | null | undefined, status: string) {
-  if (!error) return error;
-  return status === 'failed' ? '本次生成未完成，请保留原任务编号核对；没有重新生成'
-    : status === 'cancelled' ? '未受理任务已取消，原记录保留'
+export function externalStudioTaskError(error: string | null | undefined, status: string, external = true) {
+  const issue = imageIssue(status, error);
+  if (issue) return issue.message;
+  if (!external || !error) return error;
+  return status === 'cancelled' ? '未受理任务已取消，原记录保留'
       : '原任务状态或费用仍待核对，请继续查询原编号；没有重新生成';
 }

@@ -1641,7 +1641,7 @@ export async function studioTaskDTOs(ownerId: string, isAdmin: boolean, items: I
       feishu: feishu.get(task.id),
       prompt: snapshot.prompt, model: task.model, quality: task.quality, status: publicImageTaskStatus(task.status),
       error: mismatch && studioTaskHasViewableOutput(task) ? studioDimensionMismatchNotice(mismatch.validation)
-        : external ? externalStudioTaskError(task.error, publicImageTaskStatus(task.status)) : task.error, unitCredits: task.unit_credits,
+        : externalStudioTaskError(task.error, publicImageTaskStatus(task.status), external), unitCredits: task.unit_credits,
       providerCostUsd: task.provider_cost_usd,
       billing: imageBillingView(task, ownerId, isAdmin),
       aspectRatio: task.aspect_ratio, outputSize: task.output_size,
@@ -1686,7 +1686,7 @@ export async function listAdminStudioTasks(cursor?: string, moduleId?: string, o
     model: task.model,
     status: publicImageTaskStatus(task.status),
     deletedAt: task.deleted_at,
-    error: task.error,
+    error: externalStudioTaskError(task.error, publicImageTaskStatus(task.status), false),
     unitCredits: task.unit_credits,
     providerCostUsd: task.provider_cost_usd,
     billing: imageBillingView(task, task.owner_id, true),

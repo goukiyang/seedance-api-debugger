@@ -38,7 +38,7 @@ async function handle(request: NextRequest, { params: { action } }: { params: { 
       if (task.asset) return json({ taskId: task.id, assetId: task.asset.id, model: task.model, image: task.asset.original_url, credits: await credits(),
         cost: task.billing?.mode === 'actual' ? task.billing.chargedCredits : task.unitCredits });
       if (['queued', 'running', 'processing', 'pending'].includes(task.status)) return json({ status: task.status }, 202);
-      return json({ error: task.status === 'failed' ? '生成失败，请在 SD2 查看原记录' : '结果待核对，请在 SD2 查看原任务' }, 409);
+      return json({ error: task.error || '结果待核对，请勿重复提交' }, 409);
     }
     const id = request.headers.get('x-request-id') || '';
     if (!validId.test(id) || !request.headers.get('content-type')?.startsWith('application/json')) return json({ error: '无效请求' }, 400);
