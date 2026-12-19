@@ -1304,12 +1304,12 @@ export default {
   "src/lib/pricing/pricing-authoring.ts": {"previous": "ebbd9ff2cc3255f6766421857613a07be7d1b56e89fab7d91ae39208663620b1", "current": "5cfc10d946023abf0530cac7b193aad4e8911ea616cb23d83ad7708cb0a8fefa"},
   "src/lib/provider/seedance-ark.ts": {"previous": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde", "current": "5613de3e2629a82ef37ec312c8ec133798d5a372124875e59f14c503a31c01e8"},
   "src/lib/provider/seedance-models.ts": {"previous": "7379ad52698155f0436d06752d1f1187f4b9c0b415a294503cf9a69e372b0236", "current": "25daf0054fbedc970750daeccb138366db54bf94dedbc7399fe95054d2589b4b"},
-  "src/app/api/avatar-studio/route.ts": {"previous": "ac5c854a60c1ca87beb5f8fa0f5fa0c73276cd5ef8acdfa66abd7c1d96ad7865", "current": "91e7fc0d178e254dedba4baefc45af602dcebe7789a668b87ed22b4fa329ec12"},
+  "src/app/api/avatar-studio/route.ts": {"previous": "ac5c854a60c1ca87beb5f8fa0f5fa0c73276cd5ef8acdfa66abd7c1d96ad7865", "current": "f17a01c80c4a1ccbb9b3ef230acb4b7ee0e7e20141afd5555443cadd2296dccc"},
   "src/app/api/tools/ultimate-canvas/styles/results/route.ts": {"previous": "c3685c36ea69be45b3235defed35e1d381ca42fb5d31a0e18cfbb60131c75fe0", "current": "cc0856b91488f9289e8071e6f9fd11b76517ed9457829c95b2f5c442e11226ad"},
   "src/lib/character-lab/service.ts": {"previous": "6f9f48bc9b8e3a82727c8611906aa654b085ee936f66440a5989e2b441e7339b", "current": "cff5457b0d25cee1ca0641802e676f06517e46465ac46aa5fa629eaa0ae3f759"},
   "src/lib/generation-retry/image.ts": {"previous": "d9a21b5f3a613c53e645e97b5c41faf0cbf28948a11131dc0a83094d460250ec", "current": "838abf6c5e334fafbece0eed5db32d9460c8076d0546080c1e90ddb82e6d6cf3"},
   "src/lib/image-studio/batches.ts": {"previous": "0f2600e0f0625c4b3a2dca50244a6d32712f745657177c30cf6d7482e8bb16a2", "current": "9bb3eaeafbebd136ba17fde56be58ced1d25d67dbd52d5de609c5bf79295f516"},
   "src/lib/image-studio/external-task-projection.ts": {"previous": "4e88710ba7ca527cee4e4f5e81cb7391312946d047ed3e3f3a7b517831909ed6", "current": "82c646fd579bacbf7ab40aced18430bee1086f772d9e9e16a7737ba1cedd9c8e"},
-  "src/lib/image-studio/image-issue.mjs": {"previous": null, "current": "7ab41002b6a40db26ee4d2bcfc197fa26c7cd1c489df0a922bb77ea35d12e4f5"},
+  "src/lib/image-studio/image-issue.mjs": {"previous": null, "current": "9310fcf819c7736a03fb23c7835de3a22462ce2f09869f8e599cec8afc0e15d5"},
   "src/lib/image-studio/provider.ts": {"previous": "7b2191a00d0832fff5986d6e4c0fde53e77894ca0c17cd381f902a06005fc9d0", "current": "19982d774916be2ff0aa3697e35bad18bc18ac8837e4da298ecc5dfa40a8a010"}
 };

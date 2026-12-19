@@ -31,12 +31,12 @@ export function imageReason(data) {
   for (const field of fields) {
     for (const value of [field?.reason_code, field?.code, field?.type]) {
       const key = aliases.get(value) ?? value;
-      if (reasons.has(key) && !value.startsWith('service_http_')) return key;
+      if (typeof value === 'string' && reasons.has(key) && !value.startsWith('service_http_')) return key;
     }
   }
   const blocked = ['SAFETY', 'IMAGE_SAFETY', 'PROHIBITED_CONTENT', 'IMAGE_PROHIBITED_CONTENT'];
-  if (blocked.includes(data?.promptFeedback?.blockReason) ||
-      (Array.isArray(data?.candidates) && data.candidates.some(item => blocked.includes(item?.finishReason)))) {
+  if (blocked.includes(data?.promptFeedback?.blockReason ?? data?.prompt_feedback?.block_reason) ||
+      (Array.isArray(data?.candidates) && data.candidates.some(item => blocked.includes(item?.finishReason ?? item?.finish_reason)))) {
     return 'content_policy_violation';
   }
   return fields.map(field => field?.reason_code).find(code => reasons.has(code));

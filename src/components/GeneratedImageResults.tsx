@@ -109,6 +109,7 @@ function GeneratedImageResultCard<T extends GeneratedImageResult>({ item, scope,
     && (!item.downloadDisabled || item.downloadTemporarilyBusy) && !item.media?.previewOnly && !sessionChanged && !isClientSessionBlocked());
   const waitDisplay = useImageGenerationWaitDisplay(item.generationWait ? { ...item.generationWait, resultReady: downloadableResult } : undefined,
     `${scope}:${user?.id || ''}:${item.id}:${item.generationWait?.taskKey || ''}`, visible);
+  const resultStatus = item.generationWait?.status ?? item.status;
   const resultError = waitDisplay ? waitDisplay.showIssue ? waitDisplay.detail || item.error : null : item.error;
   const [menuOpen, setMenuOpen] = useState(false);
   const cancelPreviewRef = useRef<(() => void) | null>(null);
@@ -187,7 +188,7 @@ function GeneratedImageResultCard<T extends GeneratedImageResult>({ item, scope,
       {compactInformation && !item.media && <div className={styles.pendingStatus}>
         <div className={styles.pendingStatusMain}>
           {waitDisplay && item.pending ? <ImageGenerationWaiting display={waitDisplay} visible={visible} inline />
-            : <span role="status" className={styles.phase}>{item.generationWait?.status === 'failed' || item.generationWait?.status === 'uncertain'
+            : <span role="status" className={styles.phase}>{resultStatus === 'failed' || resultStatus === 'uncertain'
               ? resultError || waitDisplay?.label || item.status : waitDisplay?.label || item.status}</span>}
         </div>
       </div>}

@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
   const rows=await tracePhase('tasks', () => prisma.imageStudioTask.findMany({where:{id:{in:ids},owner_id:owner}}));
   const assets=await tracePhase('assets', () => prisma.asset.findMany({where:{id:{in:rows.flatMap(t=>t.asset_id?[t.asset_id]:[])},owner_id:owner,status:'active',type:'image'},select:{id:true}}));
   const byId=new Set(assets.map(a=>a.id));
-  const recordTasks=Object.fromEntries(rows.map(t=>[t.id,{id:t.id,ordinal:t.ordinal,status:publicImageTaskStatus(t.status),error:t.error,snapshot:historicalImageSupplier(t.snapshot_json),billing:imageBillingView(t,owner,false),asset:t.asset_id&&byId.has(t.asset_id)?{id:t.asset_id,original_url:studioAssetUrl(t.asset_id),thumbnail_url:studioAssetUrl(t.asset_id,true)}:null}]));
+  const recordTasks=Object.fromEntries(rows.map(t=>[t.id,{id:t.id,ordinal:t.ordinal,status:publicImageTaskStatus(t.status),error:imageIssue(publicImageTaskStatus(t.status), t.error)?.message ?? t.error,snapshot:historicalImageSupplier(t.snapshot_json),billing:imageBillingView(t,owner,false),asset:t.asset_id&&byId.has(t.asset_id)?{id:t.asset_id,original_url:studioAssetUrl(t.asset_id),thumbnail_url:studioAssetUrl(t.asset_id,true)}:null}]));
   return { ...records, recordTasks, settings: { model: settings.model, revision: settings.revision, prices: settings.prices, imageChannels: await tracePhase('pricing-readiness', () => getPricingImageChannelOptions()), billingReadiness: await tracePhase('billing-readiness', () => imageBillingReadinessPayload()) } };
 });
   });
