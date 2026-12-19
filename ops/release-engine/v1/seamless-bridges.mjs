@@ -1009,8 +1009,8 @@ export default {
     "current": "d8d0560f6006f2ab22e4e6f83fd5f93b9bf54cabb12294380af10aa9d9880973"
   },
   "src/lib/model3d/runner.ts": {
-    "previous": "c8c51a28718a7d3fac06d342292d38799be56ed92b78760ed82f1fcede16304e",
-    "current": "6f91572f146b95db3621b8ce71e5887d6b3b0048a386b78e08b17fce837a69da"
+    "previous": "6f91572f146b95db3621b8ce71e5887d6b3b0048a386b78e08b17fce837a69da",
+    "current": "72fd7f925c8bf8b89a1759611aac53406942b60c685951703feccde489f55049"
   },
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,
