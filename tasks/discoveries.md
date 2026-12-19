@@ -1,3 +1,7 @@
+## 常驻图片 worker 停止时无感发布无法完成交接（2026-12-19）
+
+本次无感发布计划记录的常驻 `sd2-image-studio` 初始状态为 inactive。1.1.2 发布器按初始状态跳过启动，却要求该常驻 worker 的新版心跳，导致在 `startCanonical` 停住。恢复现有 worker 后原计划接续完成。此处只登记；详情见[双线路工单](todo/2026-12-16-seedance-dual-route-plan.md#017610-正式切换与真实订单)。
+
 ## Seedance 2.5 工程脚本的隔离环境（2026-12-17）
 
 本地单独运行 `multiview-action-video-engineering.ts` 时，脚本执行页面片段所用的环境缺少 `hydrated` 绑定，未能跑完整个用例。另一个参考图脚本在本地缺少 `server-only` 的加载入口。两个现象均来自工程脚本；页面上的实际表现尚待验证。独立 IP 选型脚本的旧报价断言已在此前的测试漂移条目登记。[双线路工单](todo/2026-12-16-seedance-dual-route-plan.md)
