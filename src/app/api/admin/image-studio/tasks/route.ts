@@ -1,5 +1,4 @@
 import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
-import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { AuthError } from '@/lib/auth/session';
@@ -8,7 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { publicImageTaskStatus } from '@/lib/image-studio/tasks';
 import { imageBillingView } from '@/lib/image-studio/billing-contract';
 import { studioTaskStates } from '@/lib/image-studio/pricing-state';
-import { readStudioProviderErrorDiagnostics } from '@/lib/image-studio/provider-error-evidence';
+import { readStudioProviderErrorDiagnostics, withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import type { StudioProviderErrorDiagnostics } from '@/lib/image-studio/provider-error-diagnostics';
 
 export const dynamic = 'force-dynamic';

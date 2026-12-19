@@ -26,7 +26,7 @@ const aliases = new Map([
   ['INVALID_ARGUMENT', 'invalid_request_error'],
 ]);
 
-/** @param {any} data @param {number} [httpStatus] */
+/** @param {any} data @param {unknown} [httpStatus] */
 function imageReason(data, httpStatus) {
   const fields = [data?.safe_error, data?.error, data];
   let generic;

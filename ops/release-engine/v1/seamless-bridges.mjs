@@ -1310,8 +1310,8 @@ export default {
   "src/lib/generation-retry/image.ts": {"previous": "d9a21b5f3a613c53e645e97b5c41faf0cbf28948a11131dc0a83094d460250ec", "current": "838abf6c5e334fafbece0eed5db32d9460c8076d0546080c1e90ddb82e6d6cf3"},
   "src/lib/image-studio/batches.ts": {"previous": "9bb3eaeafbebd136ba17fde56be58ced1d25d67dbd52d5de609c5bf79295f516", "current": "59a4240ae983eb7b1e10814f853cfc07c427ba41ade234e726ce10ad2f153ffa"},
   "src/lib/image-studio/external-task-projection.ts": {"previous": "4e88710ba7ca527cee4e4f5e81cb7391312946d047ed3e3f3a7b517831909ed6", "current": "4a92c1112209c50555bd73574e2719c2aaf8b9f6f94f01d65b9d2e0e343497e4"},
-  "src/lib/image-studio/image-issue.cjs": {"previous": "58b1e163c52e319dd618baf5fc6d8ae556986260aa8e0170d2033b993664283c", "current": "a13e74913efcf9b693fba067fd75f5256c0a0252817236e81f191a6f02a6d9a8"},
+  "src/lib/image-studio/image-issue.cjs": {"previous": "58b1e163c52e319dd618baf5fc6d8ae556986260aa8e0170d2033b993664283c", "current": "39c1ce8b8091e3a10d511d4888f06763ac8679e3395ed4340cf661eb5517acd8"},
   "src/lib/image-studio/provider.ts": {"previous": "ace52a0e034ae2c3e09e3c6df4d7ab770bd0528d24d976a2bedb2cc4d41e6888", "current": "fb6939d38234744bd38e087177bcaba84be91d5ffb3318e9946d13ddb6fd034f"},
-  "src/app/api/admin/image-studio/tasks/route.ts": {"previous": "b1e1d5b012a1fbe094ca90b2a5ce83a0f45776230a92a23321160f0e917f6681", "current": "fbb699b6f63266436310b1fe32036ab53a4b20b446a7af111b2ea4f2e55001d8"},
+  "src/app/api/admin/image-studio/tasks/route.ts": {"previous": "b1e1d5b012a1fbe094ca90b2a5ce83a0f45776230a92a23321160f0e917f6681", "current": "985856cdb96b47f7874af9df2be6a3130da3584af248cc137994e326b3a049fd"},
   "src/lib/image-studio/provider-error-evidence.ts": {"previous": "04b314b37e65685d3568d7879040a5362b10235b026412261507f1c89d579466", "current": "2776c0cd03e87e2011ed32be7a983b5330375e86cf481aec39382cbd4c6fe7bd"}
 };
