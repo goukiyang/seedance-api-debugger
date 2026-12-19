@@ -46,7 +46,8 @@ async function main() {
   const createCalls = calls.filter(call => identifier(call.expression, 'freezeVideoRetry'));
   assert.equal(createCalls.length, 1);
   const createCall = createCalls[0];
-  assert.equal(createCall.arguments.length, 2, 'Freeze the exact provider input before background dispatch');
+  assert.equal(createCall.arguments.length, 3, 'Freeze request and account before background dispatch');
+  assert.equal(createCall.arguments[2].getText(ast), 'api?.admission.ark', 'Use the account already bound to the customer API quote');
   const createOptions = createCall.arguments[1];
   assert.ok(ts.isObjectLiteralExpression(createOptions));
   const frozenInput = property(createOptions, 'input');
