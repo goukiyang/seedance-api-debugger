@@ -367,7 +367,7 @@ export default {
     "previous": "e5a50db569c503a834bdea0bd96baa49ef4d5dfdac0a9c921fc68f2785f11d36",
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
-  "src/app/api/tasks/create/route.ts": {"previous": "a9e33b8e965ed869ac2816d9a588cc20c625d9983300527214408f861c006701", "current": "5f594bef471c4945023d5929618d807006c303b6ead198e8f5c339afea1e9af8"},
+  "src/app/api/tasks/create/route.ts": {"previous": "5f594bef471c4945023d5929618d807006c303b6ead198e8f5c339afea1e9af8", "current": "3737f4d7e9c5f115af269635bc0cec3dcbaa8d28469127da7ab0416e1afa2ef7"},
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
     "current": "c0bcfa231176dce4206c998ec7956a04bfb46b3e295631fdc428320b8c19ea3d"
@@ -380,7 +380,7 @@ export default {
     "previous": "2141b2b4521cc77fdee2da74721dc53659a9f22779e03f496f8e19cc71ed16de",
     "current": "207b31d3644745b6fe3061d4fe8d4bc2ae3dc71e8495269db441343236af1969"
   },
-  "src/lib/generation-retry/video.ts": {"previous": "7e2f5fbef5ce2a5a1c2d82586cef0c3aaff8cf9407bf54d45cced392393b31f6", "current": "37a4825648972669edf173abe4515e92b9d72d6387bd9365e29620810e5ee9db"},
+  "src/lib/generation-retry/video.ts": {"previous": "37a4825648972669edf173abe4515e92b9d72d6387bd9365e29620810e5ee9db", "current": "919b77c738a292cfb306b637d98d5a3213fa2ceb2183c4570379d0895bf10af3"},
   "src/lib/hooks/useWorkspace.ts": {
     "previous": "ac13b950e540950d573833e38ea6692db1299805e126102c718b0cf8782fd93c",
     "current": "7e2d8a0446c40672034ecfb13cc0f6a1cb4340e472e74b90544fc7c3d6d09153"
@@ -504,22 +504,10 @@ export default {
     "previous": "535efce33a82954984ea92ea66cfa463091ab6fd354c45728a37755e5474dd0f",
     "current": "a743b347a2275a8a10770a9e2f8277b397b14408638784999afdbb9ac379220d"
   },
-  "src/lib/customer-api/admin.ts": {
-    "previous": "c7d9241cd049d89562e06557768da8b1c4fd053b96cefcc8411cb346ae89ef00",
-    "current": "1d5454b7dc867068c541cec6db379f6fb33d172ed9feeb311f8e1b5599b19834"
-  },
-  "src/lib/customer-api/admission.ts": {
-    "previous": "a959881483598d7152875a63adf80b3f07356cf06d482e2dc52ca133c2ae9a6f",
-    "current": "106b042e97d2040a7209626d3b10658100b8cd15f31498e07f23f46159f6398e"
-  },
-  "src/lib/customer-api/auth.ts": {
-    "previous": "17164f1d4b2cb3cf596d33a460a532ab03c0f13efa0cac5715ecc50594cdbe7f",
-    "current": "b366891ab1a8d1a94682fe40bf562346b277eef79e492bdc8499aeeacff9de93"
-  },
-  "src/lib/customer-api/contracts.ts": {
-    "previous": "fbd678a530bf61617b08e954c9b164e84eabf914e3692eebfbbcfbac7cab3cfe",
-    "current": "5dc8fef3c279e2db2a089bba126a5fa9e2ed95d8fc98ea38f812b47ebb7037f9"
-  },
+  "src/lib/customer-api/admin.ts": {"previous": "1d5454b7dc867068c541cec6db379f6fb33d172ed9feeb311f8e1b5599b19834", "current": "24b7115fd40e3267a12a575bf2c4d2007bab3ce32852a3cb54efb2baa3d6aa0f"},
+  "src/lib/customer-api/admission.ts": {"previous": "106b042e97d2040a7209626d3b10658100b8cd15f31498e07f23f46159f6398e", "current": "05336bb8297111b55908d92cd05676278b8743b2613bf7e1a19aea45a4cfff1a"},
+  "src/lib/customer-api/auth.ts": {"previous": "b366891ab1a8d1a94682fe40bf562346b277eef79e492bdc8499aeeacff9de93", "current": "6fa6fd0b240c9103f8ae4818d02c017330131b6a42b0d176f8cf61f2095c3e69"},
+  "src/lib/customer-api/contracts.ts": {"previous": "5dc8fef3c279e2db2a089bba126a5fa9e2ed95d8fc98ea38f812b47ebb7037f9", "current": "b6c5991fadc0c898e3739d493cc8956809a5f3246b300e1c41c6fdeed284d158"},
   "src/lib/customer-api/file-response.ts": {
     "previous": null,
     "current": "f34fcd3c185758d949959d49dc795f56c514d23704d25008d8b88dff721c1f35"
@@ -616,10 +604,7 @@ export default {
     "previous": "353bd5c914967faf826516111daa37e380a94450e9edcb30ff4132a1667d23b7",
     "current": "074fa7ca9d54d99caf1630bbcd5b1ba11cbb8fff9a49821fe1efbdb5dd567d3e"
   },
-  "src/lib/customer-api/account-eligibility.ts": {
-    "previous": "049829f70c7da1612be759be0bb614362125305eed44f4ca8bbd3f9bf84591c0",
-    "current": "c8f52bc0f38d389de9eff4a0101b844f42db141d99c7d16738660628392e9f37"
-  },
+  "src/lib/customer-api/account-eligibility.ts": {"previous": "c8f52bc0f38d389de9eff4a0101b844f42db141d99c7d16738660628392e9f37", "current": "3fbb300a85e85277604e130df72df380ceabd6f76333a7d84fb17f8f254f9730"},
   "src/lib/feedback/retest-delivery.ts": {
     "previous": "6154e38493f6dbb1c8d8f5a85c9b04cf622fcbe016509561b796c321b62e253e",
     "current": "190073004df57c0f784f0643fbe7626baeb43d60ae501461b7f3813310e3f0ba"
@@ -629,7 +614,7 @@ export default {
     "current": "cf88e28eb1e2c019e25144a531d23df1b1533b96ff5c936d292e9f5d233eab30"
   },
   // Existing quote scopes retain their fingerprints when continuation is absent.
-  "src/app/api/tasks/estimate/route.ts": {"previous": "ac0110654d790c6e66cd73e2b30c9c280d3df6805c35dba12abfa9efc25e35f5", "current": "a2ff865de10c7bac3af93e3620a9e35337694de2c4418f18bf534bb5c8d6f1b5"},
+  "src/app/api/tasks/estimate/route.ts": {"previous": "a2ff865de10c7bac3af93e3620a9e35337694de2c4418f18bf534bb5c8d6f1b5", "current": "67836fc10e8328de7e4c5bbce60bab7e0f93d9df53fbfba96b3c7c1e89a0eb52"},
   "src/app/api/tools/ultimate-canvas/upload/route.ts": {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
@@ -1345,5 +1330,5 @@ export default {
   "src/lib/pricing/image-menu-inputs.ts": {"previous": "ef048bc73a56bf7a109673df46e0417c30f9f488c2a4fd279c071397fc64c91d", "current": "9fcc8df17acc3ccce0fa86227538a3238039f962d777ca59761177fc1ce614da"},
   "src/lib/pricing/pricing-authoring.ts": {"previous": "ebbd9ff2cc3255f6766421857613a07be7d1b56e89fab7d91ae39208663620b1", "current": "5cfc10d946023abf0530cac7b193aad4e8911ea616cb23d83ad7708cb0a8fefa"},
   "src/lib/provider/seedance-ark.ts": {"previous": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde", "current": "5613de3e2629a82ef37ec312c8ec133798d5a372124875e59f14c503a31c01e8"},
-  "src/lib/provider/seedance-models.ts": {"previous": "1803547fb7646ae5973bee39bd94c5a28d13e9f63b9b8e2a0bd64b8639af3fb0", "current": "7379ad52698155f0436d06752d1f1187f4b9c0b415a294503cf9a69e372b0236"}
+  "src/lib/provider/seedance-models.ts": {"previous": "7379ad52698155f0436d06752d1f1187f4b9c0b415a294503cf9a69e372b0236", "current": "25daf0054fbedc970750daeccb138366db54bf94dedbc7399fe95054d2589b4b"}
 };
