@@ -1,4 +1,4 @@
-import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
+import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';

@@ -1,4 +1,4 @@
-import { imageReason, imageReasonMessage } from '@/lib/image-studio/image-issue.mjs';
+import { imageReason, imageReasonMessage } from '@/lib/image-studio/image-issue.cjs';
 import { IMAGE_STUDIO_MODELS } from './settings';
 import { retryFailure, type RetryFailure } from '@/lib/generation-retry/contracts';
 import { PrivatePromptError, type PrivateOrigin } from '@/lib/security/private-prompts.server';

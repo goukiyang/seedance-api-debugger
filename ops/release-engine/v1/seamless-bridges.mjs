@@ -26,7 +26,7 @@ export default {
     "previous": "98942638fd415d3c1f807e4759f9bdd7c029e11fc622881cce4b0eb4524fcec5",
     "current": "9325b850c919df0c566316f018ba0c86a73d519e972fa175d586e2c0911d80d0"
   },
-  "src/lib/integrations/image-generation.ts": {"previous": "61b418962b29a516e9b5bb0fdb852c7fa60e000db99cc44f76eeca9d03c2585e", "current": "4e8956e62b6b2ab5f68fe276eec6cb24675ffde5c362676538a21bb9fe5e6b81"},
+  "src/lib/integrations/image-generation.ts": {"previous": "61b418962b29a516e9b5bb0fdb852c7fa60e000db99cc44f76eeca9d03c2585e", "current": "a864fa79bf2510e0982b83776630b33f7580e7e5895aaef41cb2dbf799bee31a"},
   "src/app/api/image-studio/tasks/route.ts": {
     "previous": "e4d9a75e310668878a910dbe01d5c13561dc1ed9f49f6de3ea229fbf156d619b",
     "current": "bac154c4101b51fab7902d2d750d2d6fe23dd0d5248dad9bace0c87befb43226"
@@ -176,7 +176,7 @@ export default {
     "current": "48738e5c245c7cf77964e00da7a3fe6e98d167fae6023d7b63ad1a9e1f914598"
   },
   // Add the failing step name to quote errors. Flow runs and quote proof stay compatible.
-  "src/lib/tools/toolflow-runtime.ts": {"previous": "b9a4f228cf6acf6c01daa965282cb6c1a9491a8fddf7b3d0c20f4848a9a0db7a", "current": "20c7efe24bf486876be18b214342f9c5d1ae927d63f7e4a7bed3ba20f4f2f6c5"},
+  "src/lib/tools/toolflow-runtime.ts": {"previous": "b9a4f228cf6acf6c01daa965282cb6c1a9491a8fddf7b3d0c20f4848a9a0db7a", "current": "b056db2f20b215e13442527679bf11f9a6fe0bf69f972aa6f9c311d4a89057f4"},
   // The review service uses separate, account-owned storage keys.
   "src/app/api/bridge/gpt-reviews/route.ts": {
     "previous": null,
@@ -380,8 +380,8 @@ export default {
     "previous": "d4f28e34e08c98d120a1fcaea7466454eab252cc5c4ec03d719c41939fe9e348",
     "current": "83a8ce910f302275e75d885b7b8e3810dae788f6306f8ff2c962596aac108a4d"
   },
-  "src/lib/image-studio/provider-error-diagnostics.ts": {"previous": "fadbf3eec474f0745e1a9c4d5a88c798e6503123fc6aca18adc4b4a5687a57c8", "current": "311557954cc710b9f165204515fa500e95b047568046b05cda7e16e703478dc1"},
-  "src/lib/image-studio/worker.ts": {"previous": "f40fb506718ab355fd12bb8f5974f346709e9385643968a9f5e7dc3f9610ac99", "current": "07a9f3e6299a2204b4c72a33f6488a9068907f73afb82ad7d1bba3b9d7414b26"},
+  "src/lib/image-studio/provider-error-diagnostics.ts": {"previous": "fadbf3eec474f0745e1a9c4d5a88c798e6503123fc6aca18adc4b4a5687a57c8", "current": "7b6289ba9c2b3c4766c90d42c18d5221284ea1bcd1daf949657b32a403262cef"},
+  "src/lib/image-studio/worker.ts": {"previous": "f40fb506718ab355fd12bb8f5974f346709e9385643968a9f5e7dc3f9610ac99", "current": "e62a33a5c4a86bace269fff81271fe98ca149556816136acfaa766c10a64d524"},
   "src/lib/media/authorized-image-response.ts": {
     "previous": "3cf24e0755b54a5f9945af1808c258ff50c20d2903da4e24ad2635641b805cec",
     "current": "9adcac9aa83642d4081620d62a6e9632ff27c0e4f8976a16cc7436fa4787aa63"
@@ -642,7 +642,7 @@ export default {
     "previous": "64c01e5468f89a602ebe510f4d19404be7c39f820f8175c7c5ad4db0be04dfe3",
     "current": "2aef356d1a5a69471f3ff6694a46e0fe663281b2eff9c771be3a555110dbcd0b"
   },
-  "src/lib/customer-api/images.ts": {"previous": "2b34ddaa3b24d176498895df96d73bc0dc69c3bcc4a2a92ba78eb2cd183817ae", "current": "6181377f792beafd27e9d578789aad6bb4827b92fec69027880152bb5b1fc12d"},
+  "src/lib/customer-api/images.ts": {"previous": "2b34ddaa3b24d176498895df96d73bc0dc69c3bcc4a2a92ba78eb2cd183817ae", "current": "412a869b7f5af1d80c98239d76a46e1848db66aa7d957831425b132da2b1c874"},
   "src/lib/image-studio/billing-quote-service.ts": {
     "previous": "a6c4c4f097443d1965a7cb0329b5a770eeb8fc73ada70c7d511fbf98952135df",
     "current": "aab6e17a8af22bd38fb945f2c06fb145ffd4b90327ef55e858e840f98eed402a"
@@ -844,7 +844,7 @@ export default {
     "previous": "1e208f493e3e6d7aeab08abeb1bda26f62ddc2aca7ed57a3a14b8a4ea7f86138",
     "current": "813f12ee8ed6b3e4d6ccb9888ef52dbd84186115a66ae070c888cec1a38a7e85"
   },
-  "src/lib/tools/formlab/api.mjs": {"previous": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8", "current": "d03635830d03147293054ecc60b4771cc39ba599d757a9136a9862c3109d2d7b"},
+  "src/lib/tools/formlab/api.mjs": {"previous": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8", "current": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435"},
   "src/app/api/tools/formlab/[action]/route.ts": {
     "previous": "e5582b373c8d0860a837c52f3e791c77f0fab4bca59440657f6b9c523847e437",
     "current": "aa98082570641899236ebf2e179dcb006e06399190e7567ed8b3e79970caf944"
@@ -1304,12 +1304,12 @@ export default {
   "src/lib/pricing/pricing-authoring.ts": {"previous": "ebbd9ff2cc3255f6766421857613a07be7d1b56e89fab7d91ae39208663620b1", "current": "5cfc10d946023abf0530cac7b193aad4e8911ea616cb23d83ad7708cb0a8fefa"},
   "src/lib/provider/seedance-ark.ts": {"previous": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde", "current": "5613de3e2629a82ef37ec312c8ec133798d5a372124875e59f14c503a31c01e8"},
   "src/lib/provider/seedance-models.ts": {"previous": "7379ad52698155f0436d06752d1f1187f4b9c0b415a294503cf9a69e372b0236", "current": "25daf0054fbedc970750daeccb138366db54bf94dedbc7399fe95054d2589b4b"},
-  "src/app/api/avatar-studio/route.ts": {"previous": "ac5c854a60c1ca87beb5f8fa0f5fa0c73276cd5ef8acdfa66abd7c1d96ad7865", "current": "f17a01c80c4a1ccbb9b3ef230acb4b7ee0e7e20141afd5555443cadd2296dccc"},
-  "src/app/api/tools/ultimate-canvas/styles/results/route.ts": {"previous": "c3685c36ea69be45b3235defed35e1d381ca42fb5d31a0e18cfbb60131c75fe0", "current": "cc0856b91488f9289e8071e6f9fd11b76517ed9457829c95b2f5c442e11226ad"},
-  "src/lib/character-lab/service.ts": {"previous": "6f9f48bc9b8e3a82727c8611906aa654b085ee936f66440a5989e2b441e7339b", "current": "cff5457b0d25cee1ca0641802e676f06517e46465ac46aa5fa629eaa0ae3f759"},
+  "src/app/api/avatar-studio/route.ts": {"previous": "ac5c854a60c1ca87beb5f8fa0f5fa0c73276cd5ef8acdfa66abd7c1d96ad7865", "current": "8d0cc6c527dec4cba79c6b34956960c8bc22812bf8891fb9df2640282ec85f9a"},
+  "src/app/api/tools/ultimate-canvas/styles/results/route.ts": {"previous": "c3685c36ea69be45b3235defed35e1d381ca42fb5d31a0e18cfbb60131c75fe0", "current": "15371b05413feefdc1d9adc742c73f80dbb2a72f333939171fd108ab09d5f722"},
+  "src/lib/character-lab/service.ts": {"previous": "6f9f48bc9b8e3a82727c8611906aa654b085ee936f66440a5989e2b441e7339b", "current": "aa37980cc0db02fd0e1063a842d8bcb66f6776ca3bce20a734a8fa80932f0add"},
   "src/lib/generation-retry/image.ts": {"previous": "d9a21b5f3a613c53e645e97b5c41faf0cbf28948a11131dc0a83094d460250ec", "current": "838abf6c5e334fafbece0eed5db32d9460c8076d0546080c1e90ddb82e6d6cf3"},
   "src/lib/image-studio/batches.ts": {"previous": "0f2600e0f0625c4b3a2dca50244a6d32712f745657177c30cf6d7482e8bb16a2", "current": "9bb3eaeafbebd136ba17fde56be58ced1d25d67dbd52d5de609c5bf79295f516"},
-  "src/lib/image-studio/external-task-projection.ts": {"previous": "4e88710ba7ca527cee4e4f5e81cb7391312946d047ed3e3f3a7b517831909ed6", "current": "82c646fd579bacbf7ab40aced18430bee1086f772d9e9e16a7737ba1cedd9c8e"},
-  "src/lib/image-studio/image-issue.mjs": {"previous": null, "current": "9310fcf819c7736a03fb23c7835de3a22462ce2f09869f8e599cec8afc0e15d5"},
-  "src/lib/image-studio/provider.ts": {"previous": "7b2191a00d0832fff5986d6e4c0fde53e77894ca0c17cd381f902a06005fc9d0", "current": "19982d774916be2ff0aa3697e35bad18bc18ac8837e4da298ecc5dfa40a8a010"}
+  "src/lib/image-studio/external-task-projection.ts": {"previous": "4e88710ba7ca527cee4e4f5e81cb7391312946d047ed3e3f3a7b517831909ed6", "current": "4a92c1112209c50555bd73574e2719c2aaf8b9f6f94f01d65b9d2e0e343497e4"},
+  "src/lib/image-studio/image-issue.cjs": {"previous": null, "current": "58b1e163c52e319dd618baf5fc6d8ae556986260aa8e0170d2033b993664283c"},
+  "src/lib/image-studio/provider.ts": {"previous": "7b2191a00d0832fff5986d6e4c0fde53e77894ca0c17cd381f902a06005fc9d0", "current": "ace52a0e034ae2c3e09e3c6df4d7ab770bd0528d24d976a2bedb2cc4d41e6888"}
 };

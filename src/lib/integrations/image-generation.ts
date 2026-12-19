@@ -1,4 +1,4 @@
-import { imageReason, imageReasonMessage, pendingImageResult, unknownImageFailure } from '@/lib/image-studio/image-issue.mjs';
+import { imageReason, imageReasonMessage, pendingImageResult, unknownImageFailure } from '@/lib/image-studio/image-issue.cjs';
 import type { Prisma } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CapturedPricingImageInputs } from '@/lib/pricing/image-menu-inputs';

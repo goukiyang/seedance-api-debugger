@@ -1,4 +1,4 @@
-import { unknownImageFailure } from '@/lib/image-studio/image-issue.mjs';
+import { unknownImageFailure } from '@/lib/image-studio/image-issue.cjs';
 import { prisma } from '@/lib/prisma';
 import { imageRetryGenerator, promoteImageRetry, RetryScheduled, RetryExhausted } from '@/lib/generation-retry/image';
 import { privateImageTaskOrigins, transformPrivateImageTask } from './private-storage.server';

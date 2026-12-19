@@ -1,4 +1,4 @@
-import { imageIssue } from './image-issue.mjs';
+import { imageIssue } from './image-issue.cjs';
 /** Provider/source errors can quote an internal recipe. External responses keep only an action. */
 export function externalStudioErrorMessage(status: number, insufficientCredits = false) {
   if (insufficientCredits) return '可用点数不足，请申请点数或联系管理员后继续';

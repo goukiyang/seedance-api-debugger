@@ -1,4 +1,4 @@
-import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
+import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import { traceHttpRequest, tracePhase } from '@/lib/performance/request-trace';
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, getSession } from '@/lib/auth/session';

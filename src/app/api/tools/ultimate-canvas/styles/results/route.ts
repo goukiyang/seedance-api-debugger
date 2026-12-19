@@ -1,4 +1,4 @@
-import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
+import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError } from '@/lib/auth/session';

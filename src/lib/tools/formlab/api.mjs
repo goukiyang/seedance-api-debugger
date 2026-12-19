@@ -1,4 +1,4 @@
-import { imageReason, imageReasonMessage, unknownImageFailure } from '../../image-studio/image-issue.mjs';
+import { imageReason, imageReasonMessage, unknownImageFailure } from '../../image-studio/image-issue.cjs';
 import { readRanking, sources, limits, roles, partImageModel } from '../../../../public/tools/formlab/routing.mjs';
 import { imageModel, imageProviders, imageRatios, imageSizes, imagePixelSize, maxImageReferences } from '../../../../public/tools/formlab/image-models.mjs';
 import { faceRange, modelFormats, modelMime, modelOptionIssue, textureQualities } from '../../../../public/tools/formlab/model-options.mjs';

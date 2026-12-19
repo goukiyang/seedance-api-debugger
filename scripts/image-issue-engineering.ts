@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildStudioProviderErrorEvent } from '../src/lib/image-studio/provider-error-diagnostics';
-import { imageIssue, imageReasonMessage, pendingImageResult, unknownImageFailure } from '../src/lib/image-studio/image-issue.mjs';
+import { imageIssue, imageReasonMessage, pendingImageResult, unknownImageFailure } from '../src/lib/image-studio/image-issue.cjs';
 import { externalStudioTaskError } from '../src/lib/image-studio/external-task-projection';
 
 for (const [payload, code, message] of [

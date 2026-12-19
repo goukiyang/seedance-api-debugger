@@ -26,7 +26,7 @@ const aliases = new Map([
   ['INVALID_ARGUMENT', 'invalid_request_error'],
 ]);
 
-export function imageReason(data) {
+function imageReason(data) {
   const fields = [data?.safe_error, data?.error, data];
   for (const field of fields) {
     for (const value of [field?.reason_code, field?.code, field?.type]) {
@@ -42,15 +42,15 @@ export function imageReason(data) {
   return fields.map(field => field?.reason_code).find(code => reasons.has(code));
 }
 
-export function imageReasonMessage(reason) {
+function imageReasonMessage(reason) {
   return reasons.get(aliases.get(reason) ?? reason)?.[1];
 }
 
-export const unknownImageFailure = '生成失败，原因未知';
-export const pendingImageResult = '结果待核对，请勿重复提交';
+const unknownImageFailure = '生成失败，原因未知';
+const pendingImageResult = '结果待核对，请勿重复提交';
 
 // Tasks already persist a public message. Match exact approved text for historical reads.
-export function imageIssue(status, error) {
+function imageIssue(status, error) {
   if (status === 'uncertain') return { code: 'RESULT_UNCONFIRMED', message: pendingImageResult };
   if (status !== 'failed') return null;
   for (const [code, message] of reasons.values()) {
@@ -58,3 +58,9 @@ export function imageIssue(status, error) {
   }
   return { code: 'UNKNOWN', message: unknownImageFailure };
 }
+
+exports.imageReason = imageReason;
+exports.imageReasonMessage = imageReasonMessage;
+exports.unknownImageFailure = unknownImageFailure;
+exports.pendingImageResult = pendingImageResult;
+exports.imageIssue = imageIssue;

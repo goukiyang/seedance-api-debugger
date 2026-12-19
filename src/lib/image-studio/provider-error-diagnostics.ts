@@ -1,4 +1,4 @@
-import { imageReason, imageReasonMessage } from '@/lib/image-studio/image-issue.mjs';
+import { imageReason, imageReasonMessage } from '@/lib/image-studio/image-issue.cjs';
 import { IMAGE_STUDIO_MODELS } from './model-catalog';
 import { normalizeStudioRatio } from './ratios';
 

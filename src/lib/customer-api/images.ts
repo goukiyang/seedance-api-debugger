@@ -1,4 +1,4 @@
-import { imageIssue } from '@/lib/image-studio/image-issue.mjs';
+import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
