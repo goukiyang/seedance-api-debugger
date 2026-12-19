@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildStudioProviderErrorEvent } from '../src/lib/image-studio/provider-error-diagnostics';
-import { imageIssue, imageReasonMessage, pendingImageResult, unknownImageFailure } from '../src/lib/image-studio/image-issue.cjs';
+import { downloadReason, upstreamFailure, imageIssue, imageReasonMessage, pendingImageResult, unknownImageFailure } from '../src/lib/image-studio/image-issue.cjs';
 import { externalStudioTaskError } from '../src/lib/image-studio/external-task-projection';
 
 for (const [payload, code, message] of [
@@ -11,7 +11,8 @@ for (const [payload, code, message] of [
   [{ error: { code: 'model_not_found' } }, 'MODEL_UNAVAILABLE', '当前模型不可用'],
   [{ candidates: [{ finishReason: 'IMAGE_SAFETY' }] }, 'CONTENT_REJECTED', '内容审核未通过'],
   [{ safe_error: { reason_code: 'service_http_451' } }, 'POSSIBLE_CONTENT_REJECTION', '可能涉及内容审核'],
-  [{ safe_error: { reason_code: 'service_http_400' } }, 'UNKNOWN', unknownImageFailure],
+  [{ safe_error: { reason_code: 'service_http_400' } }, 'UPSTREAM_BAD_REQUEST', '图片服务未接受请求（400）'],
+  [{ safe_error: { reason_code: 'service_http_403' } }, 'UPSTREAM_FORBIDDEN', '图片服务拒绝请求（403）'],
   [{ error: { code: 'unrecognized', message: 'private text' } }, 'UNKNOWN', unknownImageFailure],
 ] as const) {
   const event = buildStudioProviderErrorEvent({ payload, phase: 'summary', dispatchObserved: true, transportHttpStatus: 200 });
@@ -27,4 +28,7 @@ assert.equal(imageIssue('uncertain', '内容审核未通过，' + pendingImageRe
 assert.equal(imageIssue('uncertain', 'private text')?.message, pendingImageResult);
 assert.equal(buildStudioProviderErrorEvent({ phase: 'summary', dispatchObserved: true,
   identityEvidence: 'conflict', payload: { code: 'model_not_found' } }).providerReasonCode, null);
+assert.deepEqual(imageIssue('failed', downloadReason('download_unsafe_url')), { code: 'IMAGE_DOWNLOAD_FAILED', message: '图片下载链接无效' });
+assert.equal(imageIssue('uncertain', downloadReason('download_http_error'))?.message, '图片下载失败，' + pendingImageResult);
+assert.deepEqual(imageIssue('failed', upstreamFailure), { code: 'UNKNOWN', message: '上游生成失败，原因未知' });
 console.log('Image issue projection OK');

@@ -1,4 +1,4 @@
-import { imageReasonMessage } from './image-issue.cjs';
+import { imageIssue, imageReasonMessage, downloadReason, upstreamFailure } from './image-issue.cjs';
 import { prisma } from '@/lib/prisma';
 import type { ImageStudioTask, Prisma } from '@prisma/client';
 import { readStudioAsyncReceipt, readStudioRequestReceipt } from './delivery';
@@ -77,9 +77,9 @@ export function createStudioProviderErrorRecorder(task: ImageStudioTask) {
   };
 }
 /** Caller performs admin authorization first. Recheck schema, byte limits and task binding on every read. */
-// Older workers saved a single generic message. Only consult diagnostics for those rows.
+// Only resolve failed tasks without an approved cause. Never update the original receipt.
 export async function withLegacyImageReasons<T extends { id: string; status: string; error: string | null }>(rows: T[]): Promise<T[]> {
-  const ids = rows.filter(row => row.status === 'failed' && row.error === '原异步图片任务已明确失败，未重新生成；预留已按原合同处理。')
+  const ids = rows.filter(row => row.status === 'failed' && imageIssue(row.status, row.error)?.code === 'UNKNOWN' && row.error !== upstreamFailure)
     .map(row => row.id);
   if (!ids.length) return rows;
   const [tasks, records] = await Promise.all([
@@ -92,13 +92,19 @@ export async function withLegacyImageReasons<T extends { id: string; status: str
     const raw = byKey.get(PREFIX + task.id);
     if (!raw) return;
     const identity = await identityFor(task).catch(() => null);
-    if (!identity?.binding.providerTaskId) return;
+    if (!identity) return;
     const diagnostic = parseStudioProviderErrorDiagnostics(raw, identity.binding);
     if (!diagnostic || diagnostic.binding.providerTaskId !== identity.binding.providerTaskId) return;
-    const last = diagnostic.events.filter(event => event.localCode === 'async_failed').at(-1);
-    if (last?.identityEvidence !== 'verified' || last.phase !== 'summary' || last.providerStatus !== 'failed') return;
-    const message = imageReasonMessage(last.providerReasonCode);
-    if (message) reasons.set(task.id, message);
+    const last = diagnostic.events.at(-1);
+    if (last?.phase === 'download' && last.identityEvidence !== 'conflict') {
+      const message = downloadReason(last.localCode);
+      if (message) reasons.set(task.id, message);
+      return;
+    }
+    const failure = diagnostic.events.filter(event => event.localCode === 'async_failed').at(-1);
+    if (!identity.binding.providerTaskId || failure?.identityEvidence !== 'verified'
+      || failure.phase !== 'summary' || failure.providerStatus !== 'failed') return;
+    reasons.set(task.id, imageReasonMessage(failure.providerReasonCode) ?? upstreamFailure);
   }));
   return rows.map(row => reasons.has(row.id) ? { ...row, error: reasons.get(row.id)! } : row);
 }

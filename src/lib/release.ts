@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '后台生图记录',
-  outline: ['列表直接显示失败原因', '待核任务标明结果未确认']
+  title: '生图失败提示',
+  outline: ['区分上游生成失败和图片下载失败', '历史记录补充已确认的错误信息']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

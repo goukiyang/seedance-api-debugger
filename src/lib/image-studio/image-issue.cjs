@@ -12,6 +12,8 @@ const reasons = new Map([
   ['permission_error', ['ACCESS_DENIED', '服务拒绝请求']],
   ['server_error', ['SERVICE_ERROR', '图片服务异常']],
   ['API_KEY_QUOTA_EXHAUSTED', ['QUOTA_EXCEEDED', '图片服务额度已用完']],
+  ['service_http_400', ['UPSTREAM_BAD_REQUEST', '图片服务未接受请求（400）']],
+  ['service_http_403', ['UPSTREAM_FORBIDDEN', '图片服务拒绝请求（403）']],
   ['service_http_451', ['POSSIBLE_CONTENT_REJECTION', '可能涉及内容审核']],
   ['service_http_429', ['RATE_LIMITED', '请求过多，请稍后再试']],
   ['timeout_error', ['TIMEOUT', '生成超时']],
@@ -51,22 +53,33 @@ function imageReasonMessage(reason) {
   return reasons.get(aliases.get(reason) ?? reason)?.[1];
 }
 
+const upstreamFailure = '上游生成失败，原因未知';
+const invalidDownload = '图片下载链接无效';
+const publicIssues = [...reasons.values(), ['UNKNOWN', upstreamFailure], ['IMAGE_DOWNLOAD_FAILED', invalidDownload]];
+
+function downloadReason(code) {
+  if (code === 'download_unsafe_url') return invalidDownload;
+  if (typeof code === 'string' && code.startsWith('download_')) return imageReasonMessage('image_download_error');
+}
+
 const unknownImageFailure = '生成失败，原因未知';
 const pendingImageResult = '结果待核对，请勿重复提交';
 
 // Tasks already persist a public message. Match exact approved text for historical reads.
 function imageIssue(status, error) {
   if (status === 'uncertain') {
-    const known = Array.from(reasons.values()).find(([, message]) => error === message || error === message + '，' + pendingImageResult);
+    const known = publicIssues.find(([, message]) => error === message || error === message + '，' + pendingImageResult);
     return { code: 'RESULT_UNCONFIRMED', message: known ? known[1] + '，' + pendingImageResult : pendingImageResult };
   }
   if (status !== 'failed') return null;
-  for (const [code, message] of reasons.values()) {
+  for (const [code, message] of publicIssues) {
     if (message === error) return { code, message };
   }
   return { code: 'UNKNOWN', message: unknownImageFailure };
 }
 
+exports.upstreamFailure = upstreamFailure;
+exports.downloadReason = downloadReason;
 exports.imageReason = imageReason;
 exports.imageReasonMessage = imageReasonMessage;
 exports.unknownImageFailure = unknownImageFailure;

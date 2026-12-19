@@ -381,7 +381,7 @@ export default {
     "current": "83a8ce910f302275e75d885b7b8e3810dae788f6306f8ff2c962596aac108a4d"
   },
   "src/lib/image-studio/provider-error-diagnostics.ts": {"previous": "7b6289ba9c2b3c4766c90d42c18d5221284ea1bcd1daf949657b32a403262cef", "current": "5364d84548a7e0cebab8b39c6e9b9333c6b5a837c1d4c2d8292f9a98bbe8f9c7"},
-  "src/lib/image-studio/worker.ts": {"previous": "e62a33a5c4a86bace269fff81271fe98ca149556816136acfaa766c10a64d524", "current": "ad310263d38a580c70b9d1a05c0d02cc4d6e8886094e7e7f2ef966cccb339840"},
+  "src/lib/image-studio/worker.ts": {"previous": "ad310263d38a580c70b9d1a05c0d02cc4d6e8886094e7e7f2ef966cccb339840", "current": "ef572dde16f319de84f065906fec4c5847eac1c1cbd36e1f500be8aa54c75a70"},
   "src/lib/media/authorized-image-response.ts": {
     "previous": "3cf24e0755b54a5f9945af1808c258ff50c20d2903da4e24ad2635641b805cec",
     "current": "9adcac9aa83642d4081620d62a6e9632ff27c0e4f8976a16cc7436fa4787aa63"
@@ -1310,8 +1310,8 @@ export default {
   "src/lib/generation-retry/image.ts": {"previous": "d9a21b5f3a613c53e645e97b5c41faf0cbf28948a11131dc0a83094d460250ec", "current": "838abf6c5e334fafbece0eed5db32d9460c8076d0546080c1e90ddb82e6d6cf3"},
   "src/lib/image-studio/batches.ts": {"previous": "9bb3eaeafbebd136ba17fde56be58ced1d25d67dbd52d5de609c5bf79295f516", "current": "59a4240ae983eb7b1e10814f853cfc07c427ba41ade234e726ce10ad2f153ffa"},
   "src/lib/image-studio/external-task-projection.ts": {"previous": "4e88710ba7ca527cee4e4f5e81cb7391312946d047ed3e3f3a7b517831909ed6", "current": "4a92c1112209c50555bd73574e2719c2aaf8b9f6f94f01d65b9d2e0e343497e4"},
-  "src/lib/image-studio/image-issue.cjs": {"previous": "58b1e163c52e319dd618baf5fc6d8ae556986260aa8e0170d2033b993664283c", "current": "39c1ce8b8091e3a10d511d4888f06763ac8679e3395ed4340cf661eb5517acd8"},
+  "src/lib/image-studio/image-issue.cjs": {"previous": "39c1ce8b8091e3a10d511d4888f06763ac8679e3395ed4340cf661eb5517acd8", "current": "4f48622a093cb9ea4b80482f69bcacb8607684745abd370b59c8d36291a219ec"},
   "src/lib/image-studio/provider.ts": {"previous": "ace52a0e034ae2c3e09e3c6df4d7ab770bd0528d24d976a2bedb2cc4d41e6888", "current": "fb6939d38234744bd38e087177bcaba84be91d5ffb3318e9946d13ddb6fd034f"},
   "src/app/api/admin/image-studio/tasks/route.ts": {"previous": "b1e1d5b012a1fbe094ca90b2a5ce83a0f45776230a92a23321160f0e917f6681", "current": "985856cdb96b47f7874af9df2be6a3130da3584af248cc137994e326b3a049fd"},
-  "src/lib/image-studio/provider-error-evidence.ts": {"previous": "04b314b37e65685d3568d7879040a5362b10235b026412261507f1c89d579466", "current": "2776c0cd03e87e2011ed32be7a983b5330375e86cf481aec39382cbd4c6fe7bd"}
+  "src/lib/image-studio/provider-error-evidence.ts": {"previous": "2776c0cd03e87e2011ed32be7a983b5330375e86cf481aec39382cbd4c6fe7bd", "current": "19202eec9b86b8246f2648f6565019ebbb4a1baebbfa741ec21371040276a2e3"}
 };
