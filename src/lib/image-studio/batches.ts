@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -482,8 +483,9 @@ export async function studioBatchView(owner: string, id: string, includeItems = 
   const identity = await prisma.user.findUniqueOrThrow({ where: { id: owner }, select: { id: true, role: true, account_type: true, feature_profile_id: true, feishu_user_id: true, feishu_open_id: true, feishu_union_id: true, feishu_tenant_key: true } });
   const external = isExternalImageStudioActor(identity);
   const taskIds = batch.items.flatMap(item => item.taskId ? [item.taskId] : []);
-  const tasks = await prisma.imageStudioTask.findMany({ where: { id: { in: taskIds }, owner_id: owner }, select: { id: true, status: true, error: true, usage_json: true, asset_id: true, deleted_at: true,
+  const taskRows = await prisma.imageStudioTask.findMany({ where: { id: { in: taskIds }, owner_id: owner }, select: { id: true, status: true, error: true, usage_json: true, asset_id: true, deleted_at: true,
     owner_id: true, snapshot_json: includeItems, reference_ids: true, billing_status: true, actual_amount_micros: true, actual_credits: true, billing_contract_json: true, unit_credits: true, billing_settled_at: true } });
+  const tasks = includeItems ? await withLegacyImageReasons(taskRows) : taskRows;
   const preparedRows = includeItems ? await prisma.platformSetting.findMany({ where: { key: { in: batch.items
     .filter(item => !item.taskId && item.prepared).map(item => itemKey(batch, item.ordinal)) } }, select: { key: true, value_json: true } }) : [];
   const frozenByOrdinal = new Map<number, Prisma.ImageStudioTaskUncheckedCreateInput>();

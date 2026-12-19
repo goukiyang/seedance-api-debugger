@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -50,7 +51,7 @@ export async function labBootstrapFor(user: SessionUser): Promise<CharacterLabBo
   return { ...base, config, configVersions: [], workspaces };
 }
 async function tasksForPlans(user: SessionUser, plans: CharacterLabPlan[]) {
-  const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: { in: plans.map(plan => batchId(user.id, plan.id)) }, deleted_at: null } });
+  const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: { in: plans.map(plan => batchId(user.id, plan.id)) }, deleted_at: null } }).then(rows => withLegacyImageReasons(rows));
   const outputIds = tasks.flatMap(task => task.asset_id ? [task.asset_id] : []);
   const assets = await prisma.asset.findMany({ where: { owner_id: user.id, status: 'active', type: 'image', id: { in: outputIds }, AND: [await studioVisibleAssetWhere(user, prisma, outputIds)] },
     select: { id: true, width: true, height: true } });

@@ -281,7 +281,7 @@ export default {
     "previous": "1ebf813f1bb6065dc4153e0482c7348ba4b41bd63cfbfbaa1efa44d5ca747f2b",
     "current": "c795b8f6c3370cf1402d78989a6f1d66757f9f1c2a9c7887f4e210dd3fe2317a"
   },
-  "src/lib/image-studio/tasks.ts": {"previous": "e46ee068d387375d784ad9db9fe360743e4fe0c2f1410ec8bb2f015918f9e112", "current": "07ebb209f7f76978cac30cde2b712361af1382e6658779934fa6534be620c680"},
+  "src/lib/image-studio/tasks.ts": {"previous": "07ebb209f7f76978cac30cde2b712361af1382e6658779934fa6534be620c680", "current": "df7e1b08c92c90cc4b5b2155515efd9ac7389aa4260da78ff0dd2f58a3a28923"},
   "src/lib/security/private-prompts.server.ts": {
     "previous": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2",
     "current": "ff29e9bc73536293bfb079d8def40bce5453859bf7313524f75b53e34dcc729a"
@@ -380,8 +380,8 @@ export default {
     "previous": "d4f28e34e08c98d120a1fcaea7466454eab252cc5c4ec03d719c41939fe9e348",
     "current": "83a8ce910f302275e75d885b7b8e3810dae788f6306f8ff2c962596aac108a4d"
   },
-  "src/lib/image-studio/provider-error-diagnostics.ts": {"previous": "fadbf3eec474f0745e1a9c4d5a88c798e6503123fc6aca18adc4b4a5687a57c8", "current": "7b6289ba9c2b3c4766c90d42c18d5221284ea1bcd1daf949657b32a403262cef"},
-  "src/lib/image-studio/worker.ts": {"previous": "f40fb506718ab355fd12bb8f5974f346709e9385643968a9f5e7dc3f9610ac99", "current": "e62a33a5c4a86bace269fff81271fe98ca149556816136acfaa766c10a64d524"},
+  "src/lib/image-studio/provider-error-diagnostics.ts": {"previous": "7b6289ba9c2b3c4766c90d42c18d5221284ea1bcd1daf949657b32a403262cef", "current": "5364d84548a7e0cebab8b39c6e9b9333c6b5a837c1d4c2d8292f9a98bbe8f9c7"},
+  "src/lib/image-studio/worker.ts": {"previous": "e62a33a5c4a86bace269fff81271fe98ca149556816136acfaa766c10a64d524", "current": "ad310263d38a580c70b9d1a05c0d02cc4d6e8886094e7e7f2ef966cccb339840"},
   "src/lib/media/authorized-image-response.ts": {
     "previous": "3cf24e0755b54a5f9945af1808c258ff50c20d2903da4e24ad2635641b805cec",
     "current": "9adcac9aa83642d4081620d62a6e9632ff27c0e4f8976a16cc7436fa4787aa63"
@@ -642,7 +642,7 @@ export default {
     "previous": "64c01e5468f89a602ebe510f4d19404be7c39f820f8175c7c5ad4db0be04dfe3",
     "current": "2aef356d1a5a69471f3ff6694a46e0fe663281b2eff9c771be3a555110dbcd0b"
   },
-  "src/lib/customer-api/images.ts": {"previous": "2b34ddaa3b24d176498895df96d73bc0dc69c3bcc4a2a92ba78eb2cd183817ae", "current": "412a869b7f5af1d80c98239d76a46e1848db66aa7d957831425b132da2b1c874"},
+  "src/lib/customer-api/images.ts": {"previous": "412a869b7f5af1d80c98239d76a46e1848db66aa7d957831425b132da2b1c874", "current": "b32736d5a5e8c9c438aff8241c9d253cc6221ee61929d33fad3acae1b75eaec0"},
   "src/lib/image-studio/billing-quote-service.ts": {
     "previous": "a6c4c4f097443d1965a7cb0329b5a770eeb8fc73ada70c7d511fbf98952135df",
     "current": "aab6e17a8af22bd38fb945f2c06fb145ffd4b90327ef55e858e840f98eed402a"
@@ -651,7 +651,7 @@ export default {
     "previous": "ca2a929ea92a80e4e9c616f4b925a2944fcb3bcb805ecf6b00748c1545b7c81b",
     "current": "9bd11dd3f3b7dbe3c2e5675777ba9d803edc4cff59f00f7238786c813449afac"
   },
-  "src/lib/ui-design/generation.ts": {"previous": "6f7d0922a77b78cd785dce1fd633f8efc52e2a7ce3e595b7f8d046f5ab3650d0", "current": "e5d239dda06716c68490f7f18ef4cf61eaeedaea75c50690442022e5d78be0fc"},
+  "src/lib/ui-design/generation.ts": {"previous": "e5d239dda06716c68490f7f18ef4cf61eaeedaea75c50690442022e5d78be0fc", "current": "ad4aca95b763a363f23f3b956698d3bbc51a9eabc1f02547936611bdfd1e5720"},
   // 0.155.0 works permissions, retained receipts, ranked snapshots and drained writer handoff.
   "prisma/schema.prisma": {
     "previous": "1a6106c960b86a8a73847c8c939f5e894e1d4f85136f28a626f57df10b3d71e1",
@@ -1304,12 +1304,14 @@ export default {
   "src/lib/pricing/pricing-authoring.ts": {"previous": "ebbd9ff2cc3255f6766421857613a07be7d1b56e89fab7d91ae39208663620b1", "current": "5cfc10d946023abf0530cac7b193aad4e8911ea616cb23d83ad7708cb0a8fefa"},
   "src/lib/provider/seedance-ark.ts": {"previous": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde", "current": "5613de3e2629a82ef37ec312c8ec133798d5a372124875e59f14c503a31c01e8"},
   "src/lib/provider/seedance-models.ts": {"previous": "7379ad52698155f0436d06752d1f1187f4b9c0b415a294503cf9a69e372b0236", "current": "25daf0054fbedc970750daeccb138366db54bf94dedbc7399fe95054d2589b4b"},
-  "src/app/api/avatar-studio/route.ts": {"previous": "ac5c854a60c1ca87beb5f8fa0f5fa0c73276cd5ef8acdfa66abd7c1d96ad7865", "current": "8d0cc6c527dec4cba79c6b34956960c8bc22812bf8891fb9df2640282ec85f9a"},
-  "src/app/api/tools/ultimate-canvas/styles/results/route.ts": {"previous": "c3685c36ea69be45b3235defed35e1d381ca42fb5d31a0e18cfbb60131c75fe0", "current": "15371b05413feefdc1d9adc742c73f80dbb2a72f333939171fd108ab09d5f722"},
-  "src/lib/character-lab/service.ts": {"previous": "6f9f48bc9b8e3a82727c8611906aa654b085ee936f66440a5989e2b441e7339b", "current": "aa37980cc0db02fd0e1063a842d8bcb66f6776ca3bce20a734a8fa80932f0add"},
+  "src/app/api/avatar-studio/route.ts": {"previous": "8d0cc6c527dec4cba79c6b34956960c8bc22812bf8891fb9df2640282ec85f9a", "current": "6fbae8348aa8b4ecacdd1292f72c545ab76149b5307eb4d0f3bcb8319efbb7d6"},
+  "src/app/api/tools/ultimate-canvas/styles/results/route.ts": {"previous": "15371b05413feefdc1d9adc742c73f80dbb2a72f333939171fd108ab09d5f722", "current": "e3a19c623f4e91c2afdbd1b3761dc4cd8c530d0d3338c87bed8f62ffea76210e"},
+  "src/lib/character-lab/service.ts": {"previous": "aa37980cc0db02fd0e1063a842d8bcb66f6776ca3bce20a734a8fa80932f0add", "current": "9b97dc670457634bcd99a16ab7ffaeb7a757bc3f154a91c2b5c7c541144b2b65"},
   "src/lib/generation-retry/image.ts": {"previous": "d9a21b5f3a613c53e645e97b5c41faf0cbf28948a11131dc0a83094d460250ec", "current": "838abf6c5e334fafbece0eed5db32d9460c8076d0546080c1e90ddb82e6d6cf3"},
-  "src/lib/image-studio/batches.ts": {"previous": "0f2600e0f0625c4b3a2dca50244a6d32712f745657177c30cf6d7482e8bb16a2", "current": "9bb3eaeafbebd136ba17fde56be58ced1d25d67dbd52d5de609c5bf79295f516"},
+  "src/lib/image-studio/batches.ts": {"previous": "9bb3eaeafbebd136ba17fde56be58ced1d25d67dbd52d5de609c5bf79295f516", "current": "59a4240ae983eb7b1e10814f853cfc07c427ba41ade234e726ce10ad2f153ffa"},
   "src/lib/image-studio/external-task-projection.ts": {"previous": "4e88710ba7ca527cee4e4f5e81cb7391312946d047ed3e3f3a7b517831909ed6", "current": "4a92c1112209c50555bd73574e2719c2aaf8b9f6f94f01d65b9d2e0e343497e4"},
-  "src/lib/image-studio/image-issue.cjs": {"previous": null, "current": "58b1e163c52e319dd618baf5fc6d8ae556986260aa8e0170d2033b993664283c"},
-  "src/lib/image-studio/provider.ts": {"previous": "7b2191a00d0832fff5986d6e4c0fde53e77894ca0c17cd381f902a06005fc9d0", "current": "ace52a0e034ae2c3e09e3c6df4d7ab770bd0528d24d976a2bedb2cc4d41e6888"}
+  "src/lib/image-studio/image-issue.cjs": {"previous": "58b1e163c52e319dd618baf5fc6d8ae556986260aa8e0170d2033b993664283c", "current": "a13e74913efcf9b693fba067fd75f5256c0a0252817236e81f191a6f02a6d9a8"},
+  "src/lib/image-studio/provider.ts": {"previous": "ace52a0e034ae2c3e09e3c6df4d7ab770bd0528d24d976a2bedb2cc4d41e6888", "current": "fb6939d38234744bd38e087177bcaba84be91d5ffb3318e9946d13ddb6fd034f"},
+  "src/app/api/admin/image-studio/tasks/route.ts": {"previous": "b1e1d5b012a1fbe094ca90b2a5ce83a0f45776230a92a23321160f0e917f6681", "current": "fbb699b6f63266436310b1fe32036ab53a4b20b446a7af111b2ea4f2e55001d8"},
+  "src/lib/image-studio/provider-error-evidence.ts": {"previous": "04b314b37e65685d3568d7879040a5362b10235b026412261507f1c89d579466", "current": "2776c0cd03e87e2011ed32be7a983b5330375e86cf481aec39382cbd4c6fe7bd"}
 };

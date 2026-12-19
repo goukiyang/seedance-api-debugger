@@ -103,7 +103,7 @@ function providerErrorCollector(model: string, resumed: boolean, callback?: Stud
     },
     failure(error: unknown) {
       if (error instanceof StudioProviderError && error.stage !== 'download' && identityEvidence !== 'conflict') {
-        error.publicReason = imageReasonMessage(imageReason(payload));
+        error.publicReason = imageReasonMessage(imageReason(payload, status));
       }
       if (captured) return;
       if (error instanceof StudioProviderError) {

@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { resolveImageGenerationRequestChannel } from '@/lib/integrations/image-generation-defaults';
 import { captureImageGenerationRequestChannel } from '@/lib/integrations/image-generation';
 import { randomUUID, createHash } from 'node:crypto';
@@ -109,7 +110,7 @@ export async function uiJobStatus(user: SessionUser, id: string) {
   const record = await readUiDocument(user.id, 'request', uiId(id)), job = record.data as UiJob;
   const receipt = job.state === 'prepared' ? null : await readStudioSubmitReceipt(user.id, job.id);
   const batchId = createHash('sha256').update(`${user.id}:${job.id}`).digest('hex');
-  const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: batchId }, select: { id: true, asset_id: true, status: true, error: true, usage_json: true } });
+  const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: batchId }, select: { id: true, asset_id: true, status: true, error: true, usage_json: true } }).then(rows => withLegacyImageReasons(rows));
   return { job, receipt, tasks: tasks.map(task => ({ id: task.id, status: publicImageTaskStatus(task.status),
     error: externalStudioTaskError(task.error, publicImageTaskStatus(task.status), user.account_type === 'external'),
     outputIssue: studioOutputIssue(task), assetId: studioTaskHasViewableOutput(task) ? task.asset_id : null,

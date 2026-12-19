@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
       orderBy: { ordinal: 'asc' },
       select: { id: true, status: true, asset_id: true, error: true, ordinal: true, owner_id: true, snapshot_json: true,
         billing_status: true, actual_amount_micros: true, actual_credits: true, billing_contract_json: true },
-    });
+    }).then(rows => withLegacyImageReasons(rows));
     if (!tasks.length) {
       return canvasStyleJson({ status: 'not_found', pending: false, assets: [], completedCount: 0, totalCount: 0 });
     }
@@ -185,6 +186,7 @@ export async function POST(request: NextRequest) {
       status,
       pending,
       submission_unconfirmed: unconfirmedTasks.length > 0,
+      activeCount: activeTasks.length,
       assets: orderedAssets,
       snapshot: historicalImageSupplier(tasks[0].snapshot_json),
       ...(errors ? { error: errors } : {}),

@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { resolveUiTaskSource } from '@/lib/ui-design/task-source';
 import { headlessFingerprint, resolveCustomerApiStudioSource, type StudioHeadlessSource } from './headless-source';
 import { releaseWorkerKey } from './process-provenance';
@@ -1615,6 +1616,7 @@ export async function listStudioTasks(ownerId: string, cursor?: string, moduleId
 /** Owner-scoped callers only. Shared pins use a separate output-only projection. */
 export async function studioTaskDTOs(ownerId: string, isAdmin: boolean, items: ImageStudioTask[]) {
   if (items.some(item => item.owner_id !== ownerId)) throw new StudioError('生成记录归属不匹配', 403);
+  items = await withLegacyImageReasons(items);
   const owner = items.length ? await prisma.user.findUnique({ where: { id: ownerId },
     select: { id: true, name: true, username: true, avatar_url: true, account_type: true } }) : null;
   const external = owner?.account_type === 'external';
@@ -1664,7 +1666,7 @@ export async function listAdminStudioTasks(cursor?: string, moduleId?: string, o
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     take: 25,
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-  });
+  }).then(rows => withLegacyImageReasons(rows));
   const assetIds = rows.flatMap(task => task.asset_id ? [task.asset_id] : []);
   const assets = assetIds.length
     ? await prisma.asset.findMany({ where: { id: { in: assetIds } }, select: { id: true, original_url: true, thumbnail_url: true, width: true, height: true, status: true } })

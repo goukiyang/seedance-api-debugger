@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -186,7 +187,7 @@ async function batchTasks(context: ApiContext, receipt: ApiImageRequest) {
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 export async function projectImageRequest(context: ApiContext, receipt: ApiImageRequest) {
-  const tasks = await batchTasks(context, receipt);
+  const tasks = await withLegacyImageReasons(await batchTasks(context, receipt));
   if (!tasks.length) throw new CustomerApiError('TASK_NOT_FOUND', '任务不存在。', 404);
   const ledgers = await prisma.creditLedger.findMany({ where: { related_task_id: { in: tasks.map(t => t.id) }, user_id: context.user.id,
     type: { in: ['task_success_deduct', 'task_failed_refund', 'task_billing_release'] } }, select: { related_task_id: true, type: true, amount: true } });
@@ -227,7 +228,14 @@ export async function imageContentFile(context: ApiContext, receipt: ApiImageReq
   const tasks = await batchTasks(context, receipt);
   const task = tasks[index];
   if (!task) throw new CustomerApiError('TASK_NOT_FOUND', '图片不存在。', 404);
-  if (task.status !== 'succeeded' || !studioTaskHasViewableOutput(task) || !task.asset_id) throw new CustomerApiError('CONTENT_NOT_READY', '图片尚未准备好，请继续查询原任务。', 409);
+  if (task.status !== 'succeeded' || !studioTaskHasViewableOutput(task) || !task.asset_id) {
+    const [original] = await withLegacyImageReasons([task]);
+    const status = publicImageTaskStatus(original.status);
+    const issue = imageIssue(status, original.error);
+    const message = ['cancelled', 'canceled'].includes(status) ? '任务已取消'
+      : status === 'succeeded' ? '原图暂不可用' : '图片尚未准备好，请继续查询原任务。';
+    throw new CustomerApiError('CONTENT_NOT_READY', issue?.message ?? message, 409);
+  }
   const asset = await prisma.asset.findFirst({ where: { id: task.asset_id, owner_id: context.user.id, status: 'active', type: 'image' } });
   const local = asset && siteUploadPathFromUrl(asset.original_url);
   if (!asset || !local || !await canReadStudioAsset(context.user, asset)) throw new CustomerApiError('CONTENT_UNAVAILABLE', '原图暂不可用。', 409);

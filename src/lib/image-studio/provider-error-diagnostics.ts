@@ -141,12 +141,13 @@ export function buildStudioProviderErrorEvent(input: {
   const field = (key: string) => own(nested, key) ?? own(root, key);
   const nativeInvalidArgument = input.phase === 'initial_request' && input.transportHttpStatus === 400
     && providerErrorObject(error) && own(error, 'code') === 400 && own(error, 'status') === 'INVALID_ARGUMENT';
+  const knownReason = imageReason(root, input.transportHttpStatus);
   const observedAt = timestamp(input.observedAt) || new Date().toISOString();
   const event: StudioProviderErrorEvent = { phase: input.phase, observedAt, lastObservedAt: observedAt, occurrences: 1,
     dispatchObserved: input.dispatchObserved, transportHttpStatus: typeof input.transportHttpStatus === 'number' && input.transportHttpStatus >= 100 ? int(input.transportHttpStatus, 599) : null,
     providerStatus: member(own(root, 'status'), STATUSES),
     providerReasonCode: input.identityEvidence === 'conflict' ? null
-      : (nativeInvalidArgument ? 'INVALID_ARGUMENT' : imageReason(root) ?? providerErrorReason(field('reason_code'))),
+      : (nativeInvalidArgument && knownReason === 'invalid_request_error' ? 'INVALID_ARGUMENT' : knownReason ?? providerErrorReason(field('reason_code'))),
     providerCauseConfirmed: bool(field('cause_confirmed')), providerErrorStage: member(field('error_stage') ?? field('stage'), STAGES),
     attempt: int(field('attempt')), imageRetryCount: int(field('image_retry_count')), recoveryCount: int(field('recovery_count')),
     clientDropped: bool(field('client_dropped')), localCode: member(input.localCode, LOCAL_CODES), expectedSize: size(input.expectedSize),

@@ -238,10 +238,21 @@ async function main() {
   const usage = await read(await call('GET', 'usage', key));
   assert.equal(usage.body.image_records[0].request_id, requestId);
 
+  phase = 'image failure feedback';
+  const first = [...tasks].sort((a, b) => a.ordinal - b.ordinal)[0];
+  assert.equal(byId.body.images[0].issue, null);
+  await prisma.imageStudioTask.update({ where: { id: first.id }, data: { status: 'failed', error: '内容审核未通过' } });
+  const failed = await read(await call('GET', 'images/requests/' + requestId, key));
+  assert.equal(failed.body.images[0].issue.code, 'CONTENT_REJECTED');
+  const failedFile = await read(await call('GET', `images/tasks/${submitted.body.id}/images/0/content`, key));
+  assert.equal(failedFile.body.error.message, failed.body.images[0].error);
+  await prisma.imageStudioTask.update({ where: { id: first.id }, data: { status: first.status, error: null } });
+
   phase = 'provider reconciliation on the original request';
   await prisma.imageStudioTask.update({ where: { id: tasks[0].id }, data: { status: 'sr_rate_uncertain' } });
   const mixed = await read(await call('GET', 'images/requests/' + requestId, key));
   assert.equal(mixed.body.images.filter(image => image.review_required).length, 1);
+  assert.equal(mixed.body.images.find(image => image.review_required).issue.code, 'RESULT_UNCONFIRMED');
   assert.equal(mixed.body.review_required, false, 'Keep polling for the other active image');
   assert.equal(mixed.body.retry_after_seconds, 5);
   await prisma.imageStudioTask.update({ where: { id: tasks[1].id }, data: { status: 'rate_uncertain' } });

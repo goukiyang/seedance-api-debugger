@@ -1,4 +1,4 @@
-import { unknownImageFailure } from '@/lib/image-studio/image-issue.cjs';
+import { pendingImageResult, unknownImageFailure } from '@/lib/image-studio/image-issue.cjs';
 import { prisma } from '@/lib/prisma';
 import { imageRetryGenerator, promoteImageRetry, RetryScheduled, RetryExhausted } from '@/lib/generation-retry/image';
 import { privateImageTaskOrigins, transformPrivateImageTask } from './private-storage.server';
@@ -63,6 +63,10 @@ export async function assertStudioPostAuthorization(task: ImageStudioTask) {
       || !current.billing_deadline || current.billing_deadline <= new Date()
       || Date.parse(contract.deadline!) <= Date.now()) throw new Error('图片费用授权已停止，未向供应商提交');
   }
+}
+
+function pendingReason(reason: string | undefined, fallback: string) {
+  return reason ? reason + '，' + pendingImageResult : fallback;
 }
 
 export async function processStudioTask(generate: typeof requestStudioImages = requestStudioImages) {
@@ -216,12 +220,13 @@ async function executeStudioTask(task: ImageStudioTask, generate: typeof request
       return;
     }
     if (delivery) await updateStudioDelivery(delivery, { phase: 'stopped', code });
-    const finished = await finishStudioTask(task, providerStarted ? 'uncertain' : 'failed', { error: providerStarted
-      ? delivery ? mediaError
+    const message = delivery ? mediaError
         ? `${mediaError.code === 'generated_dimensions_mismatch' ? '原图尺寸与请求不符' : mediaError.code === 'generated_format_mismatch' ? '上游原图不是要求的 PNG 格式' : '原图未通过完整图片校验'}，未交付资产；冻结积分已释放。检查点暂留供管理员协查，不会自动重新生成。`
         : '原图下载或保存已停止，冻结积分已释放。恢复资料暂留供管理员协查；已退款任务不能自动领取或重新扣费。'
-      : '生成结果待确认，冻结积分已释放。请查询本站记录或联系管理员协查；不会自动再次请求生成。'
-      : '参考图或图片服务暂不可用，冻结积分已释放。' });
+      : '生成结果待确认，冻结积分已释放。请查询本站记录或联系管理员协查；不会自动再次请求生成。';
+    const finished = await finishStudioTask(task, providerStarted ? 'uncertain' : 'failed', {
+      error: providerStarted ? pendingReason(detail?.publicReason, message) : '参考图或图片服务暂不可用，冻结积分已释放。',
+    });
     if (finished) await completeToolFlowTask(task.id);
   }
 }
@@ -575,7 +580,7 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
     const requestReceipt = providerStarted ? await readStudioRequestReceipt(task).catch(() => null) : null;
     const uncertain = providerStarted && (Boolean(requestReceipt) || code !== 'processing_failed');
     const finished = await finishStudioTask(task, uncertain ? 'uncertain' : 'failed', { error: uncertain
-      ? '图片结果待核对；原任务与费用预留已保留，不会自动重新提交。请管理员按原任务编号核对。'
+      ? pendingReason(detail?.publicReason, pendingImageResult)
       : '参考图或图片服务暂不可用，冻结积分已释放。' });
     if (finished) await completeToolFlowTask(task.id);
   }

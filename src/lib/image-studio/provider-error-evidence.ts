@@ -1,3 +1,4 @@
+import { imageReasonMessage } from './image-issue.cjs';
 import { prisma } from '@/lib/prisma';
 import type { ImageStudioTask, Prisma } from '@prisma/client';
 import { readStudioAsyncReceipt, readStudioRequestReceipt } from './delivery';
@@ -76,6 +77,32 @@ export function createStudioProviderErrorRecorder(task: ImageStudioTask) {
   };
 }
 /** Caller performs admin authorization first. Recheck schema, byte limits and task binding on every read. */
+// Older workers saved a single generic message. Only consult diagnostics for those rows.
+export async function withLegacyImageReasons<T extends { id: string; status: string; error: string | null }>(rows: T[]): Promise<T[]> {
+  const ids = rows.filter(row => row.status === 'failed' && row.error === '原异步图片任务已明确失败，未重新生成；预留已按原合同处理。')
+    .map(row => row.id);
+  if (!ids.length) return rows;
+  const [tasks, records] = await Promise.all([
+    prisma.imageStudioTask.findMany({ where: { id: { in: ids }, status: 'failed' } }),
+    prisma.platformSetting.findMany({ where: { key: { in: ids.map(id => PREFIX + id) } }, select: { key: true, value_json: true } }),
+  ]);
+  const byKey = new Map(records.map(record => [record.key, record.value_json]));
+  const reasons = new Map<string, string>();
+  await Promise.all(tasks.map(async task => {
+    const raw = byKey.get(PREFIX + task.id);
+    if (!raw) return;
+    const identity = await identityFor(task).catch(() => null);
+    if (!identity?.binding.providerTaskId) return;
+    const diagnostic = parseStudioProviderErrorDiagnostics(raw, identity.binding);
+    if (!diagnostic || diagnostic.binding.providerTaskId !== identity.binding.providerTaskId) return;
+    const last = diagnostic.events.filter(event => event.localCode === 'async_failed').at(-1);
+    if (last?.identityEvidence !== 'verified' || last.phase !== 'summary' || last.providerStatus !== 'failed') return;
+    const message = imageReasonMessage(last.providerReasonCode);
+    if (message) reasons.set(task.id, message);
+  }));
+  return rows.map(row => reasons.has(row.id) ? { ...row, error: reasons.get(row.id)! } : row);
+}
+
 export async function readStudioProviderErrorDiagnostics(taskId: string): Promise<StudioProviderErrorReadResult> {
   try {
     if (!providerErrorId(taskId)) return { state: 'unavailable', diagnostics: null };

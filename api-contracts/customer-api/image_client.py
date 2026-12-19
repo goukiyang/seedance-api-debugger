@@ -17,6 +17,16 @@ import urllib.request
 import uuid
 
 
+def api_failure(error):
+    try:
+        detail = json.load(error)['error']
+        if isinstance(detail.get('code'), str) and isinstance(detail.get('message'), str):
+            return detail['code'], detail['message']
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return 'UNKNOWN', f'HTTP {error.code}'
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--list-models', action='store_true')
@@ -132,20 +142,17 @@ def main():
                   'X-Paid-Generation-Reason': 'customer_authorized_image_generation'})
         except urllib.error.HTTPError as error:
             if error.code < 500:
-                try:
-                    code = json.load(error)['error']['code']
-                except (ValueError, KeyError, TypeError):
-                    code = 'UNKNOWN'
+                code, message = api_failure(error)
                 if code in ('QUOTE_CHANGED', 'QUOTE_NOT_FOUND', 'ASSET_CHANGED', 'COST_CEILING'):
                     state['submission_started'] = False
                     state.pop('quote_id', None)
                     save()
-                    print(f'Submission rejected ({code}). Rerun with the same state to quote again.', file=sys.stderr)
+                    print(f'{code}: {message}', file=sys.stderr)
                     return 1
                 if code != 'IDEMPOTENCY_CONFLICT':
                     state['submission_started'] = False
                     save()
-                    print(f'Submission rejected ({code}). Correct the condition and rerun with the same state.', file=sys.stderr)
+                    print(f'{code}: {message}', file=sys.stderr)
                     return 1
             print('Submission response unavailable; querying the original request only.', file=sys.stderr)
         except (urllib.error.URLError, TimeoutError):
@@ -203,4 +210,5 @@ if __name__ == '__main__':
         raise SystemExit(main())
     except urllib.error.HTTPError as error:
         # Deliberately do not print request headers, URLs, or upstream exception details.
-        raise SystemExit('API request failed with HTTP ' + str(error.code) + '. Keep the original state for recovery.')
+        code, message = api_failure(error)
+        raise SystemExit(f'{code}: {message}')

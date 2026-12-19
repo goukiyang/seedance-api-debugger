@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import { traceHttpRequest, tracePhase } from '@/lib/performance/request-trace';
 import { NextRequest, NextResponse } from 'next/server';
@@ -44,7 +45,7 @@ function validateOriginalContinuation(body: Record<string, unknown>) {
 
 async function sourceTask(owner:string,id?:string) {
   if(!id)return null;
-  const task=await prisma.imageStudioTask.findFirst({where:{id,owner_id:owner,deleted_at:null}});
+  const [task] = await prisma.imageStudioTask.findMany({ where: { id, owner_id: owner, deleted_at: null } }).then(rows => withLegacyImageReasons(rows));
   const mismatch=task&&studioDimensionMismatch(task);
   const asset=task?.asset_id&&studioTaskHasViewableOutput(task)?await prisma.asset.findFirst({where:{id:task.asset_id,owner_id:owner,status:'active',type:'image'}}):null;
   return task?{id:task.id,ordinal:1,status:publicImageTaskStatus(task.status),resultDisposition:mismatch?mismatch.code==='generated_format_mismatch'?'format_mismatch':'dimensions_mismatch':null,error:mismatch&&asset?studioDimensionMismatchNotice(mismatch.validation):imageIssue(publicImageTaskStatus(task.status), task.error)?.message ?? task.error,snapshot:historicalImageSupplier(task.snapshot_json),billing:imageBillingView(task,owner,false),asset:asset?{id:asset.id,original_url:studioAssetUrl(asset.id),thumbnail_url:studioAssetUrl(asset.id,true),file_name:asset.file_name,mime_type:asset.mime_type}:null}:null;
@@ -86,7 +87,7 @@ export async function GET(req: NextRequest) {
   if(!['config','character','result'].includes(kind))throw new StudioError('记录类别无效');
   const records=await tracePhase('records', () => listAvatarRecords(owner, req.nextUrl.searchParams.get('cursor') || undefined,kind,req.nextUrl.searchParams.get('deleted')==='1'));
   const ids=records.records.flatMap(r=>r.taskId?[r.taskId]:[]);
-  const rows=await tracePhase('tasks', () => prisma.imageStudioTask.findMany({where:{id:{in:ids},owner_id:owner}}));
+  const rows=await tracePhase('tasks', () => prisma.imageStudioTask.findMany({where:{id:{in:ids},owner_id:owner}})).then(rows => withLegacyImageReasons(rows));
   const assets=await tracePhase('assets', () => prisma.asset.findMany({where:{id:{in:rows.flatMap(t=>t.asset_id?[t.asset_id]:[])},owner_id:owner,status:'active',type:'image'},select:{id:true}}));
   const byId=new Set(assets.map(a=>a.id));
   const recordTasks=Object.fromEntries(rows.map(t=>[t.id,{id:t.id,ordinal:t.ordinal,status:publicImageTaskStatus(t.status),error:imageIssue(publicImageTaskStatus(t.status), t.error)?.message ?? t.error,snapshot:historicalImageSupplier(t.snapshot_json),billing:imageBillingView(t,owner,false),asset:t.asset_id&&byId.has(t.asset_id)?{id:t.asset_id,original_url:studioAssetUrl(t.asset_id),thumbnail_url:studioAssetUrl(t.asset_id,true)}:null}]));

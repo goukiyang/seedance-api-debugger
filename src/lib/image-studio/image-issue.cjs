@@ -26,12 +26,16 @@ const aliases = new Map([
   ['INVALID_ARGUMENT', 'invalid_request_error'],
 ]);
 
-function imageReason(data) {
+/** @param {any} data @param {number} [httpStatus] */
+function imageReason(data, httpStatus) {
   const fields = [data?.safe_error, data?.error, data];
+  let generic;
   for (const field of fields) {
     for (const value of [field?.reason_code, field?.code, field?.type]) {
       const key = aliases.get(value) ?? value;
-      if (typeof value === 'string' && reasons.has(key) && !value.startsWith('service_http_')) return key;
+      if (typeof value !== 'string' || !reasons.has(key) || value.startsWith('service_http_')) continue;
+      if (!['permission_error', 'invalid_request_error', 'server_error'].includes(key)) return key;
+      generic ??= key;
     }
   }
   const blocked = ['SAFETY', 'IMAGE_SAFETY', 'PROHIBITED_CONTENT', 'IMAGE_PROHIBITED_CONTENT'];
@@ -39,7 +43,8 @@ function imageReason(data) {
       (Array.isArray(data?.candidates) && data.candidates.some(item => blocked.includes(item?.finishReason ?? item?.finish_reason)))) {
     return 'content_policy_violation';
   }
-  return fields.map(field => field?.reason_code).find(code => reasons.has(code));
+  if (httpStatus === 400 && data?.error?.code === 400 && data.error.status === 'INVALID_ARGUMENT') generic ??= 'invalid_request_error';
+  return fields.map(field => field?.reason_code).find(code => reasons.has(code)) ?? generic;
 }
 
 function imageReasonMessage(reason) {
@@ -51,7 +56,10 @@ const pendingImageResult = '结果待核对，请勿重复提交';
 
 // Tasks already persist a public message. Match exact approved text for historical reads.
 function imageIssue(status, error) {
-  if (status === 'uncertain') return { code: 'RESULT_UNCONFIRMED', message: pendingImageResult };
+  if (status === 'uncertain') {
+    const known = Array.from(reasons.values()).find(([, message]) => error === message || error === message + '，' + pendingImageResult);
+    return { code: 'RESULT_UNCONFIRMED', message: known ? known[1] + '，' + pendingImageResult : pendingImageResult };
+  }
   if (status !== 'failed') return null;
   for (const [code, message] of reasons.values()) {
     if (message === error) return { code, message };

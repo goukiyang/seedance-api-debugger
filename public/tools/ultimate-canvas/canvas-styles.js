@@ -376,9 +376,15 @@
                             : '提交尚未确认。点击生成可安全重试原请求，不会重复扣费。');
                     }
                     if (result.submission_unconfirmed || result.status === 'unconfirmed') {
-                        job.state = 'unconfirmed';
+                        job.state = 'review';
+                        const message = result.error || '结果待核对，请勿重复提交';
                         hooks.save('canvas_style_submission_unknown');
-                        throw new Error('上游受理尚未确认，请查询原任务；不会重新生成或扣点。');
+                        if (!result.activeCount) {
+                            if (!result.assets?.length) throw new Error(message);
+                            hooks.billing?.(node.id, result.billing || []);
+                            const { billing, billingPending, ...available } = result;
+                            return { ...available, partial: true, message };
+                        }
                     }
                     if (!result.pending) {
                         hooks.billing?.(node.id, result.billing || []);
@@ -396,7 +402,7 @@
                         return { ...publicResult, partial: result.status !== 'succeeded' || Boolean(result.error),
                             message: result.error ? `已保存 ${result.assets.length} 张图片；${result.error}` : `已生成 ${result.assets.length} 张图片，并保存到资产库。` };
                     }
-                    job.state = 'running';
+                    if (job.state !== 'review') job.state = 'running';
                     hooks.status(node.id, result.error ? 'warn' : 'loading', result.error || `${job.kind === 'ordinary' ? '图片' : '风格'}生成中 · 已完成 ${Number(result.completedCount) || 0}/${Number(result.totalCount) || job.count} 张`);
                     await new Promise(resolve => window.setTimeout(resolve, document.hidden ? 15000 : attempt < 5 ? 3000 : 6000));
                 }
@@ -415,7 +421,7 @@
             const selectedChannelId = imageChannelFor(payload.settings);
             let job = node.data.styleJob;
             if (job && !sameContext(job.context, context)) throw new Error('此任务属于原项目或视频卡，请返回原画布查看。');
-            if (job?.input?.roleMediaContext && !job.batchId) {
+            if (job?.state === 'review' || (job?.input?.roleMediaContext && !job.batchId)) {
                 return { ...await waitForResult(node, job), canvasStylePayload: job.payload };
             }
             if (job?.quoteExpiresAt && !job.batchId && Date.parse(job.quoteExpiresAt) <= Date.now()) {

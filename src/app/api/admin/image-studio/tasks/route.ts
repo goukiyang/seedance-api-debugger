@@ -1,3 +1,5 @@
+import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { AuthError } from '@/lib/auth/session';
@@ -186,6 +188,9 @@ export async function GET(request: NextRequest) {
       return { tasks, nextCursor: ids.length > pageSize ? rows[rows.length - 1]?.id || null : null,
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) } };
     });
+    result.tasks = (await withLegacyImageReasons(result.tasks)).map(task => ({
+      ...task, error: imageIssue(task.status, task.error)?.message ?? task.error,
+    }));
     return adminJson(result);
   } catch (error) {
     if (error instanceof AuthError) return adminJson({ error: error.message }, error.status);
