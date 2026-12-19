@@ -1,6 +1,6 @@
 ## 全站生图失败原因与待核对反馈
 
-[全站生图反馈方案](todo/2026-10-22-image-error-recording-fix.md#image-feedback-20261219)。每张图一句原因。v0.176.13 补齐画布混合批次、旧单和 API 下载提示，已部署，待用户手动验收。
+[全站生图反馈方案](todo/2026-10-22-image-error-recording-fix.md#image-feedback-20261219)。每张图一句原因。v0.176.14 补齐后台列表，线上 90 条与 API 一致，待用户手动验收。
 
 # V1.2 剩余模块落地 Todo
 
