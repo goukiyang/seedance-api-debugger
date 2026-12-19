@@ -26,6 +26,19 @@ async function main() {
   const key = await claimMemberApiKey(member.id, 'model3d');
   if (process.env.MODEL3D_LOCAL_KEYS_FILE) writeFileSync(process.env.MODEL3D_LOCAL_KEYS_FILE, JSON.stringify({ memberKey: key.token }), { mode: 0o600 });
   const ctx = await authenticateCustomerApi(new Request('http://127.0.0.1/api/v1/3d/models', { headers: { authorization: `Bearer ${key.token}` } }), 'model3d:write', ['model3d']);
+  const { GET: taskGet } = await import('../src/app/api/v1/3d/tasks/[id]/route');
+  const { GET: requestGet } = await import('../src/app/api/v1/3d/requests/[id]/route');
+  async function checkBothQueries(taskId: string, expected: Record<string, unknown>) {
+    const row = await prisma.model3DTask.findUniqueOrThrow({ where: { id: taskId }, select: { request_id: true } });
+    const get = new Request('http://127.0.0.1/api/v1/3d', { headers: { authorization: `Bearer ${key.token}` } });
+    const byTask = await taskGet(get, { params: { id: taskId, format: '' } });
+    const byRequest = await requestGet(get, { params: { id: row.request_id, format: '' } });
+    assert.equal(byTask.status, 200);
+    assert.equal(byRequest.status, 200);
+    const payload = await byTask.json();
+    assert.deepEqual(payload, await byRequest.json());
+    for (const [field, value] of Object.entries(expected)) assert.deepEqual(payload[field], value);
+  }
   async function fixture(dryRun = false) {
     const quote = await quoteModel3D(ctx, { tool: 'tripo_text_to_3d', args: { prompt: 'isolated financial fixture' }, dryRun: true });
     const task = await createModel3DTask(ctx, { quoteId: quote.quoteId }, randomUUID());
@@ -43,6 +56,35 @@ async function main() {
   assert.equal(returned.status, 'failed');
   assert.equal(returned.refund_amount, returned.frozen_cost);
   assert.equal(await prisma.creditLedger.count({ where: { related_task_id: returned.id, type: 'task_failed_refund' } }), 1);
+  await checkBothQueries(returned.id, { status: 'failed', stage: 'failed', reviewRequired: false,
+    chargedPoints: 0, refundedPoints: returned.frozen_cost, downloadUrl: null });
+
+  const lateHeartbeat = await fixture();
+  const lateComplete = await fixture();
+  const lateFailure = await fixture();
+  for (const item of [lateHeartbeat, lateComplete, lateFailure]) {
+    await failModel3D({ taskId: item.taskId, leaseToken: item.leaseToken, submitted: true });
+    item.tripoTaskId = randomUUID();
+  }
+  const lateBeat = { ...lateHeartbeat, stage: 'generating' };
+  await assert.rejects(() => heartbeatModel3D({ ...lateBeat, leaseToken: 'wrong-lease' }), /租约/);
+  assert.equal((await prisma.model3DTask.findUniqueOrThrow({ where: { id: lateHeartbeat.taskId } })).tripo_task_id, null);
+  await assert.rejects(() => heartbeatModel3D(lateBeat), /待核对|需要核对/);
+  await assert.rejects(() => heartbeatModel3D(lateBeat), /待核对|需要核对/);
+  await assert.rejects(() => heartbeatModel3D({ ...lateBeat, tripoTaskId: randomUUID() }), /原号/);
+  await assert.rejects(() => completeModel3D({ ...lateComplete, tripoTaskId: lateHeartbeat.tripoTaskId }, null), /其他任务/);
+  await assert.rejects(() => completeModel3D(lateComplete, null), /待核对|需要核对/);
+  assert.equal((await failModel3D({ ...lateFailure, submitted: true })).status, 'review_required');
+  for (const item of [lateHeartbeat, lateComplete, lateFailure]) {
+    const current = await prisma.model3DTask.findUniqueOrThrow({ where: { id: item.taskId } });
+    assert.equal(current.tripo_task_id, item.tripoTaskId);
+    assert.equal(current.lease_until, null);
+    assert.equal(current.settled_at, null);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: item.taskId } }), 1);
+    assert.equal(await prisma.model3DVersion.count({ where: { task_id: item.taskId } }), 0);
+  }
+  await checkBothQueries(lateHeartbeat.taskId, { status: 'review_required', stage: 'review_required',
+    reviewRequired: true, chargedPoints: null, refundedPoints: null, downloadUrl: null });
   const unverified = await fixture();
   assert.equal((await completeModel3D(unverified, null)).status, 'review_required');
   const row = await prisma.model3DTask.findUniqueOrThrow({ where: { id: unverified.taskId } });
@@ -76,6 +118,8 @@ async function main() {
   await completeModel3D({ ...verified, costEvidence }, file);
   const settled = await prisma.model3DTask.findUniqueOrThrow({ where: { id: verified.taskId } });
   assert.equal(settled.actual_cost, 80); assert.equal(settled.refund_amount, 40);
+  await checkBothQueries(settled.id, { status: 'succeeded', stage: 'succeeded', reviewRequired: false,
+    chargedPoints: 80, refundedPoints: 40, downloadUrl: `/api/v1/3d/tasks/${settled.id}/files/glb` });
   assert.equal(await prisma.model3DVersion.count({ where: { task_id: verified.taskId } }), 1);
   const ledgers = await prisma.creditLedger.findMany({ where: { related_task_id: verified.taskId, type: 'task_success_deduct' } });
   assert.equal(ledgers.length, 1); assert.deepEqual(JSON.parse(ledgers[0].metadata_json!).costEvidence, costEvidence);
@@ -105,7 +149,8 @@ async function main() {
   await prisma.$transaction(tx => decideApproval(tx, { approvalId: again.id, approverUserId: admin.id, action: 'approve', decisionSource: 'web' }));
   console.log(JSON.stringify({ p1_triangle_only: 'PASS', runner_seen_online: 'PASS', single_3d_revoke: 'PASS', reapply_after_revoke: 'PASS' }));
   console.log(JSON.stringify({ unverified_quote_keeps_freeze: 'PASS', mismatched_receipt_refused: 'PASS', unchanged_balance_review: 'PASS', inflated_drop_capped_at_quote: 'PASS', acceptance_id_durable: 'PASS',
-    verified_receipt_settles_once: 'PASS', receipt_saved_in_ledger: 'PASS', changed_receipt_replay_refused: 'PASS', independent_dry_task_zero: 'PASS', providerCalls: 0 }));
+    verified_receipt_settles_once: 'PASS', receipt_saved_in_ledger: 'PASS', changed_receipt_replay_refused: 'PASS',
+    reviewed_late_provider_id_without_settlement: 'PASS', task_and_request_lookup_agree: 'PASS', independent_dry_task_zero: 'PASS', providerCalls: 0 }));
 }
 async function paidAdmissionOnly() {
   process.env.MODEL3D_RUNNER_ID = 'closure-fixture';

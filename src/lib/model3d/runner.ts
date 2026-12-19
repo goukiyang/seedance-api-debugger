@@ -100,11 +100,38 @@ async function runnerTask(tx: ApiTx, body: Record<string, unknown>, allowComplet
     || !task.lease_until || task.lease_until.getTime() <= Date.now()) throw new CustomerApiError('LEASE_LOST', '租约已失效，请核对原任务。', 409);
   return task;
 }
+// The original lease can add evidence to a review. It cannot resume or settle it.
+async function retainReviewedProviderId(tx: ApiTx, task: Model3DTask, tripoId: string | null) {
+  if (task.settled_at || task.status !== 'review_required' || task.dry_run || !tripoId) return;
+  if (task.tripo_task_id) {
+    if (task.tripo_task_id !== tripoId) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
+    return;
+  }
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(tripoId)) {
+    throw new CustomerApiError('INVALID_RUNNER_BODY', '上游任务号无效。');
+  }
+  const existing = await tx.model3DTask.findFirst({ where: { tripo_task_id: tripoId, id: { not: task.id } }, select: { id: true } });
+  if (existing) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游任务号已关联其他任务。', 409);
+  await tx.model3DTask.update({ where: { id: task.id }, data: {
+    tripo_task_id: tripoId,
+    ...(task.error_code === 'SUBMISSION_UNCONFIRMED' && { error_message: '已记录上游任务号，原任务结果或费用待核对，预留积分保留。' }),
+  } });
+}
+
+function reviewRequiredError() {
+  return new CustomerApiError('REVIEW_REQUIRED', '原任务需要核对，预留积分保留。', 409);
+}
+
 export async function heartbeatModel3D(body: Record<string, unknown>) {
   if (!['queued', 'running', 'generating', 'uploading'].includes(String(body.stage))) throw new CustomerApiError('INVALID_STAGE', '执行阶段无效。');
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
   const result = await retrySqliteBusy(() => prisma.$transaction(async tx => {
-    const task = await runnerTask(tx, body);
+    const task = await runnerTask(tx, body, true);
+    if (task.settled_at) throw new CustomerApiError('LEASE_LOST', '租约已失效，请核对原任务。', 409);
+    if (task.review_required) {
+      await retainReviewedProviderId(tx, task, tripoId);
+      return null;
+    }
     if (tripoId && task.tripo_task_id && tripoId !== task.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
     const stages = ['queued', 'running', 'generating', 'uploading'];
     const reported = body.stage as string;
@@ -113,6 +140,7 @@ export async function heartbeatModel3D(body: Record<string, unknown>) {
       ...(tripoId && { tripo_task_id: tripoId }), lease_until: new Date(Date.now() + LEASE_MS) } });
     return { ok: true, runnerId: task.runner_id };
   }));
+  if (!result) throw reviewRequiredError();
   await retrySqliteBusy(() => noteRunnerSeen(result.runnerId));
   return { ok: true };
 }
@@ -134,7 +162,10 @@ export function failModel3D(body: Record<string, unknown>) {
   const reason = typeof body.reason === 'string' ? body.reason.slice(0, 500) : '调度执行失败。';
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const task = await runnerTask(tx, body, true);
-    if (task.settled_at || task.review_required) return { ok: true, status: task.status };
+    if (task.settled_at || task.review_required) {
+      await retainReviewedProviderId(tx, task, tripoId);
+      return { ok: true, status: task.status };
+    }
     if (tripoId && task.tripo_task_id && tripoId !== task.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
     // An identified provider task, a positive charge, or post-submit stage outweighs a false flag.
     const unknown = body.submitted || tripoId || task.tripo_task_id || Number(body.tripoCredits) > 0 || ['generating', 'uploading'].includes(task.stage);
@@ -152,10 +183,17 @@ export function failModel3D(body: Record<string, unknown>) {
   }));
 }
 export async function completeModel3D(body: Record<string, unknown>, file: File | null) {
-  const task = await prisma.$transaction(tx => runnerTask(tx, body, true));
-  if (task.review_required) throw new CustomerApiError('REVIEW_REQUIRED', '原任务需要核对，预留积分保留。', 409);
-  if (typeof body.dryRun !== 'boolean' || body.dryRun !== task.dry_run) throw new CustomerApiError('DRY_RUN_MISMATCH', '演练标记与原任务不一致。', 409);
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
+  const task = await retrySqliteBusy(() => prisma.$transaction(async tx => {
+    const current = await runnerTask(tx, body, true);
+    if (typeof body.dryRun !== 'boolean' || body.dryRun !== current.dry_run) throw new CustomerApiError('DRY_RUN_MISMATCH', '演练标记与原任务不一致。', 409);
+    if (current.review_required) {
+      await retainReviewedProviderId(tx, current, tripoId);
+      return null;
+    }
+    return current;
+  }));
+  if (!task) throw reviewRequiredError();
   if (task.tripo_task_id && tripoId !== task.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
   const credits = task.dry_run ? 0 : body.tripoCredits;
   const costEvidence = task.dry_run ? null : readCostEvidence(body.costEvidence, tripoId, credits);
@@ -163,7 +201,10 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
     return retrySqliteBusy(() => prisma.$transaction(async tx => {
       const current = await runnerTask(tx, body, true);
       if (current.settled_at) throw new CustomerApiError('COMPLETION_CONFLICT', '回报缺少与原结算一致的扣款凭证。', 409);
-      if (current.review_required) return { ok: true, status: current.status };
+      if (current.review_required) {
+        await retainReviewedProviderId(tx, current, tripoId);
+        return { ok: true, status: current.status };
+      }
       await notifyReview(tx, current.id, '实际扣款凭证不足');
       await tx.model3DTask.update({ where: { id: current.id }, data: { status: 'review_required', review_required: true,
         tripo_task_id: tripoId || current.tripo_task_id, error_code: 'COST_UNVERIFIED', error_message: '实际扣款凭证待核对，未按报价结算；预留积分保留。', lease_until: null } });
@@ -176,13 +217,16 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
   if (task.dry_run && file) throw new CustomerApiError('DRY_RUN_FILE', '演练不能上传生成产物。');
   const saved = task.dry_run ? null : await saveModel3DFile(task, file);
   const hash = digest(JSON.stringify([tripoId, credits, task.dry_run, saved?.sha256 || null, costEvidence]));
-  return retrySqliteBusy(() => prisma.$transaction(async tx => {
+  const result = await retrySqliteBusy(() => prisma.$transaction(async tx => {
     const current = await runnerTask(tx, body, true);
     if (current.settled_at) {
       if (current.completion_hash !== hash) throw new CustomerApiError('COMPLETION_CONFLICT', '回报与原结算不一致。', 409);
       return { ok: true, status: current.status };
     }
-    if (current.review_required) throw new CustomerApiError('REVIEW_REQUIRED', '原任务需要核对，预留积分保留。', 409);
+    if (current.review_required) {
+      await retainReviewedProviderId(tx, current, tripoId);
+      return null;
+    }
     if (current.tripo_task_id && tripoId !== current.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
     if (saved) {
       const version = await tx.model3DVersion.create({ data: { task_id: current.id, owner_id: current.user_id, ...saved } });
@@ -193,6 +237,8 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
       quote_feedback_json: task.dry_run ? JSON.stringify(body.quote ?? null).slice(0, 16000) : null } });
     return { ok: true, status: 'succeeded', dryRun: task.dry_run, chargedPoints: actual };
   }));
+  if (!result) throw reviewRequiredError();
+  return result;
 }
 function readCostEvidence(value: unknown, taskId: string | null, credits: unknown): Model3DCostEvidence | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
