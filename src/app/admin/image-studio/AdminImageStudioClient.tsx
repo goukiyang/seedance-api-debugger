@@ -18,6 +18,7 @@ type AuditTask = {
   owner: { id: string; name: string | null; username: string; email: string; avatar_url: string | null } | null;
   model: string;
   status: string;
+  error: string | null;
   prompt: string;
   unitCredits: number;
   providerCostUsd: number | null;
@@ -450,7 +451,7 @@ export default function AdminImageStudioClient({ accountId }: { accountId: strin
             <td><RelativeTime value={task.createdAt} /></td>
             <td><UserIdentityBadge user={task.owner || { id: task.ownerId }} size="sm" /></td>
             <td>{IMAGE_STUDIO_MODEL_LABELS[task.model as ImageStudioModel] || task.model}</td>
-            <td>{({ queued: '等待生成', running: '生成中', succeeded: '已生成', failed: '生成失败', uncertain: '结果未确认' } as Record<string, string>)[task.status] || task.status}
+            <td>{({ queued: '等待生成', running: '生成中', succeeded: '已生成', failed: task.error || '生成失败', uncertain: task.error || '结果未确认' } as Record<string, string>)[task.status] || task.status}
               {task.deletedAt && <span className="text-gray"> · 用户已隐藏</span>}</td>
             <td>{({ pending: '供应商费用待核', conflict: '费用记录冲突', confirmed: '已有确认费用记录', unconnected: '供应商费用未接入' })[task.costStatus]}
               <div className="text-gray text-sm">{task.billing ? imageBillingLabel(task.billing) : '站内结算未记录'}</div></td>
