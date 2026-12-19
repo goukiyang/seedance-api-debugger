@@ -136,3 +136,89 @@
 本轮守门员：planning + error-recording + release-protection；本轮L0文档，执行涉及日志隐私和L4发布保护，按项目特定手验约定不自动浏览器/收费回归/独立审核。误判记录：无。
 
 供应商safe_error完整结构和历史内部原因仍可能未知；这不阻塞有界兼容采集和未知形态记录，但不能编造全供应商原因覆盖。现有权限制约、旧程序兼容与构建门需在实现时取得实际证据。本工单已就绪，LOG01–LOG05尚未执行。
+
+<a id="image-feedback-20261219"></a>
+
+## 13. 全站生图失败原因与待核对反馈（2026-12-19）
+
+**现状与证据。** 本轮做线上排查和方案，功能待实施。2026-12-12 23:47 至 12-19 23:47，使用正式站 0.176.11 管理端的图片任务和错误详情接口只读核对。按全站单张任务分别查到成功 122、确认失败 11、结果待核 19。供应商截图按请求统计，145 笔中成功 123、确认失败 15、结果未确认 7。批次、通道和时间窗需按原号匹配，不能把两组数量直接对齐或据此计算站内故障率。
+
+11 张失败图的普通错误文案全部为「原异步图片任务已明确失败，未重新生成；预留已按原合同处理。」逐张查看摘要阶段的末次相关诊断，查询 HTTP 均为 200，任务结果是失败。
+
+| 数量 | 站内留下的证据 | 可对用户说明的程度 |
+|---|---|---|
+| 7 | 供应商标记 `cause_confirmed=true`，未知字段记有 code，标准化原因码为空 | 已确认失败，站内没有保留可识别的原因。按供应商原号查证，不能从计数反推审核拒绝 |
+| 3 | `service_http_451`，`cause_confirmed=false` | 供应商此前将 451 解释为内容安全拦截，可标“供应商提示可能涉及内容审核”，具体触发项未知 |
+| 1 | `service_http_400`，`cause_confirmed=false` | 上游拒绝请求，未指明哪个参数有问题 |
+
+抽查最近 6 张待核图可见结果未知、连接中断、返回为空以及服务内部 404、504 等。保留“待核对”，不能仅由 404 判断模型不存在。线上 SSH 当次连接超时，按既有正式提交 `f16c26bae` 的干净工作区查实现，正式版本和上述样本由登录态 Web 核实。未额外下单。
+
+### 信息在哪里丢失
+
+- `src/lib/image-studio/provider.ts` 读取异步原号，识别失败后抛出 `async_failed`。同目录 `provider-error-diagnostics.ts` 的 `providerErrorReason` 只识别 `service_http_*`、`result_uncertain`、`INVALID_ARGUMENT`。其余部分代码仅保留字段存在和长度。原生响应另有 `response-diagnostics.ts` 记录安全枚举，须按对应协议接入。
+- `src/lib/image-studio/worker.ts` 的异步失败分支写死同一句话，提交异常、下载、保存和核对另有分支。管理员能按任务查已有诊断，普通任务读取 `task.error`，外部用户还会被 `external-task-projection.ts` 统一改写。
+- `src/lib/customer-api/images.ts` 的 `projectImageRequest` 将待核子项表示为 `running + review_required`，失败子项只给 `error` 字符串。只读顶层状态的接入方会漏掉原因和混合批次中的待核图。Youdooart 结果接口、工作流节点又各自重写了错误。
+
+### 建议的最小改动
+
+```mermaid
+flowchart LR
+  A[提交校验与供应商回包] --> B[服务端按证据识别原因]
+  B --> C[每张图保存安全原因和阶段]
+  C --> D[网站和 API 显示原因与下一步]
+  C --> E[管理员按原号看诊断]
+```
+
+复用原单诊断、任务记录和账务。已有任务把短原因码和阶段随原任务的结果一起保存，旧文字继续可读；复用既有诊断记录保存受限信息。普通列表一次读出所需的安全信息，不逐张查供应商或重读整份诊断。原任务不存在时由提交校验直接返回同一类错误。成功后清除前台失败提示，过往事件留在管理员详情。后续下载或轮询错误不能覆盖首次明确的生成拒绝。查询暂时中断只提示“状态更新中断”，不改原任务结论。
+
+| 有实际证据时的原因 | 用户直接看到的文案示例 | 下一步 |
+|---|---|---|
+| 内容审核明确拒绝 | 内容审核未通过。请检查提示词和参考图。 | 返回编辑。仅在上游明确指出对象时指明文字或哪张图 |
+| 参考图过多、单文件或总大小超限 | 当前规格最多支持 N 张参考图，已选 M 张。或第 N 张文件超过大小限制 | 按当前模型、规格和真实限制提交前提示，定位对应输入，不擅自删图 |
+| 缺少原图、上游无法读取参考图 | 缺少原图，请重新上传。或参考图读取失败，请重新选择 | 区分未传、读取失败和站内传参错误。若站内原件已齐，提示联系平台并保留原号 |
+| 模型不存在或当前通道不可用 | 当前模型暂不可用，请选择其他可用模型 | 明确模型错误才建议换模型。管理员核通道配置 |
+| 认证、额度、限流、服务故障 | 按证据区分“生成服务配置异常”“服务繁忙”“可用点数不足” | 区分供应商和用户余额。用户能处理的给动作，配置故障给反馈入口 |
+| 结果未确认、超时、断连 | 结果待核对，请保留原单，避免重复提交 | 查询原单或查看核对进度，费用按账务独立显示 |
+| 已出图但交付中断 | 图片已生成，正在恢复保存 | 仅确有成图和恢复证据时这样显示，优先恢复原图 |
+| 明确失败、原因未知 | 生成失败，暂未取得具体原因。请复制编号反馈 | 有阶段则注明阶段，提供复制编号与反馈入口 |
+
+供应商字段按协议识别。现有 FluxPort 文档中的 `content_policy_violation`、`model_not_found`、`image_download_error` 可作为明确映射候选。异步 `safe_error.reason_code`、同步 `error.code`、原生拦截字段分别对照真实回包。请供应商提供截图中四类确认失败和待核各一份脱敏回包，包含字段路径、枚举、是否明确终态、能否按原号查询。无法恢复的旧值只显示已知事实。禁止直接透传上游原文、私有提示词、Key、签名链接、堆栈和内部账号。展示逻辑不决定扣款、退款或重发。
+
+### 网站与 API 的具体落点
+
+| 入口 | 反馈位置与改动 |
+|---|---|
+| 生图工作台、模板生图、共享模板、批量、结果历史、手机 | `/api/image-studio/tasks`、`batches`、`requests` 和报价接口共用原因。提交前在对应字段显示；失败时在原结果占位内显示短原因和动作，详情可复制原号。保留已成功图片，刷新与历史可见，成功图下方不加常驻行 |
+| 故事工作台、头像、角色实验室、UI 设计、Youdooart 生图及改图 | 在原分镜、候选图、设计结果、编辑结果显示单图原因。核对各自任务读取器，尤其 `src/app/youdooart/api/[action]/route.ts` 的 result 分支，避免只让用户跳回 SD2 |
+| 画布图片节点、风格节点、角色媒体及素材生成 | `/api/assets/generate` 同步和入队分支、`ultimate-canvas/images/generate`、`styles/generate` 和 `styles/results` 都保留分图序号和错误，节点预览展示失败项；有成功产物仍展示部分失败 |
+| 工具工作流、FormLab | `toolflow-runtime.ts` 保留节点与分图原因。FormLab 的 `view-sheet`、`part-image` 独立调用在 `src/lib/tools/formlab/api.mjs` 适配相同公开说明。只改生图部分 |
+| 客户 API、外部工具和接入文档 | 报价、创建、按请求号查询、按任务查询都提供一致信息。同步 OpenAPI 和示例，旧客户端继续读字符串；独立客户端需消费新增字段 |
+| 任务反馈、管理员图片任务 | 摘要显示失败和待核数量，点开定位对应图。管理员复用 `/admin/image-studio` 的错误详情，支持从公开原号定位批次与单图，按原因筛选，核对阶段、时间、模型、供应商号和账务。普通用户只复制可公开的编号和说明 |
+
+### 对外接口增量示例（拟议）
+
+未受理时沿 `POST /api/v1/images/quotes` 和 `POST /api/v1/images/tasks` 的原 HTTP 与 `error.code/message`，可补 `error.issue` 指明字段、动作、实际数量和限额。已受理时创建回执、`GET /api/v1/images/requests/{request_id}`、`GET /api/v1/images/tasks/{id}` 共用 `projectImageRequest`。保留 `images[].error` 字符串、状态、计费和原号链接，新增分图 `issue` 与批次 `summary`。以下为字段节选，举例为一张成功、一张明确失败、一张待核。
+
+```json
+{
+  "request_id": "example-001",
+  "status": "running",
+  "review_required": true,
+  "resubmit_allowed": false,
+  "fee_status": "reserved",
+  "summary": {"succeeded": 1, "failed": 1, "review_required": 1},
+  "images": [
+    {"index": 0, "status": "succeeded", "review_required": false, "error": null, "issue": null},
+    {"index": 1, "status": "failed", "review_required": false,
+     "error": "内容审核未通过，请检查提示词和参考图。",
+     "issue": {"code": "CONTENT_POLICY_REJECTED", "stage": "generation", "action": "edit_input"}},
+    {"index": 2, "status": "running", "review_required": true,
+     "error": "结果待核对，请查询原单，避免重复提交。",
+     "issue": {"code": "RESULT_UNCONFIRMED", "stage": "query", "action": "check_original"}}
+  ]
+}
+```
+
+客户端按单图 `review_required` 优先于 `running` 展示，序号按 `index + 1`。批次仍有图执行时顶层待核标志可能为 false，已待核的单图仍要可见。费用取现有 `fee_status`、`reserved_points`、`charged_points` 和站内账务，部分成功不显示整批退款。反馈详情带用户有权查看的原号与序号。
+
+**验收。** 用脱敏样本覆盖明确审核拒绝、参考图超限、缺原图、模型不可用、未识别码、HTTP 200 内含失败、待核、晚到成功和保存中断。对照提交前拦截、一组混合批次和一条旧记录，确认页面、刷新、历史、原号查询及外部客户端示例一致。已成功的图仍可下载，未知任务只查原号，显示和复制不触发生成或结算。
