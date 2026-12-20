@@ -1,6 +1,6 @@
 ## Seedance 2.0、2.5 方舟与海外版本
 
-[一键切换方舟和海外](todo/2026-12-16-seedance-dual-route-plan.md#default-route-switch)。普通视频 2.0、2.5 开关已实现，网页与客户 API 共 8 组模拟下单通过。发布连接中断，未上线。
+[一键切换方舟和海外](todo/2026-12-16-seedance-dual-route-plan.md#default-route-switch)。v0.176.16 已部署，普通视频 2.0、2.5 网页与客户 API 已默认海外，方舟保留。Web 海外 2.0 一单出片并下载，实扣 20 点。待用户手验。
 
 [客户 API 改用方舟与网页旧版置灰](todo/2026-12-16-seedance-dual-route-plan.md#017610-正式切换与真实订单)。0.176.10 已正式部署，网页旧线置灰已验。唯一客户 API 实单命中方舟 2.0，方舟拒绝当前 Key，预留 20 点全退。待更新普通方舟 Key 后验成片。
 
