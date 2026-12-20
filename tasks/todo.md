@@ -1,5 +1,7 @@
 ## Seedance 2.0、2.5 方舟与海外版本
 
+[一键切换方舟和海外](todo/2026-12-16-seedance-dual-route-plan.md#default-route-switch)。普通视频 2.0、2.5 网页和 API 同步，已规划，未实施。
+
 [客户 API 改用方舟与网页旧版置灰](todo/2026-12-16-seedance-dual-route-plan.md#017610-正式切换与真实订单)。0.176.10 已正式部署，网页旧线置灰已验。唯一客户 API 实单命中方舟 2.0，方舟拒绝当前 Key，预留 20 点全退。待更新普通方舟 Key 后验成片。
 
 ## Customer API 视频超分与交付状态修复
