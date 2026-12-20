@@ -45,7 +45,7 @@ import {
   type GenerationDefaults,
 } from '@/lib/preferences/generation';
 import { VOLCENGINE_IP_MODEL_OPTIONS, volcengineIpModelLabel, volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
-import { SEEDANCE_2_5_MODEL_ID, ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceArkModel, isSeedanceOverseasModel, SEEDANCE_OVERSEAS_DISABLED_REASON, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
+import { SEEDANCE_2_5_MODEL_ID, ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS, isSeedanceArkModel, isSeedanceOverseasModel, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
 import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { usePricingModelAvailability } from '@/lib/pricing/use-model-availability';
 import { RecentTaskFilters } from './RecentTaskFilters';
@@ -1196,12 +1196,13 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
   const activeH3LoraOptions = selectedProvider === 'h3' && h3Ready
     ? h3VideoConfig?.lora_options || []
     : [];
+  const [ordinaryRoute, setOrdinaryRoute] = useState<import('@/lib/integrations/seedance-route').VideoRoute | null>(null);
   const normalModelOptions = useMemo<ComposerSelectOption[]>(() => {
     const options: ComposerSelectOption[] = ORDINARY_SEEDANCE_VIDEO_MODEL_OPTIONS.map(option =>
-      isSeedanceOverseasModel(option.id) && !studioHandoff
-        ? { ...option, disabled: true, disabledReason: SEEDANCE_OVERSEAS_DISABLED_REASON }
+      !studioHandoff && (!ordinaryRoute || (ordinaryRoute.line === 'ark' ? isSeedanceOverseasModel(option.id) : isSeedanceArkModel(option.id)))
+        ? { ...option, disabled: true, disabledReason: ordinaryRoute ? '当前线路未启用' : '正在读取默认线路' }
         : option);
-    options.sort((a, b) => Number(isSeedanceArkModel(b.id)) - Number(isSeedanceArkModel(a.id)));
+    options.sort((a, b) => Number(Boolean(a.disabled)) - Number(Boolean(b.disabled)));
     const canSeeH3 = h3Ready || currentUser?.role === 'admin';
     if (canSeeH3) {
       options.push({
@@ -1215,7 +1216,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
     return options.filter(option => option.id === H3_INLINE_MODEL_ID
       ? modelAvailable('h3', selectedH3Preset?.id || h3VideoConfig?.default_preset_id || '')
       : option.disabled || modelAvailable('video', option.id, {}, 'seedance'));
-  }, [currentUser?.role, h3Ready, h3VideoConfig, studioHandoff, selectedH3Lora?.label, selectedH3Preset?.label, selectedH3Preset?.id, modelAvailable]);
+  }, [ordinaryRoute, currentUser?.role, h3Ready, h3VideoConfig, studioHandoff, selectedH3Lora?.label, selectedH3Preset?.label, selectedH3Preset?.id, modelAvailable]);
   const ipDisabledReason = ipVideoStatus === 'ready' ? null : ipVideoStatus === 'loading' ? '正在确认IP线路'
     : ipVideoStatus === 'unknown' ? '暂时无法确认IP线路' : ipVideoStatus === 'disabled' ? 'IP线路已停用' : 'IP线路暂不可用';
   const ipModelOptions = VOLCENGINE_IP_MODEL_OPTIONS.filter(option => modelAvailable('video', option.id, {}, 'volcengine_ark')).map(option => ({ ...option,
@@ -1393,6 +1394,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
       .then((data) => {
         if (cancelled) return;
         setH3VideoConfig(normalizeH3VideoConfig(data?.h3_video));
+        setOrdinaryRoute(data?.ordinary_route ?? null);
         setIpVideoStatus(data?.ip_video?.status === 'known' && typeof data.ip_video.enabled === 'boolean' && typeof data.ip_video.ready === 'boolean'
           ? !data.ip_video.enabled ? 'disabled' : data.ip_video.ready ? 'ready' : 'unready' : 'unknown');
         setH3CapabilitiesReady(true);
@@ -3028,6 +3030,8 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
         project_id: selectedProjectId,
         video_card_id: readyVideoCard?.id || null,
         video_branch_id: selectedVideoBranchId || null,
+        ...(!isIpSurface && requestedProvider === 'seedance' && !params.templateStudioRunId && !params.agentRunId
+          && !params.templateId && ordinaryRoute?.revision ? { route_revision: ordinaryRoute.revision } : {}),
         creation_contract_version: 2, entry: isIpSurface ? 'ip' : params.templateStudioRunId ? 'template' : 'ordinary',
         continuation: new URLSearchParams(window.location.search).get('continuation_task_id')
           ? { mode: 'continue', parent_task_id: new URLSearchParams(window.location.search).get('continuation_task_id') } : { mode: 'new' }, baseline_task_id: creationBaselineId || null,
@@ -3273,6 +3277,7 @@ export function GeneratePageClient({ surface = 'standard', reuseWorkspaceTabId }
     creation.intent,
     creation.prepare,
     creation.acceptTask,
+    ordinaryRoute,
     creationBaselineId,
     reuseWorkspaceTabId,
   ]);

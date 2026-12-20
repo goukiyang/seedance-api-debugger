@@ -1,10 +1,11 @@
+import { videoRoute, matchesRoute, routeChanged } from '@/lib/integrations/seedance-route';
 import { resolveVideoCharacterReferences } from '@/lib/character-assets/video-reference.server';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser, errorJson } from '@/lib/auth/api-helpers';
 import { AuthError } from '@/lib/auth/session';
 import { assertInternalOnly } from '@/lib/access/feature-guard';
 import { quoteVideoPricing, publicVideoPricing, videoPricingError, logVideoPricingFailure, type VideoPricingInput } from '@/lib/pricing/video';
-import { parseSeedanceVideoModel, isSeedanceOverseasModel, SEEDANCE_OVERSEAS_DISABLED_REASON, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
+import { parseSeedanceVideoModel, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
 import { requireSeedanceArkConfig } from '@/lib/provider/seedance-ark';
 import { authenticateCodexVideoApi, hasCodexApiAuthSignal, CodexApiAuthError } from '@/lib/integrations/codex';
 import type { VideoResolution } from '@/types';
@@ -96,7 +97,8 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
     || body?.multiview_preset_version !== undefined || searchParams.has('multiview_preset_version') || body?.multiview_action !== undefined
     || body?.template_id || body?.template_studio_run_id || body?.agent_run_id || body?.canvas_video_batch !== undefined
     || body?.canvas_document_id || body?.canvas_node_id || body?.canvas_references !== undefined || body?.client_name === 'ultimate_canvas');
-  if (ordinaryWebQuote && isSeedanceOverseasModel(parsedModel.model)) return errorJson(SEEDANCE_OVERSEAS_DISABLED_REASON, 409);
+  const route = ordinaryWebQuote ? await videoRoute() : null;
+  if (route && !matchesRoute(parsedModel.model, route)) return errorJson(routeChanged, 409);
   if (isSeedanceArkModel(parsedModel.model)) {
     if (!ordinaryWebQuote) {
       return errorJson('此型号当前仅供普通视频生成页报价。', 403);
@@ -176,7 +178,7 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
     const quote = await quoteVideoPricing({ provider: provider as VideoPricingInput['provider'], model: parsedModel.model,
       resolution, duration, toolVersion, fps, context, ...sourceFacts });
     if (multiviewSettings && multiviewPresetVersion !== null) await resolveMultiviewGenerationSettings(user, multiviewPresetVersion, multiviewSettings);
-    return NextResponse.json({ ...publicVideoPricing(quote), provider, modelId: parsedModel.model,
+    return NextResponse.json({ ...publicVideoPricing(quote), ...(route ? { route_revision: route.revision } : {}), provider, modelId: parsedModel.model,
     ...(canvasInput ? { canvas_references: canvasInput.references } : {}),
     ...(context ? { pricing_quote_token: issueVideoPricingCredential(context, quote.revision, quote.pricing.estimatedCost) } : {}),
     ...(multiviewPresetVersion === null ? {} : { multiviewPresetVersion, multiviewPresetRevision }),

@@ -1,3 +1,4 @@
+import { matchesRoute, routeChanged, videoRoute } from '@/lib/integrations/seedance-route';
 import { videoReferenceImageInputs, resolveVideoCharacterReferences } from '@/lib/character-assets/video-reference.server';
 import { enhanceVideoSourcePricing, assertEnhanceVideoSourceTaskAllowed } from '@/lib/tasks/enhance-video-create';
 import { assertNoPreparationRejection, originalPreparationRejection } from './preparation-receipts';
@@ -22,7 +23,7 @@ import { normalizeVideoFeishuChoice, VideoFeishuError } from '@/lib/video/feishu
 import { resolveMultiviewActionVideoInput } from '@/lib/video/multiview-action-video.server';
 import { assertVideoPromptGroupSurface } from '@/lib/video/prompt-groups';
 
-const INPUT_FIELDS = ['video_prompt_groups', 'video_prompt_groups_contract', 'video_prompt_group_fingerprint', 'provider', 'model', 'generation_mode', 'prompt', 'ratio', 'duration', 'resolution', 'seed',
+const INPUT_FIELDS = ['route_revision', 'video_prompt_groups', 'video_prompt_groups_contract', 'video_prompt_group_fingerprint', 'provider', 'model', 'generation_mode', 'prompt', 'ratio', 'duration', 'resolution', 'seed',
   'generate_audio', 'return_last_frame', 'watermark', 'draft', 'resolution_approval_confirmed',
   'reference_image_urls', 'reference_video_urls', 'reference_audio_urls', 'first_frame_url', 'last_frame_url', 'frame_image_urls',
   'reference_image_ids', 'reference_image_inputs', 'character_asset_references', 'canvas_references', 'video_feishu', 'reference_album_ids', 'template_studio_run_id', 'template_studio_assets',
@@ -124,6 +125,14 @@ export async function prepareVideoCreationIntent(user: SessionUser, body: Record
     project_id: spec.project_id, video_card_id: spec.video_card_id, required_capabilities: body.required_capabilities };
   const pricingContext = spec.action === 'enhance' || spec.input.provider === 'volcengine_ip' ? undefined : await resolveVideoPricingContext(user, pricingBody, spec.action === 'draft_upgrade' ? 'draft_upgrade' : 'create');
   const provider = spec.action === 'enhance' ? 'volcengine_mediakit' : spec.input.provider || (spec.entry === 'ip' ? 'volcengine_ip' : 'seedance');
+  if (provider === 'seedance' && spec.entry === 'ordinary' && spec.action === 'generate'
+    && !spec.input.template_id && !spec.input.template_studio_run_id && !spec.input.agent_run_id && !spec.input.canvas_document_id
+    && !spec.input.canvas_node_id && spec.input.canvas_references === undefined) {
+    const route = await videoRoute();
+    if (!matchesRoute(String(spec.input.model), route) || (spec.input.route_revision ?? 0) !== route.revision) {
+      throw new CreationError(routeChanged, 409, 'creation_requote_required', 'model', 'requote');
+    }
+  }
   let sourceFacts: Pick<VideoPricingInput, 'sourceFps' | 'sourceDuration'> = {};
   if (spec.action === 'enhance' && typeof spec.input.source_task_id === 'string') {
     const source = await readCreationSource(prisma, user, spec.input.source_task_id);

@@ -44,7 +44,7 @@ import { useVideoPricing } from '@/lib/pricing/use-video-pricing';
 import { SEEDANCE_EXTENSION_RATIO } from '@/lib/provider/seedance-video-extension';
 import { taskDetailHref } from '@/lib/navigation/return-to';
 import { seedanceReferenceMediaCapabilities, validateSeedanceReferenceMediaPreflight } from '@/lib/provider/reference-media-policy';
-import { SEEDANCE_2_5_MODEL_ID, isSeedanceArkModel, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
+import { SEEDANCE_2_5_MODEL_ID, isSeedanceOverseasModel, isSeedanceArkModel, isSeedanceVideoDuration, seedanceVideoMaxDuration } from '@/lib/provider/seedance-models';
 import { SEEDANCE_DRAFT_RESOLUTION } from '@/lib/provider/seedance-draft';
 import type { GenerationDefaults } from '@/lib/preferences/generation';
 import { readImageResultVideoDraft, saveImageResultVideoDraft, type ImageResultVideoHandoff } from '@/lib/image-result-next/video-draft';
@@ -1697,7 +1697,7 @@ export function GenerationComposer({
     setGenerationMode(initialSettings.generationMode);
     setRatio(initialSettings.ratio);
     setDuration(initialSettings.duration);
-    if (initialSettings.model && modelOptions.some((option) => option.id === initialSettings.model)) {
+    if (initialSettings.model && modelOptions.some((option) => option.id === initialSettings.model && !option.disabled)) {
       setSelectedModel(initialSettings.model);
       onModelChange?.(initialSettings.model);
     }
@@ -1755,8 +1755,8 @@ export function GenerationComposer({
   useEffect(() => {
     if (videoSurface !== 'normal' || selectedModel || !modeSwitchReady || !preferencesReady
       || ordinaryDraftLoaded !== ordinaryDraftKey || studioHandoff || imageResultHandoff || reuseDraft || interactionLocked) return;
-    // Fill only a new form after recovery. Overseas routes remain explicit choices.
-    const model = initialSettings?.model || modelOptions.find(option => isSeedanceArkModel(option.id))?.id;
+    const model = modelOptions.find(option => option.id === initialSettings?.model && !option.disabled)?.id
+      || modelOptions.find(option => !option.disabled && (isSeedanceArkModel(option.id) || isSeedanceOverseasModel(option.id)))?.id;
     if (model) {
       setSelectedModel(model);
       onModelChange?.(model);

@@ -1,3 +1,4 @@
+import { videoRoute } from '@/lib/integrations/seedance-route';
 import { getPricingModelAvailability } from '@/lib/pricing/policy';
 import { pricingModelAvailable } from '@/lib/pricing/model-availability-contract';
 import { NextResponse } from 'next/server';
@@ -22,6 +23,7 @@ export async function GET() {
     .catch(() => ({ enabled: null, ready: null, status: 'unknown' as const }));
 
   return NextResponse.json({
+    ordinary_route: await videoRoute(),
     provider: 'seedance',
     base_url: config.baseUrl,
     model: modelOptions.some(model => model.id === config.model) ? config.model : '',

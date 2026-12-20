@@ -1,3 +1,5 @@
+import { videoRoute, type VideoRoute } from '@/lib/integrations/seedance-route';
+import { getProviderConfig, isApiKeyConfigured } from '@/lib/provider/jimeng';
 import type { ApiQuote } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { fixedPricingCredits } from '@/lib/pricing/math';
@@ -21,29 +23,33 @@ export type CustomerVideoAdmission = {
 };
 export type IpApiAdmission = CustomerVideoAdmission & { providerSettings: VolcengineIpApiSettings };
 
-async function apiVideoProvider(model: string, tx: ApiTx | typeof prisma = prisma) {
-  const internalModel = internalApiVideoModel(model);
+async function apiVideoProvider(model: string, tx: ApiTx | typeof prisma = prisma, routeSnapshot?: VideoRoute) {
+  const route = model === PUBLIC_IP_MODEL ? undefined : routeSnapshot ?? await videoRoute(tx);
+  const internalModel = internalApiVideoModel(model, route?.line);
   if (model === PUBLIC_IP_MODEL) {
     const ip = await getVolcengineIpApiSettings(tx);
     return { internalModel, ip, ark: undefined, ready: isVolcengineIpApiReady(ip) };
+  }
+  if (route?.line === 'overseas') {
+    const overseasBinding = digest(JSON.stringify([internalModel, getProviderConfig().baseUrl, process.env.SEEDANCE_API_KEY]));
+    return { internalModel, route, overseasBinding, ip: undefined, ark: undefined, ready: isApiKeyConfigured() };
   }
   const settings = await getSeedanceArkApiSettings(tx);
   const selected = seedanceArkConfiguredModel(settings, internalModel);
   const ready = SEEDANCE_ARK_SUBMISSIONS_ENABLED && isSeedanceArkApiReady(settings, internalModel);
   const ark = ready ? { apiKey: selected.api_key!, baseUrl: selected.base_url, model: selected.default_model } : undefined;
-  return { internalModel, ip: undefined, ark, ready };
+  return { internalModel, route, ip: undefined, ark, ready };
 }
 type ApiVideoProvider = Awaited<ReturnType<typeof apiVideoProvider>>;
-type BoundVideoQuote = VideoPricingQuote & { arkBinding?: string };
+type BoundVideoQuote = VideoPricingQuote & { arkBinding?: string; overseasBinding?: string; routeRevision?: number };
 function quoteArkBinding(model: string, ark: SeedanceArkConfig) {
   return digest(JSON.stringify([model, ark.baseUrl, ark.model, ark.apiKey]));
 }
 
-function quotePrice(input: ApiVideoInput, cnyPerSecond: number, pointsPerCny: number, revision: string): VideoPricingQuote {
+function quotePrice(input: ApiVideoInput, model: string, cnyPerSecond: number, pointsPerCny: number, revision: string): VideoPricingQuote {
   const amount = fixedPricingCredits(String(cnyPerSecond), String(pointsPerCny), String(input.duration));
   if (Number(amount.credits) <= 0) throw new CustomerApiError('PRICE_REQUIRED', '客户收费需为明确的正数。', 503);
   const unit = cnyPerSecond * pointsPerCny;
-  const model = internalApiVideoModel(input.model);
   return { identity: videoPricingIdentity({ provider: input.model === PUBLIC_IP_MODEL ? 'volcengine_ip' : 'seedance', model, resolution: input.resolution, duration: input.duration,
     ...(input.model === PUBLIC_IP_MODEL ? {} : { referenceVideo: input.video_assets.length ? 'present' : 'none', pricingPurpose: 'standard' }) }),
     quantity: String(input.duration), revision, charge: null,
@@ -55,8 +61,8 @@ function quotePrice(input: ApiVideoInput, cnyPerSecond: number, pointsPerCny: nu
 async function memberVideoPrice(model: string, resolution: string, duration: number, hasReferenceVideo: boolean,
   tx: ApiTx | typeof prisma = prisma) {
   try {
-    return await quoteVideoPricing(model !== PUBLIC_IP_MODEL
-      ? { provider: 'seedance', model: internalApiVideoModel(model), resolution, duration,
+    return await quoteVideoPricing(model !== INTERNAL_IP_MODEL
+      ? { provider: 'seedance', model, resolution, duration,
           referenceVideo: hasReferenceVideo ? 'present' : 'none', pricingPurpose: 'standard' }
       : { provider: 'volcengine_ip', model: INTERNAL_IP_MODEL, resolution, duration }, tx);
   } catch (error) {
@@ -67,14 +73,15 @@ async function memberVideoPrice(model: string, resolution: string, duration: num
 }
 
 export async function availableApiModels(context: ApiContext) {
-  const models = publicModels(context);
+  const route = await videoRoute();
+  const models = publicModels(context, route.line);
   if (!models.length) return [];
   if (context.user.account_type === 'internal') {
     const available = await Promise.all(models.map(async model => {
-      if (!(await apiVideoProvider(model.id)).ready) return null;
+      if (!(await apiVideoProvider(model.id, prisma, route)).ready) return null;
       const priced = await Promise.all(model.resolutions.map(async resolution => {
         try {
-          await memberVideoPrice(model.id, resolution, model.durations[0], false);
+          await memberVideoPrice(internalApiVideoModel(model.id, route.line), resolution, model.durations[0], false);
           return resolution;
         } catch (error) {
           if (error instanceof CustomerApiError && error.code === 'PRICE_REQUIRED') return null;
@@ -93,7 +100,7 @@ export async function availableApiModels(context: ApiContext) {
   ]);
   if (!global?.enabled || !global.license_confirmed) return [];
   const candidates = await Promise.all(models.map(async model => {
-    if (!(await apiVideoProvider(model.id)).ready) return null;
+    if (!(await apiVideoProvider(model.id, prisma, route)).ready) return null;
     const resolutions = model.resolutions.filter(resolution => rates.some(rate => rate.model === model.id && rate.resolution === resolution));
     return resolutions.length ? { ...model, resolutions } : null;
   }));
@@ -110,17 +117,19 @@ export async function createApiQuote(context: ApiContext, body: Record<string, u
     await assertNewAdmission(tx, fresh); assertModel(fresh, input.model);
     const provider = await apiVideoProvider(input.model, tx);
     if (!provider.ready) throw new CustomerApiError('PROVIDER_UNAVAILABLE', '生成服务暂未就绪。', 503);
-    const assets = await resolveApiInputAssets(tx, fresh, input);
+    const assets = await resolveApiInputAssets(tx, fresh, input, provider.internalModel);
     const external = fresh.user.account_type === 'external';
     const rate = external ? await tx.apiRate.findUnique({ where: { customer_id_model_resolution: { customer_id: fresh.customer.id, model: input.model, resolution: input.resolution } } }) : null;
     if (external && (!rate?.enabled || rate.cny_per_second <= 0)) throw new CustomerApiError('PRICE_REQUIRED', '此规格尚未配置有效客户售价。', 503);
-    const price = rate ? quotePrice(input, rate.cny_per_second, fresh.customer.points_per_cny!, `${fresh.customer.revision}:${rate.id}:${rate.revision}`)
-      : await memberVideoPrice(input.model, input.resolution, input.duration, input.video_assets.length > 0, tx);
+    const price = rate ? quotePrice(input, provider.internalModel, rate.cny_per_second, fresh.customer.points_per_cny!, `${fresh.customer.revision}:${rate.id}:${rate.revision}`)
+      : await memberVideoPrice(provider.internalModel, input.resolution, input.duration, input.video_assets.length > 0, tx);
     if (price.pricing.estimatedCost > maxCost || (external && price.pricing.estimatedCost > fresh.customer.max_task_points!)) {
       throw new CustomerApiError('COST_CEILING', '报价超过本次费用上限。', 409);
     }
     const quote = await tx.apiQuote.create({ data: { customer_id: fresh.customer.id, input_json: JSON.stringify(input), input_hash: inputHash(input),
-      asset_versions_json: JSON.stringify(assets.versions), pricing_json: JSON.stringify({ ...price, ...(provider.ark ? { arkBinding: quoteArkBinding(provider.internalModel, provider.ark) } : {}) }), customer_revision: fresh.customer.revision,
+      asset_versions_json: JSON.stringify(assets.versions), pricing_json: JSON.stringify({ ...price,
+        routeRevision: provider.route?.revision, overseasBinding: provider.overseasBinding,
+        ...(provider.ark ? { arkBinding: quoteArkBinding(provider.internalModel, provider.ark) } : {}) }), customer_revision: fresh.customer.revision,
       rate_id: rate?.id ?? price.pricing.pricingRuleId!, rate_revision: rate?.revision ?? price.pricing.pricingRuleVersion,
       points: price.pricing.estimatedCost, max_cost_points: maxCost, expires_at: new Date(Date.now() + 10 * 60_000) } });
     return apiJson({ id: quote.id, input, points: quote.points, max_cost_points: quote.max_cost_points, expires_at: quote.expires_at.toISOString() });
@@ -227,11 +236,11 @@ export async function prepareApiAdmission(context: ApiContext, requestId: string
       // Ordinary tasks query through their normal provider. The shared receipt still has a required credential relation.
       const configuration = JSON.stringify(providerSettings
         ? { apiKey: providerSettings.api_key, baseUrl: providerSettings.base_url, model: INTERNAL_IP_MODEL }
-        : { ...ark, provider: 'seedance', internalModel: provider.internalModel });
+        : { ...ark, overseasBinding: provider.overseasBinding, provider: 'seedance', internalModel: provider.internalModel });
       await bindApiVideoReceipt(tx, { context, requestId, fingerprint, taskId, quote, configuration, period, outputReserved });
       if (folderId) await recordApiFolderAssignment(tx, { ownerId: context.user.id, product: 'video', id: taskId }, folderId);
     } };
-  const body = { ...materialized.body, model: internalApiVideoModel(input.model),
+  const body = { ...materialized.body, model: provider.internalModel,
     project_id: context.customer.project_id, video_card_id: context.customer.video_card_id,
     idempotency_key: CUSTOMER_API_REQUEST_PREFIX + requestId,
     max_estimated_cost: providerSettings ? quote.max_cost_points : quote.points, pricing_revision: priceQuote.revision };
@@ -245,7 +254,11 @@ async function validateQuote(tx: ApiTx | typeof prisma, context: ApiContext, quo
   if (quote.expires_at.getTime() <= Date.now() || quote.customer_revision !== context.customer.revision
     || quote.input_hash !== inputHash(input)) throw new CustomerApiError('QUOTE_CHANGED', '报价已过期或输入已变化，请重新报价。', 409);
   const price = JSON.parse(quote.pricing_json) as BoundVideoQuote;
-  if (input.model !== PUBLIC_IP_MODEL && !price.arkBinding) throw new CustomerApiError('QUOTE_CHANGED', '旧线路报价已失效，请重新报价。', 409);
+  if (input.model !== PUBLIC_IP_MODEL && ((price.routeRevision ?? 0) !== provider.route?.revision
+    || price.pricing.model !== provider.internalModel || (provider.overseasBinding
+      ? price.overseasBinding !== provider.overseasBinding : !price.arkBinding))) {
+    throw new CustomerApiError('QUOTE_CHANGED', '线路已变化，请重新报价。', 409);
+  }
   if (!provider.ready) throw new CustomerApiError('PROVIDER_UNAVAILABLE', '当前型号的生成服务未就绪。', 503);
   if (provider.ark && price.arkBinding !== quoteArkBinding(provider.internalModel, provider.ark)) {
     throw new CustomerApiError('QUOTE_CHANGED', '方舟线路配置已变化，请重新报价。', 409);
@@ -263,7 +276,7 @@ async function validateQuote(tx: ApiTx | typeof prisma, context: ApiContext, quo
     const rate = await tx.apiRate.findUnique({ where: { id: quote.rate_id } });
     if (!rate?.enabled || rate.customer_id !== context.customer.id || rate.model !== input.model || rate.resolution !== input.resolution || rate.revision !== quote.rate_revision) throw new CustomerApiError('QUOTE_CHANGED', '售价已更新，请重新报价。', 409);
   }
-  const assets = await resolveApiInputAssets(tx, context, input);
+  const assets = await resolveApiInputAssets(tx, context, input, provider.internalModel);
   if (JSON.stringify(assets.versions) !== quote.asset_versions_json) throw new CustomerApiError('ASSET_CHANGED', '素材已变化，请重新报价。', 409);
   return assets;
 }

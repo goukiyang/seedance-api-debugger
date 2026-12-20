@@ -25,7 +25,7 @@ import workbenchStyles from './workbench.module.css';
 
 type UserSelectorType = 'id' | 'email' | 'username';
 const INTEGRATION_OBJECTS = [
-  ['image', '图片模型'], ['h3-video', '视频服务 · H3'], ['volcengine-ip', '视频服务 · 火山 IP'], ['seedance-ark', '视频服务 · Seedance 方舟'],
+  ['image', '图片模型'], ['h3-video', '视频服务 · H3'], ['volcengine-ip', '视频服务 · 火山 IP'], ['seedance-ark', '视频服务 · Seedance 普通视频'],
   ['aimediakit-enhance-video', '视频超分 · AI MediaKit'], ['text', '文字服务 · Musk'], ['codex', '外部接入 · Codex 视频'],
 ] as const;
 
@@ -417,6 +417,24 @@ export default function AdminIntegrationsClient() {
   const [saving, setSaving] = useState(false);
   const [muskSaving, setMuskSaving] = useState(false);
   const [muskTesting, setMuskTesting] = useState(false);
+  const [route, setRoute] = useState<import('@/lib/integrations/seedance-route').VideoRoute | null>(null);
+  const [switching, setSwitching] = useState(false);
+  async function switchRoute() {
+    if (!route || switching) return;
+    setSwitching(true);
+    try {
+      const response = await fetch('/api/admin/integrations/seedance-ark', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ line: route.line === 'ark' ? 'overseas' : 'ark', revision: route.revision }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.route) throw new Error(data.error || '请刷新核对线路');
+      setRoute(data.route);
+      setSubmitState({ type: 'success', message: '普通视频默认线路已切换' });
+    } catch (error) {
+      setSubmitState({ type: 'error', message: error instanceof Error ? error.message : '请刷新核对线路' });
+    } finally { setSwitching(false); }
+  }
   const [arkConfig, setArkConfig] = useState<SeedanceArkConfig>(EMPTY_ARK_CONFIG);
   const [arkApiKey, setArkApiKey] = useState('');
   const [clearArkApiKey, setClearArkApiKey] = useState(false);
@@ -591,6 +609,7 @@ export default function AdminIntegrationsClient() {
         setSubmitState({ type: 'error', message: arkData.error || '读取 Seedance 2.0 配置失败' });
         return;
       }
+      setRoute(arkData.route);
       setArkConfig(arkData.config || EMPTY_ARK_CONFIG);
       setConfig(codexData.config || EMPTY_CONFIG);
       const nextMusk = {
@@ -1413,6 +1432,12 @@ export default function AdminIntegrationsClient() {
 
       </details></section>
       <section hidden={selectedObject !== 'seedance-ark'}>
+        <div className="form-group">
+          <span className="form-label">网页和 API · 2.0 / 2.5 默认线路　{route ? route.line === 'ark' ? '方舟' : '海外' : '读取中'}</span>
+          {route && <button type="button" className="btn btn-secondary" disabled={switching} onClick={switchRoute}>
+            {switching ? '切换中…' : route.line === 'ark' ? '切到海外' : '切到方舟'}
+          </button>}
+        </div>
         <p>Seedance 方舟 · {arkConfig.ready ? '2.0 已启用' : arkConfig.enabled ? '2.0 配置未就绪' : '2.0 未启用'} · {arkConfig.ready_25 ? '2.5 已启用' : arkConfig.enabled_25 ? '2.5 配置未就绪' : '2.5 未启用'} · {arkConfig.api_key_configured ? 'Key 已设置' : 'Key 未设置'}</p>
         <details><summary>具体配置</summary>
           <form id="seedance-ark" className="codex-config-form" onSubmit={saveArkConfig}>

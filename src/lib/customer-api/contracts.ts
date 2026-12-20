@@ -1,4 +1,5 @@
-import { SEEDANCE_ARK_2_0_MODEL_ID, SEEDANCE_ARK_2_5_MODEL_ID, seedanceRatioFollowsFirstFrame, SEEDANCE_2_5_IP_MODEL_ID, isSeedanceVideoDuration, seedanceVideoDurationOptions } from '@/lib/provider/seedance-models';
+import { routeModels, type VideoRoute } from '@/lib/integrations/seedance-route';
+import { seedanceRatioFollowsFirstFrame, SEEDANCE_2_5_IP_MODEL_ID, isSeedanceVideoDuration, seedanceVideoDurationOptions } from '@/lib/provider/seedance-models';
 import { volcengineIpModelResolutions } from '@/lib/integrations/volcengine-ip-models';
 import { seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
 import { RESOLUTION_OPTIONS } from '@/types';
@@ -10,16 +11,11 @@ export { PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
 export const INTERNAL_IP_MODEL = SEEDANCE_2_5_IP_MODEL_ID;
 export const API_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
 const MODES = ['all_in_one_reference', 'first_last_frame', 'smart_multi_frame'];
-const INTERNAL_MODELS = {
-  [PUBLIC_IP_MODEL]: INTERNAL_IP_MODEL,
-  [PUBLIC_STANDARD_MODEL]: SEEDANCE_ARK_2_0_MODEL_ID,
-  [PUBLIC_STANDARD_25_MODEL]: SEEDANCE_ARK_2_5_MODEL_ID,
-};
-
-export function internalApiVideoModel(model: string) {
-  const internal = API_VIDEO_MODELS.find(id => id === model);
-  if (!internal) throw new CustomerApiError('INVALID_INPUT', '视频型号无效。');
-  return INTERNAL_MODELS[internal];
+export function internalApiVideoModel(model: string, line: VideoRoute['line'] = 'ark') {
+  if (model === PUBLIC_IP_MODEL) return INTERNAL_IP_MODEL;
+  if (model === PUBLIC_STANDARD_MODEL) return routeModels[line][0];
+  if (model === PUBLIC_STANDARD_25_MODEL) return routeModels[line][1];
+  throw new CustomerApiError('INVALID_INPUT', '视频型号无效。');
 }
 
 function videoResolutions(model: string): readonly string[] {
@@ -67,9 +63,9 @@ export function normalizeVideoInput(value: unknown): ApiVideoInput {
 }
 
 export function inputHash(input: ApiVideoInput) { return digest(JSON.stringify(input)); }
-export function publicModels(context: ApiContext) {
+export function publicModels(context: ApiContext, line: VideoRoute['line'] = 'ark') {
   return API_VIDEO_MODELS.filter(model => apiModelAllowed(context, model)).map(model => {
-    const internalModel = internalApiVideoModel(model);
+    const internalModel = internalApiVideoModel(model, line);
     return { id: model, durations: seedanceVideoDurationOptions(internalModel), resolutions: videoResolutions(model),
       ratios: API_RATIOS, generation_modes: MODES, reference_media: seedanceReferenceMediaCapabilities(internalModel),
       first_frame_ratio: seedanceRatioFollowsFirstFrame(internalModel, 'first_last_frame') ? 'adaptive' : 'requested' };

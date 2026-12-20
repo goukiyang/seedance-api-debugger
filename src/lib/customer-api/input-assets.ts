@@ -12,7 +12,7 @@ import { privateMediaPath } from './private-media';
 import { internalApiVideoModel, type ApiVideoInput } from './contracts';
 
 export type ApiInputAssets = { records: Array<{ public: ApiAsset; source: Asset }>; versions: Array<{ id: string; version: string }> };
-export async function resolveApiInputAssets(tx: ApiTx | typeof prisma, context: ApiContext, input: ApiVideoInput): Promise<ApiInputAssets> {
+export async function resolveApiInputAssets(tx: ApiTx | typeof prisma, context: ApiContext, input: ApiVideoInput, model = internalApiVideoModel(input.model)): Promise<ApiInputAssets> {
   const groups = [
     { ids: [...input.image_assets, ...input.frame_assets, ...[input.first_frame_asset, input.last_frame_asset].filter((v): v is string => Boolean(v))], type: 'image' },
     { ids: input.video_assets, type: 'video' }, { ids: input.audio_assets, type: 'audio' },
@@ -30,7 +30,7 @@ export async function resolveApiInputAssets(tx: ApiTx | typeof prisma, context: 
       if (!source.width || !source.height || source.width * source.height > PROVIDER_REFERENCE_IMAGE_MAX_PIXELS) {
         throw new CustomerApiError('IMAGE_DIMENSIONS', '参考图尺寸不可用或超过生成线路上限。', 400);
       }
-      const issue = validateSeedanceReferenceMediaPreflight({ model: internalApiVideoModel(input.model), images: [{ width: source.width, height: source.height }] });
+      const issue = validateSeedanceReferenceMediaPreflight({ model, images: [{ width: source.width, height: source.height }] });
       if (issue) throw new CustomerApiError(issue.code, issue.message, 400);
     }
     records.push({ public: row, source });

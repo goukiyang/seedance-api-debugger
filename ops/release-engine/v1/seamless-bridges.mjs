@@ -1,5 +1,6 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/lib/integrations/seedance-route.ts": {"previous": null, "current": "e0f5270021d60ee3db9f66f1203b6c6187ec68f4641cddbd3ea12948fe16f8c6"},
   // 0.176.9: the authenticated 3D readiness PATCH adds a separate settings key.
   // The reservation gate reads it only for new requests; existing tasks retain the old write contract.
   "src/app/api/works/[id]/model3d-cover/route.ts": {
@@ -133,14 +134,8 @@ export default {
   },
   // SD2 Seedance continuation uses the existing intent, quote, task and retry records.
   // The paired recovery build retains execution readers and keeps new continuation admission closed.
-  "src/app/api/config/route.ts": {
-    "previous": "71fa7f559b46989a7120eaeb51b760af0c0cd867b37c68a4442c472f9ee2e005",
-    "current": "2de7d6be2df055ddcb3ab27a65ecc3f9b4b4899d9d6534b5e706ef2c94da4889"
-  },
-  "src/lib/creation/intents.ts": {
-    "previous": "485c244dd8281abded8dac45f30f49d06a436975308f7d56b5b8ad973a0934b9",
-    "current": "8a07bd7368786324b0e582fb41b0e800860e8ee23661660667f3d31b5f670cbe"
-  },
+  "src/app/api/config/route.ts": {"previous": "2de7d6be2df055ddcb3ab27a65ecc3f9b4b4899d9d6534b5e706ef2c94da4889", "current": "f34fa4092038c4d0e0d094f8ffe4712f25478dcdc87b5bd16be9109dc30dc321"},
+  "src/lib/creation/intents.ts": {"previous": "8a07bd7368786324b0e582fb41b0e800860e8ee23661660667f3d31b5f670cbe", "current": "3eeaad5dd6023a595c326e05a976c8096ce672df1d5b4e66ca23d5ffce564f14"},
   "src/lib/navigation/task-reuse-client.ts": {
     "previous": "c6b913e7538547939bba8164fdd8fb2a6c10b121c21e4f6e6cb613312b2c1157",
     "current": "e03ba98b3471130b9fc92fbb3fdba9d11a28f46b4355ba2f1d51800a449dc1c3"
@@ -358,7 +353,7 @@ export default {
     "previous": "e5a50db569c503a834bdea0bd96baa49ef4d5dfdac0a9c921fc68f2785f11d36",
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
-  "src/app/api/tasks/create/route.ts": {"previous": "5f594bef471c4945023d5929618d807006c303b6ead198e8f5c339afea1e9af8", "current": "3737f4d7e9c5f115af269635bc0cec3dcbaa8d28469127da7ab0416e1afa2ef7"},
+  "src/app/api/tasks/create/route.ts": {"previous": "3737f4d7e9c5f115af269635bc0cec3dcbaa8d28469127da7ab0416e1afa2ef7", "current": "a95aad443ba595f260037db8828330353f881926212fa4c87fa914c9876d93bd"},
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
     "current": "c0bcfa231176dce4206c998ec7956a04bfb46b3e295631fdc428320b8c19ea3d"
@@ -490,17 +485,14 @@ export default {
     "current": "a743b347a2275a8a10770a9e2f8277b397b14408638784999afdbb9ac379220d"
   },
   "src/lib/customer-api/admin.ts": {"previous": "1d5454b7dc867068c541cec6db379f6fb33d172ed9feeb311f8e1b5599b19834", "current": "24b7115fd40e3267a12a575bf2c4d2007bab3ce32852a3cb54efb2baa3d6aa0f"},
-  "src/lib/customer-api/admission.ts": {"previous": "106b042e97d2040a7209626d3b10658100b8cd15f31498e07f23f46159f6398e", "current": "05336bb8297111b55908d92cd05676278b8743b2613bf7e1a19aea45a4cfff1a"},
+  "src/lib/customer-api/admission.ts": {"previous": "05336bb8297111b55908d92cd05676278b8743b2613bf7e1a19aea45a4cfff1a", "current": "3d088e1c2c47661ba567cf925b8d3a2237af23842fcc022886df712827901e8c"},
   "src/lib/customer-api/auth.ts": {"previous": "b366891ab1a8d1a94682fe40bf562346b277eef79e492bdc8499aeeacff9de93", "current": "6fa6fd0b240c9103f8ae4818d02c017330131b6a42b0d176f8cf61f2095c3e69"},
-  "src/lib/customer-api/contracts.ts": {"previous": "5dc8fef3c279e2db2a089bba126a5fa9e2ed95d8fc98ea38f812b47ebb7037f9", "current": "b6c5991fadc0c898e3739d493cc8956809a5f3246b300e1c41c6fdeed284d158"},
+  "src/lib/customer-api/contracts.ts": {"previous": "b6c5991fadc0c898e3739d493cc8956809a5f3246b300e1c41c6fdeed284d158", "current": "ed93eb4f501f5ffa8abfe7d03d5ee8105528f31859f341c3a347bdc511908c24"},
   "src/lib/customer-api/file-response.ts": {
     "previous": null,
     "current": "f34fcd3c185758d949959d49dc795f56c514d23704d25008d8b88dff721c1f35"
   },
-  "src/lib/customer-api/input-assets.ts": {
-    "previous": "4e155d2955e891d60fcc6413c36c10694a6abe8009544e8fe92b9bac9b6aed61",
-    "current": "81c86be10db8e263dd19741eacca7961872fa13a0646a41a8a4ad386ea3e53d2"
-  },
+  "src/lib/customer-api/input-assets.ts": {"previous": "81c86be10db8e263dd19741eacca7961872fa13a0646a41a8a4ad386ea3e53d2", "current": "7680d930e241edb35ff866496ce6d6c3fc5903cadc35730eb7f03a892ffe994c"},
   "src/lib/customer-api/members.ts": {
     "previous": "51dc7d2c77e80020796c48588cc3220750c466729a25fb4461801edf2e5d417e",
     "current": "8c00f5dc3ed257e365198fa2f24e6821a81369dc3955656802bce3799182d2e5"
@@ -599,7 +591,7 @@ export default {
     "current": "cf88e28eb1e2c019e25144a531d23df1b1533b96ff5c936d292e9f5d233eab30"
   },
   // Existing quote scopes retain their fingerprints when continuation is absent.
-  "src/app/api/tasks/estimate/route.ts": {"previous": "a2ff865de10c7bac3af93e3620a9e35337694de2c4418f18bf534bb5c8d6f1b5", "current": "67836fc10e8328de7e4c5bbce60bab7e0f93d9df53fbfba96b3c7c1e89a0eb52"},
+  "src/app/api/tasks/estimate/route.ts": {"previous": "67836fc10e8328de7e4c5bbce60bab7e0f93d9df53fbfba96b3c7c1e89a0eb52", "current": "98f879b36b286e022b66b0a2d96e41c8368242e93d982cf10019df46c3828404"},
   "src/app/api/tools/ultimate-canvas/upload/route.ts": {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
@@ -1297,7 +1289,7 @@ export default {
     "previous": null,
     "current": "b0f8939a96da7bdea107bebd59fb42f58bc9b2048556ab741cbd00c9ce5812c5"
   },
-  "src/app/api/admin/integrations/seedance-ark/route.ts": {"previous": "ac2b87a1edac202d77dd46f78a29bee8d37ad3d9e8c12dcbc81cc173fcdbde9b", "current": "7954d9ee70b82aeae3be33ab5f39937249c69eedf0dfcaf3195a6aa8fe7ebc2a"},
+  "src/app/api/admin/integrations/seedance-ark/route.ts": {"previous": "7954d9ee70b82aeae3be33ab5f39937249c69eedf0dfcaf3195a6aa8fe7ebc2a", "current": "8426cdd2ba506cfb63e0ce867fea9bc27db6b605ec1d472c170c7c37e4ba4366"},
   "src/lib/integrations/seedance-ark.ts": {"previous": "442e1dea9d5010d2820f2ea69deacb19b0283e35dc31a2f76b7bd70eb3e3cc34", "current": "7870d8ee342aaa1dfd28115c2a2e62fe22dc6eadac4177f39ffdc20d525fa755"},
   "src/lib/pricing/catalog.ts": {"previous": "96f21c4130b7a1f6a603baa3179242bdf42927c1e0959859b4136a7078952df2", "current": "669aaf73eaaf6676db3538943028572b33920f3a8f35dd8a00f4158312ed1b1d"},
   "src/lib/pricing/image-menu-inputs.ts": {"previous": "ef048bc73a56bf7a109673df46e0417c30f9f488c2a4fd279c071397fc64c91d", "current": "9fcc8df17acc3ccce0fa86227538a3238039f962d777ca59761177fc1ce614da"},

@@ -1,3 +1,4 @@
+import { videoRoute, matchesRoute, routeChanged } from '@/lib/integrations/seedance-route';
 import { authorizeLocalReferenceVideos, authorizedReferenceVideoFile, planReferenceVideoDelivery, type AuthorizedLocalReferenceVideo, type ReferenceVideoDelivery } from '@/lib/provider/reference-video-delivery.server';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { videoReferenceImageInputs } from '@/lib/character-assets/video-reference.server';
@@ -69,7 +70,7 @@ import {
 import { createVideoTask, buildContentArray, isApiKeyConfigured } from '@/lib/provider/jimeng';
 import type { ProviderCreateDiagnostic } from '@/lib/provider/create-diagnostic';
 import { seedanceLocalReferenceTransport } from '@/lib/provider/reference-image-transport';
-import { parseSeedanceVideoModel, isSeedanceOverseasModel, SEEDANCE_OVERSEAS_DISABLED_REASON, seedanceRatioFollowsFirstFrame, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
+import { parseSeedanceVideoModel, seedanceRatioFollowsFirstFrame, isSeedanceVideoDuration, seedanceVideoDurationError, isSeedanceArkModel } from '@/lib/provider/seedance-models';
 import { requireSeedanceArkConfig, seedanceArkLocalReferenceTransport, assertPrivateSeedanceArkDestination } from '@/lib/provider/seedance-ark';
 import {
   validateSeedanceEditMode,
@@ -1547,9 +1548,10 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  if (requestedProvider === 'seedance' && ordinaryWebVideo && isSeedanceOverseasModel(selectedModel)) {
-    return errorJson(SEEDANCE_OVERSEAS_DISABLED_REASON, 409);
-  }
+  const checkWebRoute = requestedProvider === 'seedance' && ordinaryWebVideo;
+  const acceptsRoute = (route: Awaited<ReturnType<typeof videoRoute>>) =>
+    matchesRoute(selectedModel, route) && (body.route_revision ?? 0) === route.revision;
+  if (checkWebRoute && !acceptsRoute(await videoRoute())) return errorJson(routeChanged, 409);
 
   // Existing accepted requests return above without recalculating today's quote.
   let priceQuote: VideoPricingQuote;
@@ -2388,6 +2390,7 @@ export async function POST(request: NextRequest) {
   try {
     const result = await prisma.$transaction(async (tx) => {
       await api?.admission.beforeCreate(tx);
+      if (checkWebRoute && !acceptsRoute(await videoRoute(tx))) throw new AuthError(routeChanged, 409);
       await resolveCanvasReferenceInputs(user, body, tx, { target: 'video' });
       await assertMultiviewRequestFence(tx, user.id, idempotencyKey, requestClaim);
       await assertProjectActiveInTransaction(tx, user, project.id);
