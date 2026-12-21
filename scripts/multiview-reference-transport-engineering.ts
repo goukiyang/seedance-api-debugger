@@ -100,12 +100,23 @@ async function main() {
   }
   assert.ok(sends.some(call => identifier(call.expression, 'markRetrySent') && call.end < send[0].pos));
 
-  const transportCalls = calls.filter(call => identifier(call.expression, 'seedanceLocalReferenceTransport'));
-  assert.equal(transportCalls.length, 1);
-  const transportCall = transportCalls[0];
-  assert.ok(transportCall.pos > branch.pos && transportCall.end < branch.end);
-  assert.equal(transportCall.arguments.length, 4);
-  const authorizedReferences = transportCall.arguments[1];
+  for (const name of ['seedanceLocalReferenceTransport', 'seedanceArkLocalReferenceTransport']) {
+    const transports = calls.filter(call => identifier(call.expression, name));
+    assert.equal(transports.length, 1);
+    const call = transports[0];
+    assert.ok(call.pos > branch.pos && call.end < branch.end);
+    assert.equal(call.arguments.length, 4);
+    assert.ok(identifier(call.arguments[1], 'images'));
+    assert.ok(identifier(call.arguments[2], 'undefined'));
+    assert.ok(identifier(call.arguments[3], 'privateImages'));
+  }
+  const transportInput = (name: string) => {
+    const matches = declarations.filter(node => node.pos > branch.pos && node.end < branch.end && identifier(node.name, name));
+    assert.equal(matches.length, 1);
+    assert.ok(matches[0].initializer);
+    return matches[0].initializer;
+  };
+  const authorizedReferences = transportInput('images');
   assert.ok(ts.isArrayLiteralExpression(authorizedReferences));
   const personalReference = {}, actionReference = {};
   for (const actionImageForTransport of [null, actionReference]) {
@@ -114,8 +125,7 @@ async function main() {
     });
     assert.deepEqual(Array.from(references), actionImageForTransport ? [personalReference, actionReference] : [personalReference]);
   }
-  assert.ok(identifier(transportCall.arguments[2], 'undefined'));
-  const privateReferences = transportCall.arguments[3];
+  const privateReferences = transportInput('privateImages');
   assert.ok(ts.isConditionalExpression(privateReferences) && identifier(privateReferences.condition, 'multiviewSystemReference'));
   assert.ok(ts.isArrayLiteralExpression(privateReferences.whenTrue) && privateReferences.whenTrue.elements.length === 1);
   assert.ok(ts.isArrayLiteralExpression(privateReferences.whenFalse) && privateReferences.whenFalse.elements.length === 0);
