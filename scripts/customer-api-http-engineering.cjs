@@ -230,7 +230,7 @@ async function main() {
   const webPriceInput = { provider: 'volcengine_ip', model: 'doubao-seedance-2-5-260628', resolution: '720p', duration: 5 };
   const standardWebPriceInput = { provider: 'seedance', model: 'sd2-ark-seedance-2-0', resolution: '720p',
     duration: 5, referenceVideo: 'none', pricingPurpose: 'standard' };
-  async function setWebPrice(amount, input = webPriceInput) {
+  async function setWebPrice(amount, input = webPriceInput, pointsPerCny = '1.0') {
     const snapshot = await getAdminPricingSnapshot(admin, prisma);
     const channel = input.provider === 'volcengine_ip' ? 'volcengine_ark' : input.provider;
     const row = snapshot.rows.find(rule => rule.identity.channelId === channel
@@ -240,7 +240,7 @@ async function main() {
       && (!input.referenceVideo || rule.identity.specifications.referenceVideo === input.referenceVideo
         && rule.identity.specifications.pricingPurpose === input.pricingPurpose));
     assert.ok(row, 'The same website pricing row is available');
-    const action = { kind: 'save', changes: { standards: { site_base_cny: '1.0' }, rows: [{
+    const action = { kind: 'save', changes: { standards: { site_base_cny: pointsPerCny }, rows: [{
       id: row.id, mode: 'follow', pricingEnabled: true,
       base: { currency: 'CNY', amount, unit: 'second', source: { type: 'admin_defined', reference: 'isolated fixture', note: '' } },
     }] } };
@@ -392,8 +392,8 @@ async function main() {
       generation_mode: 'all_in_one_reference', prompt: 'A paper boat floats on calm water.',
       generate_audio: true, watermark: false };
     const pricingInput = { ...standardWebPriceInput, resolution: input.resolution, duration: input.duration };
-    await setWebPrice('0.5', pricingInput);
-    await setWebPrice('0.5', { ...pricingInput, model: SEEDANCE_2_0_MODEL_ID });
+    await setWebPrice('0.5', pricingInput, '10.0');
+    await setWebPrice('0.5', { ...pricingInput, model: SEEDANCE_2_0_MODEL_ID }, '10.0');
     await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: 120 } });
 
     async function quote() {
