@@ -1,3 +1,7 @@
+## 2026-12-21 YouDoo Sound AI 搜索
+
+[完整程序上传工单](../../tasks/todo/2026-12-21-youdoo-sound-upload.txt) · [接入记录](../../tasks/todo/2026-12-21-sound-library.md)
+
 <!-- FB-PULL-20261112-MATERIALS -->
 ## 2026-11-12 后台提交反馈与Ark受控传图修复（v0.148.4已部署待手验）
 
