@@ -1,6 +1,7 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
-  "src/lib/integrations/seedance-route.ts": {"previous": null, "current": "e0f5270021d60ee3db9f66f1203b6c6187ec68f4641cddbd3ea12948fe16f8c6"},
+  "src/lib/pricing/video.ts": {"previous": "d0a18cf3512b617b19b1847cc71f876fb814844c8b1e2f280062a5b02ffc67b2", "current": "10b32ecb79c3d1fbbfaf2c552a6b97e1778ba9207a3b5df8b3cf1634c56e1de0"},
+  "src/lib/integrations/seedance-route.ts": {"previous": "e0f5270021d60ee3db9f66f1203b6c6187ec68f4641cddbd3ea12948fe16f8c6", "current": "f652b612441e9d14d97a3a262341d102c6eff5ccd6d4d3dab81b6cda50913140"},
   // 0.176.9: the authenticated 3D readiness PATCH adds a separate settings key.
   // The reservation gate reads it only for new requests; existing tasks retain the old write contract.
   "src/app/api/works/[id]/model3d-cover/route.ts": {
@@ -128,10 +129,7 @@ export default {
     "previous": "f7154df141e0a83627f9536545eef1a6d859cd57e0d700dd71568f69f4aa7547",
     "current": "ee530d9772c654bf48417df7871a0d2e21172e225febbd75cf264d0e59f3b80f"
   },
-  "src/app/api/video/retry/[id]/route.ts": {
-    "previous": "9e788e1b82fad7dd52391520d5e90a320ca877123a4fdcff544fb9abfc4d7d2e",
-    "current": "cfc86e27db93ca8512037c1595d5ab6bfd2e77968dba6d3fcd9b7a65c850b9ef"
-  },
+  "src/app/api/video/retry/[id]/route.ts": {"previous": "cfc86e27db93ca8512037c1595d5ab6bfd2e77968dba6d3fcd9b7a65c850b9ef", "current": "768b69d5f57d7d49ce3867a4616e16ac3a1feb6a75b1c6449828e870b77a831c"},
   // SD2 Seedance continuation uses the existing intent, quote, task and retry records.
   // The paired recovery build retains execution readers and keeps new continuation admission closed.
   "src/app/api/config/route.ts": {"previous": "2de7d6be2df055ddcb3ab27a65ecc3f9b4b4899d9d6534b5e706ef2c94da4889", "current": "f34fa4092038c4d0e0d094f8ffe4712f25478dcdc87b5bd16be9109dc30dc321"},
@@ -140,10 +138,7 @@ export default {
     "previous": "c6b913e7538547939bba8164fdd8fb2a6c10b121c21e4f6e6cb613312b2c1157",
     "current": "e03ba98b3471130b9fc92fbb3fdba9d11a28f46b4355ba2f1d51800a449dc1c3"
   },
-  "src/lib/pricing/video-context.ts": {
-    "previous": "83d81c4a8ac2aec0aae3c039433cb7370396ec0d3117b93573b35e5079639fef",
-    "current": "1680b81aafcd3b4b360308fad8fdcd9ee9abef34b6a1e14f678df42991d5dff3"
-  },
+  "src/lib/pricing/video-context.ts": {"previous": "1680b81aafcd3b4b360308fad8fdcd9ee9abef34b6a1e14f678df42991d5dff3", "current": "eb1359713cad2f9de16c54775b331564b5db11dff2ffb0e1d31159f694f3d738"},
   "src/lib/provider/error-message.ts": {
     "previous": "69cbcb58d4b906ec45c2aa211908680a29f66d37ea0c7d23d3c5dde5436db97a",
     "current": "bfbfda846ba15917af1d955b2e124d8ef32dce165c9813caad280c62faa71af5"
@@ -353,7 +348,7 @@ export default {
     "previous": "e5a50db569c503a834bdea0bd96baa49ef4d5dfdac0a9c921fc68f2785f11d36",
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
-  "src/app/api/tasks/create/route.ts": {"previous": "3737f4d7e9c5f115af269635bc0cec3dcbaa8d28469127da7ab0416e1afa2ef7", "current": "a95aad443ba595f260037db8828330353f881926212fa4c87fa914c9876d93bd"},
+  "src/app/api/tasks/create/route.ts": {"previous": "a95aad443ba595f260037db8828330353f881926212fa4c87fa914c9876d93bd", "current": "ac0c398ce7c881ee6576fb78c8ac5fd7a7f25eb9172c6a7f8d886c90dca0ee15"},
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
     "current": "c0bcfa231176dce4206c998ec7956a04bfb46b3e295631fdc428320b8c19ea3d"
@@ -591,7 +586,7 @@ export default {
     "current": "cf88e28eb1e2c019e25144a531d23df1b1533b96ff5c936d292e9f5d233eab30"
   },
   // Existing quote scopes retain their fingerprints when continuation is absent.
-  "src/app/api/tasks/estimate/route.ts": {"previous": "67836fc10e8328de7e4c5bbce60bab7e0f93d9df53fbfba96b3c7c1e89a0eb52", "current": "98f879b36b286e022b66b0a2d96e41c8368242e93d982cf10019df46c3828404"},
+  "src/app/api/tasks/estimate/route.ts": {"previous": "98f879b36b286e022b66b0a2d96e41c8368242e93d982cf10019df46c3828404", "current": "f071f319165cd00ab92ba6432e6ebbb913f57ebeedb8ac72a872a63f7f85b1ed"},
   "src/app/api/tools/ultimate-canvas/upload/route.ts": {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
@@ -918,14 +913,8 @@ export default {
     "previous": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd",
     "current": "3d670ad0ba4851156320cba76577d822a7650fe3cb7fd69a41dcdd17ad18bfa5"
   },
-  "package.json": {
-    "previous": "10e6956cf0f4a3bda6a7f7fefb9a9572ba3e3d34d59aa6b0d23cc7c4fdf88f5d",
-    "current": "74791acd8b89c4c2e3f43d7c3da74edc48524cf84aa2c2ae21440ff7342c48fb"
-  },
-  "package-lock.json": {
-    "previous": "8425fd11949b8f9c12132a0d69de41100e571c11eae581260cbe3ac521d1dd75",
-    "current": "2eec2f458adc69ded4196b0144ca0d4eb182c3d484e69753871ff9fb7a4b6221"
-  },
+  "package.json": {"previous": "68b7d1c98a7d026097cbe1528dc9f62bd33bfd97eb060b013db02f2193ccce3a", "current": "5878de1571f4921be96e4020190bc0b3c95f60b1f67cb624b69c287c1aa31ecd"},
+  "package-lock.json": {"previous": "914ce0517c4cc5107f125b6e48914d25c3b307c7da63a6e1412bccb5cfee8611", "current": "1699abf68c004e77ddc0298914a4afea4d92c806c5945819a89fb86df96b48d9"},
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
     "current": "cd2929460dd2888d477801357c948133fb32a538154c96cf399ab712e14da0af"

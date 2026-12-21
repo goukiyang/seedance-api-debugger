@@ -29,6 +29,9 @@ export function videoPricingIdentity(input: VideoPricingInput): PricingAdminIden
 }
 
 export async function quoteVideoPricing(input: VideoPricingInput, client: Client = prisma): Promise<VideoPricingQuote> {
+  if (input.provider === 'seedance' && input.context?.executionModel) {
+    input = { ...input, model: input.context.executionModel };
+  }
   if (!Number.isFinite(input.duration) || input.duration <= 0 || input.duration > 3600) throw new PricingChargeError('视频时长无法安全报价，原输入未改变');
   if (input.provider !== 'volcengine_mediakit' && input.provider !== 'h3' && !isSeedanceVideoDuration(input.duration, input.model)) throw new PricingChargeError('当前型号不支持所选时长，原选择未改变');
   const legacy = input.provider === 'volcengine_mediakit' ? calculateEnhanceVideoEstimatedCost({ duration: input.duration,

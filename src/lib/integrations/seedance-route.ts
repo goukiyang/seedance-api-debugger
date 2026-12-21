@@ -19,6 +19,12 @@ export async function videoRoute(tx: Prisma.TransactionClient = prisma): Promise
   return { line, revision };
 }
 
+export function modelOnRoute(model: string, line: VideoRoute['line']) {
+  if (model === SEEDANCE_2_0_MODEL_ID || model === SEEDANCE_ARK_2_0_MODEL_ID) return routeModels[line][0];
+  if (model === SEEDANCE_2_5_MODEL_ID || model === SEEDANCE_ARK_2_5_MODEL_ID) return routeModels[line][1];
+  return model;
+}
+
 export function matchesRoute(model: string, route: VideoRoute) {
   return route.line === 'ark' ? isSeedanceArkModel(model) : isSeedanceOverseasModel(model);
 }

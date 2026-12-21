@@ -1,4 +1,4 @@
-import { videoRoute, matchesRoute, routeChanged } from '@/lib/integrations/seedance-route';
+import { videoRoute, modelOnRoute, matchesRoute, routeChanged } from '@/lib/integrations/seedance-route';
 import { authorizeLocalReferenceVideos, authorizedReferenceVideoFile, planReferenceVideoDelivery, type AuthorizedLocalReferenceVideo, type ReferenceVideoDelivery } from '@/lib/provider/reference-video-delivery.server';
 import { siteUploadPathFromUrl } from '@/lib/assets/site-url';
 import { videoReferenceImageInputs } from '@/lib/character-assets/video-reference.server';
@@ -965,10 +965,6 @@ export async function POST(request: NextRequest) {
     return errorJson(error instanceof Error ? error.message : 'provider 无效', 400);
   }
 
-  if (requestedProvider === 'seedance' && !isSeedanceArkModel(body.model) && !isApiKeyConfigured()) {
-    return errorJson('请在环境变量中配置 SEEDANCE_API_KEY', 500);
-  }
-
   // --- Validation ---
   const groupRefs = assertVideoPromptGroupSurface(creationBody);
   if (groupRefs.length && typeof body.prompt !== 'string') throw new VideoPromptGroupError('个人描述格式无法确认，请重新读取输入', 400);
@@ -1098,15 +1094,6 @@ export async function POST(request: NextRequest) {
     const parsedModel = parseSeedanceVideoModel(body.model);
     if (!parsedModel.ok) return errorJson(parsedModel.message, 400);
     selectedModel = parsedModel.model;
-    if (isSeedanceArkModel(selectedModel)) {
-      if (!api?.admission.ark && !ordinaryWebVideo) {
-        return errorJson('此型号仅供普通视频生成和获准的客户 API 使用。', 403);
-      }
-      if (body.draft === true || body.source_draft_task_id || body.omni_reference_task_type === 'edit'
-        || body.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
-      try { await requireSeedanceArkConfig(selectedModel); }
-      catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
-    }
   }
 
   if (!isSeedanceVideoDuration(duration, selectedModel)) {
@@ -1548,10 +1535,24 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const checkWebRoute = requestedProvider === 'seedance' && ordinaryWebVideo;
-  const acceptsRoute = (route: Awaited<ReturnType<typeof videoRoute>>) =>
-    matchesRoute(selectedModel, route) && (body.route_revision ?? 0) === route.revision;
-  if (checkWebRoute && !acceptsRoute(await videoRoute())) return errorJson(routeChanged, 409);
+  // Keep the submitted model in the request fingerprint and private recipe checks.
+  const requestedModel = selectedModel;
+  const route = requestedProvider === 'seedance' && !api ? await videoRoute() : null;
+  if (route) {
+    if (ordinaryWebVideo && (!matchesRoute(requestedModel, route) || (body.route_revision ?? 0) !== route.revision)) {
+      return errorJson(routeChanged, 409);
+    }
+    selectedModel = modelOnRoute(requestedModel, route.line);
+  }
+  if (requestedProvider === 'seedance' && !isSeedanceArkModel(selectedModel) && !isApiKeyConfigured()) {
+    return errorJson('海外视频接口未配置', 500);
+  }
+  if (isSeedanceArkModel(selectedModel)) {
+    if (body.draft === true || body.source_draft_task_id || body.omni_reference_task_type === 'edit'
+      || body.omni_reference_task_type === 'extend') return errorJson('方舟不支持样片、编辑或续写。', 400);
+    try { await requireSeedanceArkConfig(selectedModel); }
+    catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
+  }
 
   // Existing accepted requests return above without recalculating today's quote.
   let priceQuote: VideoPricingQuote;
@@ -1561,7 +1562,7 @@ export async function POST(request: NextRequest) {
   let pricingCredential = body.pricing_quote_token;
   try {
     pricingContext = await resolveVideoPricingContext(user, { ...body, project_id: project.id, video_card_id: videoCardId,
-      provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, draft: draftRequested });
+      provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: requestedModel, resolution, duration, draft: draftRequested });
     priceQuote = usesExternalApiPrice ? api!.admission.priceQuote : await quoteVideoPricing({ provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, context: pricingContext });
     requireVideoPricingRevision(priceQuote, body.pricing_revision);
     if (api && !usesExternalApiPrice && (api.admission.priceQuote.charge?.ruleId !== priceQuote.charge?.ruleId
@@ -2234,7 +2235,11 @@ export async function POST(request: NextRequest) {
     else assertPrivateSeedanceDestination(selectedModel, videoGroups.origins);
   }
   const content = requestedProvider === H3_VIDEO_PROVIDER ? [] : buildContentArray(providerInput);
-  if (multiviewGeneration) assertPrivateSeedanceDestination(selectedModel);
+  if (multiviewGeneration || multiviewAction) {
+    const origins = multiviewAction ? multiviewAction.action.origins : privateMultiviewOrigins();
+    if (isSeedanceArkModel(selectedModel)) await assertPrivateSeedanceArkDestination(origins, selectedModel);
+    else assertPrivateSeedanceDestination(selectedModel, origins);
+  }
   const snapshot = await createTaskSnapshot({
     workspaceId,
     generationMode,
@@ -2390,7 +2395,7 @@ export async function POST(request: NextRequest) {
   try {
     const result = await prisma.$transaction(async (tx) => {
       await api?.admission.beforeCreate(tx);
-      if (checkWebRoute && !acceptsRoute(await videoRoute(tx))) throw new AuthError(routeChanged, 409);
+      if (route && route.revision !== (await videoRoute(tx)).revision) throw new AuthError(routeChanged, 409);
       await resolveCanvasReferenceInputs(user, body, tx, { target: 'video' });
       await assertMultiviewRequestFence(tx, user.id, idempotencyKey, requestClaim);
       await assertProjectActiveInTransaction(tx, user, project.id);
@@ -2406,7 +2411,7 @@ export async function POST(request: NextRequest) {
       }
       if (requireScopeCredential) {
         const freshPricingContext = await resolveVideoPricingContext(user, { ...body, project_id: project.id, video_card_id: videoCardId,
-          provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: selectedModel, resolution, duration, draft: draftRequested }, 'create', tx);
+          provider: requestedProvider === H3_VIDEO_PROVIDER ? 'h3' : 'seedance', model: requestedModel, resolution, duration, draft: draftRequested }, 'create', tx);
         verifyVideoPricingCredential(pricingCredential, freshPricingContext, priceQuote.revision, priceQuote.pricing.estimatedCost);
       }
       if (multiviewGeneration && multiviewRecipe && multiviewSystemReference) {

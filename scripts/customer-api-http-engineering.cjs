@@ -386,7 +386,15 @@ async function main() {
   const stranger = await issue(outside.customer, 'stranger');
   if (process.argv[2] === '--video-route-only') {
     phase = 'customer video quote and create after default route changes';
-    const { ROUTE_KEY } = require('../src/lib/integrations/seedance-route');
+    const { ROUTE_KEY, modelOnRoute, routeModels } = require('../src/lib/integrations/seedance-route');
+    for (const [index, overseas] of routeModels.overseas.entries()) {
+      const ark = routeModels.ark[index];
+      for (const selected of [ark, overseas]) {
+        assert.equal(modelOnRoute(selected, 'ark'), ark);
+        assert.equal(modelOnRoute(selected, 'overseas'), overseas);
+      }
+    }
+    assert.equal(modelOnRoute(webPriceInput.model, 'overseas'), webPriceInput.model);
     const { SEEDANCE_2_0_MODEL_ID } = require('../src/lib/provider/seedance-models');
     const input = { model: 'seedance-2.0', resolution: '480p', ratio: '16:9', duration: 8,
       generation_mode: 'all_in_one_reference', prompt: 'A paper boat floats on calm water.',

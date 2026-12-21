@@ -245,7 +245,8 @@ export async function POST(
     if (originalTask.lineage_root_task_id && originalTask.project_id) await assertCreationLineageUnlocked(prisma, user, originalTask.id, originalTask.project_id);
     const retryBody: Record<string, unknown> = {
       provider: originalTask.provider === 'h3' ? 'h3' : 'seedance',
-      model: originalTask.model,
+      model: pricingContext.executionModel ?? originalTask.model,
+      route_revision: pricingContext.routeRevision,
       idempotency_key: `video-retry:${originalTask.id}`,
       pricing_revision: requested.pricing_revision,
       pricing_quote_token: requested.pricing_quote_token,

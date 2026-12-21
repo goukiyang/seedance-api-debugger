@@ -1433,7 +1433,7 @@ export default function AdminIntegrationsClient() {
       </details></section>
       <section hidden={selectedObject !== 'seedance-ark'}>
         <div className="form-group">
-          <span className="form-label">网页和 API · 2.0 / 2.5 默认线路　{route ? route.line === 'ark' ? '方舟' : '海外' : '读取中'}</span>
+          <span className="form-label">普通 2.0 / 2.5 · 全部入口　{route ? route.line === 'ark' ? '方舟' : '海外' : '读取中'}</span>
           {route && <button type="button" className="btn btn-secondary" disabled={switching} onClick={switchRoute}>
             {switching ? '切换中…' : route.line === 'ark' ? '切到海外' : '切到方舟'}
           </button>}

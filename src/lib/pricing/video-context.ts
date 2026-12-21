@@ -24,7 +24,11 @@ import { parseMultiviewActionBinding } from '@/lib/video/multiview-action-contra
 import { assertVideoPromptGroupSurface } from '@/lib/video/prompt-groups';
 import { resolveVideoPromptGroups } from '@/lib/video/prompt-groups.server';
 
+import { modelOnRoute, videoRoute } from '@/lib/integrations/seedance-route';
+
 export type VideoPricingContext = {
+  executionModel?: string;
+  routeRevision?: number;
   fingerprint: string;
   actorId: string;
   projectId: string;
@@ -142,8 +146,11 @@ async function resolveContext(user: SessionUser, body: Record<string, unknown>,
     throw new PricingChargeError('已保存设置与报价绑定不一致，未提交生成');
   }
   const characterReferences = await resolveVideoCharacterReferences(user, body, db);
-  const fingerprint = pricingFingerprint({ v: 1, actorId: user.id, projectId, videoCardId, payer,
-    provider: body.provider || 'seedance', model: body.model, resolution: body.resolution, duration: body.duration,
+  const route = operation === 'create' && (body.provider || 'seedance') === 'seedance' && typeof body.model === 'string'
+    ? await videoRoute(db) : null;
+  const executionModel = route ? modelOnRoute(String(body.model), route.line) : undefined;
+  const fingerprint = pricingFingerprint({ v: 1, ...(route ? { routeRevision: route.revision } : {}), actorId: user.id, projectId, videoCardId, payer,
+    provider: body.provider || 'seedance', model: executionModel ?? body.model, resolution: body.resolution, duration: body.duration,
     ratio: body.ratio || null, sourceDraftTaskId: body.source_draft_task_id || null, purpose, referenceVideo, referenceVideoFingerprint, templateBinding,
     ...(body.omni_reference_task_type === 'extend' ? { omniReferenceTaskType: 'extend' } : {}),
     ...(canvasInput ? { canvas_references: canvasInput.references } : {}),
@@ -155,7 +162,7 @@ async function resolveContext(user: SessionUser, body: Record<string, unknown>,
       imageIds: body.reference_image_ids || [], imageUrls: body.reference_image_urls || [], audioUrls: body.reference_audio_urls || [],
       firstFrameAssetId: body.first_frame_asset_id || null, lastFrameAssetId: body.last_frame_asset_id || null,
       firstFrameUrl: body.first_frame_url || null, lastFrameUrl: body.last_frame_url || null, lora: body.lora_id || null } } : {}) });
-  return { fingerprint, actorId: user.id, projectId, videoCardId, payer, referenceVideo, purpose, referenceVideoCount, referenceVideoFingerprint, templateRunId };
+  return { executionModel, routeRevision: route?.revision, fingerprint, actorId: user.id, projectId, videoCardId, payer, referenceVideo, purpose, referenceVideoCount, referenceVideoFingerprint, templateRunId };
 }
 export async function resolveVideoPricingContext(user: SessionUser, body: Record<string, unknown>, operation: 'create' | 'draft_upgrade' = 'create',
   db: Prisma.TransactionClient = prisma) {

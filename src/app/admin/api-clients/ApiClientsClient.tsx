@@ -24,8 +24,8 @@ type Draft = { revision: number; fields: Fields };
 const endpoint = '/api/admin/api-clients', MiB = 1024 * 1024;
 const models = [
   { id: 'seedance-2.5-ip', label: 'Seedance 2.5 · IP 线路' },
-  { id: 'seedance-2.0', label: 'Seedance 2.0 · 方舟' },
-  { id: 'seedance-2.5', label: 'Seedance 2.5 · 方舟' },
+  { id: 'seedance-2.0', label: 'Seedance 2.0 · 普通' },
+  { id: 'seedance-2.5', label: 'Seedance 2.5 · 普通' },
 ];
 const resolutions = ['480p', '720p', '1080p'];
 const scopeLabels: Record<string, string> = { 'models:read': '查看型号', 'assets:write': '上传素材', 'video:write': '报价与生成', 'video:read': '查询任务', 'content:read': '下载成品', 'usage:read': '查看用量' };

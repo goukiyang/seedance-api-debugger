@@ -550,7 +550,7 @@ function run() {
   for (const fixture of fixtures) {
     const result = spawnSync(process.execPath, ['--import', 'tsx', path.join(root, fixture.file)], {
       cwd: root, env: fixtureEnvironment,
-      encoding: 'utf8', timeout: 180_000, maxBuffer: 2 * 1024 * 1024,
+      encoding: 'utf8', timeout: fixture.schema === 'hd-chain-engineering.v1' ? HD_CHAIN_CHILDREN.length * 180_000 : 180_000, maxBuffer: 2 * 1024 * 1024,
     });
     // Preserve actual child evidence, including a nonzero exit, without accepting
     // an empty successful wrapper as a completed test.
