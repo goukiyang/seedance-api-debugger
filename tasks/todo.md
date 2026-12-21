@@ -1,6 +1,6 @@
 ## 个人 API 接入
 
-[复制给 Agent](todo/2026-12-12-api-key-copy-config.md)已补设计。已复核产品差异、手动复制、无 Cookie 验证和密钥范围。方案阶段，未实施或发单。
+[复制给 Agent](todo/2026-12-12-api-key-copy-config.md)要求一次粘贴、无需补充指令、重启后可验证。15 组模拟配置重载通过，按钮与真实 Agent 接入待实施和验收。
 
 ## [游戏音效库](todo/2026-12-21-sound-library.md)
 
