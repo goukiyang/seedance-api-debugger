@@ -25,6 +25,35 @@ const PRODUCTS: Array<{ id: Product; name: string; path: string; noun: string }>
   { id: 'sound', name: '音效 API', path: '/api/v1/sounds', noun: '音效' },
   { id: 'model3d', name: '3D API', path: '/api/v1/3d', noun: '3D 模型' },
 ];
+type CopyMode = 'key' | 'agent';
+
+const checks: Record<Product, [string, string]> = {
+  video: ['/models', '读 models。按 quote_id 和相同 input 创建，遵守幂等与付费意图头，按 next_action 查单取件。'],
+  image: ['/images/models', '读 models。按 quote_id 和相同 input 创建，遵守幂等与付费意图头，按 images 逐张取件。'],
+  model3d: ['/3d/models', '读 tools、ai_model、formats，单列 runner.ready。用 quoteId 和幂等头创建，区分 requestId 与 taskId，待核看 reviewRequired，成功后按 downloadUrl 取 GLB。'],
+  sound: ['/sounds?limit=1', '只接搜索和试听，核 total、items。用 preview 取 MP3，无需报价下单。'],
+};
+
+function agentSetup(origin: string, token: string, snapshot: Snapshot, soundOnly: boolean) {
+  const products = PRODUCTS.filter(({ id }) => {
+    const product = snapshot.products[id];
+    return (!soundOnly || id === 'sound') && product?.eligible && product.status === 'approved' && product.canCreate;
+  });
+  if (!products.length) throw new Error('暂无可接入的 API，请检查开通状态。');
+  const base = origin + '/api/v1';
+  const lines = products.map(({ id }) => 'SD2_CHECK_' + (id === 'model3d' ? '3D' : id.toUpperCase()) + '=' + base + checks[id][0]);
+  return [
+    '请直接在当前项目接入 SD2，一次完成配置、排错和验证。不要只给教程或让我手动运行。仅接入下列产品。',
+    'SD2_API_BASE=' + origin, 'SD2_API_KEY=' + token, 'SD2_OPENAPI=' + base + '/openapi.json', ...lines,
+    ...products.map(({ id, name }) => name + '：' + checks[id][1]),
+    '识别项目，复用已有客户端。密钥仅放本项目私密配置或本地不入库的环境文件。不要回显、提交、写入前端或日志，不覆盖冲突凭据。',
+    '匿名读 SD2_OPENAPI。仅向 SD2_API_BASE 同源 /api/v1/ 业务接口发送 Authorization: Bearer 凭据，不使用 Cookie。上面的 GET 地址直接用。协议路径接在 servers[0].url 后，返回的 /api/v1/ 路径从站点根解析。',
+    ...(products.some(({ id }) => id !== 'sound') ? ['生成类实现报价、创建、原号查询和下载，涉及素材时支持上传。提交未知只查原号，不换号重发。写入流程仅用本地模拟验证。'] : []),
+    '本次线上只允许读协议和 GET 所列检查地址，禁止下单、付费或改账号。用新进程重新加载项目配置，通过实际客户端逐项检查响应字段。自行修复本地错误并复测失败项。',
+    '简报各项实测结果、未验环节和项目自检命令。空目录或执行器未就绪须说明，不能把目录可读当作生成成功。',
+  ].join('\n');
+}
+
 const RUNNING: Record<Action, string> = { apply: '申请中…', claim: '领取中…', revoke: '吊销中…' };
 
 type Tone = 'muted' | 'warning' | 'success' | 'danger';
@@ -44,6 +73,7 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
   const [loadFailed, setLoadFailed] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState('');
+  const [mode, setMode] = useState<CopyMode>('key');
   const [copying, setCopying] = useState(false);
   const [keyError, setKeyError] = useState('');
   const [importing, setImporting] = useState(false);
@@ -54,7 +84,7 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
   const [renewalError, setRenewalError] = useState('');
   const active = useRef(true);
   const running = useRef(new Set<Product>());
-  const secretInput = useRef<HTMLInputElement>(null);
+  const secretInput = useRef<HTMLTextAreaElement>(null);
   const currentActor = useRef(actorId);
   currentActor.current = actorId;
   const currentKey = useRef(snapshot?.accountKey?.id);
@@ -84,6 +114,7 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
     setCopied('');
     setKeyError('');
     setCopying(false);
+    setMode('key');
     void load();
     return () => { active.current = false; };
   }, [load]);
@@ -151,18 +182,30 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
     }
   }
 
-  async function copyKey(original?: string) {
+  async function copyKey(kind: CopyMode, original?: string) {
     const keyId = snapshot?.accountKey?.id;
     if (!keyId || copying || isClientSessionBlocked()) return;
     const current = () => active.current && currentActor.current === actorId
       && currentKey.current === keyId && !isClientSessionBlocked();
+    setMode(kind);
+    setSecret(null);
     setCopying(true);
     setCopied('');
     setKeyError('');
-    const token = fetch(endpoint, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-session-user': actorId },
-      body: JSON.stringify({ action: original === undefined ? 'copy-key' : 'save-original-key', key_id: keyId, ...(original === undefined ? {} : { token: original }) }),
-    }).then(async response => {
+    const token = (async () => {
+      let fresh: Snapshot | undefined;
+      if (kind === 'agent') {
+        const status = await fetch(endpoint, { cache: 'no-store' });
+        const info = await status.json();
+        if (!current() || !status.ok || info.actor_id !== actorId || info.accountKey?.id !== keyId || !info.products
+          || (info.renewal && info.renewal.status !== 'active')) throw new Error('请刷新页面核对 API 状态。');
+        fresh = info;
+        setSnapshot(info);
+      }
+      const response = await fetch(endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-session-user': actorId },
+        body: JSON.stringify({ action: original === undefined ? 'copy-key' : 'save-original-key', key_id: keyId, ...(original === undefined ? {} : { token: original }) }),
+      });
       const data = await response.json();
       if (!current()) throw new Error();
       if (!response.ok) {
@@ -173,8 +216,8 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
       setImporting(false);
       setOriginalKey('');
       setSnapshot(value => value && ({ ...value, accountKey: data.key }));
-      return data.token as string;
-    });
+      return fresh ? agentSetup(window.location.origin, data.token, fresh, soundOnly) : data.token as string;
+    })();
     try {
       try {
         // Safari requires the clipboard request to start within the original click.
@@ -208,6 +251,14 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
   const expired = Boolean(key && new Date(key.expires_at).getTime() <= Date.now());
   const keyReady = Boolean(key && !expired);
   const claimProduct = rows.find(product => snapshot?.products[product.id].canCreate);
+  const copyDisabled = copying || Boolean(busy) || !keyReady || Boolean(renewal && renewal.status !== 'active');
+  const copyButton = (kind: CopyMode, label: string) => (
+    <button type="button" className="btn btn-secondary" disabled={copyDisabled}
+      onClick={() => void copyKey(kind)}>
+      <Copy size={15} aria-hidden="true" />
+      {mode === kind && copying ? '复制中…' : mode === kind && copied === '已复制' ? '已复制' : label}
+    </button>
+  );
   const shownSecret = secret && !isClientSessionBlocked() ? secret : '';
 
   return <section className="card">
@@ -260,8 +311,8 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
         <span className={styles.name}>API Key</span>
         {key && <div className={styles.keyValue}>
           <code>{key.prefix}…</code>
-          <button type="button" className="btn btn-secondary" disabled={copying || Boolean(busy) || !keyReady || Boolean(renewal && renewal.status !== 'active')}
-            onClick={() => void copyKey()}><Copy size={15} aria-hidden="true" />{copying ? '复制中…' : copied === '已复制' ? '已复制' : '复制 Key'}</button>
+          {copyButton('key', '复制 Key')}
+          {copyButton('agent', '复制给 Agent')}
         </div>}
         {key && <span className={styles.note}>
           {expired ? '已过期' : '有效期至'} {new Date(key.expires_at).toLocaleDateString('zh-CN')}
@@ -275,8 +326,9 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
             {busy?.action === 'revoke' ? RUNNING.revoke : '吊销'}
           </button>}
       </div>
+      {keyReady && <p className={styles.note}>复制给 Agent 包含完整账号 Key，仅限可信私聊。</p>}
       {keyError && <p className={styles.note} role="status">{keyError}</p>}
-      {importing && <form className={styles.secret} onSubmit={event => { event.preventDefault(); void copyKey(originalKey); }}>
+      {importing && <form className={styles.secret} onSubmit={event => { event.preventDefault(); void copyKey(mode, originalKey); }}>
         <p className={styles.note}>旧 Key 未留存可复制的原文。粘贴原 Key 核对并保存，原 Key 不会改变。</p>
         <div className={styles.secretRow}>
           <input className={`input ${styles.secretInput}`} aria-label="原 API Key" type="password" autoComplete="new-password" maxLength={200}
@@ -287,12 +339,12 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
       </form>}
       {shownSecret && <div className={styles.secret}>
         <div className={styles.secretRow}>
-          <input ref={secretInput} className={`input ${styles.secretInput}`} aria-label="手动复制 API Key" readOnly value={shownSecret} />
+          <textarea ref={secretInput} rows={mode === 'agent' ? 6 : 1} className={`input ${styles.secretInput}`} aria-label={mode === 'agent' ? '手动复制接入配置' : '手动复制 API Key'} readOnly value={shownSecret} />
         </div>
         {copied && copied !== '已复制' && <p className={styles.note} role="status">{copied}</p>}
         <button type="button" className={styles.textButton} onClick={() => setSecret(null)}>收起</button>
       </div>}
-      {copied === '已复制' && <span className={styles.copyStatus} role="status">Key 已复制</span>}
+      {copied === '已复制' && <span className={styles.copyStatus} role="status">{mode === 'agent' ? '接入配置已复制' : 'Key 已复制'}</span>}
     </div>}
     {Object.entries(errors).map(([product, message]) => message && <p key={product} className={styles.error} role="status">{message}</p>)}
     {productDialog}
