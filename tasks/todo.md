@@ -1,6 +1,6 @@
 ## 自建 API 通用要求（整合共享对话及后续确认）
 
-[自有 API 问题复盘](../docs/self-built-api-requirements.md#api-review-20261221)已合并 SD2、Tripo 共享对话和原工单。[项目技能](../.agents/skills/sd2-api-review/SKILL.md)按改动选查，旧单状态沿原记录，未重新处理。
+[自有 API 问题复盘](../docs/self-built-api-requirements.md#api-review-20261221)已合并 SD2、Tripo 共享对话和原工单。[项目技能](../.agents/skills/sd2-api-review/SKILL.md)按改动选查。本机主目录及线上基线工作树均已验证技能可发现，实际自动选用待验。
 
 已整理20条通用要求、SD2配置口径及来源对照，覆盖原号/账务、私有交付、编号映射、Key取件、代跑权限、错误码、参考图、反馈及发布接续。48小时无确证保留预留并转人工；临时绕过与个案授权不升格为通则。仅文档整理，未实施或复验线上。[通用要求与验收标准](../docs/self-built-api-requirements.md)
 
