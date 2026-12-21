@@ -348,7 +348,7 @@ export default {
     "previous": "e5a50db569c503a834bdea0bd96baa49ef4d5dfdac0a9c921fc68f2785f11d36",
     "current": "e072ea796049e6827368632211e6a215b1edb4f4fb1e3a071df357cb399c0569"
   },
-  "src/app/api/tasks/create/route.ts": {"previous": "a95aad443ba595f260037db8828330353f881926212fa4c87fa914c9876d93bd", "current": "ac0c398ce7c881ee6576fb78c8ac5fd7a7f25eb9172c6a7f8d886c90dca0ee15"},
+  "src/app/api/tasks/create/route.ts": {"previous": "a95aad443ba595f260037db8828330353f881926212fa4c87fa914c9876d93bd", "current": "84ef965240e7ec34fd739f1a3b401a1a39f674096504a55e758beaf16b564d4f"},
   "src/app/api/tasks/request-status/route.ts": {
     "previous": "055872c1708de76b67549bb394da5e4426d406d43d642323b2e422bd14c713a5",
     "current": "c0bcfa231176dce4206c998ec7956a04bfb46b3e295631fdc428320b8c19ea3d"
@@ -400,7 +400,7 @@ export default {
     "previous": "b273f8a9b682f3c8bf10cc26486ec415cc021bf86660e9956c9aed51031c8196",
     "current": "e7d875afed4d249674ccaa38cd3d49b30258dadfb4557b21f35f578ce328f359"
   },
-  "src/lib/provider/volcengine-ip.ts": {"previous": "d2c624f774e05d2fa31955e4609acf280cd7925ba6c24e3b69b00ed5dcfe9122", "current": "3226291af99bd11666c9bea44fd6d90bff1b7a0a34e41377c2c6731f25ebfc86"},
+  "src/lib/provider/volcengine-ip.ts": {"previous": "3226291af99bd11666c9bea44fd6d90bff1b7a0a34e41377c2c6731f25ebfc86", "current": "ac114af68f4f3194a347750e3eabc5aa0c63d0901f1378017ba63f854bd34e90"},
   "src/app/api/assets/picker/route.ts": {
     "previous": "cb3e3e7f143f2bf575d8ee6413ccb4cd558457ee207d8994e05d40d9b886fd6d",
     "current": "bf0fa76dd1c563c2260d57b765dace41db730b5383af5df04d2db616f792ba90"
@@ -1283,7 +1283,7 @@ export default {
   "src/lib/pricing/catalog.ts": {"previous": "96f21c4130b7a1f6a603baa3179242bdf42927c1e0959859b4136a7078952df2", "current": "669aaf73eaaf6676db3538943028572b33920f3a8f35dd8a00f4158312ed1b1d"},
   "src/lib/pricing/image-menu-inputs.ts": {"previous": "ef048bc73a56bf7a109673df46e0417c30f9f488c2a4fd279c071397fc64c91d", "current": "9fcc8df17acc3ccce0fa86227538a3238039f962d777ca59761177fc1ce614da"},
   "src/lib/pricing/pricing-authoring.ts": {"previous": "ebbd9ff2cc3255f6766421857613a07be7d1b56e89fab7d91ae39208663620b1", "current": "5cfc10d946023abf0530cac7b193aad4e8911ea616cb23d83ad7708cb0a8fefa"},
-  "src/lib/provider/seedance-ark.ts": {"previous": "89af0f393f401c3bbf5ecf64fb7e8e09ff975297a2eeee165a1941110f8e6cde", "current": "5613de3e2629a82ef37ec312c8ec133798d5a372124875e59f14c503a31c01e8"},
+  "src/lib/provider/seedance-ark.ts": {"previous": "5613de3e2629a82ef37ec312c8ec133798d5a372124875e59f14c503a31c01e8", "current": "4e4b635f4f44ab73f6ba4bb9504e187771055fbeaf4926a09b6649e464ee7175"},
   "src/lib/provider/seedance-models.ts": {"previous": "7379ad52698155f0436d06752d1f1187f4b9c0b415a294503cf9a69e372b0236", "current": "25daf0054fbedc970750daeccb138366db54bf94dedbc7399fe95054d2589b4b"},
   "src/app/api/avatar-studio/route.ts": {"previous": "8d0cc6c527dec4cba79c6b34956960c8bc22812bf8891fb9df2640282ec85f9a", "current": "6fbae8348aa8b4ecacdd1292f72c545ab76149b5307eb4d0f3bcb8319efbb7d6"},
   "src/app/api/tools/ultimate-canvas/styles/results/route.ts": {"previous": "15371b05413feefdc1d9adc742c73f80dbb2a72f333939171fd108ab09d5f722", "current": "e3a19c623f4e91c2afdbd1b3761dc4cd8c530d0d3338c87bed8f62ffea76210e"},

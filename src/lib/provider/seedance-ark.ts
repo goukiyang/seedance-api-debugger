@@ -4,7 +4,7 @@ import { isSeedance25Model, SEEDANCE_2_5_IP_MODEL_ID, SEEDANCE_ARK_2_0_MODEL_ID 
 import type { PrivateOrigin } from '@/lib/security/private-prompts.server';
 import { buildVolcengineIpCreatePayload, createVolcengineIpVideoTask, getVolcengineIpTaskStatus,
   assertPrivateVolcengineIpDestination, volcengineIpLocalReferenceTransport, VolcengineIpRequestError } from './volcengine-ip';
-import type { AuthorizedImage } from './reference-image-transport';
+import type { AuthorizedImage, PrivateInlineReferenceImage } from './reference-image-transport';
 import { providerCreateDiagnostic, providerCreateKnownFailure, type ProviderCreateDiagnostic } from './create-diagnostic';
 
 export const SEEDANCE_ARK_SUBMISSIONS_ENABLED = true;
@@ -19,9 +19,10 @@ export async function requireSeedanceArkConfig(modelId?: string | null): Promise
   return { apiKey: settings.api_key!, baseUrl: settings.base_url, model: seedanceArkConfiguredModel(settings, selectedModel).default_model };
 }
 
-export async function seedanceArkLocalReferenceTransport(input: ArkInput, images: AuthorizedImage[], read?: (url: string) => Promise<Buffer>) {
+export async function seedanceArkLocalReferenceTransport(input: ArkInput, images: AuthorizedImage[], read?: (url: string) => Promise<Buffer>,
+  privateImages: PrivateInlineReferenceImage[] = []) {
   const config = await requireSeedanceArkConfig(input.model);
-  return volcengineIpLocalReferenceTransport({ ...input, model: config.model }, images, read, false, arkCapabilityModel(input.model));
+  return volcengineIpLocalReferenceTransport({ ...input, model: config.model }, images, read, false, arkCapabilityModel(input.model), privateImages);
 }
 
 export async function assertPrivateSeedanceArkDestination(origins: PrivateOrigin[], modelId?: string | null) {

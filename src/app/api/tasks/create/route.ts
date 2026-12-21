@@ -2170,14 +2170,13 @@ export async function POST(request: NextRequest) {
   // Each caller has authorized its images above; private URLs are not upstream-fetch grants.
   if (requestedProvider === 'seedance') {
     try {
+      const images = [...generationReferenceImages, ...(actionImageForTransport ? [actionImageForTransport] : [])];
+      const privateImages = multiviewSystemReference
+        ? [{ mimeType: multiviewSystemReference.mimeType, bytes: multiviewSystemReference.bytes }] : [];
       seedanceReferenceTransport = isSeedanceArkModel(selectedModel)
-        ? await seedanceArkLocalReferenceTransport({ ...providerInput, model: selectedModel }, generationReferenceImages)
-        : await seedanceLocalReferenceTransport(
-        { ...providerInput, callback_url: requestCallbackUrl || undefined },
-        [...generationReferenceImages, ...(actionImageForTransport ? [actionImageForTransport] : [])],
-        undefined,
-        multiviewSystemReference ? [{ mimeType: multiviewSystemReference.mimeType, bytes: multiviewSystemReference.bytes }] : [],
-      );
+        ? await seedanceArkLocalReferenceTransport({ ...providerInput, model: selectedModel }, images, undefined, privateImages)
+        : await seedanceLocalReferenceTransport({ ...providerInput, callback_url: requestCallbackUrl || undefined },
+            images, undefined, privateImages);
     }
     catch (error) { return errorJson(error instanceof Error ? error.message : '参考原图直传准备失败，尚未提交视频生成', 400); }
   }

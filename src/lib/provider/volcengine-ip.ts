@@ -15,7 +15,7 @@ import {
 } from '@/lib/integrations/volcengine-ip';
 import { seedanceReferenceMediaCapabilities } from '@/lib/provider/reference-media-policy';
 import { SEEDANCE_2_5_IP_MODEL_ID } from '@/lib/provider/seedance-models';
-import { authorizedLocalReferenceTransport, type AuthorizedImage } from './reference-image-transport';
+import { authorizedLocalReferenceTransport, type AuthorizedImage, type PrivateInlineReferenceImage } from './reference-image-transport';
 
 export const VOLCENGINE_IP_VIDEO_PROVIDER = 'volcengine_ark';
 
@@ -301,7 +301,8 @@ export function buildVolcengineIpCreatePayload(
 // Ark limits apply to its own serialized payload, reserving a 36-character
 // client ID budget before the task exists. Ordinary gateway policy stays separate.
 export async function volcengineIpLocalReferenceTransport(input: CreateVideoInput & { model: string },
-  authorized: AuthorizedImage[], read?: (url: string) => Promise<Buffer>, signedUrlsSupported = true, capabilityModel = input.model) {
+  authorized: AuthorizedImage[], read?: (url: string) => Promise<Buffer>, signedUrlsSupported = true, capabilityModel = input.model,
+  privateImages: PrivateInlineReferenceImage[] = []) {
   const mimeTypes: Record<string, string> = {
     'image/jpeg': 'image/jpeg', 'image/jpg': 'image/jpeg', 'image/png': 'image/png',
     'image/webp': 'image/webp', 'image/bmp': 'image/bmp', 'image/x-bmp': 'image/bmp',
@@ -317,7 +318,7 @@ export async function volcengineIpLocalReferenceTransport(input: CreateVideoInpu
     metadataReserveBytes: signedUrlsSupported ? 0 : 8192,
     requestSizeMessage: signedUrlsSupported ? '参考图地址的火山请求超过64MB，尚未提交视频生成'
       : '参考图片等比压缩后的请求仍超过8MB，尚未提交视频生成',
-  }, read);
+  }, read, privateImages);
 }
 
 export function mapVolcengineTaskStatus(status?: string | null): LocalStatus {
