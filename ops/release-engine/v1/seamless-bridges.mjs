@@ -587,7 +587,7 @@ export default {
     "current": "cf88e28eb1e2c019e25144a531d23df1b1533b96ff5c936d292e9f5d233eab30"
   },
   // Existing quote scopes retain their fingerprints when continuation is absent.
-  "src/app/api/tasks/estimate/route.ts": {"previous": "98f879b36b286e022b66b0a2d96e41c8368242e93d982cf10019df46c3828404", "current": "f071f319165cd00ab92ba6432e6ebbb913f57ebeedb8ac72a872a63f7f85b1ed"},
+  "src/app/api/tasks/estimate/route.ts": {"previous": "98f879b36b286e022b66b0a2d96e41c8368242e93d982cf10019df46c3828404", "current": "bdfb1cd529e8ac40b68fbf0fa2d1dd3c04a04957e8a5d4e8a6118fb427a5195a"},
   "src/app/api/tools/ultimate-canvas/upload/route.ts": {
     "previous": "2358ac439fa180922051a76128dd0f003908827ba6c0439c51ed461e31e941ce",
     "current": "b154ed3302248f9fb4e3d7b4bf7976eb73acd5f370c408efc0cfbcb4a1198a2d"
