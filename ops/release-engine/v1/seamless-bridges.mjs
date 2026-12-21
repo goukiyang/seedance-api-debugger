@@ -1,5 +1,6 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/lib/integrations/codex.ts": {"previous": "bdc3d7f0a07ee4e59fd8392e48a103332381b12cabe195d011dfeb7be551693f", "current": "f229ea5a0fa622211d1ab1083ec3aafa3ebc227db1418124917e21089dba6807"},
   "src/lib/pricing/video.ts": {"previous": "d0a18cf3512b617b19b1847cc71f876fb814844c8b1e2f280062a5b02ffc67b2", "current": "10b32ecb79c3d1fbbfaf2c552a6b97e1778ba9207a3b5df8b3cf1634c56e1de0"},
   "src/lib/integrations/seedance-route.ts": {"previous": "e0f5270021d60ee3db9f66f1203b6c6187ec68f4641cddbd3ea12948fe16f8c6", "current": "f652b612441e9d14d97a3a262341d102c6eff5ccd6d4d3dab81b6cda50913140"},
   // 0.176.9: the authenticated 3D readiness PATCH adds a separate settings key.
@@ -133,7 +134,7 @@ export default {
   // SD2 Seedance continuation uses the existing intent, quote, task and retry records.
   // The paired recovery build retains execution readers and keeps new continuation admission closed.
   "src/app/api/config/route.ts": {"previous": "2de7d6be2df055ddcb3ab27a65ecc3f9b4b4899d9d6534b5e706ef2c94da4889", "current": "f34fa4092038c4d0e0d094f8ffe4712f25478dcdc87b5bd16be9109dc30dc321"},
-  "src/lib/creation/intents.ts": {"previous": "8a07bd7368786324b0e582fb41b0e800860e8ee23661660667f3d31b5f670cbe", "current": "3eeaad5dd6023a595c326e05a976c8096ce672df1d5b4e66ca23d5ffce564f14"},
+  "src/lib/creation/intents.ts": {"previous": "3eeaad5dd6023a595c326e05a976c8096ce672df1d5b4e66ca23d5ffce564f14", "current": "a3baa679d5999dadeee1e0d161a57aa5e4ea8dbc7334f9643c681e95a57c1cbf"},
   "src/lib/navigation/task-reuse-client.ts": {
     "previous": "c6b913e7538547939bba8164fdd8fb2a6c10b121c21e4f6e6cb613312b2c1157",
     "current": "e03ba98b3471130b9fc92fbb3fdba9d11a28f46b4355ba2f1d51800a449dc1c3"

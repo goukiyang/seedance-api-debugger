@@ -98,7 +98,8 @@ export async function getVideoCreationIntent(user: SessionUser, id: string, db: 
   if (!intent || intent.owner_id !== user.id) throw new CreationError('创作请求不存在', 404, 'creation_not_found');
   return projectIntent(user, intent, db);
 }
-export async function prepareVideoCreationIntent(user: SessionUser, body: Record<string, unknown>) {
+export async function prepareVideoCreationIntent(user: SessionUser, body: Record<string, unknown>,
+  source: 'web' | 'codex_api' = 'web') {
   await assertVideoCreationReady(prisma, false);
   const requestId = creationIdentity(body.request_id, 'request_id')!;
   const previous = await prisma.videoCreationIntent.findUnique({ where: { owner_id_request_id: { owner_id: user.id, request_id: requestId } } });
@@ -125,7 +126,7 @@ export async function prepareVideoCreationIntent(user: SessionUser, body: Record
     project_id: spec.project_id, video_card_id: spec.video_card_id, required_capabilities: body.required_capabilities };
   const pricingContext = spec.action === 'enhance' || spec.input.provider === 'volcengine_ip' ? undefined : await resolveVideoPricingContext(user, pricingBody, spec.action === 'draft_upgrade' ? 'draft_upgrade' : 'create');
   const provider = spec.action === 'enhance' ? 'volcengine_mediakit' : spec.input.provider || (spec.entry === 'ip' ? 'volcengine_ip' : 'seedance');
-  if (provider === 'seedance' && spec.entry === 'ordinary' && spec.action === 'generate'
+  if (source === 'web' && provider === 'seedance' && spec.entry === 'ordinary' && spec.action === 'generate'
     && !spec.input.template_id && !spec.input.template_studio_run_id && !spec.input.agent_run_id && !spec.input.canvas_document_id
     && !spec.input.canvas_node_id && spec.input.canvas_references === undefined) {
     const route = await videoRoute();

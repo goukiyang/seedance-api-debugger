@@ -438,7 +438,7 @@ export async function prepareCodexVideoCreation(user: SessionUser, body: Record<
   const preparation = { ...input, request_id: body.idempotency_key };
   let intent: Awaited<ReturnType<typeof prepareVideoCreationIntent>>;
   try {
-    intent = await prepareVideoCreationIntent(user, preparation);
+    intent = await prepareVideoCreationIntent(user, preparation, 'codex_api');
   } catch (cause) {
     const known = cause as { status?: number; code?: string };
     if (Number.isInteger(known?.status)) {
