@@ -255,7 +255,7 @@ async function validateQuote(tx: ApiTx | typeof prisma, context: ApiContext, quo
     || quote.input_hash !== inputHash(input)) throw new CustomerApiError('QUOTE_CHANGED', '报价已过期或输入已变化，请重新报价。', 409);
   const price = JSON.parse(quote.pricing_json) as BoundVideoQuote;
   if (input.model !== PUBLIC_IP_MODEL && ((price.routeRevision ?? 0) !== provider.route?.revision
-    || price.pricing.model !== provider.internalModel || (provider.overseasBinding
+    || price.identity.modelId !== provider.internalModel || (provider.overseasBinding
       ? price.overseasBinding !== provider.overseasBinding : !price.arkBinding))) {
     throw new CustomerApiError('QUOTE_CHANGED', '线路已变化，请重新报价。', 409);
   }

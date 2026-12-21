@@ -485,7 +485,7 @@ export default {
     "current": "a743b347a2275a8a10770a9e2f8277b397b14408638784999afdbb9ac379220d"
   },
   "src/lib/customer-api/admin.ts": {"previous": "1d5454b7dc867068c541cec6db379f6fb33d172ed9feeb311f8e1b5599b19834", "current": "24b7115fd40e3267a12a575bf2c4d2007bab3ce32852a3cb54efb2baa3d6aa0f"},
-  "src/lib/customer-api/admission.ts": {"previous": "05336bb8297111b55908d92cd05676278b8743b2613bf7e1a19aea45a4cfff1a", "current": "3d088e1c2c47661ba567cf925b8d3a2237af23842fcc022886df712827901e8c"},
+  "src/lib/customer-api/admission.ts": {"previous": "3d088e1c2c47661ba567cf925b8d3a2237af23842fcc022886df712827901e8c", "current": "27888f3e93018812672e4ba29a074ce35e1a5c7e1fd8ad50f9202e9326488201"},
   "src/lib/customer-api/auth.ts": {"previous": "b366891ab1a8d1a94682fe40bf562346b277eef79e492bdc8499aeeacff9de93", "current": "6fa6fd0b240c9103f8ae4818d02c017330131b6a42b0d176f8cf61f2095c3e69"},
   "src/lib/customer-api/contracts.ts": {"previous": "b6c5991fadc0c898e3739d493cc8956809a5f3246b300e1c41c6fdeed284d158", "current": "ed93eb4f501f5ffa8abfe7d03d5ee8105528f31859f341c3a347bdc511908c24"},
   "src/lib/customer-api/file-response.ts": {

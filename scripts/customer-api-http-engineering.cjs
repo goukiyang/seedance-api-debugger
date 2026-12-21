@@ -48,6 +48,8 @@ let loseSubmissionResponse = false;
 let acceptedInput;
 let standardCreates = 0;
 let standardPayload;
+let overseasCreates = 0;
+let overseasPayload;
 let enhanceCreates = 0;
 let enhanceUploads = 0;
 let enhancePayload;
@@ -102,6 +104,12 @@ async function main() {
     }
     if (url.hostname === 'media.fixture.invalid') {
       return new Response(mp4, { headers: { 'content-type': 'video/mp4', 'content-length': String(mp4.length) } });
+    }
+    if (url.hostname === 'seedance.fixture.invalid') {
+      assert.equal(init.method, 'POST');
+      assert.equal(url.pathname, '/call');
+      overseasPayload = JSON.parse(init.body);
+      return Response.json({ id: 'fixture-overseas-' + ++overseasCreates });
     }
     if (url.hostname === 'ark.cn-beijing.volces.com') {
       if (url.pathname === '/api/v3/contents/generations/tasks' && init.method === 'POST') {
@@ -376,6 +384,64 @@ async function main() {
   assert.equal((await apiAdminSnapshot(team.customer.id)).customer.has_bound_key, true);
   await prisma.apiConfiguration.update({ where: { id: 'global' }, data: { enabled: true } });
   const stranger = await issue(outside.customer, 'stranger');
+  if (process.argv[2] === '--video-route-only') {
+    phase = 'customer video quote and create after default route changes';
+    const { ROUTE_KEY } = require('../src/lib/integrations/seedance-route');
+    const { SEEDANCE_2_0_MODEL_ID } = require('../src/lib/provider/seedance-models');
+    const input = { model: 'seedance-2.0', resolution: '480p', ratio: '16:9', duration: 8,
+      generation_mode: 'all_in_one_reference', prompt: 'A paper boat floats on calm water.',
+      generate_audio: true, watermark: false };
+    const pricingInput = { ...standardWebPriceInput, resolution: input.resolution, duration: input.duration };
+    await setWebPrice('0.5', pricingInput);
+    await setWebPrice('0.5', { ...pricingInput, model: SEEDANCE_2_0_MODEL_ID });
+    await prisma.creditAccount.update({ where: { user_id: member.id }, data: { balance: 120 } });
+
+    async function quote() {
+      const result = await read(await call('POST', 'video/quotes', first, { input, max_cost_points: 40 }));
+      assert.equal(result.code, 200, JSON.stringify(result));
+      assert.equal(result.body.points, 40);
+      return { input: result.body.input, quote_id: result.body.id };
+    }
+    const arkQuote = await quote();
+    const arkOrder = await read(await call('POST', 'video/tasks', first, arkQuote, 'fixture-ark-accepted'));
+    assert.equal(arkOrder.code, 202, JSON.stringify(arkOrder));
+    assert.equal(standardCreates, 1);
+    assert.equal(standardPayload.model, 'doubao-seedance-2-0-260128');
+    const unusedArkQuote = await quote();
+    await prisma.platformSetting.create({ data: { key: ROUTE_KEY, value_json: JSON.stringify({ line: 'overseas', revision: 1 }) } });
+    const requestId = 'fixture-create-after-requote';
+    const rejected = await read(await call('POST', 'video/tasks', first, unusedArkQuote, requestId));
+    assert.equal(rejected.code, 409, JSON.stringify(rejected));
+    assert.equal(rejected.body.error.code, 'QUOTE_CHANGED');
+    const rejection = await read(await call('GET', 'video/requests/' + requestId, first));
+    assert.equal(rejection.body.status, 'rejected', JSON.stringify(rejection));
+    assert.equal(rejection.body.retry, 'new_quote');
+    assert.equal(await prisma.apiRequest.count({ where: { request_id: requestId } }), 0);
+    assert.equal(await prisma.creditLedger.count({ where: { user_id: member.id, type: 'task_freeze' } }), 1);
+    assert.equal(overseasCreates, 0);
+    assert.equal(standardCreates, 1);
+
+    const overseasQuote = await quote();
+    const saved = await prisma.apiQuote.findUniqueOrThrow({ where: { id: overseasQuote.quote_id } });
+    const snapshot = JSON.parse(saved.pricing_json);
+    assert.equal(snapshot.pricing.model, 'Seedance 2.0');
+    assert.equal(snapshot.identity.modelId, SEEDANCE_2_0_MODEL_ID);
+    assert.equal(snapshot.routeRevision, 1);
+    const accepted = await read(await call('POST', 'video/tasks', first, overseasQuote, requestId));
+    assert.equal(accepted.code, 202, JSON.stringify(accepted));
+    const receipt = await prisma.apiRequest.findUniqueOrThrow({ where: { id: accepted.body.id } });
+    assert.equal(receipt.reserved_points, 40);
+    assert.equal(overseasPayload.model, SEEDANCE_2_0_MODEL_ID);
+    assert.equal(overseasPayload.generate_audio, true);
+    assert.equal(overseasPayload.watermark, false);
+    assert.deepEqual(overseasPayload.content.map(item => item.type), ['text']);
+    const replay = await read(await call('POST', 'video/tasks', first, overseasQuote, requestId));
+    assert.equal(replay.body.id, accepted.body.id);
+    assert.equal(overseasCreates, 1);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: receipt.task_id, type: 'task_freeze' } }), 1);
+    console.log('PASS Ark and overseas 40-point quotes and creates, true route-change rejection, requote and one reservation on same-request replay');
+    return;
+  }
   if (process.argv[2] === '--enhance-only') {
     phase = 'customer video enhance, stable source and one settlement';
     await prisma.platformSetting.create({ data: { key: 'aimediakit_enhance_video_api_v1', value_json: JSON.stringify({
