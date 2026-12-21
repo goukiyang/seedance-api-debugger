@@ -1,18 +1,29 @@
-.header {
+.tabs {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 4px 20px;
+  border-bottom: 1px solid var(--border-color);
 }
 
-.credits,
+.tabs button {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 10px 0;
+  font: inherit;
+}
+
+.tabs button[aria-selected="true"] {
+  color: inherit;
+  border-bottom-color: currentColor;
+  font-weight: 600;
+}
+
 .note {
   color: var(--text-secondary);
   font-size: 13px;
-}
-
-.note {
   margin: 4px 0 0;
   overflow-wrap: anywhere;
 }
@@ -30,6 +41,7 @@
   align-items: center;
   gap: 10px;
   min-height: 36px;
+  flex-wrap: wrap;
 }
 
 .name {
@@ -72,7 +84,7 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.keyRow { flex-wrap: wrap; }
+.keyRow { gap: 8px 16px; }
 .keyValue { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .keyValue code { overflow-wrap: anywhere; }
 .keyValue button, .secretRow button { flex-shrink: 0; white-space: nowrap; }

@@ -39,36 +39,19 @@ export default async function AccountPage() {
 
   return (
     <div>
-      <PageBanner eyebrow="账户" title="个人页" description="查看当前登录账号、权限和积分状态。" />
+      <PageBanner title="个人中心" />
 
       <div className="card">
-        <h2 className="section-title">账号信息</h2>
         <div className="info-grid">
           <div className="info-item">
             <span className="info-label">用户名</span>
             <span className="info-value">
-              <UserIdentityBadge user={user} size="sm" showEmail />
+              <UserIdentityBadge user={user} size="sm" />
             </span>
           </div>
           <div className="info-item">
             <span className="info-label">邮箱</span>
             <span className="info-value">{emailText}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">角色</span>
-            <span className="info-value">{roleLabel(user.role)}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">账号类型</span>
-            <span className="info-value">{accountTypeLabel(user.account_type)}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">用户类型</span>
-            <span className="info-value">{getUserProfileLabel(user.user_profile)}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">能力档案</span>
-            <span className="info-value">{getFeatureProfileLabel(user.feature_profile_id)}</span>
           </div>
           <div className="info-item">
             <span className="info-label">账号状态</span>
@@ -79,10 +62,33 @@ export default async function AccountPage() {
             <span className="info-value">{formatDate(user.expires_at)}</span>
           </div>
         </div>
+        <details className="mt-4">
+          <summary style={{ cursor: 'pointer' }}>账号详情</summary>
+          <div className="info-grid mt-4">
+            <div className="info-item">
+              <span className="info-label">角色</span>
+              <span className="info-value">{roleLabel(user.role)}</span>
+            </div>
+            <div className="info-item">
+              <span className="info-label">账号类型</span>
+              <span className="info-value">{accountTypeLabel(user.account_type)}</span>
+            </div>
+            <div className="info-item">
+              <span className="info-label">用户类型</span>
+              <span className="info-value">{getUserProfileLabel(user.user_profile)}</span>
+            </div>
+            <div className="info-item">
+              <span className="info-label">能力档案</span>
+              <span className="info-value">{getFeatureProfileLabel(user.feature_profile_id)}</span>
+            </div>
+          </div>
+        </details>
       </div>
 
+      {isInternalApiAccount(user) && <MemberApiAccess key={user.id} actorId={user.id} />}
+
       <div className="card">
-        <h2 className="section-title">积分状态</h2>
+        <h2 className="section-title">积分</h2>
         <div className="info-grid">
           <div className="info-item">
             <span className="info-label">可用积分</span>
@@ -111,14 +117,13 @@ export default async function AccountPage() {
             <span className="info-value">{formatDate(creditAccount?.updated_at ?? null)}</span>
           </div>
         </div>
-        <h3 className="section-title mt-4">周期额度</h3>
+        {(summary.buckets.length > 0 || summary.periodic?.next_refresh) && <h3 className="section-title mt-4">周期额度</h3>}
         {summary.periodic?.next_refresh && <p>下次刷新：{formatDate(new Date(summary.periodic.next_refresh))}</p>}
-        {summary.buckets.length === 0 ? <p className="text-gray">当前没有可用或待结算的周期额度</p> :
+        {summary.buckets.length > 0 &&
           <div className="table-container"><table className="table"><thead><tr><th>来源</th><th>本期额度</th><th>可用</th><th>生成中占用</th><th>到期时间</th></tr></thead>
             <tbody>{summary.buckets.map(bucket => <tr key={bucket.id}><td>{bucket.name}{bucket.expired ? '（已到期，等待任务结算）' : ''}</td>
               <td>{bucket.total}</td><td>{bucket.remaining}</td><td>{bucket.frozen}</td><td>{formatDate(bucket.expires_at)}</td></tr>)}</tbody></table></div>}
       </div>
-      {isInternalApiAccount(user) && <MemberApiAccess key={user.id} actorId={user.id} />}
     </div>
   );
 }

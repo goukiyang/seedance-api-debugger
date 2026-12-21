@@ -247,6 +247,7 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
 
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const rows = snapshot ? PRODUCTS.filter(product => (!soundOnly || product.id === 'sound') && snapshot.products[product.id]?.eligible) : [];
+  const activeProduct = rows.find(product => product.id === selectedProduct)?.id ?? rows[0]?.id;
   const renewal = snapshot?.renewal;
   const key = snapshot?.accountKey;
   const expired = Boolean(key && new Date(key.expires_at).getTime() <= Date.now());
@@ -254,7 +255,7 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
   const claimProduct = rows.find(product => snapshot?.products[product.id].canCreate);
   const copyDisabled = copying || Boolean(busy) || !keyReady || Boolean(renewal && renewal.status !== 'active');
   const copyButton = (kind: CopyMode, label: string) => (
-    <button type="button" className="btn btn-secondary" disabled={copyDisabled}
+    <button type="button" className={kind === 'agent' ? 'btn btn-primary' : 'btn btn-secondary'} disabled={copyDisabled}
       onClick={() => void copyKey(kind)}>
       <Copy size={15} aria-hidden="true" />
       {mode === kind && copying ? '复制中…' : mode === kind && copied === '已复制' ? '已复制' : label}
@@ -263,13 +264,10 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
   const shownSecret = secret && !isClientSessionBlocked() ? secret : '';
 
   return <section className="card">
-    <div className={styles.header}>
-      <h2 className="section-title">API 使用权限</h2>
-      {!soundOnly && snapshot && <span className={styles.credits}>可用积分 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</span>}
-    </div>
+    <h2 className="section-title">{soundOnly ? '音效 API' : 'API 接入'}</h2>
     {renewal && <p className={styles.note}>
-      {renewal.status === 'offboarded' ? 'API 使用权限已停用' :
-        (renewal.status === 'expired' ? 'API 使用期限已到期 · ' : 'API 使用期限至 ')
+      {renewal.status === 'offboarded' ? 'API 已停用' :
+        (renewal.status === 'expired' ? 'API 已到期 · ' : 'API 有效期至 ')
         + new Date(renewal.dueAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
       {renewal.canRenew && <button type="button" className={styles.textButton} disabled={renewing}
         onClick={() => void renew(renewal)}>{renewing ? '续约中…' : '确认续约'}</button>}
@@ -279,41 +277,13 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
       {PRODUCTS.map(product => <div key={product.id} className={styles.row}><span className={styles.skeleton} /><span className={styles.skeletonTag} /></div>)}
     </div>}
     {!snapshot && loadFailed && <p className={styles.note}>暂时读不到 API 状态 <button type="button" className={styles.textButton} onClick={() => void load()}>重试</button></p>}
-    <div role="tablist" aria-label="API 类型" style={{ display: 'flex', gap: 8, marginBlock: 12, flexWrap: 'wrap' }}>
-      {rows.map(product => <button key={product.id} type="button" role="tab" aria-selected={selectedProduct === product.id}
-        className={selectedProduct === product.id ? 'btn btn-primary' : 'btn btn-secondary'}
-        onClick={() => setSelectedProduct(product.id)}>{product.name}</button>)}
-    </div>
-    {rows.filter(product => product.id === selectedProduct).map(product => {
-      const item = snapshot!.products[product.id];
-      const state = rowState(item, keyReady, renewal);
-      const pending = busy?.product === product.id && busy.action === 'apply';
-      return <div key={product.id} className={styles.product}>
-        <div className={styles.row}>
-          <span className={styles.name}>{product.name}</span>
-          <span className={`${styles.tag} ${styles[state.tone]}`}>{state.label}</span>
-          {state.action && <button type="button" className={`btn btn-primary ${styles.action}`}
-            disabled={pending} onClick={() => void update(product.id, 'apply')}>
-            {pending ? RUNNING.apply : product.id === 'sound' ? '免费申请' : state.actionLabel}
-          </button>}
-        </div>
-        {product.id === 'sound' && <p className={styles.note}>免费搜索和试听，申请自动通过。与已开通的其他 API 共用账号 Key。</p>}
-        {product.id === 'model3d' && item.status === 'approved' && <p className={styles.note}><a href="/works?medium=model3d" className="link">查看 3D 作品</a></p>}
-        {item.status === 'rejected' && item.decisionReason && <p className={styles.note}>原因：{item.decisionReason}</p>}
-        {product.id === 'sound' && item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>账号 API 暂不可用，请联系管理员。</p>}
-        {product.id !== 'sound' && item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
-        {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>
-          接口地址 <code>{origin}{product.path}</code> · <a className="link" href="/api/v1/openapi.json">接入协议</a>
-        </p>}
-      </div>;
-    })}
     {(!soundOnly || snapshot?.products.sound?.status === 'approved') && (key || claimProduct) && <div className={styles.product}>
       <div className={`${styles.row} ${styles.keyRow}`}>
         <span className={styles.name}>API Key</span>
         {key && <div className={styles.keyValue}>
           <code>{key.prefix}…</code>
-          {copyButton('key', '复制 Key')}
           {copyButton('agent', '复制给 Agent')}
+          {copyButton('key', '复制 Key')}
         </div>}
         {key && <span className={styles.note}>
           {expired ? '已过期' : '有效期至'} {new Date(key.expires_at).toLocaleDateString('zh-CN')}
@@ -323,14 +293,14 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
           {busy?.action === 'claim' ? RUNNING.claim : expired ? '领取新 Key' : '领取 Key'}
         </button>}
         {key && keyReady && (!renewal || renewal.status === 'active') &&
-          <button type="button" className={`btn btn-secondary ${styles.action}`} disabled={Boolean(busy)} onClick={() => void revoke(key)}>
-            {busy?.action === 'revoke' ? RUNNING.revoke : '吊销'}
+          <button type="button" className={`${styles.textButton} ${styles.action}`} disabled={Boolean(busy)} onClick={() => void revoke(key)}>
+            {busy?.action === 'revoke' ? RUNNING.revoke : '吊销 Key'}
           </button>}
       </div>
-      {keyReady && <p className={styles.note}>复制给 Agent 包含完整账号 Key，仅限可信私聊。</p>}
+      {keyReady && <p className={styles.note}>含完整 Key，仅发给可信 Agent。</p>}
       {keyError && <p className={styles.note} role="status">{keyError}</p>}
       {importing && <form className={styles.secret} onSubmit={event => { event.preventDefault(); void copyKey(mode, originalKey); }}>
-        <p className={styles.note}>旧 Key 未留存可复制的原文。粘贴原 Key 核对并保存，原 Key 不会改变。</p>
+        <p className={styles.note}>请粘贴原 Key 验证并保存，Key 不变。</p>
         <div className={styles.secretRow}>
           <input className={`input ${styles.secretInput}`} aria-label="原 API Key" type="password" autoComplete="new-password" maxLength={200}
             required value={originalKey} disabled={copying} onChange={event => setOriginalKey(event.target.value)} />
@@ -347,6 +317,33 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
       </div>}
       {copied === '已复制' && <span className={styles.copyStatus} role="status">{mode === 'agent' ? '接入配置已复制' : 'Key 已复制'}</span>}
     </div>}
+    {rows.length > 1 && <div role="tablist" aria-label="API 类型" className={styles.tabs}>
+      {rows.map(product => <button key={product.id} type="button" role="tab" aria-selected={activeProduct === product.id}
+        onClick={() => setSelectedProduct(product.id)}>{product.noun}</button>)}
+    </div>}
+    {rows.filter(product => product.id === activeProduct).map(product => {
+      const item = snapshot!.products[product.id];
+      const state = rowState(item, keyReady, renewal);
+      const pending = busy?.product === product.id && busy.action === 'apply';
+      return <div key={product.id} className={styles.product}>
+        <div className={styles.row}>
+          {rows.length === 1 && !soundOnly && <span className={styles.name}>{product.name}</span>}
+          <span className={`${styles.tag} ${styles[state.tone]}`}>{state.label}</span>
+          {state.action && <button type="button" className={`btn btn-primary ${styles.action}`}
+            disabled={pending} onClick={() => void update(product.id, 'apply')}>
+            {pending ? RUNNING.apply : product.id === 'sound' ? '免费申请' : state.actionLabel}
+          </button>}
+        </div>
+        {product.id === 'sound' && state.action && <p className={styles.note}>申请自动通过，搜索和试听免费。</p>}
+        {product.id === 'model3d' && item.status === 'approved' && <p className={styles.note}><a href="/works?medium=model3d" className="link">查看 3D 作品</a></p>}
+        {item.status === 'rejected' && item.decisionReason && <p className={styles.note}>原因：{item.decisionReason}</p>}
+        {product.id === 'sound' && item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>账号 API 暂不可用，请联系管理员。</p>}
+        {product.id !== 'sound' && item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
+        {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>
+          <code>{origin}{product.path}</code> · <a className="link" href="/api/v1/openapi.json">接入协议</a>
+        </p>}
+      </div>;
+    })}
     {Object.entries(errors).map(([product, message]) => message && <p key={product} className={styles.error} role="status">{message}</p>)}
     {productDialog}
   </section>;
