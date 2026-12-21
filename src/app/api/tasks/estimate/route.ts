@@ -100,12 +100,6 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
   const route = provider === 'seedance' ? await videoRoute() : null;
   const executionModel = route ? modelOnRoute(parsedModel.model, route.line) : parsedModel.model;
   if (ordinaryWebQuote && !body?.retry_task_id && route && requestedModel && !matchesRoute(parsedModel.model, route)) return errorJson(routeChanged, 409);
-  if (isSeedanceArkModel(executionModel)) {
-    if (body?.draft === true || body?.source_draft_task_id || body?.omni_reference_task_type === 'edit'
-      || body?.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
-    try { await requireSeedanceArkConfig(executionModel); }
-    catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
-  }
   if (provider !== 'volcengine_mediakit' && !isSeedanceVideoDuration(duration, parsedModel.model)) return errorJson(seedanceVideoDurationError(parsedModel.model), 400);
   if (!(provider === 'volcengine_mediakit' ? ['240p', '360p', '480p', '540p', '720p', '1080p', '2k', '4k'] : ['480p', '720p', '1080p']).includes(resolution)) return errorJson('resolution 无效', 400);
   const toolVersion = searchParams.get('tool_version') || 'standard';
@@ -138,6 +132,12 @@ async function estimate(request: NextRequest, body?: Record<string, unknown>) {
     }
   }
 
+  if (isSeedanceArkModel(executionModel)) {
+    if (body?.draft === true || body?.source_draft_task_id || body?.omni_reference_task_type === 'edit'
+      || body?.omni_reference_task_type === 'extend') return errorJson('当前方舟线路尚不支持样片、编辑或续写，请保留输入调整选项。', 400);
+    try { await requireSeedanceArkConfig(executionModel); }
+    catch (error) { return errorJson(error instanceof Error ? error.message : '方舟视频接口未就绪', 409); }
+  }
   try {
     if (body) {
       await resolveVideoCharacterReferences(user, { ...body, provider, model: parsedModel.model });
