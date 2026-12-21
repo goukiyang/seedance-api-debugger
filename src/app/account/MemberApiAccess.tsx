@@ -6,7 +6,7 @@ import { isClientSessionBlocked } from '@/lib/auth/client-session-boundary';
 import { useProductDialog } from '@/components/useProductDialog';
 import styles from './MemberApiAccess.module.css';
 
-type Product = 'video' | 'image' | 'model3d';
+type Product = 'video' | 'image' | 'model3d' | 'sound';
 type AccountKey = { id: string; prefix: string; expires_at: string; copyable?: boolean };
 type ProductStatus = {
   eligible: boolean;
@@ -22,6 +22,7 @@ const endpoint = '/api/me/api-access';
 const PRODUCTS: Array<{ id: Product; name: string; path: string; noun: string }> = [
   { id: 'video', name: '视频 API', path: '/api/v1', noun: '视频' },
   { id: 'image', name: '图片 API', path: '/api/v1/images', noun: '图片' },
+  { id: 'sound', name: '音效 API', path: '/api/v1/sounds', noun: '音效' },
   { id: 'model3d', name: '3D API', path: '/api/v1/3d', noun: '3D 模型' },
 ];
 const RUNNING: Record<Action, string> = { apply: '申请中…', claim: '领取中…', revoke: '吊销中…' };
@@ -37,8 +38,8 @@ function rowState(item: ProductStatus, keyReady: boolean, renewal?: Renewal): { 
   return { label: keyReady ? '使用中' : '已通过', tone: 'success', action: null };
 }
 
-export default function MemberApiAccess({ actorId }: { actorId: string }) {
-  const [selectedProduct, setSelectedProduct] = useState<Product>('video');
+export default function MemberApiAccess({ actorId, soundOnly = false }: { actorId: string; soundOnly?: boolean }) {
+  const [selectedProduct, setSelectedProduct] = useState<Product>(soundOnly ? 'sound' : 'video');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
@@ -201,7 +202,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   }
 
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
-  const rows = snapshot ? PRODUCTS.filter(product => snapshot.products[product.id]?.eligible) : [];
+  const rows = snapshot ? PRODUCTS.filter(product => (!soundOnly || product.id === 'sound') && snapshot.products[product.id]?.eligible) : [];
   const renewal = snapshot?.renewal;
   const key = snapshot?.accountKey;
   const expired = Boolean(key && new Date(key.expires_at).getTime() <= Date.now());
@@ -212,7 +213,7 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
   return <section className="card">
     <div className={styles.header}>
       <h2 className="section-title">API 使用权限</h2>
-      {snapshot && <span className={styles.credits}>可用积分 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</span>}
+      {!soundOnly && snapshot && <span className={styles.credits}>可用积分 {snapshot.available.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} 点</span>}
     </div>
     {renewal && <p className={styles.note}>
       {renewal.status === 'offboarded' ? 'API 使用权限已停用' :
@@ -241,18 +242,20 @@ export default function MemberApiAccess({ actorId }: { actorId: string }) {
           <span className={`${styles.tag} ${styles[state.tone]}`}>{state.label}</span>
           {state.action && <button type="button" className={`btn btn-primary ${styles.action}`}
             disabled={pending} onClick={() => void update(product.id, 'apply')}>
-            {pending ? RUNNING.apply : state.actionLabel}
+            {pending ? RUNNING.apply : product.id === 'sound' ? '免费申请' : state.actionLabel}
           </button>}
         </div>
+        {product.id === 'sound' && <p className={styles.note}>免费搜索和试听，申请自动通过。与已开通的其他 API 共用账号 Key。</p>}
         {product.id === 'model3d' && item.status === 'approved' && <p className={styles.note}><a href="/works?medium=model3d" className="link">查看 3D 作品</a></p>}
         {item.status === 'rejected' && item.decisionReason && <p className={styles.note}>原因：{item.decisionReason}</p>}
-        {item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
+        {product.id === 'sound' && item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>账号 API 暂不可用，请联系管理员。</p>}
+        {product.id !== 'sound' && item.status === 'approved' && !item.canCreate && (!renewal || renewal.status === 'active') && <p className={styles.note}>新建暂未开放，已有{product.noun}可在资产管理查看。</p>}
         {item.status === 'approved' && item.canCreate && !expired && <p className={styles.note}>
           接口地址 <code>{origin}{product.path}</code> · <a className="link" href="/api/v1/openapi.json">接入协议</a>
         </p>}
       </div>;
     })}
-    {(key || claimProduct) && <div className={styles.product}>
+    {(!soundOnly || snapshot?.products.sound?.status === 'approved') && (key || claimProduct) && <div className={styles.product}>
       <div className={`${styles.row} ${styles.keyRow}`}>
         <span className={styles.name}>API Key</span>
         {key && <div className={styles.keyValue}>

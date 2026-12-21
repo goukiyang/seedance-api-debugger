@@ -1,5 +1,9 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // Sound queries and previews have no persistent write protocol.
+  "src/app/api/tools/sounds/worker/route.ts": {"previous": null, "current": "345bb49effb8bcd87255792db1afd69f915f0948d33e8d2af449814481ddf280"},
+  "src/app/api/v1/sounds/route.ts": {"previous": null, "current": "8b357deeaceca9a93341ad4168fe7bf3c3cf1155a0f9f5a7fd21652bd676f41f"},
+  "src/lib/tools/sounds/queue.ts": {"previous": null, "current": "eb502b81f71eda09489819a8b3f96e2d46cf782d4ef14885ed2717c166f9963e"},
   "src/lib/integrations/codex.ts": {"previous": "bdc3d7f0a07ee4e59fd8392e48a103332381b12cabe195d011dfeb7be551693f", "current": "f229ea5a0fa622211d1ab1083ec3aafa3ebc227db1418124917e21089dba6807"},
   "src/lib/pricing/video.ts": {"previous": "d0a18cf3512b617b19b1847cc71f876fb814844c8b1e2f280062a5b02ffc67b2", "current": "10b32ecb79c3d1fbbfaf2c552a6b97e1778ba9207a3b5df8b3cf1634c56e1de0"},
   "src/lib/integrations/seedance-route.ts": {"previous": "e0f5270021d60ee3db9f66f1203b6c6187ec68f4641cddbd3ea12948fe16f8c6", "current": "f652b612441e9d14d97a3a262341d102c6eff5ccd6d4d3dab81b6cda50913140"},
@@ -482,17 +486,14 @@ export default {
   },
   "src/lib/customer-api/admin.ts": {"previous": "1d5454b7dc867068c541cec6db379f6fb33d172ed9feeb311f8e1b5599b19834", "current": "24b7115fd40e3267a12a575bf2c4d2007bab3ce32852a3cb54efb2baa3d6aa0f"},
   "src/lib/customer-api/admission.ts": {"previous": "3d088e1c2c47661ba567cf925b8d3a2237af23842fcc022886df712827901e8c", "current": "27888f3e93018812672e4ba29a074ce35e1a5c7e1fd8ad50f9202e9326488201"},
-  "src/lib/customer-api/auth.ts": {"previous": "b366891ab1a8d1a94682fe40bf562346b277eef79e492bdc8499aeeacff9de93", "current": "6fa6fd0b240c9103f8ae4818d02c017330131b6a42b0d176f8cf61f2095c3e69"},
+  "src/lib/customer-api/auth.ts": {"previous": "6fa6fd0b240c9103f8ae4818d02c017330131b6a42b0d176f8cf61f2095c3e69", "current": "4987b5a1d75fc8a43129c12841dc53370b2e9cef8fbd397179c8b00d9934eb65"},
   "src/lib/customer-api/contracts.ts": {"previous": "b6c5991fadc0c898e3739d493cc8956809a5f3246b300e1c41c6fdeed284d158", "current": "ed93eb4f501f5ffa8abfe7d03d5ee8105528f31859f341c3a347bdc511908c24"},
   "src/lib/customer-api/file-response.ts": {
     "previous": null,
     "current": "f34fcd3c185758d949959d49dc795f56c514d23704d25008d8b88dff721c1f35"
   },
   "src/lib/customer-api/input-assets.ts": {"previous": "81c86be10db8e263dd19741eacca7961872fa13a0646a41a8a4ad386ea3e53d2", "current": "7680d930e241edb35ff866496ce6d6c3fc5903cadc35730eb7f03a892ffe994c"},
-  "src/lib/customer-api/members.ts": {
-    "previous": "51dc7d2c77e80020796c48588cc3220750c466729a25fb4461801edf2e5d417e",
-    "current": "8c00f5dc3ed257e365198fa2f24e6821a81369dc3955656802bce3799182d2e5"
-  },
+  "src/lib/customer-api/members.ts": {"previous": "8c00f5dc3ed257e365198fa2f24e6821a81369dc3955656802bce3799182d2e5", "current": "e7f138f0416cc80f97ef034cde8f069d6566444ad7b22d9dcbc732f5be33e1ed"},
   "src/lib/customer-api/output.ts": {
     "previous": "6094e7fac378ef0d019f56035e0dbf9fae82f0269b3b3c4e9337d37797ba9eef",
     "current": "f8da23c09bc86e0663e26a3b491cf56e351164fb6274d730b0e77cb6247cd03a"
@@ -505,10 +506,7 @@ export default {
     "previous": "2f3f266198339cdd3e786af3ed2fecbf18a7474af6b674a24ed63a48db528005",
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
-  "src/lib/customer-api/api-links.ts": {
-    "previous": "6956938746b20b39a61cccc71976ab77220b0f6ae358a973b6041e5f77d9757f",
-    "current": "7c54c7f7d1f9c77aeeb4a2f5ce904975300b00dc607f439addde7542fb5ebaee"
-  },
+  "src/lib/customer-api/api-links.ts": {"previous": "7c54c7f7d1f9c77aeeb4a2f5ce904975300b00dc607f439addde7542fb5ebaee", "current": "91210f1ce6a646f91cab5b0fc48027b0133fb07be854f15a475defeacd4c068f"},
   "src/lib/customer-api/enhance-create.server.ts": {
     "previous": null,
     "current": "bd32440a6fe24906ebc701677083b34a697b0584bd6c2d164abae29e5ffd0360"
@@ -577,7 +575,7 @@ export default {
     "previous": "353bd5c914967faf826516111daa37e380a94450e9edcb30ff4132a1667d23b7",
     "current": "074fa7ca9d54d99caf1630bbcd5b1ba11cbb8fff9a49821fe1efbdb5dd567d3e"
   },
-  "src/lib/customer-api/account-eligibility.ts": {"previous": "c8f52bc0f38d389de9eff4a0101b844f42db141d99c7d16738660628392e9f37", "current": "3fbb300a85e85277604e130df72df380ceabd6f76333a7d84fb17f8f254f9730"},
+  "src/lib/customer-api/account-eligibility.ts": {"previous": "3fbb300a85e85277604e130df72df380ceabd6f76333a7d84fb17f8f254f9730", "current": "9ad79090aec1c5be4707c476f120659ebac953082737efdad516aeef667bd110"},
   "src/lib/feedback/retest-delivery.ts": {
     "previous": "6154e38493f6dbb1c8d8f5a85c9b04cf622fcbe016509561b796c321b62e253e",
     "current": "190073004df57c0f784f0643fbe7626baeb43d60ae501461b7f3813310e3f0ba"
@@ -768,10 +766,7 @@ export default {
     "previous": null,
     "current": "c66629073e57b29112758e5633055213855594326c1ce8bf97876c6656367e6e"
   },
-  "src/lib/customer-api/member-api-renewal-delivery.ts": {
-    "previous": "bd4228658c1e6b2162139b0737d0f797e324638d250efb9b373867a4f6ffde1a",
-    "current": "818a86d5c1155f6ce9d2318f471f3916b66a31e0867b4101a7bc42b0e9f3a1ae"
-  },
+  "src/lib/customer-api/member-api-renewal-delivery.ts": {"previous": "818a86d5c1155f6ce9d2318f471f3916b66a31e0867b4101a7bc42b0e9f3a1ae", "current": "4f11b06658701809c38bf4778ca743eec31135077790ae8dad9d1d361477b4b2"},
   "src/lib/customer-api/member-api-renewal.ts": {
     "previous": null,
     "current": "3e330960e754bdc37546f7bf4ab1c3cf31dbb92d2180639703fe3ac7bd66d573"
@@ -828,10 +823,7 @@ export default {
     "previous": "3f1e0cb75ca1bcd3a3282e5bd36b1a8fea4acbf4038b75b30205935d273e979e",
     "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
   },
-  "src/lib/navigation.ts": {
-    "previous": "1e208f493e3e6d7aeab08abeb1bda26f62ddc2aca7ed57a3a14b8a4ea7f86138",
-    "current": "813f12ee8ed6b3e4d6ccb9888ef52dbd84186115a66ae070c888cec1a38a7e85"
-  },
+  "src/lib/navigation.ts": {"previous": "813f12ee8ed6b3e4d6ccb9888ef52dbd84186115a66ae070c888cec1a38a7e85", "current": "8a425f084bcb375176fc8ef275462aeb3d5818ff1172b26f450cb3a556b55a3f"},
   "src/lib/tools/formlab/api.mjs": {"previous": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8", "current": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435"},
   "src/app/api/tools/formlab/[action]/route.ts": {
     "previous": "e5582b373c8d0860a837c52f3e791c77f0fab4bca59440657f6b9c523847e437",

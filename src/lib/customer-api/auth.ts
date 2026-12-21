@@ -3,35 +3,36 @@ import { NextResponse } from 'next/server';
 import type { Prisma, User } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { SessionUser } from '@/lib/auth/session';
-import { isInternalApiAccount, memberApiModels, PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
+import { canUseSoundApi, isInternalApiAccount, memberApiModels, PUBLIC_IP_MODEL, PUBLIC_STANDARD_MODEL } from './account-eligibility';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, MemberApiRenewalError } from './member-api-renewal';
 
 /** Token prefixes identify issued credentials. Internal product access follows the account's approvals. */
-export const API_PRODUCTS = ['video', 'image', 'model3d'] as const;
+export const API_PRODUCTS = ['video', 'image', 'model3d', 'sound'] as const;
 export type ApiProduct = typeof API_PRODUCTS[number];
 export const API_SCOPES = ['models:read', 'assets:write', 'video:write', 'video:read', 'content:read', 'usage:read'] as const;
 export const IMAGE_API_SCOPES = ['models:read', 'assets:write', 'image:write', 'image:read', 'content:read', 'usage:read'] as const;
 export const MODEL3D_API_SCOPES = ['models:read', 'assets:write', 'model3d:write', 'model3d:read', 'content:read', 'usage:read'] as const;
 export type ApiScope = typeof API_SCOPES[number] | typeof IMAGE_API_SCOPES[number] | typeof MODEL3D_API_SCOPES[number];
-export const API_PRODUCT_LABELS: Record<ApiProduct, string> = { video: '视频', image: '图片', model3d: '3D' };
-const TOKEN_PREFIX: Record<ApiProduct, string> = { video: 'sd2_live_', image: 'sd2_img_', model3d: 'sd2_3d_' };
-export function apiProductScopes(product: ApiProduct): readonly ApiScope[] { return product === 'model3d' ? MODEL3D_API_SCOPES : product === 'image' ? IMAGE_API_SCOPES : API_SCOPES; }
+export const API_PRODUCT_LABELS: Record<ApiProduct, string> = { video: '视频', image: '图片', model3d: '3D', sound: '音效' };
+const TOKEN_PREFIX: Record<ApiProduct, string> = { video: 'sd2_live_', image: 'sd2_img_', model3d: 'sd2_3d_', sound: 'sd2_sfx_' };
+export function apiProductScopes(product: ApiProduct): readonly ApiScope[] { return product === 'sound' ? ['content:read'] : product === 'model3d' ? MODEL3D_API_SCOPES : product === 'image' ? IMAGE_API_SCOPES : API_SCOPES; }
 export function isApiProduct(value: unknown): value is ApiProduct { return typeof value === 'string' && (API_PRODUCTS as readonly string[]).includes(value); }
 export type ApiTx = Prisma.TransactionClient;
 export const MEMBER_API_APPROVAL = 'member_api_access';
+export const MEMBER_SOUND_API_APPROVAL = 'member_sound_api_access';
 export const MEMBER_MODEL3D_API_APPROVAL = 'member_3d_api_access';
 export const CUSTOMER_API_REQUEST_PREFIX = 'customer-api:';
 
 /** Approval scope records the product; records written before products existed are video approvals. */
 export function memberApiApprovalProduct(scopeJson: string | null | undefined): ApiProduct {
-  try { const value = JSON.parse(scopeJson || '{}'); return value?.product === 'model3d' ? 'model3d' : value?.product === 'image' ? 'image' : 'video'; }
+  try { const value = JSON.parse(scopeJson || '{}'); return value?.product === 'sound' ? 'sound' : value?.product === 'model3d' ? 'model3d' : value?.product === 'image' ? 'image' : 'video'; }
   catch { return 'video'; }
 }
 
 export async function memberApiApproval(tx: ApiTx, userId: string, product: ApiProduct = 'video') {
   const rows = await tx.approvalRecord.findMany({
-    where: { requester_user_id: userId, type: product === 'model3d' ? MEMBER_MODEL3D_API_APPROVAL : MEMBER_API_APPROVAL },
+    where: { requester_user_id: userId, type: product === 'sound' ? MEMBER_SOUND_API_APPROVAL : product === 'model3d' ? MEMBER_MODEL3D_API_APPROVAL : MEMBER_API_APPROVAL },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     select: { id: true, status: true, effect_status: true, decision_reason: true, scope_json: true },
   });
@@ -43,7 +44,7 @@ export async function memberApiApproval(tx: ApiTx, userId: string, product: ApiP
 
 export async function apiOwnerCanRead(tx: ApiTx, owner: Pick<User, 'id' | 'status' | 'role' | 'account_type' | 'expires_at'>, product: ApiProduct = 'video') {
   if (owner.status !== 'active' || (owner.expires_at && owner.expires_at <= new Date())) return false;
-  if (owner.account_type === 'external') return product !== 'model3d' && owner.role === 'user';
+  if (owner.account_type === 'external') return product !== 'sound' && product !== 'model3d' && owner.role === 'user';
   if (!isInternalApiAccount(owner)) return false;
   const approval = await memberApiApproval(tx, owner.id, product);
   return approval?.status === 'approved' && approval.effect_status === 'applied';
@@ -107,6 +108,7 @@ export async function loadApiContext(tx: ApiTx, keyId: string, scope: ApiScope, 
   let product: ApiProduct | undefined;
   for (const requested of requestedProducts) {
     if (requested !== issuedProduct && !internal) continue;
+    if (requested === 'sound' && !canUseSoundApi(owner)) continue;
     if (requested === 'image' && (scope === 'image:write' || requested !== issuedProduct) && !canUseCompanyTemplates(owner)) continue;
     if (await apiOwnerCanRead(tx, owner, requested)) { product = requested; break; }
   }
@@ -116,7 +118,12 @@ export async function loadApiContext(tx: ApiTx, keyId: string, scope: ApiScope, 
   }
   const issuedScope = product !== issuedProduct && scope.startsWith(product + ':')
     ? issuedProduct + scope.slice(product.length) : scope;
-  if (!stringList(key.scopes_json).includes(issuedScope)) throw new CustomerApiError('SCOPE_DENIED', 'Key 没有此操作权限。', 403);
+  // A member whose first grant was sound can later receive separate paid grants.
+  const scopes = stringList(key.scopes_json);
+  const allowed = internal && issuedProduct === 'sound' && product !== issuedProduct
+    ? scopes.includes('content:read') && apiProductScopes(product).includes(scope)
+    : scopes.includes(issuedScope);
+  if (!allowed) throw new CustomerApiError('SCOPE_DENIED', 'Key 没有此操作权限。', 403);
   const project = await tx.project.findUnique({ where: { id: customer.project_id } });
   const card = await tx.videoCard.findUnique({ where: { id: customer.video_card_id } });
   if (!project || project.owner_user_id !== owner.id || project.type !== 'personal' || project.visibility !== 'private'

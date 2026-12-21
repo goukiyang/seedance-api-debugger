@@ -8,7 +8,7 @@ function customerApiBaseUrl() {
 }
 
 export function customerApiContract() {
-  return { ...contract, servers: [{ url: customerApiBaseUrl() }], paths: { ...contract.paths, ...publicContractPaths, ...model3dPaths } };
+  return { ...contract, servers: [{ url: customerApiBaseUrl() }], paths: { ...contract.paths, ...publicContractPaths, ...model3dPaths, ...soundPaths } };
 }
 
 export function customerApiTaskUrl(product: 'video' | 'images', id: string) {
@@ -60,3 +60,27 @@ const model3dPaths = Object.fromEntries([
     ...(path === '/3d/tasks' ? { '202': { description: '已持久保存并预留；按原号查询，不重发' } } : {}),
     '401': { description: '需要有效成员 Key' }, '403': { description: '成员未获 3D 权限或输入失权' },
     '409': { description: '报价、租约或原操作冲突；核对原请求' }, '503': { description: '3D 迁移或换算率尚未就绪' } } } }]));
+
+const soundPaths = {
+  '/sounds': { get: {
+    operationId: 'searchSounds',
+    summary: '免费音效库 · 搜索、浏览目录或按编号试听',
+    description: '内部成员申请音效权限后使用账号 Bearer Key。返回 total、folders（name、count）、items（id、path、size 字节）。目录用 / 分隔，例 GET /api/v1/sounds?q=脚步。将返回的 id 作为 preview 取得最多 30 秒的 MP3。',
+    security: [{ bearerAuth: [] }],
+    parameters: [
+      { name: 'q', in: 'query', description: '文件名和目录关键词，空格分词', schema: { type: 'string', maxLength: 128 } },
+      { name: 'folder', in: 'query', description: '相对目录，递归包含子目录', schema: { type: 'string' } },
+      { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+      { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 30 } },
+      { name: 'preview', in: 'query', description: '音效编号，提供时直接返回试听音频', schema: { type: 'string' } },
+    ],
+    responses: {
+      '200': { description: '查询结果或 MP3 片段', content: {
+        'application/json': { schema: { type: 'object' } },
+        'audio/mpeg': { schema: { type: 'string', format: 'binary' } },
+      } },
+      '403': { description: '音效权限未开通或已停用' },
+      '503': { description: '音效库暂不可用' },
+    },
+  } },
+};

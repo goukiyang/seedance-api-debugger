@@ -1,0 +1,128 @@
+"""Read-only sound worker for the signed-in Windows user. No incoming port."""
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+import stat
+import subprocess
+import threading
+import time
+import urllib.request
+
+import imageio_ffmpeg
+
+ROOT = Path(r'\\172.28.252.43\游戏音效\音效库')
+HOME = Path(__file__).resolve().parent
+ENDPOINT = 'https://sd2.youdooart.com/api/tools/sounds/worker'
+FORMATS = {'.wav', '.mp3', '.ogg', '.flac', '.aif', '.aiff', '.m4a', '.wma', '.au', '.opus', '.aac'}
+FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def index_library():
+    files = {}
+    pending = [ROOT]
+    while pending:
+        directory = pending.pop()
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    continue
+                path = Path(entry.path)
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
+                elif path.suffix.lower() in FORMATS and entry.is_file(follow_symlinks=False):
+                    relative = path.relative_to(ROOT).as_posix()
+                    identity = f'{relative}:{info.st_size}:{info.st_mtime_ns}'
+                    ident = hashlib.sha256(identity.encode()).hexdigest()[:32]
+                    files[ident] = (relative, relative.casefold(), info.st_size)
+    if not files:
+        raise RuntimeError('empty share')
+    logging.info('Indexed %d sounds', len(files))
+    return dict(sorted(files.items(), key=lambda entry: entry[1][1]))
+
+
+def search(files, job):
+    words = job['q'].casefold().split()
+    folder = job['folder']
+    prefix = folder + '/' if folder else ''
+    start = job['offset']
+    total = 0
+    items = []
+    folders = {}
+    for ident, (relative, text, size) in files.items():
+        if prefix and not relative.startswith(prefix):
+            continue
+        if words and not all(word in text for word in words):
+            continue
+        rest = relative[len(prefix):]
+        if '/' in rest:
+            child = rest.split('/', 1)[0]
+            folders[child] = folders.get(child, 0) + 1
+        if start <= total < start + job['limit']:
+            items.append(dict(id=ident, path=relative, size=size))
+        total += 1
+    return dict(total=total, items=items, folders=[dict(name=k, count=v) for k, v in folders.items()])
+
+
+def preview(files, ident):
+    relative, _, _ = files[ident]
+    path = (ROOT / relative).resolve(strict=True)
+    if not path.is_relative_to(ROOT.resolve(strict=True)):
+        raise KeyError(ident)
+    result = subprocess.run([
+        FFMPEG, '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
+        '-i', str(path), '-vn', '-t', '30', '-ac', '2', '-ar', '44100',
+        '-codec:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', 'pipe:1',
+    ], capture_output=True, timeout=12, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    return result.stdout
+
+
+def exchange(data, **headers):
+    request = urllib.request.Request(ENDPOINT, data=data, headers={
+        'Authorization': 'Bearer ' + token, 'Content-Type': 'application/octet-stream', **headers,
+    })
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read()
+
+
+def serve():
+    while True:
+        try:
+            raw = exchange(b'')
+            if not raw:
+                continue
+            job = json.loads(raw)
+            try:
+                if job['kind'] == 'preview':
+                    data = preview(catalog, job['id'])
+                else:
+                    data = json.dumps(search(catalog, job), ensure_ascii=False).encode()
+                status = 'ok'
+            except (KeyError, OSError, subprocess.SubprocessError) as error:
+                logging.warning('Cannot preview: %s', type(error).__name__)
+                data, status = b'', 'unavailable'
+            exchange(data, **{'X-Sound-Job': job['job'], 'X-Sound-Result': status})
+        except (OSError, ValueError) as error:
+            logging.warning('Worker connection: %s', type(error).__name__)
+            time.sleep(5)
+
+
+if __name__ == '__main__':
+    logging.basicConfig(filename=HOME / 'worker.log', format='%(asctime)s %(message)s', level=logging.INFO)
+    token = (HOME / 'worker.key').read_text(encoding='utf-8-sig').strip()
+    catalog = {}
+    while True:
+        try:
+            updated = index_library()
+        except (OSError, RuntimeError) as error:
+            logging.warning('Cannot refresh: %s', type(error).__name__)
+            time.sleep(60)
+            continue
+        initial = not catalog
+        catalog = updated
+        if initial:
+            for _ in range(3):
+                threading.Thread(target=serve, daemon=True).start()
+        time.sleep(1800)

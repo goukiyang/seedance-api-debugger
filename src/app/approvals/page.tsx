@@ -56,6 +56,7 @@ function isApprovalTypeValue(value: string | null): value is typeof APPROVAL_TYP
 }
 
 function typeLabel(type: string, scopeJson?: string | null) {
+  if (type === 'member_sound_api_access') return '音效 API 使用权限';
   if (['member_api_access', 'member_3d_api_access'].includes(type)) {
     let image = false;
     try { image = JSON.parse(scopeJson || '{}')?.product === 'image'; } catch { /* Older records are video approvals. */ }

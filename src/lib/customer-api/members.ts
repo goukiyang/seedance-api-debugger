@@ -1,8 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { readCreditSummary } from '@/lib/credits/policy';
 import { queueMemberApiApproval, queueMemberApiSubmissionReceipt } from '@/lib/approvals/feishu-notifications';
-import { isInternalApiAccount, memberApiModels } from './account-eligibility';
-import { apiProductScopes, CustomerApiError, digest, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
+import { canUseSoundApi, isInternalApiAccount, memberApiModels } from './account-eligibility';
+import { apiProductScopes, CustomerApiError, digest, MEMBER_API_APPROVAL, MEMBER_MODEL3D_API_APPROVAL, MEMBER_SOUND_API_APPROVAL, memberApiApproval, newApiKey, type ApiProduct, type ApiTx } from './auth';
 import { canUseCompanyTemplates } from '@/lib/image-studio/access';
 import { assertMemberApiRenewal, projectMemberApiRenewal, readMemberApiRenewal } from './member-api-renewal';
 import { memberKeySecretSetting, readMemberKeySecret, saveMemberKeySecret } from './member-key-secret';
@@ -21,6 +21,7 @@ async function activeMember(tx: ApiTx, userId: string) {
 
 /** The image API never widens who can generate images: it follows the web's own image permission. */
 function assertProductAllowed(user: Awaited<ReturnType<typeof activeMember>>, product: ApiProduct) {
+  if (product === 'sound' && !canUseSoundApi(user)) throw new CustomerApiError('MEMBER_REQUIRED', '仅限站内成员使用。', 403);
   if (product === 'image' && !canUseCompanyTemplates(user)) {
     throw new CustomerApiError('IMAGE_ACCESS_REQUIRED', '当前账号没有站内生图权限，不能申请图片 API。', 403);
   }
@@ -59,18 +60,20 @@ export async function memberApiStatus(userId: string) {
   const saved = boundKey && await prisma.platformSetting.findUnique({ where: { key: memberKeySecretSetting(boundKey.id) }, select: { key: true } });
   const accountKey = boundKey ? { ...boundKey, copyable: Boolean(saved) } : null;
   const readEnabled = customer?.read_enabled ?? false;
-  const [video, image, model3d] = await Promise.all([
+  const [video, image, model3d, sound] = await Promise.all([
     productStatus(userId, 'video', true, readEnabled, accountKey),
     productStatus(userId, 'image', canUseCompanyTemplates(user), readEnabled, accountKey),
     productStatus(userId, 'model3d', true, readEnabled, accountKey),
+    productStatus(userId, 'sound', canUseSoundApi(user), readEnabled, accountKey),
   ]);
   const renewal = projectMemberApiRenewal(currentRenewal);
   if (renewal && renewal.status !== 'active') {
     video.canCreate = false;
     image.canCreate = false;
     model3d.canCreate = false;
+    sound.canCreate = false;
   }
-  return { ...video, accountKey, available: credits.available, products: { video, image, model3d }, ...(renewal ? { renewal } : {}) };
+  return { ...video, accountKey, available: credits.available, products: { video, image, model3d, sound }, ...(renewal ? { renewal } : {}) };
 }
 
 export async function requestMemberApi(userId: string, product: ApiProduct = 'video') {
@@ -91,6 +94,15 @@ export async function requestMemberApi(userId: string, product: ApiProduct = 'vi
       customer = await tx.apiCustomer.create({ data: {
         name: user.name || user.username, user_id: userId, project_id: project.id, video_card_id: card.id, timezone: 'Asia/Shanghai',
       } });
+    }
+    if (product === 'sound') {
+      if (!customer.read_enabled) throw new CustomerApiError('CUSTOMER_BLOCKED', '此账号的 API 接入已停用。', 403);
+      await tx.approvalRecord.create({ data: {
+        type: MEMBER_SOUND_API_APPROVAL, requester_user_id: userId,
+        status: 'approved', effect_status: 'applied', approved_at: new Date(),
+        decision_reason: '免费音效库自动通过', scope_json: JSON.stringify({ customer_id: customer.id, product }),
+      } });
+      return;
     }
     const approval = await tx.approvalRecord.create({ data: {
       type: product === 'model3d' ? MEMBER_MODEL3D_API_APPROVAL : MEMBER_API_APPROVAL, requester_user_id: userId, scope_json: JSON.stringify({ customer_id: customer.id, product }),
