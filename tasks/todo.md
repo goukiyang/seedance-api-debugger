@@ -1,6 +1,6 @@
 ## 个人 API 接入
 
-[复制给 Agent](todo/2026-12-12-api-key-copy-config.md) v0.177.1 已上线，空项目四项与已有项目音效各一次粘贴通过。隔离凭据和接口，真实账号待手验。
+[复制给 Agent](todo/2026-12-12-api-key-copy-config.md) v0.177.1 正式网页本人 Key 一次粘贴通过，空项目视频与音效只读自检通过。未发单。
 
 ## [游戏音效库](todo/2026-12-21-sound-library.md)
 
