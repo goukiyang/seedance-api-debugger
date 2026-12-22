@@ -2,6 +2,14 @@
 
 用户于 12 月 22 日确认实施首版 01–04。沿原编辑器接入工具菜单，完成素材、设计稿、生图与交付，不重新设计视觉。原包版本 `164a10eef0`，嵌套 Windows 团队版 0.5，外层 SHA256 `4040bdb44eafae4b26a4ed546614426880f280ebfc7bebd15d5a7db4c8020beb`。下载原件保留在本人 Downloads；仓库只接入实际需要的 Web 资源、字体、模型及许可。
 
+## 当前交付状态
+
+当前线上v0.179.5，逐张反馈补修及主备交接已完成，详末尾。初版功能与真实生成记录保留如下。
+
+初版 v0.179.1 已无感部署，主备构建、运行源码、BUILD、原定时任务及旧资源交接完整。[造境 KV](https://sd2.youdooart.com/tools/zaojing-kv)已接入正式工具菜单，沿用原编辑器。主控已完成下述正式站 Web 测试，三项局部修复复测通过。
+
+生成报价与受理已恢复；本轮单张 0.6 点原号受理后，上游返回 HTTP 524，本站仍无图片或供应商原号，保留单笔 0.6 点冻结、未结算且没有自动恢复。工程发布已完成，实际生图交付仍未通过，不把原号待核对记为完成。详末尾原号及证据入口。
+
 ## 基线与边界
 
 - 线上实际起点 `ef9214deae86862bd1db3df8c018adea8fe26ea5` / v0.177.2，来自 sd2-gray 实际目录 `.deployed-commit` 与本机 3302 release 响应。任务分支从该提交建立，正式根脏改保持。
@@ -26,9 +34,9 @@
 | 持久库和CAS | 多页编辑、刷新、删除后旧页保存 | 账号命名空间、旧版本保留、冲突保草稿，真实功能待手验 |
 | 新Web资源 | 服务账号读取、当前页面、回退 | 同源受权资源白名单和哈希，正式打包及实际文件权限核对 |
 
-## 交付状态
+## 首次部署（v0.178.0）
 
-工程已部署，功能待用户手动验收。12 月 22 日公网与正式 3302 均返回 v0.178.0。[造境 KV 入口](https://sd2.youdooart.com/tools/zaojing-kv)未登录时跳转本站登录，私有 runtime 匿名读取返回 401。
+首次工程已部署，当时功能待用户手动验收。首次发布后公网与正式 3302 均返回 v0.178.0。[造境 KV 入口](https://sd2.youdooart.com/tools/zaojing-kv)未登录时跳转本站登录，私有 runtime 匿名读取返回 401。
 
 - 正式源码 `0ed1a61d25e57d41a609b131f969805f11ab95cc`，BUILD `u8N1CFlLfM0KOdBpWpdIJ`。Web 与图片 worker 的实际目录一致，`.deployed-commit` 与运行 BUILD 已核对。
 - 登记相容备版 `c5848030163257325c934063dff1711e9ed276a5`，v0.178.0+points-pricing-guard.1，BUILD `K07L4y_aw-PIVQvgipJiU`。保留原备版保护开关，造境服务端及 Web 资源与主版一致，登记值和实际产物一致。
@@ -69,7 +77,7 @@
 
 首次 0.6 点报价在确认时超期返回 409，按原号重新报价后，创建因缺少 pricingRevision 而明确拒绝。只读原单核对，报价已保存修订，创建遗漏透传；共享定价检查按合同拒绝。仅在创建补入同份报价修订，不改变共享校验、金额或线路。失败子原号 `3b59a9e89e3252b290a6be773807128654d2bc9c46d1eb48a7479908a8c6ab96` 的耐久回执为 rejected / pricing_quote_changed，按原身份和派生批次查无任务及相关冻结、扣点账本。没有重发、改账或复活原号。
 
-正常报价、重新报价、旧拒绝及未知原号不重发、共享检查仍拒缺失或错误修订的隔离离线检查已通过。真实生图及两处界面修正待主控在新正式产物复测。工程发布状态待本批实际构建及切换完成后补齐。
+正常报价、重新报价、旧拒绝及未知原号不重发、共享检查仍拒缺失或错误修订的隔离离线检查已通过。实际调用当前函数及共享定价检查，仅隔离外部 I/O，没有供应商调用或账务写入。最终发布与主控复测结果见下。
 
 ## 并行发布接续
 
@@ -77,7 +85,48 @@
 
 接续核对音效候选 `519c22e58`，未改造境、共享图片报价/创建或计价源；其正式控制器 4678380a-3139-4ecc-80a3-ebaf5ced5e3b 已 complete。重新鲜核 sd2-gray 实际 /proc 目录、.deployed-commit 和本机 3302，均为 `519c22e58707ce6fd590642a4ae70bdd12885a11` / v0.179.0，BUILD vpXNyyxc8BoK7LIx8E82j，登记备版 `74f577385f1b2b5aebadd1249c90347db0da5de5`。仅在该正式接续完成后从此源码新建任务分支，准备本批 v0.179.1；飞书和音效变更完整继承。
 
-原报价修订及本人项目两份源码与已检查的 `981689aef` 字节相同，直接复用隔离证据。反馈短提示也收进独立底栏，避免窄屏提示越过编辑器底边；目标 UI lint 和最终主备 Next 覆盖新增样式及整合类型。本批实际构建和部署身份待完成后补齐，不把先前候选证据改名为最终成品。
+原报价修订及本人项目两份源码与已检查的 `981689aef` 字节相同，直接复用隔离证据。反馈短提示也收进独立底栏，避免窄屏提示越过编辑器底边；目标 UI lint 和最终主备 Next 覆盖新增样式及整合类型。最终实际构建和部署身份见下；先前候选仍按原身份保留，不冒充最终成品。
 
 
-窄屏源码复核确认外壳顶栏可换行，并已有 ResizeObserver 实测高度变量。初个 v0.179.1 候选 `26537c49f` 的隔离构建已主动停止，MainPID 与 ControlPID 均为 0，未发布且未影响旧站。最终布局直接复用 --composer-topbar-height，与外壳占位保持同一高度来源，再预留 48px 反馈栏。本次修正后锁定范围，旧候选保留为中止原证，最终构建与交接身份另记。
+窄屏源码复核确认外壳顶栏可换行，并已有 ResizeObserver 实测高度变量。初个 v0.179.1 候选 `26537c49f` 的隔离构建已主动停止，MainPID 与 ControlPID 均为 0，未发布且未影响旧站。最终布局直接复用 --composer-topbar-height，与外壳占位保持同一高度来源，再预留 48px 反馈栏。本次修正后锁定范围，旧候选保留为中止原证，最终构建与交接身份见下。
+
+## 本批发布与工程交接（v0.179.1）
+
+- 主版源码 `7c50a90667281df615985d43a9b4a36b76eaf309`，BUILD `bFsu01uxqcCgef4pTavKc`。备版 `b839df164376e84c75a8e0c64dddf74834af54b5`，v0.179.1+points-pricing-guard.1，BUILD `RLxm4MfeZZ_qeVC0s_-Jo`。两版已推到既有 origin 的 `codex/zaojing-kv-followup-1791-20261222` 与 `codex/zaojing-kv-followup-1791-guard-20261222`。
+- 两版原图片恢复、计价内置门与完整 Next 生产构建均通过，含类型、lint、预渲染、路由和实际服务读取身份核对。保留项目原 prebuild；仅登记两份变化服务源码的精确前后哈希，没有改发布政策或程序逻辑。26 项编辑器资源与首次部署完全一致。
+- 最终工作树 CodeGraph 已同步并完成真实结构查询，源码无待同步、缺失或解析错误。原报价修订与本人项目源码保持已检查字节，正常/重新报价、旧原号保护及共享拒绝四组离线证据可复用，最终完整构建覆盖动态顶栏及反馈样式。
+- 切流前重新核实线上为 `519c22e58` / v0.179.0，实际发布政策为 1.1.2 / seamless / automatic-same-plan，未抢占其他发布控制器。正式计划 `1cae8f09-b8d7-42d2-b59d-c8a916dd03a7` 八阶段 complete，没有强杀或数据库恢复，旧静态资源保留。
+- 12 月 22 日 16:58 交接记录核实 Web 和图片 worker 实际运行目录、源码及 BUILD 均为本批主版；登记主备身份与实际产物一致。原 active 的 backup、credit-delivery、feedback-delivery、video-delivery 四个 timer 全部恢复 active。公网 release 返回 v0.179.1；匿名工具入口跳本站登录，私有 runtime 返回 401。
+
+本批工程原证位于服务器 `/data/video-api-debugger/release-staging/zaojing-followup-7c50a9066/`：`chain-exit.txt` 为 0，`chain-status.txt` 为 built，`finalize.log` 登记主备与读取身份，`handover.json` 保存最终常驻服务、备版、timer 和八阶段状态。正式计划在同级 `1cae8f09-b8d7-42d2-b59d-c8a916dd03a7/seamless-plan.json`。旧 981、265 候选分别保留基线拒绝与主动中止原证。
+
+## 本批正式站复测
+
+主控使用 xiaobo 的 Chrome 在 v0.179.1 确认：本人项目标记正确；1920、1024、390 三档反馈入口均不遮挡编辑器底部操作，1920 下与编辑器间隔 8px，直接点击“核对原任务”成功；关闭浏览器后同账号能恢复测试稿。
+
+单张 0.6 点确认已成功受理。刷新后仍为下面同一原号和任务，没有新提交，报价修订与创建冻结合同一致。实际生图返回未知，尚未交付，不能把受理成功记为出图通过。首轮已通过的预览、素材、识别、草稿及 PNG/JPG/PSD/ZIP 实下载证据继续有效；多页冲突、换号隔离、多张部分交付和停止等未在本批实测的场景仍待用户手验。
+
+## 原号 524 与账务核对
+
+本轮只读核对原号 `23379c1b-073a-4a56-95e6-fed1a210460e`，站内图片任务 `rate-60bfd6c395a169dec0f8f560f55f63065200b67503d8bedd564ee6cde7b77ffa-0`，本站请求 `4a8dc3718a6d66859f08249daa58083518d48ce343039f5febf5a22cb5a413a7`。没有重发、改账或查询其他人的任务。
+
+- 原请求于 16:55:32 发出，16:57:46 收到 HTTP 524；worker 日志记录约 134 秒。保存的完整响应仅 16 字节、text/plain、invalid_json，没有可用图片候选。日志通用错误码 invalid_or_oversize_response 不能据此推断图片过大。
+- 状态为 sr_rate_uncertain / rate_channel_unmatched，实际结算点数为 null、settled_at 为 null，没有成图。该状态在本例表示未取得可匹配的网关账单编号，不证明供应商失败、免费或线路配置错误；sr_ 前缀也不证明已重试。
+- 同一原请求仅一条任务；仅一笔 task_freeze，金额 -0.6，幂等键绑定这条任务。未见该原号结算、退款或重复扣点。0.6 点目前为冻结额，供应商实际成本仍未知。
+- 本地 request 回执有 attempted / status 524，但没有 gatewayRequestId、upstreamRequestId、供应商 async ID、交付文件或 async recovery 记录。此号没有自动恢复排程；billing_next_check_at 非空不能冒充原图自动核对，该 unmatched 固定报价任务也不进入正常 actual pending 账单扫描。
+- 没有以本机超时、finished_at、空查询或缺号推断上游已停止；没有放开原号重发、释放预算或改写历史。供应商是否实际执行、是否收费及能否交付仍待原始凭证，不能按时间、模型和金额猜配。
+
+只读原证同在最终 stage：`kv-real-generation-23379c1b.jsonl` 保存单任务、报价合同及单笔冻结；`kv-real-generation-23379c1b-diagnosis.jsonl` 为 17:09 的请求、响应、异步恢复及交付读取结果。排查只读数据库、既存回执和日志，没有供应商请求或外发消息。
+
+## 现有精确证据入口与边界
+
+已有管理员页面可按站内任务 ID 打开[本次原任务证据](https://sd2.youdooart.com/admin/image-studio?task_id=rate-60bfd6c395a169dec0f8f560f55f63065200b67503d8bedd564ee6cde7b77ffa-0)。页面对应 GET `/api/admin/image-studio/tasks?task_id=<站内任务ID>`；追加 `&diagnostics=1` 只读取已保存安全诊断，返回 recorded / not_collected / unavailable。这些入口要求已登录且 role 为 admin，使用精确 t.id 筛选，不查询供应商、不修改恢复安排。
+
+现有供应商账单读取按网关 request_id 精确匹配；现有异步任务查询使用供应商返回的 task_id/id。本例 Gemini 原生请求没有把站内 rate-… 任务号作为供应商查询字段发出，且上述供应商编号均缺失。当前已接入代码没有按站内 ID 直接反查本例供应商任务的能力，不能把本站 ID 当成上游原号。供应商另有何种未接入查询能力，本批未查证。
+
+依据源码：`src/app/api/admin/image-studio/tasks/route.ts` 的 GET 与精确筛选、`src/lib/auth/api-helpers.ts` 的管理员检查、`src/lib/image-studio/billing-provider.ts` 的 request_id 匹配、`src/lib/image-studio/provider.ts` 的原生请求及异步查询。PATCH recheck 会写恢复排程，POST 成本登记会尝试记账，response recovery 要求有效完整 checkpoint，均不属于只读证据入口；本批没有执行。
+
+
+## 后续逐张反馈专项
+
+12 月 22 日追加的全站 Web 测试与原稿按张反馈，统一沿[逐张反馈原单](2026-10-22-image-error-recording-fix.md#image-feedback-20261222)。v0.179.5 / 25509bb39 已部署两处稀疏原图序号和本稿任务逐张详情，14项候选页面回放通过；主备完整构建和无感8阶段交接已完成。部署后主控在正式Chrome核受保护app.js200且与源逐字节一致；原23379c1b同号只读200，仍uncertain/524、images=0。原号结果与账务不因展示修复而改写，未重发或改账。

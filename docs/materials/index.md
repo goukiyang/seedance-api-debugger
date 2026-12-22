@@ -712,3 +712,5 @@ v0.146.0已部署，待用户手动验收；原卡片与三批共用链、26组�
 <!-- /UIUX-ART-API02-MATERIALS-20261122 -->
 
 - 2026-12-22 造境 KV 原件 `164a10eef0`，外层 SHA256 `4040bdb44eafae4b26a4ed546614426880f280ebfc7bebd15d5a7db4c8020beb`，本机 Downloads/ZaojingKV-164a10eef0.zip。原一次领取链接已消费，实施与边界见 [原单](../../tasks/todo/2026-12-22-zaojing-kv.md)，站内资源见 vendor/zaojing-kv。
+
+- 2026-12-22 生图逐张反馈 Web 专项：[验收资料与四张合成截图](2026-12-22-image-feedback-web/acceptance.md)，分真实只读、候选页面回放、工程与未验边界；不含真实用户生成图、原始SDK异常或凭据，发布状态沿[原单](../../tasks/todo/2026-10-22-image-error-recording-fix.md#image-feedback-20261222)。
