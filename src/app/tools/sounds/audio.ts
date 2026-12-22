@@ -1,5 +1,5 @@
 // Adapted from YouDoo Sound 1.11.61 wave-selection.js and index.html.
-export type Sound = { id: string; path: string; size: number; match_percent?: number; score?: number; start?: number; end?: number; duration?: number; sample_rate?: number; channels?: number; format?: string };
+export type Sound = { category?: string; ucs?: string; subcategory?: string; description?: string; thumbnail?: number[]; id: string; path: string; size: number; match_percent?: number; score?: number; start?: number; end?: number; duration?: number; sample_rate?: number; channels?: number; format?: string };
 export type Region = { start: number; end: number };
 export const endpoint = '/api/v1/sounds';
 

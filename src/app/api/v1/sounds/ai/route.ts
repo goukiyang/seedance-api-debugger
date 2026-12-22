@@ -2,6 +2,8 @@ import { requireSoundAccess } from '@/lib/tools/sounds/access';
 import { apiError, apiJson, CustomerApiError } from '@/lib/customer-api/auth';
 import { requestSound } from '@/lib/tools/sounds/queue';
 
+import { weatherIntent, weatherPage } from '@/lib/tools/sounds/weather';
+
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
@@ -17,7 +19,12 @@ export async function GET(request: Request) {
         || params.has('folder') || params.has('preview')) {
       throw new CustomerApiError('INVALID_QUERY', '请描述声音，AI 搜索面向全库，每页最多 50 条，偏移不超过 1000。');
     }
-    const data = await requestSound({ kind: 'ai', q, offset, limit });
+    const intent = weatherIntent(q);
+    const data = await requestSound({
+      kind: 'ai', q: intent?.[2] ?? q,
+      offset: intent && offset < 50 ? 0 : offset,
+      limit: intent && offset < 50 ? 50 : limit,
+    });
     const page = JSON.parse(new TextDecoder().decode(data));
     if (page.error === 'session') {
       throw new CustomerApiError('SOUND_AI_SESSION', '请在音效库电脑上重新开启 YouDoo Sound 只读连接。', 503);
@@ -25,7 +32,7 @@ export async function GET(request: Request) {
     if (page.mode !== 'ai') {
       throw new CustomerApiError('SOUND_AI_OFFLINE', 'YouDoo Sound 暂不可用，请使用关键词搜索。', 503);
     }
-    return apiJson(page);
+    return apiJson(weatherPage(page, q, offset, limit));
   } catch (error) {
     return apiError(error);
   }

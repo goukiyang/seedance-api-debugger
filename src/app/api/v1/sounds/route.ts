@@ -17,14 +17,18 @@ export async function GET(request: Request) {
       throw new CustomerApiError('INVALID_QUERY', '请核对试听起点。');
     }
     const q = params.get('q')?.trim() ?? '';
+    const category = params.get('category') || undefined;
     const folder = params.get('folder') ?? '';
     const offset = Number(params.get('offset') ?? 0);
     const limit = Number(params.get('limit') ?? 30);
-    if ((id !== null && !/^[a-f0-9]{32}$/.test(id)) || q.length > 128 || folder.length > 2048
+    if ((id !== null && !/^[a-f0-9]{32}$/.test(id)) || (category && (id || category.length > 128)) || q.length > 128 || folder.length > 2048
         || !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new CustomerApiError('INVALID_QUERY', '请检查搜索条件、分页参数或音效编号。');
     }
-    const data = await requestSound(id ? { kind: 'preview', id, start } : { kind: 'search', q, folder, offset, limit });
+    const data = await requestSound(id ? { kind: 'preview', id, start } : { kind: 'search', q, folder, category, offset, limit });
+    if (category && JSON.parse(new TextDecoder().decode(data)).category !== category) {
+      throw new CustomerApiError('SOUND_CATEGORY_OFFLINE', '当前音效库暂不支持分类筛选。', 503);
+    }
     return new Response(data, { headers: {
       'Cache-Control': 'private, no-store',
       'Content-Type': id ? 'audio/mpeg' : 'application/json; charset=utf-8',

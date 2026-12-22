@@ -2,7 +2,7 @@ import type { Reference } from './reference';
 import { randomUUID } from 'node:crypto';
 import { CustomerApiError } from '@/lib/customer-api/auth';
 
-type RequestData = { kind: 'search'; q: string; folder: string; offset: number; limit: number }
+type RequestData = { kind: 'search'; q: string; folder: string; category?: string; offset: number; limit: number }
   | { kind: 'ai'; q: string; offset: number; limit: number }
   | { kind: 'similar'; id: string; offset: number; limit: number; start?: number; end?: number }
   | ({ kind: 'similar'; offset: number; limit: number } & Reference)

@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { endpoint, exportClip, original, peaks, Region, saveFile, Sound, timestamp, wavePixels } from './audio';
 import styles from './sounds.module.css';
 
-export default function WavePlayer({ sound, similar, remember }: {
+export default function WavePlayer({ sound, similar, remember, volume, setVolume }: {
+  volume: number;
+  setVolume: (value: number) => void;
   sound: Sound;
   similar: (sound: Sound, region?: Region) => void;
   remember: (id: string, data: Uint8Array) => void;
 }) {
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => { player.current!.volume = volume; }, [volume]);
   const [base, setBase] = useState(sound.start ?? 0);
   const [position, setPosition] = useState(0);
   const [buffer, setBuffer] = useState<AudioBuffer>();
@@ -86,8 +90,12 @@ export default function WavePlayer({ sound, similar, remember }: {
 
   return <footer className={styles.player}>
     <div className={styles.bar}>
+      <button className={styles.play} disabled={!duration} aria-label={playing ? '暂停' : '播放'}
+        onClick={() => playing ? player.current!.pause() : player.current!.play().catch(() => setMessage('播放失败'))}>
+        {playing ? 'Ⅱ' : '▶'}
+      </button>
       <strong title={sound.path}>{name}</strong>
-      <span>{timestamp(base + position, true)} / {timestamp(base + duration)}</span>
+      <span>{sound.duration ? timestamp(sound.duration) : ''}　{sound.sample_rate ? sound.sample_rate / 1000 + ' kHz' : ''}　{sound.format}</span>
       <button disabled={!base} onClick={() => setBase(Math.max(0, base - 30))}>前 30 秒</button>
       <button disabled={duration < 29.99 || base + 30 >= (sound.duration ?? 86400)} onClick={() => setBase(base + 30)}>后 30 秒</button>
       <button onClick={() => similar(sound)}>整条搜相似</button>
@@ -120,8 +128,11 @@ export default function WavePlayer({ sound, similar, remember }: {
       {range && <i style={{ left: range.start / duration * 100 + '%', width: (range.end - range.start) / duration * 100 + '%' }} />}
       <b style={{ left: (duration ? position / duration * 100 : 0) + '%' }} />
     </div>
+    <div className={styles.ticks}>{[0,1,2,3,4].map(n => <small key={n}>{timestamp(base + n * duration / 4, n === 4)}</small>)}</div>
     <div className={styles.bar}>
-      <audio controls ref={player} onPlay={() => {
+      <span>{timestamp(base + position, true)} / {timestamp(base + duration)}</span>
+      <audio ref={player} onPause={() => setPlaying(false)} onPlay={() => {
+        setPlaying(true);
         setMessage('');
         if (range && (position < range.start || position >= range.end)) seek(range.start);
       }} onTimeUpdate={e => {
@@ -139,6 +150,11 @@ export default function WavePlayer({ sound, similar, remember }: {
         <button title="从试听片段导出 44.1 kHz WAV" onClick={() => saveFile(exportClip(buffer, range), name + '-preview.wav')}>导出试听选区 WAV</button>
         <button onClick={() => setRange(undefined)}>清除选区</button>
       </>}
+      <label className={styles.volume}>音量
+        <input aria-label="音量" type="range" min="0" max="1" step="0.01" value={volume}
+          onChange={e => setVolume(Number(e.target.value))}/>
+        {Math.round(volume * 100)}%
+      </label>
     </div>
   </footer>;
 }

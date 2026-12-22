@@ -21,6 +21,9 @@ if adapter_spec is None or adapter_spec.loader is None:
     raise ImportError("Cannot load the installed YouDoo Sound adapter")
 youdoo_ai = module_from_spec(adapter_spec)
 adapter_spec.loader.exec_module(youdoo_ai)
+catalog_spec = spec_from_file_location('youdoo_catalog', HOME / 'youdoo_catalog.py')
+metadata = module_from_spec(catalog_spec)
+catalog_spec.loader.exec_module(metadata)
 ENDPOINT = 'https://sd2.youdooart.com/api/tools/sounds/worker'
 FORMATS = {'.wav', '.mp3', '.ogg', '.flac', '.aif', '.aiff', '.m4a', '.wma', '.au', '.opus', '.aac'}
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -50,7 +53,7 @@ def index_library():
     return dict(sorted(files.items(), key=lambda entry: entry[1][1]))
 
 
-def search(files, job):
+def search(files, job, allowed=None):
     words = job['q'].casefold().split()
     folder = job['folder']
     prefix = folder + '/' if folder else ''
@@ -59,6 +62,8 @@ def search(files, job):
     items = []
     folders = {}
     for ident, (relative, text, size) in files.items():
+        if allowed is not None and ident not in allowed:
+            continue
         if prefix and not relative.startswith(prefix):
             continue
         if words and not all(word in text for word in words):
@@ -125,6 +130,8 @@ def serve(ai=False):
                     result = youdoo_ai.search(config, job, files, ids)
                     if job['kind'] == 'similar' and 'id' in job:
                         source_path(files, job['id'])
+                    if result.get("items"):
+                        metadata.read_page(youdoo_ai, config, ROOT, files, ids, job, search, result)
                     data = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
                 elif job['kind'] == 'preview':
                     data = preview(files, job['id'], job.get('start', 0))
@@ -134,7 +141,12 @@ def serve(ai=False):
                         data = stream.read(512 * 1024)
                     source_path(files, job['id'])
                 else:
-                    data = json.dumps(search(files, job), ensure_ascii=False).encode()
+                    try:
+                        config = json.loads((HOME / 'youdoo.json').read_text(encoding='utf-8-sig'))
+                    except (OSError, ValueError):
+                        config = {}
+                    result = metadata.read_page(youdoo_ai, config, ROOT, files, ids, job, search)
+                    data = json.dumps(result, ensure_ascii=False).encode()
                 status = 'ok'
             except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
                 logging.warning('Cannot serve %s: %s', job['kind'], type(error).__name__)

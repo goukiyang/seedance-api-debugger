@@ -7,8 +7,9 @@ import { endpoint, referenceAudio, Region, Sound, timestamp, wavePixels } from '
 import WavePlayer from './WavePlayer';
 import styles from './sounds.module.css';
 
-type Result = { indexed?: number; total?: number; nextOffset?: number | null; fallback?: boolean | null; truncated?: boolean; skipped?: number; items: Sound[]; folders: { name: string; count: number }[] };
-type Query = { mode: 'keyword' | 'ai' | 'favorites' | 'similar'; q: string; folder: string; sound?: Sound; region?: Region; wav?: Blob };
+type Facet = { name: string; count: number };
+type Result = { categories?: Facet[]; queryInfo?: { semantic: string; reordered: boolean }; indexed?: number; total?: number; nextOffset?: number | null; fallback?: boolean | null; truncated?: boolean; skipped?: number; items: Sound[]; folders: { name: string; count: number }[] };
+type Query = { category?: string; mode: 'keyword' | 'ai' | 'favorites' | 'similar'; q: string; folder: string; sound?: Sound; region?: Region; wav?: Blob };
 type Pane = { key: number; query: Query };
 const root: Query = { mode: 'keyword', q: '', folder: '' };
 const pageSize = 30;
@@ -43,6 +44,7 @@ function usePage(query: Query, offset: number) {
     if (query.sound) params.set('id', query.sound.id);
     else if (!query.wav) params.set('q', query.q);
     if (query.mode === 'keyword') params.set('folder', query.folder);
+    if (query.category) params.set('category', query.category);
     if (query.region) {
       params.set('start', String(query.region.start));
       params.set('end', String(query.region.end));
@@ -75,7 +77,7 @@ type Actions = {
 };
 
 function Results({ query, actions, close, folders }: {
-  query: Query; actions: Actions; close?: () => void; folders?: (items: Result['folders']) => void;
+  query: Query; actions: Actions; close?: () => void; folders?: (items: Result) => void;
 }) {
   const [pages, setPages] = useState([0]);
   const [copy, setCopy] = useState('');
@@ -85,26 +87,27 @@ function Results({ query, actions, close, folders }: {
     ? { items: actions.favorites.slice(offset, offset + pageSize), total: actions.favorites.length, folders: [] }
     : page.result;
   useEffect(() => {
-    if (folders && query.mode === 'keyword' && page.result) folders(page.result.folders);
+    if (folders && query.mode === 'keyword' && page.result) folders(page.result);
   }, [folders, query, page.result]);
   const next = result?.nextOffset ?? (offset + pageSize < (result?.total ?? 0) ? offset + pageSize : null);
   useEffect(() => {
     if (query.mode === 'favorites' && offset && offset >= actions.favorites.length) setPages(p => p.slice(0,-1));
   }, [actions.favorites.length, query.mode, offset]);
-  const title = query.sound ? query.sound.path.split('/').pop() : query.mode === 'favorites' ? '收藏夹' : query.q || query.folder || '全部音效';
+  const title = query.sound ? query.sound.path.split('/').pop() : query.mode === 'favorites' ? '收藏夹' : query.q || query.category || query.folder || '全部音效';
   async function copyPath(sound: Sound) {
     try {
-      await navigator.clipboard.writeText('\\\\172.28.252.43\\游戏音效\\音效库\\' + sound.path.replaceAll('/', '\\'));
-      setCopy('已复制路径');
+      await navigator.clipboard.writeText(sound.path);
+      setCopy('已复制相对路径');
     } catch { setCopy('浏览器未允许复制路径'); }
     window.setTimeout(() => setCopy(''), 2200);
   }
 
   return <section className={styles.pane}>
     <div className={styles.bar}>
-      <strong title={title}>{close ? '相似 · ' : ''}{title}</strong>
+      <strong title={title}>搜索结果　{close ? '相似 · ' : ''}{title}</strong>
+      {result?.queryInfo && <span title="保留原版匹配分">{result.queryInfo.semantic}{result.queryInfo.reordered ? ' · 前 50 条按语义重排' : ''}</span>}
       {query.region && <span>{timestamp(query.region.start, true)}–{timestamp(query.region.end, true)}</span>}
-      {result && <span>{result.total != null && result.total.toLocaleString() + ' 条 · '}第 {pages.length} 页</span>}
+      {result && <span>{result.total != null && result.total.toLocaleString() + ' 条 · '}第 {offset + (result.items.length ? 1 : 0)}–{offset + result.items.length} 条</span>}
       <button disabled={pages.length === 1} onClick={() => setPages(p => p.slice(0,-1))}>上一页</button>
       <button disabled={next == null} onClick={() => next != null && setPages(p => [...p,next])}>下一页</button>
       {close && <button aria-label="关闭对比结果" onClick={close}><X size={16}/></button>}
@@ -118,26 +121,36 @@ function Results({ query, actions, close, folders }: {
     {result?.truncated && <small>结果已截断，请缩小搜索范围</small>}
     {result && !result.items.length && <p className={styles.notice}>暂无结果</p>}
     <div className={styles.scroll} key={offset}>
-      <table><thead><tr><th>收藏</th><th>试听</th><th>音效</th><th>匹配度</th><th>操作</th><th>时长</th><th>格式</th>
-        {actions.detailed && <><th>采样率</th><th>声道</th><th>大小</th><th>目录</th></>}
+      <table><thead><tr><th>#</th><th>♡</th><th>波形</th><th>分类</th><th>音效库</th>
+        <th>时长</th><th>格式</th>
+        {actions.detailed && <><th>采样率</th><th>声道</th></>}
+        <th>相对路径</th><th>素材描述</th>
+        {actions.detailed && <><th>原版匹配</th><th>大小</th></>}
+        <th>操作</th>
       </tr></thead>
       <tbody>{result?.items.map((item,i) => {
         const active = actions.current?.id === item.id;
         const liked = actions.favorites.some(s => s.id === item.id);
-        const pixels = actions.pixels.get(item.id);
+        const pixels = item.thumbnail?.length ? Uint8Array.from(item.thumbnail) : actions.pixels.get(item.id);
+        const category = item.category || item.ucs || '—';
         return <tr key={item.id + ':' + i} data-active={active}
             onClick={event => event.ctrlKey || event.metaKey ? actions.similar(item) : actions.select(item)}>
+          <td>{offset + i + 1}</td>
           <td><button aria-label="收藏音效" aria-pressed={liked} onClick={e => { e.stopPropagation(); actions.favorite(item); }}>
             <Heart size={15} fill={liked ? '#efb460' : 'none'}/></button></td>
           <td><button aria-label={'试听 ' + item.path}>{pixels ? <canvas width="68" height="22" ref={node => { if (node) wavePixels(node, pixels); }}/> : <Play size={15}/>}</button></td>
-          <td title={item.path}>{item.path.split('/').pop()}</td>
-          <td>{item.match_percent != null ? item.match_percent.toFixed(1) + '%' : item.score?.toFixed(3) ?? '—'}</td>
-          <td onClick={e => e.stopPropagation()}><button onClick={() => actions.similar(item)}>搜相似</button>
-            <button onClick={() => copyPath(item)}>复制路径</button></td>
+          <td title={[category,item.ucs,item.subcategory].filter(Boolean).join(' · ')}>{category}</td>
+          <td>音效库</td>
           <td>{item.duration != null ? timestamp(item.duration) : '—'}</td>
           <td>{item.format ?? item.path.split('.').pop()?.toUpperCase()}</td>
-          {actions.detailed && <><td>{item.sample_rate ? item.sample_rate / 1000 + 'k' : '—'}</td><td>{item.channels ?? '—'}</td>
-            <td>{(item.size / 1048576).toFixed(2)} MB</td><td title={item.path}>{item.path.split('/').slice(0,-1).join('/')}</td></>}
+          {actions.detailed && <><td>{item.sample_rate ? item.sample_rate / 1000 + 'k' : '—'}</td>
+            <td>{item.channels === 2 ? 'Stereo' : item.channels === 1 ? 'Mono' : item.channels ?? '—'}</td></>}
+          <td title={item.path} className={styles.path}><bdi>{item.path}</bdi></td>
+          <td title={item.description}>{item.description || '—'}</td>
+          {actions.detailed && <><td>{item.match_percent != null ? item.match_percent.toFixed(1) + '%' : item.score?.toFixed(3) ?? '—'}</td>
+            <td>{(item.size / 1048576).toFixed(2)} MB</td></>}
+          <td onClick={e => e.stopPropagation()}><button onClick={() => actions.similar(item)}>搜相似</button>
+            <button onClick={() => copyPath(item)}>复制路径</button></td>
         </tr>;
       })}</tbody></table>
     </div>
@@ -151,8 +164,13 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
   const [detailed, setDetailed] = useState(true);
   const [primary, setPrimary] = useState<Pane>({ key: 0, query: root });
   const [comparisons, setComparisons] = useState<Pane[]>([]);
+  const [volume, setVolume] = useState(1);
   const [current, setCurrent] = useState<Sound>();
   const [folders, setFolders] = useState<Result['folders']>([]);
+  const [categories, setCategories] = useState<Facet[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [total, setTotal] = useState<number>();
+  const [roots, setRoots] = useState<Facet[]>([]);
   const [chooser, setChooser] = useState(false);
   const [part, setPart] = useState(false);
   const [start, setStart] = useState('');
@@ -172,13 +190,22 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
   const panels = useRef<HTMLDivElement>(null);
   const folder = primary.query.folder;
 
+  const updateTree = useCallback((result: Result) => {
+    setFolders(result.folders);
+    if (!folder && !primary.query.q && !primary.query.category) {
+      setTotal(result.total);
+      setCategories(result.categories ?? []);
+      setRoots(result.folders);
+    }
+  }, [folder, primary.query]);
+
   function search(query: Query) {
     setNotice('');
     setInput(query.q);
     if (query.mode === 'ai' || query.mode === 'keyword') setMode(query.mode);
     setPrimary({ key: ++sequence.current, query });
-    setFolders([]);
-    if (query.q) saveHistory([query, ...history.filter(h => h.q !== query.q || h.mode !== query.mode || h.folder !== query.folder)].slice(0, 25));
+    setFolders(query.mode === 'keyword' ? [] : roots);
+    if (query.q) saveHistory([query, ...history.filter(h => h.q !== query.q || h.mode !== query.mode || h.folder !== query.folder || h.category !== query.category)].slice(0, 25));
     panels.current?.scrollTo({ left: 0 });
   }
 
@@ -221,6 +248,7 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     <header className={styles.header}>
       <h1><AudioLines color="#73d5bd"/>YouDoo Sound</h1>
       <span>音效库</span>
+      {total != null && <small>● 已扫描 {total.toLocaleString()} 条</small>}
       <button aria-pressed={detailed} onClick={() => setDetailed(!detailed)}>详细列</button>
       <button aria-expanded={api} onClick={() => setApi(!api)}>{api ? '收起 API' : '免费 API'}</button>
     </header>
@@ -228,7 +256,7 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     <form className={styles.search} onSubmit={e => {
       e.preventDefault();
       const q = input.trim();
-      search({ q, folder: mode === 'keyword' ? folder : '', mode: q ? mode : 'keyword' });
+      search({ q, category: mode === 'keyword' ? primary.query.category : undefined, folder: mode === 'keyword' ? folder : '', mode: q ? mode : 'keyword' });
     }}>
       <label><Search size={18}/><input value={input} maxLength={128} onChange={e => setInput(e.target.value)}
         placeholder={mode === 'ai' ? '用一句话描述想找的声音' : '搜索当前目录中的文件名'} aria-label="搜索音效"/>
@@ -259,22 +287,30 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     {(notice || favWarning || historyWarning) && <div role="status">{notice || favWarning || historyWarning}</div>}
     <div className={styles.body}>
       <aside className={styles.tree}>
+        <h2>音效库</h2>
         <button aria-pressed={primary.query.mode === 'favorites'} onClick={() => search({ ...root, mode: 'favorites' })}>♥ 收藏夹 · {favorites.length}</button>
-        <button onClick={() => search(root)}>全部音效库</button>
-        {folder && <button onClick={() => search({ ...root, folder: folder.split('/').slice(0,-1).join('/') })}>↑ 上一级</button>}
-        <div>{folders.map(f => <button key={f.name} title={f.name} onClick={() => search({ ...root, folder: [folder, f.name].filter(Boolean).join('/'), q: primary.query.mode === 'keyword' ? primary.query.q : '' })}>
+        <button aria-pressed={!primary.query.category && !folder && primary.query.mode === 'keyword'} onClick={() => search(root)}>▾　全部音效库<small>{total?.toLocaleString()}</small></button>
+        {folder && <button onClick={() => search({ ...root, category: primary.query.category, folder: folder.split('/').slice(0,-1).join('/') })}>↑ 上一级</button>}
+        <div>{folders.map(f => <button key={f.name} title={f.name} onClick={() => search({ ...root, category: primary.query.category, folder: [folder, f.name].filter(Boolean).join('/'), q: primary.query.mode === 'keyword' ? primary.query.q : '' })}>
           <span>▸ {f.name}</span><small>{f.count.toLocaleString()}</small>
         </button>)}</div>
-        <h2>搜索历史</h2>
-        <div>{history.map((item,i) => <button key={i} onClick={() => search(item)}><span>{item.q}</span><small>{item.mode === 'ai' ? 'AI' : '关键词'}</small></button>)}</div>
+        <nav>
+          <button aria-pressed={!showHistory} onClick={() => setShowHistory(false)}>UCS 分类</button>
+          <button aria-pressed={showHistory} onClick={() => setShowHistory(true)}>搜索历史</button>
+        </nav>
+        {!showHistory ? <div>
+          {!categories.length && <small>暂无分类数据</small>}
+          {categories.map(c => <button key={c.name} aria-pressed={primary.query.category === c.name}
+            onClick={() => search({ ...root, category: c.name })}><span>{c.name}</span><small>{c.count.toLocaleString()}</small></button>)}
+        </div> : <div>{history.map((item,i) => <button key={i} onClick={() => search(item)}><span>{item.q}</span><small>{item.mode === 'ai' ? 'AI' : '关键词'}</small></button>)}</div>}
       </aside>
       <div className={styles.panels} ref={panels}>
-        <Results key={primary.key} query={primary.query} actions={actions} folders={setFolders}/>
+        <Results key={primary.key} query={primary.query} actions={actions} folders={updateTree}/>
         {comparisons.map(p => <Results key={p.key} query={p.query} actions={actions}
           close={() => setComparisons(items => items.filter(item => item.key !== p.key))}/>)}
       </div>
     </div>
-    {current ? <WavePlayer key={current.id + ':' + current.start} sound={current} similar={similar} remember={remember}/>
+    {current ? <WavePlayer key={current.id + ':' + current.start} sound={current} volume={volume} setVolume={setVolume} similar={similar} remember={remember}/>
       : <footer className={styles.empty}>点击音效试听 · Ctrl 或 ⌘ 点击搜相似 · 拖动波形框选片段</footer>}
   </main>;
 }

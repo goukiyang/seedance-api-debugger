@@ -86,3 +86,46 @@
 }
 .reference {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:14px;border:1px dashed #73d5bd;background:#152422}
 .reference input[type=number] {width:100px;background:#101617;color:inherit;border:1px solid #53615f;padding:5px}
+
+/* Member desktop: split navigator, dense results, fixed transport. */
+.shell {scrollbar-color:#475154 #191612;font-variant-numeric:tabular-nums}
+.header small {color:var(--dim);margin-right:12px}
+.tree nav,.ticks,.volume {display:flex;align-items:center}
+.tree nav {border-top:2px solid var(--line);padding:6px 0;gap:4px}
+.tree nav button {width:auto;font-weight:700;border-radius:0;color:var(--dim)}
+.tree nav button[aria-pressed=true] {background:none;border-bottom:2px solid var(--gold);color:#fff}
+.tree h2 {color:#f5ede3;border:none;font-size:16px}
+.tree>div,.tree>div:last-child {flex:1}
+.tree>div:first-of-type {flex:1.45}
+.tree>div button {padding:4px 9px}
+.pane td,.pane th {padding:4px 7px;max-width:clamp(134px,12vw,234px)}
+.pane td.path {direction:rtl;text-align:left;max-width:clamp(185px,16vw,340px)}
+.path bdi {direction:ltr;unicode-bidi:embed}
+.pane td:nth-child(2) button {color:var(--gold)}
+.pane td button {padding:3px}
+.pane td canvas {display:block}
+.pane td {height:36px}
+.pane td:last-child {max-width:none}
+.pane .bar {padding-inline:14px}
+.player .play {color:var(--gold);background:#463921;border-color:#526957;font-size:17px;padding:3px 12px}
+.wave {background:linear-gradient(#2b393955 1px,transparent 1px) 0 0/100% 25%,linear-gradient(90deg,#304342 1px,transparent 1px) 0 0/25% 100%,#101617}
+.ticks {justify-content:space-between;color:var(--dim)}
+.volume {margin-left:auto;gap:9px;color:var(--dim);accent-color:var(--gold)}
+@media(min-width:1600px) {
+  .shell {font-size:16px}
+  .tree {width:22%;max-width:440px}
+  .pane td {height:42px}
+  .pane th {font-size:14px;padding-block:8px}
+  .wave canvas {height:16vh}
+}
+@media(max-width:1450px) {
+  .shell {font-size:13px}
+  .tree {width:19%}
+  .pane td,.pane th {padding-inline:5px}
+  .volume input {width:86px}
+}
+@media(max-width:760px) {
+  .tree {width:100%;flex-shrink:0}
+  .tree>div:first-of-type,.tree>div:last-child {flex:none}
+  .header small {display:none}
+}

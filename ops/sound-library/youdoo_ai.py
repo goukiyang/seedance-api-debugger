@@ -6,6 +6,9 @@ import subprocess
 from pathlib import Path
 
 
+APP = Path(r'D:\YD-1.11.61-07b445b347\YouDooSound-1.11.61-x64\resources\app')
+
+
 def asset_id(prefix, path):
     normalized = ntpath.normcase(ntpath.normpath(str(path)))
     return hashlib.sha256((prefix + normalized).encode('utf8')).hexdigest()[:32]
@@ -21,7 +24,7 @@ def index_asset_ids(root, files):
     return ids
 
 
-def query(config, tool, arguments):
+def query(config, tool, arguments, timeout=45):
     requests = [
         dict(id=1, method='initialize', params=dict(protocolVersion='2025-06-18', capabilities={},
              clientInfo=dict(name='SD2Sound', version='1.0'))),
@@ -31,7 +34,7 @@ def query(config, tool, arguments):
     server = config['mcpServers']['yoodoo_sound']
     lines = ''.join(json.dumps({'jsonrpc': '2.0', **r}) + '\n' for r in requests)
     proc = subprocess.run([server['command'], *server['args']], input=lines.encode(),
-                          capture_output=True, timeout=45, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                          capture_output=True, timeout=timeout, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     init, response = map(json.loads, proc.stdout.splitlines())
     if init.get('id') != 1 or response.get('id') != 2 or 'result' not in response:
         raise ValueError('MCP protocol')
@@ -46,7 +49,7 @@ def similar(config, job, library, ids):
     roster = query(config, 'yoodoo_list_libraries', {})
     if not any(row['library_id'] == library for row in roster.get('libraries', [])):
         return dict(error='session')
-    app = Path(r'D:\YD-1.11.61-07b445b347\YouDooSound-1.11.61-x64\resources\app')
+    app = APP
     runtime = app / 'python-runtime' / 'python.exe'
     helper = Path(__file__).with_name('youdoo_reference.py')
     request = dict(library_id=library, library=job['library'], versions=ids, offset=job['offset'], limit=job['limit'])
