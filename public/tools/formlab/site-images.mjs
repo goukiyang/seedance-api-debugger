@@ -154,7 +154,8 @@ export function createSiteImages(api) {
     if (!generation.quote || requote || generation.requoteRequired || Date.parse(generation.quote.expiresAt) <= Date.now()) {
       generation.phase = 'quoting'; generation.label = '正在读取原号报价';
       if (!await persist(p, n, generation)) throw Error('当前文档已变化，未继续读取报价');
-      const response = await call('quote', generation, { ...(generation.input ? { input: generation.input } : {}), requote });
+      const response = await call('quote', generation, { ...(generation.input ? { input: generation.input } : {}),
+        requote: requote || generation.requoteRequired === true });
       if (!current(p, n, generation) || generation.finished || generation.cancelAttempted) return;
       generation.quote = response.quote; generation.phase = 'quoted'; generation.state = 'paused'; generation.requoteRequired = false;
       if (!await persist(p, n, generation)) return;

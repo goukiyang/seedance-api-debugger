@@ -6,7 +6,7 @@
 
 鲜核生产sd2-gray实际cwd/.deployed-commit为f983228a9182d9d91e38ac538894f50184596c45 / v0.179.6，BUILD XtVVoZCkugoyRv-MNuubq；登记备版c9489410451e673502636762c1c49bf1b79483be，BUILD x1L3YsQvuKJZVzZfd7noZ。从该提交新建独立树image-api-unification-1797-20261222，完整保留并行上线的3D runner修复。仅合入本批0ed0899ae的生图改动及上一批已推纯记录eefb0d305；正式根其他未提交改动不打包。候选顺延0.179.7，未发布旧0.179.6候选。
 
-CodeGraph固定入口在本实际树就绪（基线2545源码文件），context精确找到createImageGeneration，callers核到唯一生产调用assets/generate及两处工程脚本；关键结论均回源核对。未把第一次宽泛查询的无关结果当作证据。
+初轮隔离树CodeGraph固定入口就绪，context/callers找到createImageGeneration原生产调用assets/generate及两处工程脚本，关键结论回源核对；未把宽泛查询无关结果当证据。新f983树的独立外置索引全量240秒及已有索引增量180秒均因读取超时，按同类两次停止，不用旧索引冒本树完成。实际业务差异逐文件回源码核对，保并行3D差量；除最后报价传参外，本批生图实现与原工程证据逐字节一致。
 
 ## 全站入口到真实执行
 
@@ -59,3 +59,5 @@ Git Plan：base为实际线上f983228a9；branch为codex/image-api-unification-1
 负责人已核实际源码差异及主备同协议；精确相容登记仅更新7个本候选源对，其余有效登记完全不变，未改发布程序/政策。无schema、账务或旧原号写入。完整主备构建与无感交接准备中。此单不把代码或构建当用户功能验收；完成后按实际版本写“已部署，待用户手动验收”。
 
 最终统一类型命令 `tsc --noEmit --incremental false` exit 0；8个FormLab mjs语法、画布语法及范围diff检查通过。Youdooart从原JSX重新生成workspace包成功。候选版本0.179.7，依赖锁仅根版本变化，原prebuild和主备完整Next构建继续。
+
+补齐报价闭环：真实controller定向工程先复现明确未受理409后继续确认仍发requote=false，修后继续按钮强制新报价并再次展示新价；取消不提交，明确确认仅使用新quote一次提交；unknown不重新报价/重发，仅原号查询；正常报价不变。命令 `node scripts/formlab-image-quote-engineering.mjs` 修后exit0，真实请求0，mjs语法与差异检查通过。旧6d69ed053/a4a68bf5候选构建已停止且未切流；其原prebuild回执不用于替换主备，替换产物重新走原准入/prebuild/完整Next构建。
