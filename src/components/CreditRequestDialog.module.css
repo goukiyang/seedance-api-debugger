@@ -18,3 +18,10 @@
 .error { color: var(--text-secondary, #bdc8c5); }
 .dialog button:disabled { opacity: .5; cursor: not-allowed; }
 .dialog button:focus-visible, .body textarea:focus-visible { outline: 2px solid #7acfc2; outline-offset: 2px; }
+
+.body input, .body select { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; background: #1b2225; color: inherit; border: 1px solid #59666a; border-radius: 6px; font: inherit; }
+.body select + input { margin-top: 8px; }
+.actions select { width: auto; }
+.project { color: #ffbf77; font-weight: 600; }
+.grant { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grant input { width: 128px; }

@@ -1,50 +1,59 @@
-import { MAX_FEISHU_GRANT } from './request-rules';
+import { MAX_FEISHU_GRANT, projectLabel, type ProjectGrant } from './request-rules';
 
 const plain = (content: string) => ({ tag: 'plain_text', content });
 const section = (content: string) => ({ tag: 'div', text: plain(content) });
 const source = 'sd2_credit_requests_v1';
 
+export const creditLink = (id: string) => '/points?creditRequest=' + encodeURIComponent(id);
+export const creditUrl = (id: string) => 'https://sd2.youdooart.com' + creditLink(id);
+const original = (id: string) => ({ tag: 'button', text: plain('站内查看 / 改额'), url: creditUrl(id) });
+
 export function creditApprovalCard(input: {
-  id: string; nonce: string; purpose: string; name: string; available: number;
+  id: string; nonce: string; purpose: string; name: string; available: number; project?: ProjectGrant;
 }) {
+  const p = input.project;
+  const amounts = p ? [p.requested] : [2000, 3000, MAX_FEISHU_GRANT];
   return {
     config: { wide_screen_mode: true, update_multi: true },
-    header: { title: plain('SD2 积分申请'), template: 'blue' },
+    header: { title: plain(p ? '特殊项目 · 积分申请' : 'SD2 积分申请'), template: p ? 'orange' : 'blue' },
     elements: [
-      section(`${input.name}\n申请时可用：${input.available} 点\n用途：${input.purpose}`),
-      { tag: 'action', actions: [2000, 3000, MAX_FEISHU_GRANT].map((amount) => ({
-        tag: 'button', text: plain(`发放 ${amount}`), type: 'primary',
+      section(`${input.name}${p ? ' · ' + projectLabel(p) + '\n申请增加：' + p.requested + ' 点' : ''}\n申请时可用：${input.available} 点\n用途：${input.purpose}`),
+      { tag: 'action', actions: amounts.map((amount) => ({
+        tag: 'button', text: plain(p ? `同意 ${amount} 点` : `发放 ${amount}`), type: 'primary',
         value: { source, requestId: input.id, nonce: input.nonce, action: 'prepare', amount },
       })) },
       { tag: 'form', name: 'custom_grant', elements: [
-        { tag: 'input', name: 'points', required: true, placeholder: plain(`自定义积分（1–${MAX_FEISHU_GRANT} 的整数）`) },
+        { tag: 'input', name: 'points', required: true, placeholder: plain(`自定义积分（1–${p?.requested ?? MAX_FEISHU_GRANT} 的整数）`) },
         { tag: 'action', actions: [{
-          tag: 'button', name: 'prepare_grant', action_type: 'form_submit', text: plain('下一步'),
+          tag: 'button', name: 'prepare_grant', action_type: 'form_submit', text: plain(p ? '修改额度并核对' : '下一步'),
           value: { source, requestId: input.id, nonce: input.nonce, action: 'prepare', custom: true },
         }] },
       ] },
       { tag: 'action', actions: [{
-        tag: 'button', text: plain('暂不发放'), type: 'default',
+        tag: 'button', text: plain(p ? '驳回' : '暂不发放'), type: 'default',
         confirm: { title: plain('确认暂不发放'), text: plain('申请人将收到未通过通知，可在网站查看结果。') },
         value: { source, requestId: input.id, nonce: input.nonce, action: 'reject' },
       }] },
+      ...(p ? [{ tag: 'action', actions: [original(input.id)] }] : []),
     ],
   };
 }
 
 export function creditConfirmationCard(input: {
-  id: string; nonce: string; confirmationNonce: string; amount: number; name: string; available: number;
+  id: string; nonce: string; confirmationNonce: string; amount: number; name: string; available: number; project?: ProjectGrant;
 }) {
   return {
     config: { wide_screen_mode: true, update_multi: true },
     header: { title: plain('确认发放'), template: 'orange' },
     elements: [
+      ...(input.project ? [section(`特殊项目 · ${projectLabel(input.project)}\n申请增加：${input.project.requested} 点`)] : []),
       section(`${input.name}\n当前可用：${input.available} 点\n本次增加：${input.amount} 点\n发放到个人长期积分。确认有效期 5 分钟。`),
       { tag: 'action', actions: [
         { tag: 'button', text: plain(`确认发放 ${input.amount}`), type: 'primary',
           value: { source, requestId: input.id, nonce: input.nonce, confirmationNonce: input.confirmationNonce, action: 'confirm' } },
         { tag: 'button', text: plain('重新选择'), type: 'default',
-          value: { source, requestId: input.id, nonce: input.nonce, action: 'back' } },
+          value: { source, requestId: input.id, nonce: input.nonce, ...(input.project ? { confirmationNonce: input.confirmationNonce } : {}), action: 'back' } },
+        ...(input.project ? [original(input.id)] : []),
       ] },
     ],
   };

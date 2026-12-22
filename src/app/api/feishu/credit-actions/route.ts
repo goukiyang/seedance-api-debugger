@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyCreditCallback } from '@/lib/feishu/credit-callback';
 import { handleCreditDecision } from '@/lib/credits/requests';
-import { CreditRequestError, MAX_FEISHU_GRANT, validGrantAmount } from '@/lib/credits/request-rules';
+import { CreditRequestError } from '@/lib/credits/request-rules';
 import { CREDIT_CARD_SOURCE, verifyCreditRelay } from '@/lib/feishu/credit-relay';
 
 export const runtime = 'nodejs';
@@ -36,7 +36,6 @@ export async function POST(request: NextRequest) {
     if (value.action === 'prepare' && value.custom === true) {
       const points = event.action.form_value?.points;
       amount = typeof points === 'string' && /^\d+$/.test(points.trim()) ? Number(points) : NaN;
-      if (!validGrantAmount(amount, true)) throw new CreditRequestError(`请输入 1 到 ${MAX_FEISHU_GRANT} 之间的整数`);
     }
     const result = await handleCreditDecision({ requestId: value.requestId, action: value.action,
       openId: event.operator?.open_id, nonce: value.nonce, amount, confirmationNonce: value.confirmationNonce });

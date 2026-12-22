@@ -1,3 +1,4 @@
+import { SPECIAL_KIND } from './request-rules';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../prisma';
 import { creditRequestsConfigured } from './requests';
@@ -30,7 +31,7 @@ export async function processCreditDeliveries(limit = 10) {
       if (job.kind === 'approval' && request.status !== 'pending') {
         await prisma.creditRequestDelivery.updateMany({ where: { id: job.id, lease_token: lease }, data: { status: 'cancelled', lease_until: null, lease_token: null } }); continue;
       }
-      const emailApproval = request.kind === 'credits' && request.applicant_open_id === ''
+      const emailApproval = (request.kind === 'credits' || request.kind === SPECIAL_KIND) && request.applicant_open_id === ''
         && job.kind === 'approval' && Boolean(request.requester.email);
       if (request.app_id !== process.env.FEISHU_APP_ID || request.tenant_key !== process.env.FEISHU_ALLOWED_TENANT_KEY
         || (!emailApproval && request.requester.feishu_open_id !== request.applicant_open_id) || request.requester.status !== 'active'
