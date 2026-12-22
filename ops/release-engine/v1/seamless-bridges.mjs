@@ -922,7 +922,7 @@ export default {
     "previous": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd",
     "current": "3d670ad0ba4851156320cba76577d822a7650fe3cb7fd69a41dcdd17ad18bfa5"
   },
-  "package.json": {"previous": "22ecb587ca98708eca9f51965f8235dd90a4402a0a4ed3788c3354ae3c5212ae", "current": "fb349f2173fe46c55b9b53e6e03f226ceab10ff510badc6d1f6c0ddca9878c6a"},
+  "package.json": {"previous": "22ecb587ca98708eca9f51965f8235dd90a4402a0a4ed3788c3354ae3c5212ae", "current": "213eb4b11f8ca21850d441f62dd11af9876b7ec0376e8daa5883e0abc5b0edca"},
   "package-lock.json": {"previous": "914ce0517c4cc5107f125b6e48914d25c3b307c7da63a6e1412bccb5cfee8611", "current": "1699abf68c004e77ddc0298914a4afea4d92c806c5945819a89fb86df96b48d9"},
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",

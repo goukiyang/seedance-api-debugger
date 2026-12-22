@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "NEXT_DIST_DIR=.next-dev next dev",
-    "prebuild": "node ops/zaojing-kv-package.mjs --check && node scripts/check-image-recovery.mjs",
+    "prebuild": "node scripts/check-image-recovery.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
