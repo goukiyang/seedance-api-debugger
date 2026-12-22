@@ -19,7 +19,7 @@ export default {
   "src/app/api/tools/zaojing-kv/runtime/[...path]/route.ts": {"previous": null, "current": "21ff96f2ea11fee7af3296283cd118427a890a4332c13e72eb6c4aad5b95d098"},
   "src/app/api/tools/zaojing-kv/status/route.ts": {"previous": "7f89e5be39d9c1f2c01bddfbe2420b7a0d026d47ff991ae820f6c02084b02466", "current": "9fdc4bd5d0c7391fb7d898bc406aa62c81df298520fe7ed5d2a1ca9980e7de27"},
   "src/lib/zaojing-kv/access.ts": {"previous": null, "current": "02b0c841597c632d490dc37dcd40dec8a5a0421758507db4cdf8ef7dfbeaeb28"},
-  "src/lib/zaojing-kv/generation.ts": {"previous": "109f4e02c661718700662a64cc43d4700505082667c7007f4c8177506cf68d51", "current": "f184326fab03bb2a637e70b6b2faa7c9e288d1b9504102d0118e869a97cafb6c"},
+  "src/lib/zaojing-kv/generation.ts": {"previous": "f184326fab03bb2a637e70b6b2faa7c9e288d1b9504102d0118e869a97cafb6c", "current": "1e560a3109cbf545937d85385fe6d1cc37885905f323b3e68f88909b81349eff"},
   "src/lib/zaojing-kv/library.ts": {"previous": null, "current": "c79278674a37b3cc62e929b224d3671fdb6979e077bf20b1e85f83a389969195"},
   "src/lib/zaojing-kv/media.ts": {"previous": null, "current": "d8cc04380fba8bdfa361e1878c70ede4c53a1d89740843af5182901f78042e8c"},
   "src/lib/zaojing-kv/runtime.ts": {"previous": null, "current": "a133d3f82c86e2cf1b3cef8aa0cb440cd21e374fa80ffaa0b6343340140f64dc"},
@@ -59,7 +59,7 @@ export default {
     "previous": "98942638fd415d3c1f807e4759f9bdd7c029e11fc622881cce4b0eb4524fcec5",
     "current": "9325b850c919df0c566316f018ba0c86a73d519e972fa175d586e2c0911d80d0"
   },
-  "src/lib/integrations/image-generation.ts": {"previous": "61b418962b29a516e9b5bb0fdb852c7fa60e000db99cc44f76eeca9d03c2585e", "current": "a864fa79bf2510e0982b83776630b33f7580e7e5895aaef41cb2dbf799bee31a"},
+  "src/lib/integrations/image-generation.ts": {"previous": "a864fa79bf2510e0982b83776630b33f7580e7e5895aaef41cb2dbf799bee31a", "current": "60bd7fbc763060b54ad51ea85a694cb91642f864de937f0d66ee87dbd9f21782"},
   "src/app/api/image-studio/tasks/route.ts": {
     "previous": "e4d9a75e310668878a910dbe01d5c13561dc1ed9f49f6de3ea229fbf156d619b",
     "current": "bac154c4101b51fab7902d2d750d2d6fe23dd0d5248dad9bace0c87befb43226"
@@ -197,7 +197,7 @@ export default {
     "current": "48738e5c245c7cf77964e00da7a3fe6e98d167fae6023d7b63ad1a9e1f914598"
   },
   // Add the failing step name to quote errors. Flow runs and quote proof stay compatible.
-  "src/lib/tools/toolflow-runtime.ts": {"previous": "b9a4f228cf6acf6c01daa965282cb6c1a9491a8fddf7b3d0c20f4848a9a0db7a", "current": "b056db2f20b215e13442527679bf11f9a6fe0bf69f972aa6f9c311d4a89057f4"},
+  "src/lib/tools/toolflow-runtime.ts": {"previous": "b056db2f20b215e13442527679bf11f9a6fe0bf69f972aa6f9c311d4a89057f4", "current": "3467e5ba95b116b50108896e36721e9e11a46ab79239478e4a804408ceafce62"},
   // The review service uses separate, account-owned storage keys.
   "src/app/api/bridge/gpt-reviews/route.ts": {
     "previous": null,
@@ -402,7 +402,7 @@ export default {
     "current": "83a8ce910f302275e75d885b7b8e3810dae788f6306f8ff2c962596aac108a4d"
   },
   "src/lib/image-studio/provider-error-diagnostics.ts": {"previous": "7b6289ba9c2b3c4766c90d42c18d5221284ea1bcd1daf949657b32a403262cef", "current": "5364d84548a7e0cebab8b39c6e9b9333c6b5a837c1d4c2d8292f9a98bbe8f9c7"},
-  "src/lib/image-studio/worker.ts": {"previous": "e62a33a5c4a86bace269fff81271fe98ca149556816136acfaa766c10a64d524", "current": "ad310263d38a580c70b9d1a05c0d02cc4d6e8886094e7e7f2ef966cccb339840"},
+  "src/lib/image-studio/worker.ts": {"previous": "ad310263d38a580c70b9d1a05c0d02cc4d6e8886094e7e7f2ef966cccb339840", "current": "e6e9c1681578754e5fd43cf169bdec6cca49a761e68746927cf7efb79a735d25"},
   "src/lib/media/authorized-image-response.ts": {
     "previous": "3cf24e0755b54a5f9945af1808c258ff50c20d2903da4e24ad2635641b805cec",
     "current": "9adcac9aa83642d4081620d62a6e9632ff27c0e4f8976a16cc7436fa4787aa63"
@@ -847,7 +847,7 @@ export default {
     "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
   },
   "src/lib/navigation.ts": {"previous": "8a425f084bcb375176fc8ef275462aeb3d5818ff1172b26f450cb3a556b55a3f", "current": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c"},
-  "src/lib/tools/formlab/api.mjs": {"previous": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8", "current": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435"},
+  "src/lib/tools/formlab/api.mjs": {"previous": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435", "current": "3e9a8706719f609f41a87b3bad281959bfe17045b78f0cd10167924ac2a0d027"},
   "src/app/api/tools/formlab/[action]/route.ts": {
     "previous": "e5582b373c8d0860a837c52f3e791c77f0fab4bca59440657f6b9c523847e437",
     "current": "aa98082570641899236ebf2e179dcb006e06399190e7567ed8b3e79970caf944"
@@ -1307,8 +1307,8 @@ export default {
   "src/lib/generation-retry/image.ts": {"previous": "d9a21b5f3a613c53e645e97b5c41faf0cbf28948a11131dc0a83094d460250ec", "current": "838abf6c5e334fafbece0eed5db32d9460c8076d0546080c1e90ddb82e6d6cf3"},
   "src/lib/image-studio/batches.ts": {"previous": "9bb3eaeafbebd136ba17fde56be58ced1d25d67dbd52d5de609c5bf79295f516", "current": "59a4240ae983eb7b1e10814f853cfc07c427ba41ade234e726ce10ad2f153ffa"},
   "src/lib/image-studio/external-task-projection.ts": {"previous": "4e88710ba7ca527cee4e4f5e81cb7391312946d047ed3e3f3a7b517831909ed6", "current": "4a92c1112209c50555bd73574e2719c2aaf8b9f6f94f01d65b9d2e0e343497e4"},
-  "src/lib/image-studio/image-issue.cjs": {"previous": "58b1e163c52e319dd618baf5fc6d8ae556986260aa8e0170d2033b993664283c", "current": "39c1ce8b8091e3a10d511d4888f06763ac8679e3395ed4340cf661eb5517acd8"},
-  "src/lib/image-studio/provider.ts": {"previous": "ace52a0e034ae2c3e09e3c6df4d7ab770bd0528d24d976a2bedb2cc4d41e6888", "current": "fb6939d38234744bd38e087177bcaba84be91d5ffb3318e9946d13ddb6fd034f"},
+  "src/lib/image-studio/image-issue.cjs": {"previous": "39c1ce8b8091e3a10d511d4888f06763ac8679e3395ed4340cf661eb5517acd8", "current": "52a1f4a5fb6af7ff20352021bc33ea0a61f99d825f863a243d50cf7f02843aed"},
+  "src/lib/image-studio/provider.ts": {"previous": "fb6939d38234744bd38e087177bcaba84be91d5ffb3318e9946d13ddb6fd034f", "current": "d41c84b6dd53fab72bbd3571814c5179f22defe4bcbf4dfcbb8159454aff2281"},
   "src/app/api/admin/image-studio/tasks/route.ts": {"previous": "b1e1d5b012a1fbe094ca90b2a5ce83a0f45776230a92a23321160f0e917f6681", "current": "985856cdb96b47f7874af9df2be6a3130da3584af248cc137994e326b3a049fd"},
-  "src/lib/image-studio/provider-error-evidence.ts": {"previous": "04b314b37e65685d3568d7879040a5362b10235b026412261507f1c89d579466", "current": "2776c0cd03e87e2011ed32be7a983b5330375e86cf481aec39382cbd4c6fe7bd"}
+  "src/lib/image-studio/provider-error-evidence.ts": {"previous": "2776c0cd03e87e2011ed32be7a983b5330375e86cf481aec39382cbd4c6fe7bd", "current": "f7ee0cc8ce4f08ccc41089121176f954dfda69ffd8138f198f7ba6f16e8b613d"}
 };

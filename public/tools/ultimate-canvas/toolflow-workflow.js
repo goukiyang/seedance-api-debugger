@@ -578,19 +578,25 @@
         if (nodeResults) {
             const retryable = (run.node_runs || []).filter(node => {
                 const result = parseJson(node.result_json);
-                return ['failed', 'succeeded'].includes(node.status) && (node.status === 'failed' || (result.failedTaskIds || []).length);
+                return node.imageIssues?.length || (['failed', 'succeeded'].includes(node.status) && (node.status === 'failed' || (result.failedTaskIds || []).length));
             });
             const snapshot = parseJson(run.snapshot_json);
             const acceptedRetries = Object.values(snapshot.retry_receipts || {}).flat();
             const retryTotalCents = acceptedRetries.reduce((total, quote) => total + Math.round(Number(quote.estimatedCredits || 0) * 100), 0);
             const costLine = snapshot.billing_quote ? `<div class="toolflow-node-result"><span>原受理约 ${escapeHtml(snapshot.billing_quote.estimatedCredits)} 点${acceptedRetries.length ? ` · 新重试另计约 ${escapeHtml(retryTotalCents / 100)} 点` : ''}</span></div>` : '';
             nodeResults.innerHTML = costLine + retryable.map(node => {
+                const issues = node.imageIssues || [];
+                const detail = issues.map(issue => `第 ${issue.index + 1} 张：${issue.message}`).join('；') || '有图片未完成';
+                const summary = `节点 ${escapeHtml(node.node_id)} · ${escapeHtml(detail)}`;
+                if (issues.some(issue => issue.code === 'RESULT_UNCONFIRMED') || !['failed', 'succeeded'].includes(node.status)) {
+                    return `<div class="toolflow-node-result"><span>${summary}</span></div>`;
+                }
                 const retry = state.retryQuotes.get(node.node_id);
                 const quote = retry?.quote;
                 const step = quote?.steps?.[0];
                 const ready = quote && Date.parse(quote.expiresAt) > Date.now();
                 const label = retry?.pending ? '核对原提交' : ready ? `重试 ${step.count} 张 · ${quote.estimatedCredits} 点` : '重新报价';
-                return `<div class="toolflow-node-result"><span>节点 ${escapeHtml(node.node_id)} 有失败图片${retry?.pending ? ' · 提交结果待确认' : ''}</span><button type="button" class="context-command" data-toolflow-retry="${escapeHtml(node.node_id)}" ${state.retryBusy.has(node.node_id) ? 'disabled' : ''}>${escapeHtml(label)}</button></div>`;
+                return `<div class="toolflow-node-result"><span>${summary}${retry?.pending ? ' · 提交结果待确认' : ''}</span><button type="button" class="context-command" data-toolflow-retry="${escapeHtml(node.node_id)}" ${state.retryBusy.has(node.node_id) ? 'disabled' : ''}>${escapeHtml(label)}</button></div>`;
             }).join('');
         }
         const waiting = run.node_runs?.find(node => node.status === 'waiting_selection' || node.status === 'waiting_confirmation');

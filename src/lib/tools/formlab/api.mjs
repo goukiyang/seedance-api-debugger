@@ -1,4 +1,4 @@
-import { imageReason, imageReasonMessage, unknownImageFailure } from '../../image-studio/image-issue.cjs';
+import { transportReason, imageReason, imageReasonMessage, unknownImageFailure } from '../../image-studio/image-issue.cjs';
 import { readRanking, sources, limits, roles, partImageModel } from '../../../../public/tools/formlab/routing.mjs';
 import { imageModel, imageProviders, imageRatios, imageSizes, imagePixelSize, maxImageReferences } from '../../../../public/tools/formlab/image-models.mjs';
 import { faceRange, modelFormats, modelMime, modelOptionIssue, textureQualities } from '../../../../public/tools/formlab/model-options.mjs';
@@ -83,7 +83,7 @@ async function callJSON(url, key, body, method = 'POST', extra = {}, signal) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok || (result.code && result.code !== 0)) {
     const imageCall = body?.response_format?.type === 'image' || /\/images\/(edits|generations)$/.test(url);
-    const reason = imageCall && imageReasonMessage(imageReason(result));
+    const reason = imageCall && imageReasonMessage(imageReason(result, response.status) ?? transportReason(response.status));
     const detail = result.error?.message ?? result.message ?? result.error_msg ?? result.detail;
     const messages = {
       401: 'API 密钥无效',

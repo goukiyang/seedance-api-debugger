@@ -1,3 +1,4 @@
+import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { imageIssue } from '@/lib/image-studio/image-issue.cjs';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -1100,8 +1101,30 @@ export function publicToolFlowRun<T extends { status: string; snapshot_json: str
     node_runs: run.node_runs.map(node => ({ ...node, status: publicToolFlowState(node.status) })) } as T;
 }
 
+// Scope feedback to the current attempt. A successful replacement must not inherit old errors.
+async function withFlowImageIssues<T extends { id: string; node_runs: Array<{ node_id: string; result_json: string | null }> }>(owner: string, runs: T[]) {
+  const ids = runs.flatMap(run => run.node_runs.flatMap(node => parseNodeResult(node.result_json).taskIds || []));
+  if (!ids.length) return runs;
+  const rows = await prisma.imageStudioTask.findMany({
+    where: { owner_id: owner, tool_flow_run_id: { in: runs.map(run => run.id) }, id: { in: ids }, deleted_at: null },
+    select: { id: true, status: true, error: true, tool_flow_run_id: true, tool_flow_node_id: true },
+  });
+  const tasks = new Map((await withLegacyImageReasons(rows)).map(task => [task.id, task]));
+  return runs.map(run => ({ ...run, node_runs: run.node_runs.map(node => {
+    const current = parseNodeResult(node.result_json).taskIds || [];
+    const imageIssues = current.flatMap((id, index) => {
+      const task = tasks.get(id);
+      if (!task || task.tool_flow_run_id !== run.id || task.tool_flow_node_id !== node.node_id) return [];
+      const issue = imageIssue(publicPricingTaskState(task.status), task.error);
+      return issue ? [{ index, ...issue }] : [];
+    });
+    return { ...node, imageIssues };
+  }) }));
+}
+
 export async function getToolFlowRun(user: SessionUser, runId: string) {
-  return publicToolFlowRun(await ownedToolFlowRun(user, runId));
+  const [run] = await withFlowImageIssues(user.id, [await ownedToolFlowRun(user, runId)]);
+  return publicToolFlowRun(run);
 }
 
 export async function listToolFlowRuns(user: SessionUser, flowId?: string) {
@@ -1111,7 +1134,7 @@ export async function listToolFlowRuns(user: SessionUser, flowId?: string) {
     take: 30,
     include: { node_runs: true },
   });
-  return runs.map(publicToolFlowRun);
+  return (await withFlowImageIssues(user.id, runs)).map(publicToolFlowRun);
 }
 
 async function cancelQueuedTask(tx: Tx, task: { id: string; owner_id: string; unit_credits: number; freeze_snapshot: string | null; status: string }) {

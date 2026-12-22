@@ -250,6 +250,47 @@ async function main() {
 
   phase = 'provider reconciliation on the original request';
   await prisma.imageStudioTask.update({ where: { id: tasks[0].id }, data: { status: 'sr_rate_uncertain' } });
+  const receiptDir = path.join(fixture, 'storage', 'studio-delivery', tasks[0].id);
+  fs.mkdirSync(receiptDir, { recursive: true });
+  const snapshot = JSON.parse(tasks[0].snapshot_json);
+  const original = { taskId: tasks[0].id, ownerId: tasks[0].owner_id, batchId: tasks[0].batch_id,
+    localRequestId: snapshot.requestId || tasks[0].batch_id, fingerprint: tasks[0].fingerprint,
+    channelId: snapshot.imageChannel?.channelId, configRevision: snapshot.imageChannel?.configRevision,
+    dispatchState: 'attempted', submittedAt: 1000, returnedAt: 135000, status: 524 };
+  try {
+    process.chdir(fixture);
+    const receiptFile = path.join(receiptDir, 'request.json');
+    write(receiptFile, original);
+    const expected = '网关超时（524），结果待核对，请勿重复提交';
+    const index = [...tasks].sort((a, b) => a.ordinal - b.ordinal).findIndex(task => task.id === tasks[0].id);
+    for (const path of ['images/requests/' + requestId, 'images/tasks/' + submitted.body.id]) {
+      const row = (await read(await call('GET', path, key))).body.images[index];
+      assert.equal(row.error, expected);
+      assert.equal(row.issue.code, 'RESULT_UNCONFIRMED');
+      assert.equal(row.review_required, true);
+    }
+    const download = await read(await call('GET', `images/tasks/${submitted.body.id}/images/${index}/content`, key));
+    assert.equal(download.body.error.message, expected);
+    const { kvBatchResult, activeKvBatches } = require('../src/lib/zaojing-kv/generation');
+    const { kvKey } = require('../src/lib/zaojing-kv/store');
+    const kvId = 'kv-fixture-524-original', jobId = original.localRequestId;
+    for (const [kind, data] of [
+      ['batch', { id: kvId, draftId: 'fixture', state: 'ready', jobIds: [jobId] }],
+      ['request', { id: jobId, index: 0, name: 'KV', state: 'accepted', body: {} }],
+    ]) {
+      await prisma.platformSetting.create({ data: { key: kvKey(member.id, kind, data.id),
+        value_json: JSON.stringify({ ownerId: member.id, id: data.id, kind, revision: 1, data }) } });
+    }
+    const kv = await kvBatchResult(member, kvId, { readOnly: true });
+    assert.equal(kv.unknown, true);
+    assert.equal(kv.done, false);
+    assert.equal(kv.items.find(item => item.taskId === tasks[0].id).error, expected);
+    assert.ok(kv.error.includes(expected));
+    assert.ok((await activeKvBatches(member, 'fixture'))[0].state.includes(expected));
+    write(receiptFile, { ...original, fingerprint: 'wrong' });
+    const mismatch = await read(await call('GET', 'images/requests/' + requestId, key));
+    assert.equal(mismatch.body.images[index].error, '结果待核对，请勿重复提交');
+  } finally { process.chdir(root); }
   const mixed = await read(await call('GET', 'images/requests/' + requestId, key));
   assert.equal(mixed.body.images.filter(image => image.review_required).length, 1);
   assert.equal(mixed.body.images.find(image => image.review_required).issue.code, 'RESULT_UNCONFIRMED');

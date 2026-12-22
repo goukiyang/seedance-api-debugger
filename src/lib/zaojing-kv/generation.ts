@@ -234,18 +234,23 @@ export async function activeKvBatches(user: SessionUser, draftIdValue: unknown) 
     }
     if (batch.state !== 'ready' && batch.stopped && !document.data.requoting) continue;
     let unknown = false, running = false, prepared = false, deliveryPending = false;
+    const issues: string[] = [];
     try {
       const jobs = await jobsFor(user.id, batch);
       for (const job of jobs) {
         if (job.state === 'prepared') { prepared ||= !batch.stopped; continue; }
         const receipt = await readStudioSubmitReceipt(user.id, job.id);
         const batchId = createHash('sha256').update(`${user.id}:${job.id}`).digest('hex');
-        const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: batchId },
-          select: { status: true, asset_id: true, usage_json: true } });
+        const tasks = await withLegacyImageReasons(await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: batchId },
+          select: { id: true, error: true, status: true, asset_id: true, usage_json: true } }));
         if (!tasks.length && !['closed', 'rejected'].includes(receipt.state)) unknown = true;
         for (const task of tasks) {
           const state = publicImageTaskStatus(task.status);
           if (studioTaskHasViewableOutput(task)) continue;
+          if (state === 'uncertain' || state === 'failed') {
+            const reason = externalStudioTaskError(task.error, state);
+            if (reason) issues.push(jobs.length > 1 ? `第 ${job.index + 1} 张：${reason}` : reason);
+          }
           if (state === 'succeeded') deliveryPending = true;
           else if (['uncertain', 'pending_reconciliation'].includes(state)) unknown = true;
           else if (!['failed', 'cancelled'].includes(state)) running = true;
@@ -254,7 +259,7 @@ export async function activeKvBatches(user: SessionUser, draftIdValue: unknown) 
     } catch { unknown = true; }
     // Actual terminal children end the active operation even before lazy history materialization.
     if (unknown || running || prepared || deliveryPending) active.push({ ...summary, unknown, prepared, deliveryPending,
-      state: unknown ? '原任务状态待核对' : deliveryPending ? '成图交付待核对' : running ? '生成中' : '费用待确认' });
+      state: issues.join('；') || (unknown ? '原任务状态待核对' : deliveryPending ? '成图交付待核对' : running ? '生成中' : '费用待确认') });
   }
   return active;
 }
@@ -318,9 +323,14 @@ export async function kvBatchResult(user: SessionUser, id: string, options: { re
     catch { /* The response still exposes deliveryPending if notice storage is unavailable. */ }
   }
   if (done && !saveError && !options.readOnly) await markKvMaterialized(user.id, await readKvDocument(user.id, 'batch', batch.id));
-  const errors = items.filter(item => item.error && ['failed', 'rejected'].includes(item.state)).map(item => `${item.name}：${item.error}`);
+  const errors = items.flatMap(item => {
+    const reason = item.deliveryError || (['failed', 'rejected', 'uncertain'].includes(item.state) ? item.error : null);
+    if (!reason) return [];
+    return [items.length > 1 ? `第 ${item.index + 1} 张：${reason}` : reason];
+  });
+  if (saveError && errors.length) saveError = [...errors, ...(deliveryPending ? [] : [saveError])].join('；');
   const closed = done && !images.length && items.some(item => item.state === 'closed');
-  return { id, state: unknown ? '提交结果待确认，请核对原号' : deliveryPending ? '部分成图交付待核对' : running ? `生成中，已完成 ${images.length} / ${jobs.length}` : prepared ? '费用待确认或尚有未受理项' : batch.stopped ? '已停止未受理项' : closed ? '已结束未生成' : errors.length ? images.length ? '部分完成' : '失败' : images.length === jobs.length ? '完成' : images.length ? '部分完成，部分项已结束未生成' : '已结束未交付图片',
+  return { id, state: unknown ? errors.join('；') || '提交结果待确认，请核对原号' : deliveryPending ? '部分成图交付待核对' : running ? `生成中，已完成 ${images.length} / ${jobs.length}` : prepared ? '费用待确认或尚有未受理项' : batch.stopped ? '已停止未受理项' : closed ? '已结束未生成' : errors.length ? images.length ? '部分完成' : '失败' : images.length === jobs.length ? '完成' : images.length ? '部分完成，部分项已结束未生成' : '已结束未交付图片',
     done, stopped: batch.stopped, closed, noOutput: done && !images.length, images, unknown, prepared, deliveryPending, items, ...(saveError ? { saveError } : {}), imageIndexes: delivered.map(item => item.index),
     ...(errors.length ? { error: errors.join('\n') } : {}), quote: projectQuote(record, jobs) };
 }

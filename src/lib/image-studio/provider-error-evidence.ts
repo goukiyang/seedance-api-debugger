@@ -1,4 +1,5 @@
-import { imageReasonMessage } from './image-issue.cjs';
+import { publicPricingTaskState, studioTaskStates } from './pricing-state';
+import { pendingImageResult, transportReason, imageIssue, imageReasonMessage, localImageReason, upstreamFailure } from './image-issue.cjs';
 import { prisma } from '@/lib/prisma';
 import type { ImageStudioTask, Prisma } from '@prisma/client';
 import { readStudioAsyncReceipt, readStudioRequestReceipt } from './delivery';
@@ -15,7 +16,7 @@ function snapshotFor(task: ImageStudioTask): Record<string, unknown> {
   return snapshot;
 }
 /** All identity comes from an independently loaded original task and its durable receipts. */
-async function identityFor(task: ImageStudioTask): Promise<{ binding: StudioProviderErrorBinding; frozen: StudioProviderErrorFrozen }> {
+async function identityFor(task: ImageStudioTask): Promise<{ binding: StudioProviderErrorBinding; frozen: StudioProviderErrorFrozen; responseStatus?: number }> {
   const snapshot = snapshotFor(task), channel = providerErrorObject(snapshot.imageChannel) ? snapshot.imageChannel : null;
   if (!providerErrorId(task.id) || !providerErrorId(task.owner_id) || !/^[a-f0-9]{64}$/.test(task.fingerprint)) throw new Error('provider_error_identity_invalid');
   const channelId = channel ? providerErrorId(channel.channelId) : null, configRevision = channel ? providerErrorId(channel.configRevision) : null;
@@ -26,7 +27,8 @@ async function identityFor(task: ImageStudioTask): Promise<{ binding: StudioProv
     || (receipt.channelId || null) !== channelId || (receipt.configRevision || null) !== configRevision
     || !providerErrorId(receipt.localRequestId))) throw new Error('provider_error_identity_invalid');
   const asyncReceipt = channel ? await readStudioAsyncReceipt(task) : null;
-  return { binding: { taskId: task.id, ownerId: task.owner_id, fingerprint: task.fingerprint, channelId, configRevision,
+  return { responseStatus: receipt?.dispatchState === 'attempted' && receipt.returnedAt ? receipt.status : undefined,
+    binding: { taskId: task.id, ownerId: task.owner_id, fingerprint: task.fingerprint, channelId, configRevision,
     localRequestId: receipt ? receipt.localRequestId : null, providerTaskId: asyncReceipt?.providerTaskId || null },
     frozen: sanitizeStudioProviderErrorFrozen({ model: task.model, resolution: snapshot.resolution,
       requestedRatio: task.aspect_ratio, resolvedRatio: snapshot.resolvedAspectRatio, expectedSize: task.output_size }) };
@@ -76,33 +78,60 @@ export function createStudioProviderErrorRecorder(task: ImageStudioTask) {
     return serial;
   };
 }
-/** Caller performs admin authorization first. Recheck schema, byte limits and task binding on every read. */
-// Older workers saved a single generic message. Only consult diagnostics for those rows.
+// Resolve missing public reasons on authorized rows only. Never change task or billing state.
 export async function withLegacyImageReasons<T extends { id: string; status: string; error: string | null }>(rows: T[]): Promise<T[]> {
-  const ids = rows.filter(row => row.status === 'failed' && row.error === '原异步图片任务已明确失败，未重新生成；预留已按原合同处理。')
-    .map(row => row.id);
+  const missing = rows.filter(row => {
+    const issue = imageIssue(publicPricingTaskState(row.status), row.error);
+    return issue?.message === pendingImageResult || (issue?.code === 'UNKNOWN' && row.error !== upstreamFailure);
+  });
+  const states = new Map(missing.map(row => [row.id, publicPricingTaskState(row.status)]));
+  const ids = Array.from(states.keys());
   if (!ids.length) return rows;
   const [tasks, records] = await Promise.all([
-    prisma.imageStudioTask.findMany({ where: { id: { in: ids }, status: 'failed' } }),
+    prisma.imageStudioTask.findMany({ where: { id: { in: ids }, status: { in: studioTaskStates(['failed', 'uncertain']) } } }),
     prisma.platformSetting.findMany({ where: { key: { in: ids.map(id => PREFIX + id) } }, select: { key: true, value_json: true } }),
   ]);
   const byKey = new Map(records.map(record => [record.key, record.value_json]));
   const reasons = new Map<string, string>();
   await Promise.all(tasks.map(async task => {
     const raw = byKey.get(PREFIX + task.id);
-    if (!raw) return;
+    const state = publicPricingTaskState(task.status);
+    if (states.get(task.id) !== state) return;
     const identity = await identityFor(task).catch(() => null);
-    if (!identity?.binding.providerTaskId) return;
-    const diagnostic = parseStudioProviderErrorDiagnostics(raw, identity.binding);
-    if (!diagnostic || diagnostic.binding.providerTaskId !== identity.binding.providerTaskId) return;
-    const last = diagnostic.events.filter(event => event.localCode === 'async_failed').at(-1);
-    if (last?.identityEvidence !== 'verified' || last.phase !== 'summary' || last.providerStatus !== 'failed') return;
-    const message = imageReasonMessage(last.providerReasonCode);
-    if (message) reasons.set(task.id, message);
+    if (!identity) return;
+    const diagnostic = raw ? parseStudioProviderErrorDiagnostics(raw, identity.binding) : null;
+    if (raw && (!diagnostic || diagnostic.binding.providerTaskId !== identity.binding.providerTaskId)) return;
+    const last = diagnostic?.events.find(event => event.lastObservedAt === diagnostic.lastObservedAt) ?? diagnostic?.events.at(-1);
+    if (last?.identityEvidence === 'conflict') return;
+    if (!identity.binding.providerTaskId && identity.binding.localRequestId && (!last || last.phase === 'initial_request')) {
+      if (last?.transportHttpStatus && identity.responseStatus && last.transportHttpStatus !== identity.responseStatus) return;
+      const cause = imageReasonMessage(last?.providerReasonCode) ??
+        imageReasonMessage(transportReason(identity.responseStatus ?? last?.transportHttpStatus)) ??
+        localImageReason(last?.localCode);
+      if (cause) reasons.set(task.id, imageIssue(state, cause)!.message);
+      return;
+    }
+    if (!diagnostic) return;
+    if (state === 'uncertain' && identity.binding.providerTaskId && last?.phase === 'summary'
+      && last.localCode === 'async_query_interrupted' && [408, 504, 524].includes(last.transportHttpStatus ?? 0)) {
+      reasons.set(task.id, localImageReason('query_timeout')!);
+      return;
+    }
+    if (last?.phase === 'download' || last?.phase === 'validation') {
+      const message = localImageReason(last.localCode);
+      if (message) reasons.set(task.id, message);
+      return;
+    }
+    if (state !== 'failed') return;
+    const failure = diagnostic.events.filter(event => event.localCode === 'async_failed').at(-1);
+    if (!identity.binding.providerTaskId || failure?.identityEvidence !== 'verified'
+      || failure.phase !== 'summary' || failure.providerStatus !== 'failed') return;
+    reasons.set(task.id, imageReasonMessage(failure.providerReasonCode) ?? upstreamFailure);
   }));
   return rows.map(row => reasons.has(row.id) ? { ...row, error: reasons.get(row.id)! } : row);
 }
 
+/** Caller performs admin authorization first. */
 export async function readStudioProviderErrorDiagnostics(taskId: string): Promise<StudioProviderErrorReadResult> {
   try {
     if (!providerErrorId(taskId)) return { state: 'unavailable', diagnostics: null };

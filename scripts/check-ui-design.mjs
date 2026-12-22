@@ -254,10 +254,10 @@ try {
       fingerprint: 'ui-query-fixture', prompt: 'fixture', context: '', revision: 1, model: 'gpt-image-2', reference_ids: '[]',
       unit_credits: 5, status: 'sr_uncertain', error: 'Original fee awaits reconciliation' } });
     const uncertain = await generation.uiJobStatus(user, requestId);
-    assert.equal(uncertain.tasks[0].status, 'uncertain'); assert.equal(uncertain.tasks[0].error, task.error);
+    assert.equal(uncertain.tasks[0].status, 'uncertain'); assert.equal(uncertain.tasks[0].error, '结果待核对，请勿重复提交');
     await prisma.imageStudioTask.update({ where: { id: task.id }, data: { status: 'failed', error: 'Output validation failed' } });
     const failed = await generation.uiJobStatus(user, requestId);
-    assert.equal(failed.tasks[0].status, 'failed'); assert.equal(failed.tasks[0].error, 'Output validation failed');
+    assert.equal(failed.tasks[0].status, 'failed'); assert.equal(failed.tasks[0].error, '生成失败，原因未知');
     assert.equal(await prisma.imageStudioTask.count(), 1);
     assert.equal(await prisma.creditLedger.count(), 0); assert.equal(await prisma.costLedger.count(), 0);
   });

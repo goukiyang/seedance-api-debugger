@@ -1,4 +1,4 @@
-import { pendingImageResult, unknownImageFailure } from '@/lib/image-studio/image-issue.cjs';
+import { localImageReason, pendingImageResult, unknownImageFailure, upstreamFailure } from '@/lib/image-studio/image-issue.cjs';
 import { prisma } from '@/lib/prisma';
 import { imageRetryGenerator, promoteImageRetry, RetryScheduled, RetryExhausted } from '@/lib/generation-retry/image';
 import { privateImageTaskOrigins, transformPrivateImageTask } from './private-storage.server';
@@ -225,7 +225,7 @@ async function executeStudioTask(task: ImageStudioTask, generate: typeof request
         : '原图下载或保存已停止，冻结积分已释放。恢复资料暂留供管理员协查；已退款任务不能自动领取或重新扣费。'
       : '生成结果待确认，冻结积分已释放。请查询本站记录或联系管理员协查；不会自动再次请求生成。';
     const finished = await finishStudioTask(task, providerStarted ? 'uncertain' : 'failed', {
-      error: providerStarted ? pendingReason(detail?.publicReason, message) : '参考图或图片服务暂不可用，冻结积分已释放。',
+      error: providerStarted ? pendingReason(detail?.publicReason ?? localImageReason(code), message) : '参考图或图片服务暂不可用，冻结积分已释放。',
     });
     if (finished) await completeToolFlowTask(task.id);
   }
@@ -529,7 +529,7 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
     }
     if (code === 'async_failed' && asyncReceipt) {
       await updateStudioAsyncReceipt(asyncReceipt, { state: 'failed' });
-      const finished = await finishStudioTask(task, 'failed', { error: detail?.publicReason ?? unknownImageFailure });
+      const finished = await finishStudioTask(task, 'failed', { error: detail?.publicReason ?? upstreamFailure });
       if (finished) await completeToolFlowTask(task.id);
       return;
     }
@@ -580,7 +580,7 @@ async function executeChannelStudioTask(task: ImageStudioTask, generate: typeof 
     const requestReceipt = providerStarted ? await readStudioRequestReceipt(task).catch(() => null) : null;
     const uncertain = providerStarted && (Boolean(requestReceipt) || code !== 'processing_failed');
     const finished = await finishStudioTask(task, uncertain ? 'uncertain' : 'failed', { error: uncertain
-      ? pendingReason(detail?.publicReason, pendingImageResult)
+      ? pendingReason(detail?.publicReason ?? localImageReason(code), pendingImageResult)
       : '参考图或图片服务暂不可用，冻结积分已释放。' });
     if (finished) await completeToolFlowTask(task.id);
   }

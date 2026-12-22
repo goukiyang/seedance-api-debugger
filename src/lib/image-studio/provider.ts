@@ -1,4 +1,4 @@
-import { imageReason, imageReasonMessage } from '@/lib/image-studio/image-issue.cjs';
+import { localImageReason, transportReason, imageReason, imageReasonMessage } from '@/lib/image-studio/image-issue.cjs';
 import { IMAGE_STUDIO_MODELS } from './settings';
 import { retryFailure, type RetryFailure } from '@/lib/generation-retry/contracts';
 import { PrivatePromptError, type PrivateOrigin } from '@/lib/security/private-prompts.server';
@@ -103,7 +103,8 @@ function providerErrorCollector(model: string, resumed: boolean, callback?: Stud
     },
     failure(error: unknown) {
       if (error instanceof StudioProviderError && error.stage !== 'download' && identityEvidence !== 'conflict') {
-        error.publicReason = imageReasonMessage(imageReason(payload, status));
+        error.publicReason = imageReasonMessage(imageReason(payload, status) ?? transportReason(error.status))
+          ?? localImageReason(error.code);
       }
       if (captured) return;
       if (error instanceof StudioProviderError) {

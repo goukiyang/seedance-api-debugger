@@ -61,7 +61,7 @@ type Work = { draft: StoryDraft; request?: TextRequest; images: Record<string, I
   references: Record<string, PickerItem>; mediaNodes: Record<string, string>;
   materials?: StoryMaterial[]; materialReferences?: Record<string, PickerItem>; materialsConfirmed?: string;
   groups?: Array<{ id: string; shotIds: string[] }>;
-  imageRuns?: Record<string, { requestId: string; status: string; input: Record<string, unknown>; taskId?: string }>;
+  imageRuns?: Record<string, { requestId: string; status: string; error?: string; input: Record<string, unknown>; taskId?: string }>;
   videoRuns?: Record<string, StoryVideoRun>;
   mediaSettings?: { imageModel: string; quality: string; resolution: string; ratio: string; videoModel: string; provider: string; videoResolution: string; videoRatio?: string; generateAudio?: boolean };
   view?: 'editor' | 'board';
@@ -832,8 +832,12 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
       if (!run.requestId && !run.taskId) continue;
       const lookup = run.requestId ? `requestId=${encodeURIComponent(run.requestId)}` : `taskId=${encodeURIComponent(run.taskId!)}`;
       try {
-        const data = await request<{ tasks: Array<{ id: string; status: string }> }>(`/api/image-studio/tasks?${lookup}&projection=studio-task-summary-v1`);
-        if (data.tasks[0]) images[id] = { ...run, taskId: data.tasks[0].id, status: data.tasks[0].status };
+        const data = await request<{ tasks: Array<{ id: string; status: string; error?: string | null }> }>(`/api/image-studio/tasks?${lookup}&projection=studio-task-summary-v1`);
+        if (data.tasks[0]) {
+          const reasons = data.tasks.flatMap((task, index) => task.error && ['failed', 'uncertain'].includes(task.status)
+            ? [data.tasks.length > 1 ? `第 ${index + 1} 张：${task.error}` : task.error] : []);
+          images[id] = { ...run, taskId: data.tasks[0].id, status: data.tasks[0].status, error: reasons.join('；') || undefined };
+        }
       } catch (error) { errors.push(message(error)); }
     }
     for (const id of shotIds) {
@@ -1252,7 +1256,7 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
       <div className={work.view === 'board' ? styles.storyboardTable : undefined} role={work.view === 'board' ? 'table' : undefined} aria-label={work.view === 'board' ? '故事板分镜' : undefined}>
         {work.view === 'board' && <div className={styles.storyboardHeader} role="row"><span>镜头</span><span>画面</span><span>原图</span><span>状态</span><span>操作</span></div>}
         {work.draft.shots.map((shot, index) => {
-          const imageStatus = imageRunLabel[work.imageRuns?.[shot.id]?.status || 'not_sent'] || work.imageRuns?.[shot.id]?.status || '未派发';
+          const imageStatus = work.imageRuns?.[shot.id]?.error || imageRunLabel[work.imageRuns?.[shot.id]?.status || 'not_sent'] || work.imageRuns?.[shot.id]?.status || '未派发';
           const videoNode = snapshot.current?.canvas.nodes.find(node => node.id === work.mediaNodes[shot.id]);
           const run = storyVideoRunForNode(videoNode?.data, work.videoRuns?.[shot.id]);
           const shownVideo = storyVideoForDisplay(run, savedVideoResults);

@@ -190,6 +190,13 @@ async function main() {
       payload: { error: { code: 400, status: 'INVALID_ARGUMENT' } },
     });
     assert.equal(conflictingStatus.providerReasonCode, null);
+    const gatewayTimeout = await run({ ...native, model: 'gemini-nano-banana-2.1' },
+      [() => new Response('error code: 524\n', { status: 524 })]);
+    assert.ok(gatewayTimeout.error instanceof StudioProviderError);
+    assert.equal(gatewayTimeout.error.publicReason, '网关超时（524）');
+    assert.equal(gatewayTimeout.error.code, 'invalid_or_oversize_response');
+    assert.equal(gatewayTimeout.observed[0].event.transportHttpStatus, 524);
+    assert.equal(gatewayTimeout.calls.length, 1);
     const nativeHtml = await run(native, [() => new Response('<html>synthetic</html>', { status: 503 })]);
     assert.ok(nativeHtml.error instanceof StudioProviderError); assert.equal(nativeHtml.error.code, 'invalid_or_oversize_response');
     let nativeObservedBytes: number | null = null;

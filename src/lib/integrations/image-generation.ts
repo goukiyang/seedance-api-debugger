@@ -1,4 +1,4 @@
-import { imageReason, imageReasonMessage, pendingImageResult, unknownImageFailure } from '@/lib/image-studio/image-issue.cjs';
+import { transportReason, imageReason, imageReasonMessage, pendingImageResult, unknownImageFailure } from '@/lib/image-studio/image-issue.cjs';
 import type { Prisma } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { CapturedPricingImageInputs } from '@/lib/pricing/image-menu-inputs';
@@ -2966,6 +2966,7 @@ async function parseJsonResponse(response: Response) {
   try {
     return text.trim() ? JSON.parse(text) as Record<string, unknown> : {};
   } catch {
+    if (!response.ok) return {};
     throw new ImageGenerationApiError('图形生成 API 返回不是 JSON', 502, 'image_generation_invalid_response');
   }
 }
@@ -3017,7 +3018,7 @@ async function createGeminiImageGeneration(params: {
   const data = await parseJsonResponse(response);
   if (!response.ok) {
     throw new ImageGenerationApiError(
-      imageReasonMessage(imageReason(data)) ?? unknownImageFailure,
+      imageReasonMessage(imageReason(data, response.status) ?? transportReason(response.status)) ?? unknownImageFailure,
       response.status,
       'image_generation_upstream_error',
     );
@@ -3057,7 +3058,7 @@ async function createOpenAiImageGeneration(params: {
   const data = await parseJsonResponse(response);
   if (!response.ok) {
     throw new ImageGenerationApiError(
-      imageReasonMessage(imageReason(data)) ?? unknownImageFailure,
+      imageReasonMessage(imageReason(data, response.status) ?? transportReason(response.status)) ?? unknownImageFailure,
       response.status,
       'image_generation_upstream_error',
     );
@@ -3198,8 +3199,8 @@ export async function createImageGeneration(params: {
   } catch (error) {
     if (error instanceof ImageGenerationApiError) throw error;
     if (error instanceof StudioProviderError) {
-      const message = ['timeout', 'async_unconfirmed', 'network'].includes(error.code)
-        ? pendingImageResult : error.publicReason ?? unknownImageFailure;
+      const message = error.publicReason ?? (['timeout', 'async_unconfirmed', 'network'].includes(error.code)
+        ? pendingImageResult : unknownImageFailure);
       throw new ImageGenerationApiError(message, error.code === 'timeout' ? 504 : 502, `image_generation_${error.code}`);
     }
     if (error instanceof Error && error.name === 'AbortError') {
