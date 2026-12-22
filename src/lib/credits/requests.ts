@@ -119,7 +119,7 @@ export async function handleCreditDecision(input: {
     if (input.action === 'approve_1080p') throw new CreditRequestError('不支持此操作');
     const summary = await getCreditSummary(tx, user);
     if (input.action === 'prepare') {
-      if (!validGrantAmount(input.amount)) throw new CreditRequestError('请选择有效的发放额度');
+      if (!validGrantAmount(input.amount, !input.actorId)) throw new CreditRequestError('请选择有效的发放额度');
       const confirmationNonce = nonce();
       await tx.creditRequest.update({ where: { id: request.id }, data: {
         proposed_amount: input.amount, confirmation_nonce: confirmationNonce, confirmation_until: new Date(Date.now() + 300_000),
@@ -132,7 +132,7 @@ export async function handleCreditDecision(input: {
       return { message: '请选择发放额度', card: creditApprovalCard({ id: request.id, nonce: request.nonce, purpose: request.purpose, name: user.name, available: request.available_at_submit }) };
     }
     if (!['confirm', 'reject', 'withdraw'].includes(input.action)) throw new CreditRequestError('不支持此操作');
-    if (input.action === 'confirm' && (!validGrantAmount(request.proposed_amount)
+    if (input.action === 'confirm' && (!validGrantAmount(request.proposed_amount, !input.actorId)
       || !input.confirmationNonce || request.confirmation_nonce !== input.confirmationNonce
       || !request.confirmation_until || request.confirmation_until <= new Date())) {
       throw new CreditRequestError('确认已过期，请重新选择额度', 409);
