@@ -3,7 +3,10 @@ import { CustomerApiError } from '@/lib/customer-api/auth';
 
 type RequestData = { kind: 'search'; q: string; folder: string; offset: number; limit: number }
   | { kind: 'ai'; q: string; offset: number; limit: number }
-  | { kind: 'preview'; id: string };
+  | { kind: 'similar'; id: string; offset: number; limit: number; start?: number; end?: number }
+  | { kind: 'similar'; pcm: string; offset: number; limit: number }
+  | { kind: 'original'; id: string; offset: number }
+  | { kind: 'preview'; id: string; start?: number };
 type Ticket = {
   request: RequestData;
   taken: boolean;
@@ -21,9 +24,13 @@ const waiters = shared.soundWaiters ??= new Set<() => void>();
 
 const aiWaiters = shared.aiWaiters ??= new Set<() => void>();
 
+function usesYouDoo(request: RequestData) {
+  return request.kind === 'ai' || request.kind === 'similar';
+}
+
 export async function requestSound(request: RequestData) {
-  const ai = request.kind === 'ai';
-  if (ai && Array.from(queue.values()).some(ticket => ticket.request.kind === 'ai')) {
+  const ai = usesYouDoo(request);
+  if (ai && Array.from(queue.values()).some(ticket => usesYouDoo(ticket.request))) {
     throw new CustomerApiError('SOUND_AI_BUSY', 'AI 正在处理另一条查询，请稍后重试。', 429);
   }
   if (queue.size >= 40) throw new CustomerApiError('SOUND_BUSY', '试听请求较多，请稍后重试。', 429);
@@ -46,7 +53,7 @@ export async function requestSound(request: RequestData) {
 
 function takeNext(ai: boolean) {
   for (const [job, ticket] of Array.from(queue)) {
-    if (ticket.taken || (ticket.request.kind === 'ai') !== ai) continue;
+    if (ticket.taken || (usesYouDoo(ticket.request)) !== ai) continue;
     ticket.taken = true;
     return { job, ...ticket.request };
   }

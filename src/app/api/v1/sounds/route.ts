@@ -12,6 +12,10 @@ export async function GET(request: Request) {
       throw new CustomerApiError('INVALID_QUERY', 'AI 搜索请使用 /api/v1/sounds/ai。');
     }
     const id = params.get('preview');
+    const start = Number(params.get('start') ?? 0);
+    if (!Number.isFinite(start) || start < 0 || start > 86400 || (!id && params.has('start'))) {
+      throw new CustomerApiError('INVALID_QUERY', '请核对试听起点。');
+    }
     const q = params.get('q')?.trim() ?? '';
     const folder = params.get('folder') ?? '';
     const offset = Number(params.get('offset') ?? 0);
@@ -20,7 +24,7 @@ export async function GET(request: Request) {
         || !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new CustomerApiError('INVALID_QUERY', '请检查搜索条件、分页参数或音效编号。');
     }
-    const data = await requestSound(id ? { kind: 'preview', id } : { kind: 'search', q, folder, offset, limit });
+    const data = await requestSound(id ? { kind: 'preview', id, start } : { kind: 'search', q, folder, offset, limit });
     return new Response(data, { headers: {
       'Cache-Control': 'private, no-store',
       'Content-Type': id ? 'audio/mpeg' : 'application/json; charset=utf-8',

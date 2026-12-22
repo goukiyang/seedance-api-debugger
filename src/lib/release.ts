@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '造境 KV 使用修正',
-  outline: ['生图确认使用同一份有效报价', '底部操作与反馈入口分开，同名项目可辨识']
+  title: 'YouDoo Sound 音效面板',
+  outline: ['波形试听、片段导出和原件下载', '收藏夹和搜索历史保存在当前浏览器', '支持用库内音效、波形选区或外部参考音频搜相似']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

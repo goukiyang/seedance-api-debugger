@@ -62,6 +62,46 @@ const model3dPaths = Object.fromEntries([
     '409': { description: '报价、租约或原操作冲突；核对原请求' }, '503': { description: '3D 迁移或换算率尚未就绪' } } } }]));
 
 const soundPaths = {
+  '/sounds/download': { get: {
+    operationId: 'downloadSoundChunk', summary: '下载音效原件分块',
+    description: '从 offset 字节起返回最多 524288 字节。按实际返回字节数累加，直至达到列表的 size。文件变更后请重新搜索，勿拼接不同 id。',
+    security: [{ bearerAuth: [] }],
+    parameters: [
+      { name: 'id', in: 'query', required: true, schema: { type: 'string', pattern: '^[a-f0-9]{32}$' } },
+      { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+    ],
+    responses: { '200': { description: '原始音频分块', content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } } },
+  } },
+  '/sounds/search-audio': { post: {
+    operationId: 'searchByReferenceAudio', summary: '以外部参考音频搜相似',
+    description: '请求体为不带文件头的单声道 48000 Hz 有符号 16 位小端 PCM，最多 10 秒。须发送 Content-Length。参考片段仅用于本次计算，不入库。分页须重传参考音频。返回同 /sounds/similar。',
+    security: [{ bearerAuth: [] }],
+    parameters: [
+      { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 1000, default: 0 } },
+      { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 30 } },
+    ],
+    requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
+    responses: { '200': { description: '原版文件级声音相似列表与分页' }, '400': { description: '参考声音或分页无效' },
+      '429': { description: '音效库忙' }, '503': { description: '音效引擎暂不可用' } },
+  } },
+  '/sounds/similar': { get: {
+    operationId: 'searchSimilarSounds', summary: 'YouDoo Sound · 以声搜声',
+    description: '用搜索结果的 id 搜相似。可选 start 和 end 同时提供，按原文件秒数框选片段。按 nextOffset 翻页。使用原版文件级声音向量，score 为余弦相似度，indexed 为当前候选向量数。',
+    security: [{ bearerAuth: [] }],
+    parameters: [
+      { name: 'id', in: 'query', required: true, schema: { type: 'string', pattern: '^[a-f0-9]{32}$' } },
+      { name: 'start', in: 'query', schema: { type: 'number', minimum: 0 } },
+      { name: 'end', in: 'query', schema: { type: 'number', maximum: 86400 } },
+      { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 1000, default: 0 } },
+      { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 30 } },
+    ],
+    responses: {
+      '200': { description: '音效列表与分页信息', content: { 'application/json': { schema: { type: 'object' } } } },
+      '400': { description: '查询参数无效' }, '401': { description: '需要有效身份' },
+      '403': { description: '音效权限不可用' }, '429': { description: '正在处理其他查询' },
+      '503': { description: '音效服务或只读连接暂不可用' },
+    },
+  } },
   '/sounds/ai': { get: {
     operationId: 'searchSoundsAi',
     summary: 'YouDoo Sound · 描述声音搜索全库',
@@ -89,6 +129,7 @@ const soundPaths = {
       { name: 'folder', in: 'query', description: '相对目录，递归包含子目录', schema: { type: 'string' } },
       { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
       { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 30 } },
+      { name: 'start', in: 'query', description: '试听起点（秒）', schema: { type: 'number', minimum: 0, maximum: 86400 } },
       { name: 'preview', in: 'query', description: '音效编号，提供时直接返回试听音频', schema: { type: 'string' } },
     ],
     responses: {

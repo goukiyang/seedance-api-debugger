@@ -73,7 +73,7 @@ def search(files, job):
     return dict(total=total, items=items, folders=[dict(name=k, count=v) for k, v in folders.items()])
 
 
-def preview(files, ident):
+def source_path(files, ident):
     relative, _, _ = files[ident]
     path = (ROOT / relative).resolve(strict=True)
     if not path.is_relative_to(ROOT.resolve(strict=True)):
@@ -82,9 +82,14 @@ def preview(files, ident):
     version = f'{relative}:{info.st_size}:{info.st_mtime_ns}'
     if hashlib.sha256(version.encode()).hexdigest()[:32] != ident:
         raise KeyError(ident)
+    return path
+
+
+def preview(files, ident, start=0):
+    path = source_path(files, ident)
     result = subprocess.run([
         FFMPEG, '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
-        '-i', str(path), '-vn', '-t', '30', '-ac', '2', '-ar', '44100',
+        '-ss', str(start), '-i', str(path), '-vn', '-t', '30', '-ac', '2', '-ar', '44100',
         '-codec:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', 'pipe:1',
     ], capture_output=True, timeout=12, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     return result.stdout
@@ -107,12 +112,25 @@ def serve(ai=False):
             job = json.loads(raw)
             try:
                 files, ids = catalog
-                if job['kind'] == 'ai':
+                if job['kind'] in ('ai', 'similar'):
+                    if job['kind'] == 'similar' and 'pcm' not in job:
+                        job['source'] = str(source_path(files, job['id']))
+                        asset = youdoo_ai.asset_id(str(ROOT).lower() + '\0', ROOT / files[job['id']][0])
+                        if ids.get(asset) != job['id']:
+                            raise KeyError('ambiguous asset')
+                        job['asset_id'] = asset
                     config = json.loads((HOME / 'youdoo.json').read_text(encoding='utf-8-sig'))
                     result = youdoo_ai.search(config, job, files, ids)
+                    if job['kind'] == 'similar' and 'pcm' not in job:
+                        source_path(files, job['id'])
                     data = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
                 elif job['kind'] == 'preview':
-                    data = preview(files, job['id'])
+                    data = preview(files, job['id'], job.get('start', 0))
+                elif job['kind'] == 'original':
+                    with source_path(files, job['id']).open('rb') as stream:
+                        stream.seek(job['offset'])
+                        data = stream.read(512 * 1024)
+                    source_path(files, job['id'])
                 else:
                     data = json.dumps(search(files, job), ensure_ascii=False).encode()
                 status = 'ok'
