@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import type { KvTaskSource } from '@/lib/zaojing-kv/task-source';
 import type { UiTaskSource } from '@/lib/ui-design/task-source';
 import { loadApiContext } from '@/lib/customer-api/auth';
 import { StudioError } from './tasks';
@@ -11,12 +12,14 @@ import { StudioError } from './tasks';
 export type StudioHeadlessSource =
   | { kind: 'youdooart'; requestId: string }
   | { kind: 'ui_design'; source: UiTaskSource }
+  | { kind: 'zaojing_kv'; source: KvTaskSource }
   | { kind: 'customer_api'; ownerId: string; requestId: string; customerId: string; keyId: string; agentId: string;
       onAccepted(tx: Prisma.TransactionClient, batchId: string): Promise<void> };
 
 export function headlessFingerprint(source: StudioHeadlessSource | undefined) {
   if (!source) return {};
   if (source.kind === 'youdooart') return { youdooart: { requestId: source.requestId } };
+  if (source.kind === 'zaojing_kv') return { zaojingKv: { requestId: source.source.requestId } };
   return source.kind === 'ui_design'
     ? { uiDesign: { requestId: source.source.requestId } }
     : { customerApi: { requestId: source.requestId } };

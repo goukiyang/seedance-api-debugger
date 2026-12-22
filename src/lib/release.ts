@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '游戏音效库',
-  outline: ['从工具菜单按目录和关键词查找、试听音效', '音效 API 免费申请，自动通过']
+  title: '造境 KV',
+  outline: ['从工具菜单进入游戏主视觉工作台', '使用站内素材与积分生成，保存设计稿并导出多尺寸套图']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

@@ -1,3 +1,4 @@
+import { resolveKvTaskSource } from '@/lib/zaojing-kv/task-source';
 import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { resolveUiTaskSource } from '@/lib/ui-design/task-source';
 import { headlessFingerprint, resolveCustomerApiStudioSource, type StudioHeadlessSource } from './headless-source';
@@ -581,7 +582,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
   const billingQuoteId = typeof body.billingQuoteId === 'string' ? body.billingQuoteId : undefined;
   const rawCanvasPrompt = input.prompt;
   const moduleId = body.moduleId;
-  if (headlessSource && (moduleId !== undefined || characterLabPlanId || avatar || canvasUse || canvasPrompt || roleMedia || currentPricing || input.currentInputs || input.taskSettings || input.sharedLive || input.restoredSettings || input.reproduceFromTaskId)) throw new StudioError(headlessSource.kind === 'ui_design' ? 'UI 设计不能继承其他业务入口' : 'API 生成不能继承其他业务入口', 403);
+  if (headlessSource && (moduleId !== undefined || characterLabPlanId || avatar || canvasUse || canvasPrompt || roleMedia || currentPricing || input.currentInputs || input.taskSettings || input.sharedLive || input.restoredSettings || input.reproduceFromTaskId)) throw new StudioError(headlessSource.kind === 'ui_design' ? 'UI 设计不能继承其他业务入口' : headlessSource.kind === 'zaojing_kv' ? '造境 KV 不能继承其他业务入口' : 'API 生成不能继承其他业务入口', 403);
   if (characterLabPlanId !== undefined && (characterLabPlanId !== input.requestId || moduleId !== undefined
     || avatar || canvasUse || canvasPrompt || roleMedia || currentPricing || input.sharedLive || input.restoredSettings || input.reproduceFromTaskId)) {
     throw new StudioError('角色工具来源与本次原提交不匹配，输入与原号保留', 409);
@@ -683,6 +684,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
         throw new StudioError('请选择本人可用的参考图', 404);
       }
     }
+    const kvSource = headlessSource?.kind === 'zaojing_kv' ? await resolveKvTaskSource(headlessSource.source, ownerId, body, tx) : null;
     const uiSource = headlessSource?.kind === 'ui_design' ? await resolveUiTaskSource(headlessSource.source, ownerId, body, tx) : null;
     const apiSource = headlessSource?.kind === 'customer_api' ? await resolveCustomerApiStudioSource(headlessSource, ownerId, body, tx) : null;
     const canvasInput = canvasUse?.referenceInput ? await resolveCanvasReferenceInputs(canvasUse.user, canvasUse.referenceInput, tx, { target: 'image' }) : null;
@@ -695,6 +697,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     submissionStage = 'private-definition';
     const storedWorkspace = moduleId ? await tx.imageStudioModule.findFirst({ where: { id: moduleId as string, owner_id: ownerId } }) : null;
     const workspace = storedWorkspace ? readPrivateStudioDefinition('image-module', storedWorkspace) : null;
+    if (kvSource) for (const [id, owner] of Array.from(kvSource.owners)) canvasReferenceOwners.set(id, owner);
     if (uiSource) for (const [id, owner] of Array.from(uiSource.owners)) canvasReferenceOwners.set(id, owner);
     const canvasExpectedIds = new Set(canvasReferenceOwners.keys());
     if (canvasInput && workspace) for (const id of JSON.parse(workspace.reference_ids) as string[]) canvasExpectedIds.add(id);
@@ -1135,7 +1138,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     }) : null;
     const frozenLabContext: unknown = characterLabRecord ? JSON.parse(characterLabRecord.value_json).frozenReferenceContext : undefined;
     if (frozenLabContext !== undefined && typeof frozenLabContext !== 'string') throw new StudioError('原角色上下文无法确认，请沿用当前设置继续创作', 409);
-    const context = uiSource ? uiSource.job.context : typeof frozenLabContext === 'string' ? frozenLabContext : [baseContext.trim(), evolution ? evolutionInstructions(evolution) : '', referenceInstructions ? `${roleInstructions}\n\n参考图顺序与作用（编号与实际发送次序一致）：\n${referenceInstructions}` : '',
+    const context = kvSource ? kvSource.job.context : uiSource ? uiSource.job.context : typeof frozenLabContext === 'string' ? frozenLabContext : [baseContext.trim(), evolution ? evolutionInstructions(evolution) : '', referenceInstructions ? `${roleInstructions}\n\n参考图顺序与作用（编号与实际发送次序一致）：\n${referenceInstructions}` : '',
       styleNoteInstructions ? `风格组补充说明：\n${styleNoteInstructions}` : '',
       skills.length ? `补充文字skills（仅补充本次未指定部分；本次手写要求优先；多个组冲突时后组优先）：\n${skills.map((skill, index) => `${index + 1}. ${JSON.stringify(skill.prompt)}`).join('\n')}` : '']
       .filter(Boolean).join('\n\n---\n');
@@ -1276,6 +1279,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
     const snapshot = JSON.stringify({
       version: 1,
       personalPrompt,
+      ...(kvSource ? { zaojingKv: { version: 1, requestId: kvSource.job.id, runId: kvSource.job.runId, inputHash: kvSource.job.inputHash, references: kvSource.job.references } } : {}),
       ...(uiSource ? { uiDesign: { version: 1, requestId: uiSource.job.id, workspaceId: uiSource.job.workspaceId, frameId: uiSource.job.frameId, runId: uiSource.job.runId, inputHash: uiSource.job.inputHash, references: uiSource.job.references } } : {}),
       ...(headlessSource?.kind === 'youdooart' ? headlessFingerprint(headlessSource) : {}),
       ...(apiSource ? { customerApi: apiSource.snapshot } : {}),

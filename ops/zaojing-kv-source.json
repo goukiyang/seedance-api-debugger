@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "tool": "造境 KV",
+  "sourceCommit": "164a10eef0",
+  "sourceVersion": "0.5",
+  "archiveSha256": "4040bdb44eafae4b26a4ed546614426880f280ebfc7bebd15d5a7db4c8020beb",
+  "sourceLocation": "owner Downloads/ZaojingKV-164a10eef0.zip",
+  "runtimeSource": "vendor/zaojing-kv/web",
+  "manifestCommand": "node ops/zaojing-kv-package.mjs"
+}

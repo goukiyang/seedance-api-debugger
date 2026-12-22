@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>YouDoo 造境 · 主机视觉工作台</title><link rel="stylesheet" href="style.css"><link rel="icon" href="data:,"></head>
+<body class="ai">
+<header>
+  <div class="brand"><svg viewBox="0 0 48 40" width="40" height="36" aria-hidden="true"><path fill="#987bff" d="M4 21Q6 5 15 6L35 6Q42 6 44 21L46 29Q46 39 38 35L31 29H17L10 35Q0 39 2 29Z"/><path d="M12 18h10m-5-5v10" stroke="white" stroke-width="3.8" stroke-linecap="round"/><g fill="white"><circle cx="30" cy="20" r="2.2"/><circle cx="36" cy="15" r="2.2"/></g></svg><b>YouDoo</b><span>造境 KV</span></div>
+  <nav><button class="selected" id="create" data-icon="work">创作台</button><button id="history" data-icon="clock">历史记录</button></nav>
+  <button id="share" aria-label="分享工作台" title="分享工作台" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3.5"/><circle cx="6" cy="12" r="3.5"/><circle cx="18" cy="19" r="3.5"/><path d="M9 10.2l6-3.5M9 13.8l6 3.5"/></svg><span>分享</span></button>
+  <div class="grow"></div><button id="engine" aria-label="选择生图引擎"><span id="engineName">选择生图引擎</span><span id="engineState">未连接</span></button><button id="connect">页面设置</button><button id="settings" hidden>管理通道</button><button hidden id="help" title="使用说明" aria-label="使用说明" class="icon" data-icon="help"></button>
+  <button id="openFolder" aria-label="我的作品" title="我的作品" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round"><path d="M3 18V5q0-1 1-1h6l2 3h8q1 0 1 1v3M3 19l3-8h16l-3 9H3Z"/></svg><span>我的作品</span></button><button id="siteSaveAsset">存入我的素材</button><button id="save" data-icon="save">保存</button><button class="dark" id="export" data-icon="download">导出</button>
+</header>
+<main>
+<aside id="left"><div class="tabs"><button id="tplTab" data-icon="grid" class="active">构图模板</button><button id="assetTab" data-icon="folder">我的素材</button></div>
+<section id="templates">
+<button class="upload" id="sketch" data-icon="upload">识别海报 / 草图构图</button>
+<div class="switcher" id="sources"><button class="active" id="builtIn">内置模板</button><button id="mine">我的模板</button></div>
+<div class="row" id="filters"><span id="tplCount"></span><button id="structure" aria-pressed="false">看构图</button><div class="grow"></div><select id="filter" aria-label="筛选模板"><option>全部用途</option><option>游戏 KV</option><option>运营活动</option><option>商业宣传</option><option>登录界面</option><option hidden>我的模板</option></select></div>
+<div id="gallery"></div></section>
+<section id="assets" hidden><button id="siteLibrary" class="upload">从站内素材库添加</button><button id="myRole" class="upload">点击或拖入角色库</button><p><span id="roleStore">保存在本人账号，可跨设备继续使用。</span></p><div id="roles"></div><h3>本次参考</h3><div id="assetRefs"></div></section>
+</aside>
+<article id="center">
+<div class="bar"><button id="toggleLibrary" class="icon" data-icon="sidebar" aria-controls="left" aria-expanded="true" aria-label="收起模板与素材栏" title="收起模板与素材栏"></button><div class="segments" id="uses"></div><div class="grow"></div><button id="persistence" type="button" aria-live="polite" title="查看账号保存状态和最近草稿">读取作品中</button>
+<button id="refreshStudio" type="button" aria-label="刷新工作台" title="保存草稿并刷新工作台" data-icon="refresh"><span>刷新</span></button>
+<button class="icon" aria-label="撤销" title="撤销" id="undo" data-icon="undo"></button><button class="icon" aria-label="重做" title="重做" id="redo" data-icon="redo"></button></div>
+<div id="stage">
+<div class="stage-top"><span id="canvasTitle"></span><div class="grow"></div><button id="layoutToggle" data-icon="screen" aria-pressed="false" title="在当前画布上预览界面占位，不影响导出">上机预览</button><label><input type="checkbox" id="safe"> 安全区</label><button id="full" class="icon" data-icon="full" aria-label="放大预览" title="放大预览"></button></div>
+<div id="layoutTools" hidden><select id="screen" aria-label="预览位置"><option>游戏大厅</option><option>游戏详情</option></select><button data-focus="0.32">偏左</button><button data-focus="0.50" aria-pressed="true">居中</button><button data-focus="0.69">偏右</button><span>仅预览</span><button id="exitLayout">退出</button></div>
+<div id="space"><canvas id="board"></canvas><button id="prevCandidate" class="flip" aria-label="上一张候选图" title="上一张（←）" hidden>‹</button><button id="nextCandidate" class="flip" aria-label="下一张候选图" title="下一张（→）" hidden>›</button><span id="candidateNumber" aria-live="polite" hidden></span></div>
+<div id="commands"><button id="smartLayout">智能构图</button><button id="bg" data-icon="pic">换背景</button><button id="role" data-icon="person">换角色</button><button id="paint" data-icon="brush">局部重绘</button><button id="extend" data-icon="full">扩图</button><button id="color" data-icon="color">改配色</button><button id="templateSave" data-icon="copy">存为模板</button></div>
+</div>
+<div id="candidates"><div class="row"><div id="previewTabs"><button id="slotsTab">展示位预览</button><button id="batchTab">候选方案 <span id="total"></span></button></div><div class="grow"></div><button id="suite" data-icon="download">导出套图</button><button id="compare">对比</button><button id="refresh" data-icon="refresh">换一批</button></div><div id="strip"></div></div>
+</article>
+<aside id="right">
+<div class="switcher" id="workMode"><button id="aiTab" data-icon="spark">AI 生成</button><button id="manualTab" data-icon="brush">手动排版</button></div>
+<div class="scroll" id="controls">
+<div id="themeFields">
+<div class="row"><h2><label for="brief">画面主题</label></h2><button id="reset" data-icon="plus" class="plain" title="清空画布并保留上一份草稿">新建</button></div>
+<div id="briefBox">
+<textarea id="brief" maxlength="1200" rows="4" placeholder="写下画面想法，或点击麦克风说话"></textarea>
+<button type="button" id="dictate" aria-label="语音输入" aria-pressed="false" aria-controls="brief" aria-describedby="voiceNote" title="普通话语音输入 · 浏览器可能联网识别">
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></svg>
+</button>
+</div>
+<small id="voiceNote" role="status" aria-live="polite"></small>
+</div>
+<div id="ideaPanel">
+<div class="ideaHead"><h3>灵感标签</h3><button id="ideaClear" hidden>清空</button><button id="ideaSets" aria-expanded="false" aria-controls="ideaMenu" data-icon="spark">灵感组合</button></div>
+<div id="ideaGroups"></div>
+<button id="ideaInspect" aria-expanded="false" aria-controls="ideaMenu" hidden></button>
+<div id="ideaMenu" popover="auto" role="region" aria-labelledby="ideaTitle">
+<div class="ideaHead"><h3 id="ideaTitle"></h3><select id="topicSection" aria-label="筛选题材分类" hidden></select><small id="ideaHint"></small><button id="ideaClose" aria-label="关闭标签面板">✕</button></div>
+<input id="ideaFind" type="search" aria-label="搜索全部标签" placeholder="搜索全部标签，如 透视、射击、逆光" autocomplete="off">
+<div id="ideaList"></div><div id="ideaDescription" aria-live="polite"></div>
+</div>
+</div>
+<div id="directionPanel"></div>
+<div id="sourceFields">
+<div class="row"><h3>指定角色与参考</h3><button class="plain" id="library">角色库</button></div>
+<button id="characterLab" data-icon="person">人物提取与三视图</button><div id="reusePanel">
+<div class="row"><button id="swapHero"></button><button id="ref" data-icon="pic">意向参考</button></div>
+<div id="heroLine" hidden></div>
+<div id="mediumPanel" hidden><img id="mediumThumb" alt="画风来源"><div><b id="mediumLabel">跟随素材画风</b><small id="mediumInfo"></small></div><select id="medium" aria-label="画风维度"><option value="auto">跟随素材</option><option id="styleTransfer" value="preset" hidden>按标签转绘</option><option value="3d">锁定 3D</option><option value="2d">锁定 2D</option></select></div>
+<div class="refline" id="bgRef" hidden><img alt="背景参考"><span>背景参考</span><div class="grow"></div><button id="clearBg">移除</button></div><div id="refs"></div><button id="trimRole" title="提取显著前景，复杂发丝及多人可能缺失">智能抠图</button><small id="reuseHint"></small></div>
+<small id="uploadTip">图片可拖入角色、参考或画布。请确认素材已获授权。</small>
+<small id="manualHint" hidden></small></div>
+<div id="compositionPick"><div class="row"><h3>生成构图</h3><button class="plain" id="goTemplates">看模板</button></div><select id="layoutChoice" aria-label="生成构图"></select></div>
+<section id="hallControls" hidden>
+<div class="row"><h3>大厅背景</h3><button id="hallReset" class="plain">恢复默认</button></div>
+<div class="switcher" id="hallView"><button id="onlyArt">纯底图</button><button id="cardView">选项卡预览</button></div>
+
+<details id="hallSettings" open><summary>调整过渡与位置</summary>
+<label>过渡方式<select id="hallBlend"><option value="scene">自然延伸</option><option value="soft">柔化断层</option><option value="classic">旧版渐变</option></select></label><label>渐变起点<input type="range" id="hallFade" min="22" max="58"><output id="fadeValue"></output></label>
+<label>压暗强度<input type="range" id="hallDepth" min="0" max="100"><output id="depthValue"></output></label>
+<label>背景上移<input type="range" id="hallLift" min="0" max="24"><output id="liftValue"></output></label>
+<label>底部颜色<input type="color" id="hallTint"><output id="tintValue"></output></label>
+<small>自然延伸保留场景细节。旧图有横向硬边时，可试「柔化断层」。标题与选项卡仅供预览。</small></details>
+<button id="hallRepair" class="plain" hidden>修复上下衔接…</button>
+</section>
+<div id="sizeFields">
+<div class="row"><h3>画布尺寸</h3><small id="aspect"></small></div>
+<div id="directions" class="switcher"><button data-size="0"><i></i>横版</button><button data-size="1"><i></i>竖版</button><button data-size="2"><i></i>方图</button></div>
+<select id="size" aria-label="画布尺寸"></select>
+<div id="customSize" hidden><div><input type="number" min="256" max="4096" aria-label="宽度" id="customWidth"> × <input type="number" min="256" max="4096" aria-label="高度" id="customHeight"><button id="applySize" class="primary">应用</button><button id="cancelSize">取消</button></div><small id="sizeWarning" role="status">宽高 256–4096 像素，最多 1200 万像素</small></div></div>
+<div id="styleFields"><div class="row"><h3 id="styleHeading">美术风格</h3><button id="smartStyle">智能匹配</button><div class="grow"></div><button id="moreStyles" class="plain">更多</button></div><small id="styleNote" hidden></small><div id="styles"></div></div>
+<details id="copyFields"><summary>标题、文案与品牌</summary><label><span id="titleLabel">主标题</span><input id="title" maxlength="80" placeholder="输入标题，留空不显示"></label>
+<label id="subField">副标题<input id="sub" maxlength="120" placeholder="输入活动时间或一句卖点"></label>
+<details id="more"><summary>标题样式与品牌</summary><label>标题样式<select id="lettering"><option value="pop">活力立体</option><option value="clean">简洁白字</option></select></label>
+<label>活动时间<input id="date" maxlength="50"></label><label>卖点<input id="selling" maxlength="70"></label><label>按钮文字<input id="cta" maxlength="20"></label>
+<label>品牌色<input type="color" id="brand"></label><div class="row"><button id="logo" data-icon="upload">上传 Logo</button><button id="noLogo">移除</button></div></details>
+</details>
+<details id="advanced"><summary>高级设置</summary>
+
+<label>大厅预览信息 · 仅用于预览</label><div class="row"><input id="players" aria-label="玩家人数" maxlength="12"><input id="rating" aria-label="适龄" maxlength="8"><input id="genre" aria-label="类型" maxlength="12"></div>
+<label>禁用元素<input id="negative" placeholder="水印、额外人物等"></label>
+
+<label>角色一致性<select id="strength"><option>严格保持五官、服装与配色</option><option>保持主要特征</option><option>允许重新演绎</option></select></label>
+<div id="roleOptions"><label>角色位置与大小</label><div class="row"><input type="range" id="rx" aria-label="水平位置" min="0" max="100"><input type="range" id="scale" aria-label="角色大小" min="15" max="160"></div>
+<div class="row"><button id="cut">去纯色背景</button><button id="removeRole">移除角色</button></div><button id="removeBg">恢复模板背景</button></div>
+<div id="loginFields"><label>服务器<input id="realm"></label><label>公告<input id="notice"></label><label>适龄提示<input id="age"></label></div>
+</details></div>
+<div class="gen"><div class="engineRow"><button id="enginePick">选择生图引擎 ›</button><select hidden id="mode" aria-label="生图引擎"></select><select id="count" aria-label="生成数量"><option value="1">1 张</option><option value="2">2 张</option><option value="3">3 张</option><option value="4">4 张</option></select></div><small id="network"></small><button id="generate" data-icon="spark">AI 一键生成</button><div id="status" role="status"></div></div>
+</aside>
+</main>
+<div class="mobile"><button data-pane="left">模板</button><button data-pane="center" class="active">画布</button><button data-pane="right"><span id="mobileMode">AI 生成</span><small id="mobileEngine"></small></button></div>
+<input type="file" id="pick" hidden><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script></body></html>
+

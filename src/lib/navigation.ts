@@ -53,6 +53,7 @@ export const shellRoutes = [
   '/tools/ultimate-canvas',
   '/tools/formlab',
   '/tools/sounds',
+  '/tools/zaojing-kv',
   '/generate/enhance',
   '/admin',
   '/admin/projects',
@@ -71,7 +72,7 @@ export const shellRoutes = [
   '/admin/feedback',
 ] as const;
 
-const topbarOnlyShellRoutes = ['/tools/ultimate-canvas', '/tools/formlab', '/tools/sounds', '/tools/ui-design', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ai-skills', '/multiview', '/works'] as const;
+const topbarOnlyShellRoutes = ['/tools/ultimate-canvas', '/tools/formlab', '/tools/sounds', '/tools/zaojing-kv', '/tools/ui-design', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ai-skills', '/multiview', '/works'] as const;
 
 const shellRoutePrefixes = [
   '/tasks',
@@ -99,7 +100,7 @@ export const topbarQuickItems: NavItem[] = [
   { label: '资产', href: '/assets', match: ['/assets'], prefixMatch: true },
   { label: 'IP生成', href: '/generate/ip', match: ['/generate/ip'], prefixMatch: true },
   { label: '无限画布', href: '/tools/ultimate-canvas', match: ['/tools/ultimate-canvas'], prefixMatch: true, externalHidden: true },
-  { label: '工具', href: '/tools/avatar-studio', match: ['/cutout', '/tools/avatar-studio', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ui-design', '/tools/ai-skills', '/multiview', '/tools/formlab', '/tools/sounds'], prefixMatch: true },
+  { label: '工具', href: '/tools/avatar-studio', match: ['/cutout', '/tools/avatar-studio', '/tools/character-lab', '/tools/character-fusion', '/tools/chrome-extension', '/tools/ui-design', '/tools/ai-skills', '/multiview', '/tools/formlab', '/tools/sounds', '/tools/zaojing-kv'], prefixMatch: true },
   { label: '管理中心', href: '/admin', match: ['/admin'], prefixMatch: true, adminOnly: true },
 ];
 
@@ -137,6 +138,7 @@ export const userNavGroups: NavGroup[] = [
       { label: 'Youdooart', href: '/youdooart', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
       { label: '音效库', href: '/tools/sounds', prefixMatch: true, externalHidden: true },
       { label: 'AI 技能中心', href: '/tools/ai-skills', prefixMatch: true, aiSkillsOnly: true },
+      { label: '造境 KV', href: '/tools/zaojing-kv', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
       { label: 'UI 界面设计', href: '/tools/ui-design', prefixMatch: true, externalHidden: true, imageStudioOnly: true },
       { label: '人物生成', href: '/tools/avatar-studio', prefixMatch: true, imageStudioOnly: true },
       { label: '角色参考图', href: '/tools/character-lab', prefixMatch: true, imageStudioOnly: true },
