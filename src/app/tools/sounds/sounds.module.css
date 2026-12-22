@@ -85,3 +85,4 @@
   .shell {min-height:800px}
 }
 .reference {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:14px;border:1px dashed #73d5bd;background:#152422}
+.reference input[type=number] {width:100px;background:#101617;color:inherit;border:1px solid #53615f;padding:5px}

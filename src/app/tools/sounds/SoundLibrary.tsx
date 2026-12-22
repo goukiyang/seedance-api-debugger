@@ -8,7 +8,7 @@ import WavePlayer from './WavePlayer';
 import styles from './sounds.module.css';
 
 type Result = { indexed?: number; total?: number; nextOffset?: number | null; fallback?: boolean | null; truncated?: boolean; skipped?: number; items: Sound[]; folders: { name: string; count: number }[] };
-type Query = { mode: 'keyword' | 'ai' | 'favorites' | 'similar'; q: string; folder: string; sound?: Sound; region?: Region; pcm?: Blob };
+type Query = { mode: 'keyword' | 'ai' | 'favorites' | 'similar'; q: string; folder: string; sound?: Sound; region?: Region; wav?: Blob };
 type Pane = { key: number; query: Query };
 const root: Query = { mode: 'keyword', q: '', folder: '' };
 const pageSize = 30;
@@ -41,17 +41,17 @@ function usePage(query: Query, offset: number) {
     const controller = new AbortController();
     const params = new URLSearchParams({ offset: String(offset), limit: String(pageSize) });
     if (query.sound) params.set('id', query.sound.id);
-    else if (!query.pcm) params.set('q', query.q);
+    else if (!query.wav) params.set('q', query.q);
     if (query.mode === 'keyword') params.set('folder', query.folder);
     if (query.region) {
       params.set('start', String(query.region.start));
       params.set('end', String(query.region.end));
     }
-    const path = query.pcm ? '/search-audio' : query.mode === 'keyword' ? '' : '/' + query.mode;
+    const path = query.wav ? '/search-audio' : query.mode === 'keyword' ? '' : '/' + query.mode;
     fetch(endpoint + path + '?' + params, {
       signal: controller.signal,
-      method: query.pcm ? 'POST' : 'GET',
-      body: query.pcm,
+      method: query.wav ? 'POST' : 'GET',
+      body: query.wav,
     }).then(async response => {
       const data = await response.json();
       if (!response.ok) throw Error(data.error?.message || '音效库暂不可用');
@@ -154,6 +154,9 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
   const [current, setCurrent] = useState<Sound>();
   const [folders, setFolders] = useState<Result['folders']>([]);
   const [chooser, setChooser] = useState(false);
+  const [part, setPart] = useState(false);
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
   const [decoding, setDecoding] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState('');
@@ -184,10 +187,14 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     setDecoding(true);
     setNotice('正在本地读取参考音频…');
     try {
-      const pcm = await referenceAudio(file);
-      compare({ ...root, mode: 'similar', pcm, q: file.name });
-    } catch {
-      setNotice('请选用浏览器可解码且不超过 32 MB 的音频文件。');
+      const wav = await referenceAudio(file);
+      const region = part ? { start: Number(start), end: Number(end) } : undefined;
+      if (region && (!start || !end || !(0 <= region.start && region.start < region.end))) {
+        throw Error('请填写有效的起止秒数');
+      }
+      compare({ ...root, mode: 'similar', wav, region, q: file.name });
+    } catch (error) {
+      setNotice(error instanceof Error && !(error instanceof DOMException) ? error.message : '浏览器无法解码该音频。');
     } finally {
       setDecoding(false);
     }
@@ -239,8 +246,13 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
         void upload(e.target.files?.[0]);
         e.target.value = '';
       }}/>
+      <label><input type="checkbox" checked={part} onChange={e => setPart(e.target.checked)}/>仅搜选区</label>
+      {part && <>
+        <input type="number" step="any" min="0" value={start} aria-label="参考起点（秒）" placeholder="起始秒" onChange={e => setStart(e.target.value)}/>
+        <input type="number" step="any" min="0" value={end} aria-label="参考终点（秒）" placeholder="结束秒" onChange={e => setEnd(e.target.value)}/>
+      </>}
       <button disabled={decoding} className={styles.gold} onClick={() => picker.current?.click()}>选择参考音频</button>
-      <span>或拖入文件 · 仅发送前 10 秒至公司音效服务，不入库</span>
+      <span>或拖入文件 · 发送整条至公司音效服务，最长 120 秒，不入库</span>
       {current && <button onClick={() => similar(current)}>用当前音效搜索</button>}
       <button aria-label="关闭" onClick={() => setChooser(false)}><X size={14}/></button>
     </div>}

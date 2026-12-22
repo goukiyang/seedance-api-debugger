@@ -113,15 +113,17 @@ def serve(ai=False):
             try:
                 files, ids = catalog
                 if job['kind'] in ('ai', 'similar'):
-                    if job['kind'] == 'similar' and 'pcm' not in job:
+                    if job['kind'] == 'similar' and 'id' in job:
                         job['source'] = str(source_path(files, job['id']))
                         asset = youdoo_ai.asset_id(str(ROOT).lower() + '\0', ROOT / files[job['id']][0])
                         if ids.get(asset) != job['id']:
                             raise KeyError('ambiguous asset')
                         job['asset_id'] = asset
                     config = json.loads((HOME / 'youdoo.json').read_text(encoding='utf-8-sig'))
+                    if job['kind'] == 'similar':
+                        job['library'] = str(ROOT)
                     result = youdoo_ai.search(config, job, files, ids)
-                    if job['kind'] == 'similar' and 'pcm' not in job:
+                    if job['kind'] == 'similar' and 'id' in job:
                         source_path(files, job['id'])
                     data = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
                 elif job['kind'] == 'preview':

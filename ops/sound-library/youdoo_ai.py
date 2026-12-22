@@ -42,20 +42,22 @@ def query(config, tool, arguments):
     return page
 
 
-def similar(config, job, library):
+def similar(config, job, library, ids):
     roster = query(config, 'yoodoo_list_libraries', {})
     if not any(row['library_id'] == library for row in roster.get('libraries', [])):
         return dict(error='session')
     app = Path(r'D:\YD-1.11.61-07b445b347\YouDooSound-1.11.61-x64\resources\app')
     runtime = app / 'python-runtime' / 'python.exe'
     helper = Path(__file__).with_name('youdoo_reference.py')
-    request = dict(library_id=library, offset=job['offset'], limit=job['limit'])
+    request = dict(library_id=library, library=job['library'], versions=ids, offset=job['offset'], limit=job['limit'])
     if 'pcm' in job:
         request['pcm'] = job['pcm']
+    elif 'wav' in job:
+        request['wav'] = job['wav']
     else:
         request.update(asset_id=job['asset_id'], source=job['source'])
-        if 'start' in job:
-            request.update(start=job['start'], end=job['end'])
+    if 'start' in job:
+        request.update(start=job['start'], end=job['end'])
     proc = subprocess.run([str(runtime), '-B', '-I', str(helper)], cwd=app,
                           input=json.dumps(request).encode(), capture_output=True,
                           timeout=40, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -66,7 +68,7 @@ def search(config, job, files, ids):
     library = config['library_id']
     mode = job['kind']
     if mode == 'similar':
-        page = similar(config, job, library)
+        page = similar(config, job, library, ids)
     else:
         page = query(config, 'yoodoo_search', dict(query=job['q'], mode='ai',
                      library_id=library, offset=job['offset'], limit=job['limit']))

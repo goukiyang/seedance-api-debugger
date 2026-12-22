@@ -57,7 +57,7 @@ export async function original(sound: Sound, signal: AbortSignal, progress: (per
   return new Blob(blocks);
 }
 
-export function exportClip(buffer: AudioBuffer, region: Region) {
+export function exportClip(buffer: AudioBuffer, region: Region, reference = false) {
   const rate = buffer.sampleRate;
   const channels = buffer.numberOfChannels;
   const from = Math.floor(region.start * rate);
@@ -80,27 +80,24 @@ export function exportClip(buffer: AudioBuffer, region: Region) {
   for (let c = 0; c < channels; c++) {
     const samples = buffer.getChannelData(c);
     for (let i = from; i < to; i++) {
-      view.setInt16(44 + ((i - from) * channels + c) * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+      const value = reference ? Math.round(samples[i] * 32768) : samples[i] * 32767;
+      view.setInt16(44 + ((i - from) * channels + c) * 2, Math.max(-32768, Math.min(32767, value)), true);
     }
   }
   return new Blob([view.buffer], { type: 'audio/wav' });
 }
 
-// Decode locally so only the reference excerpt crosses the network.
+// Keep the source timeline. The desktop encoder selects the strongest channel per window.
 export async function referenceAudio(file: File) {
-  if (file.size > 32 * 1024 * 1024) throw Error('请选择小于 32 MB 的音频文件');
-  const decoder = new OfflineAudioContext(1, 1, 48000);
-  const buffer = await decoder.decodeAudioData(await file.arrayBuffer());
-  const length = Math.min(buffer.length, 480000);
-  const context = new OfflineAudioContext(1, length, 48000);
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.connect(context.destination);
-  source.start();
-  const mono = (await context.startRendering()).getChannelData(0);
-  const pcm = new DataView(new ArrayBuffer(length * 2));
-  for (let i = 0; i < length; i++) {
-    pcm.setInt16(i * 2, Math.max(-1, Math.min(1, mono[i])) * 32767, true);
+  if (file.size > 32 * 1024 * 1024) throw Error('请选择不超过 32 MB 的文件');
+  const bytes = await file.arrayBuffer();
+  const header = new DataView(bytes);
+  const wave = bytes.byteLength >= 44 && header.getUint32(0) === 0x52494646 && header.getUint32(8) === 0x57415645;
+  const rate = wave && header.getUint32(12) === 0x666d7420 ? header.getUint32(24, true) : 48000;
+  const decoder = new OfflineAudioContext(2, 1, rate);
+  const buffer = await decoder.decodeAudioData(bytes);
+  if (buffer.numberOfChannels > 2 || buffer.duration > 120 || buffer.length * buffer.numberOfChannels * 2 + 44 > 33554432) {
+    throw Error('参考音频限单声道或双声道，最长 120 秒，解码后 WAV 不超过 32 MB');
   }
-  return new Blob([pcm.buffer], { type: 'application/octet-stream' });
+  return exportClip(buffer, { start: 0, end: buffer.duration }, true);
 }

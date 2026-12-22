@@ -1,10 +1,11 @@
+import type { Reference } from './reference';
 import { randomUUID } from 'node:crypto';
 import { CustomerApiError } from '@/lib/customer-api/auth';
 
 type RequestData = { kind: 'search'; q: string; folder: string; offset: number; limit: number }
   | { kind: 'ai'; q: string; offset: number; limit: number }
   | { kind: 'similar'; id: string; offset: number; limit: number; start?: number; end?: number }
-  | { kind: 'similar'; pcm: string; offset: number; limit: number }
+  | ({ kind: 'similar'; offset: number; limit: number } & Reference)
   | { kind: 'original'; id: string; offset: number }
   | { kind: 'preview'; id: string; start?: number };
 type Ticket = {

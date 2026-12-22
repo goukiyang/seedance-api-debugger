@@ -74,13 +74,15 @@ const soundPaths = {
   } },
   '/sounds/search-audio': { post: {
     operationId: 'searchByReferenceAudio', summary: '以外部参考音频搜相似',
-    description: '请求体为不带文件头的单声道 48000 Hz 有符号 16 位小端 PCM，最多 10 秒。须发送 Content-Length。参考片段仅用于本次计算，不入库。分页须重传参考音频。返回同 /sounds/similar。',
+    description: 'audio/wav 为标准 44 字节头 PCM16LE 单/双声道 WAV，8–192 kHz，最多 32 MB、120 秒。整条省略 start/end，选区同时传起止秒。旧 application/octet-stream 仍为裸单声道 48000 Hz PCM16LE，最多 10 秒，不接受选区。须发送 Content-Length。参考片段仅用于本次计算，不入库。分页须重传参考音频。返回同 /sounds/similar。',
     security: [{ bearerAuth: [] }],
     parameters: [
+      { name: 'start', in: 'query', schema: { type: 'number', minimum: 0 } },
+      { name: 'end', in: 'query', schema: { type: 'number', maximum: 120 } },
       { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 1000, default: 0 } },
       { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 30 } },
     ],
-    requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
+    requestBody: { required: true, content: { 'audio/wav': { schema: { type: 'string', format: 'binary' } }, 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
     responses: { '200': { description: '原版文件级声音相似列表与分页' }, '400': { description: '参考声音或分页无效' },
       '429': { description: '音效库忙' }, '503': { description: '音效引擎暂不可用' } },
   } },
