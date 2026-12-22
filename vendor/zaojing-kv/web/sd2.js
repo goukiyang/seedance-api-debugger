@@ -70,8 +70,16 @@ export async function pageSettings({modal,$,esc,onApplied}){
  }
 }
 export function quoteSummary(quote){
- const count=quote.items?.filter(item=>item.state==='prepared').length||0
- return '尚未受理 '+count+' 张，预计合计 '+quote.total+' 点。确认后提交这些图片？已有任务继续查询，不计入本次确认。'
+ const items=quote.items.filter(item=>item.state==='prepared')
+ const first=items[0]
+ const route=siteStatus.routes.find(row=>row.model===first.model&&row.channelId===first.channelId)
+ const project=siteStatus.projects.find(row=>row.id===first.projectId)
+ const refs=first.referenceLabels||[]
+ return [
+  [project?.name,route?.label||first.model,first.resolution,first.aspectRatio==='auto'?'自动比例':first.aspectRatio,first.quality==='auto'?'自动质量':first.quality].filter(Boolean).join(' · '),
+  refs.length?'参考顺序：'+refs.map((v,i)=>(i+1)+'. '+v).join(' → '):'',
+  '尚未受理 '+items.length+' 张，预计合计 '+quote.total+' 点。确认后提交这些图片？已有任务继续查询，不计入本次确认。'
+ ].filter(Boolean).join('\n')
 }
 export async function confirmQuote(quote){
  if(quote.stopped||Array.isArray(quote.items)&&!quote.items.some(item=>item.state==='prepared'))return {id:quote.id}

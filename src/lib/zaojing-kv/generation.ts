@@ -42,6 +42,7 @@ function projectQuote(document: { revision: number; data: JsonObject }, jobs: Kv
   return { id: batch.id, inputHash: batch.inputHash, total: batch.total, revision: document.revision,
     expiresAt: batch.expiresAt, stopped: batch.stopped, items: jobs.map(job => ({ id: job.id, name: job.name, state: job.state,
       estimatedCredits: job.quote?.estimatedCredits, expiresAt: job.quote?.expiresAt, model: job.body.model,
+      projectId: job.body.projectId, channelId: job.body.channelId, referenceLabels: job.references?.map(ref => ref.label),
       quality: job.body.quality, resolution: job.body.resolution, aspectRatio: job.body.aspectRatio })) };
 }
 export async function quoteKvBatch(user: SessionUser, input: JsonObject) {

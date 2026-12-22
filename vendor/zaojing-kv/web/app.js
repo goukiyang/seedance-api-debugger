@@ -1,3 +1,5 @@
+import {mountComposer,greyModel} from './composer.js'
+let composer
 import {direction as shotDirection,setupDirection} from './direction.js'
 import {diagnose,referenceReview} from './critique.js'
 import {accountId,siteApi,siteStatus,localStore,sessionStore,pageSettings,generationSettings,selectedProject,restoreProject,confirmQuote,requestLibrary} from './sd2.js'
@@ -193,7 +195,7 @@ refreshButton.onclick=async()=>{
  }
 }
 document.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&!dialog.open){
+ if($('composer').hidden&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&!dialog.open){
    e.preventDefault();if(!job)$('save').click()
  }
 })
@@ -296,7 +298,7 @@ function openLarge(){
  renderLarge()
 }
 window.addEventListener('keydown',e=>{
- if(e.defaultPrevented||job||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.isComposing||!['ArrowLeft','ArrowRight'].includes(e.key))return
+ if(!$('composer').hidden||e.defaultPrevented||job||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.isComposing||!['ArrowLeft','ArrowRight'].includes(e.key))return
  if(e.target.closest('textarea,input,select,[contenteditable],#ideaMenu')||$('ideaMenu').matches(':popover-open'))return
  if(dialog.open&&$('review')){
    const opts=[...$('variants').children],index=opts.findIndex(b=>b.getAttribute('aria-pressed')==='true')
@@ -514,8 +516,8 @@ function refreshStrip(){
 }
 function template(st,n){
  
- if(st.title===samples[st.tpl])st.title=samples[n]
- if(st.sub&&st.sub===taglines[st.tpl]||!st.sub&&!taglines[st.tpl]&&st.title===samples[n])st.sub=taglines[n]
+ if(!st.comboEdited&&st.title===samples[st.tpl])st.title=samples[n]
+ if(!st.comboEdited&&(st.sub&&st.sub===taglines[st.tpl]||!st.sub&&!taglines[st.tpl]&&st.title===samples[n]))st.sub=taglines[n]
  const genres=['体感运动','音乐节奏','体感足球','户外探险','节庆活动','节庆活动','体感网球','外设新品','亲子互动','限时活动','乐园冒险','太空探索']
  if(st.genre===genres[st.tpl])st.genre=genres[n]
  st.edition=3;st.lettering??='pop';st.style=presets[n];st.theme=0
@@ -544,7 +546,9 @@ function templateRecord(temp,ratio,hall=s.hall,settings=s){
  if(settings===s&&s.direction){const {batch,...shot}=s.direction;st.direction=copy(shot)}
  return {st,name:st.temp.name,src:wireframe(st)}
 }
-let revision=0,structure=false
+let revision=0,structure=true
+$('structure').textContent='看效果'
+$('structure').setAttribute('aria-pressed','true')
 $('structure').onclick=()=>{
  structure=!structure
  $('structure').textContent=structure?'看效果':'看构图'
@@ -590,7 +594,7 @@ async function gallery(){
     st.size=vertical?1:w===h?2:0
     const [W,H]=dims(st),k=340/Math.max(W,H)
     if(structure){
-      const guide=new Image();guide.src=wireframe(st)
+      const guide=greyModel(st)
       const label=composition(layout(st)).split(' · ').pop()
       a.append(guide,label)
     }else a.append(render(st,Math.round(W*k),Math.round(H*k)).canvas,name)
@@ -603,7 +607,7 @@ async function gallery(){
        hall.setAttribute('aria-pressed',String(!!s.hall&&!s.temp?.saved))
        hall.title='中上部聚焦 · 前景自然延伸 · 选项卡仅预览'
        if(structure){
-         const guide=new Image();guide.src=wireframe(demo)
+         const guide=greyModel(demo)
          hall.append(guide,'上图下卡')
        }else{
          const sample=preview(demo,340).canvas
@@ -1003,6 +1007,7 @@ function sync(){
  $('reuseHint').textContent=s.temp?'本地模式按框放置角色。按主题重绘需 AI 通道。':''
  $('rx').disabled=!!s.temp&&(!s.hall||!!s.temp.hallLayout)
  styleUI();gallery();buttons();refsUI();draw();refreshStrip()
+ composer?.refresh()
 }
 $('size').innerHTML=sizes.map(([w,h],i)=>'<option value="'+i+'">'+['横版','竖版','方图','海报','Banner','高清横版','高清竖版','竖版 4:5','竖版 3:4','游戏竖卡','活动横幅','4K 横版'][i]+'　'+w+' × '+h+'</option>').join('')+'<option id="currentSize" hidden disabled value="current"></option><option value="custom">自定义尺寸</option>'
 function cancelSize(){
@@ -1156,7 +1161,7 @@ $('reset').onclick=async()=>{
    finally{document.querySelector('main').inert=false}
  }
  bindDraft('draft:'+uuid(),0)
- checkpoint();s=mode==='layout'?init():aiStart();setLayout(false);s.title='';s.sub='';selected=-1;batch=[];drafts={};batchId='';rememberBatch();sync()}
+ checkpoint();s=mode==='layout'?init():aiStart();setLayout(false);s.title='';s.sub='';selected=-1;batch=[];drafts={};batchId='';rememberBatch();sync();composer?.show()}
 $('full').onclick=openLarge
 $('compare').onclick=()=>{modal('候选对比','<div class="grid" id="pairs"></div>',true);batch.forEach((r,i)=>{
  const b=document.createElement('button');b.innerHTML='<img alt="方案 '+(i+1)+'" style="width:100%">';b.firstChild.src=r.src;b.append('方案 '+(i+1)+(r.st?.generation?.name?' · '+r.st.generation.name:''));b.onclick=()=>{dialog.close();switchCandidate(i)};$('pairs').append(b)
@@ -1863,6 +1868,16 @@ async function clearPendingOriginal(id,ctx){
  const original=await browserStore('get',key)
  if(original?.task===id)await browserStore('delete',key)
 }
+function appendItemFeedback(container,result){
+     const states={prepared:'费用待确认',queued:'排队中',running:'生成中',succeeded:'已生成',failed:'生成失败',cancelled:'已取消',rejected:'未受理',closed:'已结束未生成',uncertain:'结果待核对',pending_reconciliation:'结果待核对',unknown:'提交结果待确认'}
+     for(const item of result.items||[]){
+      const row=document.createElement('p')
+      const state=item.delivered?'已交付':item.deliveryError?'成图交付待核对':states[item.state]||'原任务状态待核对'
+      const reason=item.deliveryError||item.error||(item.state==='failed'?'原因未知':'')
+      row.textContent='第 '+(item.index+1)+' 张'+(item.name?' · '+item.name:'')+'：'+state+(reason?' · '+reason:'')
+      container.append(row)
+     }
+}
 function appendDeliveredOriginals(container,result){
  for(const [outputIndex,src] of (result.images||[]).entries()){
   // Delivered images are compacted; only the server mapping identifies the original child.
@@ -1880,11 +1895,14 @@ function showRecovery(resp,id,ctx){
  ctx.storageKey??=activeKey()
  $('status').textContent=resp.saveError||resp.error||resp.state||'原任务待核对'
  const ownsDraft=ctx.storageKey===activeKey()
+ const changed=ownsDraft&&!sameOriginal(ctx)
+ if(changed&&resp.prepared)$('status').append(' · 当前稿已修改，请停止未受理项后按新稿报价。')
  const recoverQuote=ownsDraft&&ctx.phase==='quoting'&&!!ctx.quoteInput
  const button=document.createElement('button');button.textContent=recoverQuote?'恢复原报价':resp.prepared&&ownsDraft?'继续确认本次费用':'核对原任务'
+ button.disabled=changed&&(resp.prepared||recoverQuote)
  button.onclick=()=>run({...ctx,resume:id,confirmPrepared:!!resp.prepared,recoverQuote});$('status').append(button)
  if(resp.prepared&&ownsDraft){
-  const requote=document.createElement('button');requote.textContent='重新报价';requote.onclick=()=>run({...ctx,resume:id,requote:true});$('status').append(requote)
+  const requote=document.createElement('button');requote.textContent='重报未受理项';requote.disabled=changed;requote.onclick=()=>run({...ctx,resume:id,requote:true});$('status').append(requote)
  }
  if(resp.prepared||ctx.phase==='quoting'||resp.quotePreparing){
   const stop=document.createElement('button');stop.textContent=ctx.phase==='quoting'?'停止未受理报价':'停止未受理项'
@@ -1902,6 +1920,7 @@ function showRecovery(resp,id,ctx){
   }
   $('status').append(stop)
  }
+ if(resp.items?.length)appendItemFeedback($('status'),resp)
  if(resp.images?.length){
   const view=document.createElement('button');view.textContent='查看已交付 '+resp.images.length+' 张'
   view.onclick=()=>{
@@ -1910,6 +1929,29 @@ function showRecovery(resp,id,ctx){
   }
   $('status').append(view)
  }
+}
+function effectiveSettings(routeId,st){
+ const settings=generationSettings(routeId)
+ if(!st.comboEdited)return settings
+ const [w,h]=dims(st),route=siteStatus.routes.find(r=>r.id===routeId)
+ const ratio=route.aspectRatios.find(value=>{
+  const [a,b]=value.split(':').map(Number)
+  return a*h===b*w
+ })
+ if(ratio)settings.aspectRatio=ratio
+ return settings
+}
+function sameOriginal(ctx){
+ if(!ctx.st)return true
+ if(ctx.mode!==mode||ctx.quoteInput&&ctx.quoteInput.projectId!==selectedProject())return false
+ if(ctx.quoteInput?.settings){
+  if(!siteStatus.routes.some(route=>route.id===mode))return false
+  if(JSON.stringify(ctx.quoteInput.settings)!==JSON.stringify(effectiveSettings(mode,s)))return false
+ }
+ const old=ctx.inputState||ctx.st,current=stamp()
+ const uiOnly=['comboLocks','comboTitles','comboRoles','comboRoleName','comboEdited']
+ return [...new Set([...Object.keys(old),...Object.keys(current)])].every(k=>
+  uiOnly.includes(k)||old[k]===current[k]||JSON.stringify(old[k])===JSON.stringify(current[k]))
 }
 async function watch(id,confirmPrepared=false){
  while(true){
@@ -1941,7 +1983,7 @@ function hallPrompt(st,regions,roles){
 function makePrompt(st,refTypes,action,shot,plan){
  const [w,h]=dims(st),roles=st.heroes?.length||0,regions=layout(st)
  const fixed=st.temp||st.hall||!st.autoLayout||group(st.tpl)===3
- const copy=[st.title,st.sub,st.selling,st.date,st.cta].filter(Boolean).join(' / ')
+ const copy=[...(st.titleLocal?[]:[st.title,st.sub]),st.selling,st.date,st.cta].filter(Boolean).join(' / ')
  const hints={'意向':'仅借鉴情绪、色彩和光线，按新主题独立设计','场景':'参考环境特征与空间氛围，按主题重新设计场景','画风':'在基准图的画风维度内借鉴笔触和质感','构图':'参考机位、景深、视觉节奏，人物位置以所选模板为准','细节':'补充设定和道具细节，不额外增加人物','角色':'按这张设定图保持造型与服装'}
  const restyle=transfer(st,refTypes)
  if(restyle)hints['画风']='仅借鉴配色，人物比例和媒介遵循美术风格标签'
@@ -2042,9 +2084,14 @@ async function run(opts={}){
   finally{checkingDraftTasks=false;$('generate').disabled=false}
  }
 
+ if(opts.resume&&(opts.confirmPrepared||opts.recoverQuote||opts.requote)&&!sameOriginal(opts)){
+   showRecovery({prepared:true,state:'保留原报价，未提交'},opts.resume,opts)
+   return
+ }
  if(opts.resume&&job&&job.id!==opts.resume)return toast('正在处理当前任务，请稍后核对其他原号')
  if(job){job.cancelled=true;if(job.id)await api('cancel',{id:job.id});return}
  const ctx={st:stamp(),n:+s.count,mode,...opts},st=ctx.st
+ if(!opts.resume&&(ctx.base||ctx.st.hall||opts.st))ctx.inputState=stamp()
  ctx.storageKey??=activeKey()
  if(opts.resume&&ctx.storageKey!==activeKey()){
   try{const original=await api('result',{id:opts.resume});showRecovery({...original,error:'原任务属于另一草稿，已按原稿保存结果，请从历史记录打开原稿后继续'},opts.resume,ctx)}catch(error){toast(error.message)}
@@ -2053,7 +2100,7 @@ async function run(opts={}){
  if(st.hall&&!st.hallBlend&&!ctx.base&&!ctx.resume)updateHallFinish(st,'scene')
  if(!opts.resume&&ctx.mode!==mode)return toast('出图方式已变化，请用当前引擎重新生成')
  if(!opts.resume&&ctx.mode==='none')return trial&&!trial.ai?$('planView').click():$('connect').click()
- if(ctx.mode!=='layout'&&!ctx.base&&!opts.resume&&!st.heroes?.length&&!st.refs.length&&!st.brief?.trim()&&!ideaItems(st).length&&!st.title&&!st.sub&&!st.selling&&(!st.bg||st.generated)){
+ if(ctx.mode!=='layout'&&!ctx.base&&!opts.resume&&!st.heroes?.length&&!st.refs.length&&!st.brief?.trim()&&!ideaItems(st).length&&(st.titleLocal||!st.title&&!st.sub)&&!st.selling&&(!st.bg||st.generated)){
    $('brief').focus();return toast('选择灵感标签、输入主题或上传素材即可生成')
  }
  if(!ctx.resume&&ctx.mode==='layout'&&st.refs.length&&!confirm('本地排版不会调用 AI 参考图。要直接排版吗？若需使用图片，请选择换背景、换角色或叠加。'))return
@@ -2069,8 +2116,9 @@ async function run(opts={}){
    if(!id){
      const route=routes.find(r=>r.id===ctx.mode)
      const pics=ctx.refine?[]:await prepareReferences(inputPictures(st,ctx.base),ctx,route)
+     if(new Set(pics.map(pic=>pic.src)).size!==pics.length)throw Error('角色或参考图重复，请保留一份并检查参考用途')
      const images=[],referenceAssets=[]
-     for(const p of pics){images.push(await normalizePic(p.src));const ref=library?.reference(p.src);referenceAssets.push(ref?{assetId:ref.$pic,referenceImageId:ref.$referenceImageId}:null)}
+     for(const p of pics){images.push(await normalizePic(p.src));const ref=library?.reference(p.src);referenceAssets.push({assetId:ref?.$pic,referenceImageId:ref?.$referenceImageId,label:p.type})}
      const types=pics.map(x=>x.type)
      if(ctx.base){images.unshift(ctx.base);referenceAssets.unshift(null);types.unshift(ctx.refine?'待修改的整幅原图，保持原角色身份':'待修改的原图，保持未指定区域不变')}
      const [w,h]=dims(st),k=1216/Math.max(w,h)
@@ -2101,9 +2149,13 @@ async function run(opts={}){
      if(!db)throw Error('浏览器存储不可用，请启用站点存储后生成，当前画面保留')
      id=ctx.requestId||uuid();ctx.requestId=id;job.id=id
      ctx.phase='quoting'
-     ctx.quoteInput={requestId:id,draftId:ctx.storageKey.slice('task:'.length),projectId:selectedProject(),settings:generationSettings(ctx.mode),referenceAssets,archive,images,mask:ctx.mask,selection,count:ctx.n,w:w*k,h:h*k,prompt,plans,negative:st.negative}
+     ctx.quoteInput={requestId:id,draftId:ctx.storageKey.slice('task:'.length),projectId:selectedProject(),settings:effectiveSettings(ctx.mode,st),referenceAssets,archive,images,mask:ctx.mask,selection,count:ctx.n,w:w*k,h:h*k,prompt,plans,negative:st.negative}
      await browserStore('put',{id:ctx.storageKey,kind:'task',ctx,task:id})
      const quote=await api('quote',ctx.quoteInput)
+     if(job.cancelled||!sameOriginal(ctx)){
+      showRecovery({prepared:true,state:'输入已变化或已停止，原报价未确认'},id,ctx)
+      return
+     }
      ctx.phase='prepared'
      await browserStore('put',{id:ctx.storageKey,kind:'task',ctx,task:id})
      const result=await confirmQuote(quote)
@@ -2124,8 +2176,14 @@ async function run(opts={}){
    if(db&&!trial)await browserStore('put',{id:ctx.storageKey,kind:'task',ctx,task:id}).catch(()=>toast('本机存储不足，请保留当前页面等待出图'))
    const resp=await watch(id,opts.confirmPrepared)
    if(resp.unknown||resp.prepared||resp.deliveryPending||resp.saveError){showRecovery(resp,id,ctx);return}
+   if(!sameOriginal(ctx)){
+     showRecovery({...resp,state:'原任务已更新，当前稿保留，请从历史查看'},id,ctx)
+     await clearPendingOriginal(id,ctx)
+     return
+   }
    if(library&&resp.images.length&&!resp.saveError)await library.store('get','work:'+id)
    await completeAI(resp,ctx)
+   appendItemFeedback($('status'),resp)
    await clearPendingOriginal(id,ctx)
    await api('release',{id}).catch(()=>{})
  }catch(e){$('status').textContent=e.message;toast(e.message);if(job?.id)showRecovery({error:e.message},job.id,ctx)}
@@ -2211,7 +2269,7 @@ $('paint').onclick=async()=>{
 const openSettings=()=>pageSettings({modal,$,esc,onApplied:async chosen=>{await channels(chosen);sync();markEdit()}})
 $('connect').onclick=$('engine').onclick=$('enginePick').onclick=openSettings
 
-let pending=null
+let pending=null,restored=false
 async function reopen(){
  let old=null
  try{old=JSON.parse(localStore.getItem(resumeKey)||'null')}catch{}
@@ -2242,7 +2300,7 @@ async function reopen(){
      await loadState(st)
      const independent=failed||r.kind!=='draft'||packed._localQuick&&!Number.isSafeInteger(r._revision)
      bindDraft(independent?'draft:'+uuid():r.id,independent?0:r._revision)
-     s=st;batch=r.batch||[];batchId=r.kind==='draft'?r.batchId:r.id
+     restored=true;s=st;batch=r.batch||[];batchId=r.kind==='draft'?r.batchId:r.id
      drafts=r.drafts||{};selected=batch[index]?index:batch.length?0:-1
      showSlots=r.showSlots??!batch.length
      if(!library&&r.id===sessionStore.getItem(refreshKey)){
@@ -2286,6 +2344,28 @@ if(trial)trial.init({channels,use:async src=>{
 }})
 document.querySelector("main").inert=false
 document.querySelector('header').inert=false
+composer=mountComposer({
+ $,esc,api,modal,dialog,toast,uuid,library,preview,all,settings:openSettings,tasks:()=>showDraftTasks(),
+ state:()=>s,draft:()=>draftId,jobActive:()=>!!job||checkingDraftTasks||switching,
+ settingsForCanvas:()=>mode!=='layout'&&siteStatus.routes.some(r=>r.id===mode)?effectiveSettings(mode,s):null,
+ manual:()=>mode==='layout',noModel:()=>!siteStatus.routes.some(r=>r.id===mode),
+ empty:()=>!s.heroes.length&&!s.refs.length&&!s.brief?.trim()&&!ideaItems(s).length&&!(s.title&&!s.titleLocal)&&!(s.sub&&!s.titleLocal)&&!s.selling&&(!s.bg||s.generated),
+ upload:pick,prepare:file=>prepareAsset(file,4096),undo:()=>walk(past,future),
+ editor:()=>{sync();pane('center');$('composerEntry').focus()},
+ assets:()=>{pane('left');$('assetTab').click()},resultPane:()=>pane('right'),
+ apply:change=>{
+  if(!Object.keys(change).some(k=>s[k]!==change[k]&&JSON.stringify(s[k])!==JSON.stringify(change[k])))return
+  checkpoint();s={...s,...change,comboEdited:true}
+  if('hall' in change)setLayout(!!s.hall)
+  sync()
+ },
+ brief:(value,start)=>{
+  if(start)checkpoint();else markEdit()
+  s.brief=value;s.comboEdited=true;$('brief').value=value
+ },
+ generate:()=>{pane('right');run()}
+})
+if(!pending&&(!restored||s.comboEdited&&!batch.length)&&!s.generated)composer.show()
 if(dirty)markEdit()
 if(pending&&pending.ctx.storageKey===activeKey())run({...pending.ctx,resume:pending.task})
 
@@ -2604,14 +2684,7 @@ async function showDraftTasks(active){
     try{
      const result=await api('result',{id:task.id,readOnly:true})
      details.textContent=result.saveError||result.error||result.state
-     const states={prepared:'费用待确认',queued:'排队中',running:'生成中',succeeded:'已生成',failed:'生成失败',cancelled:'已取消',rejected:'未受理',closed:'已结束未生成',uncertain:'结果待核对',pending_reconciliation:'结果待核对',unknown:'提交结果待确认'}
-     for(const item of result.items||[]){
-      const row=document.createElement('p')
-      const state=item.delivered?'已交付':item.deliveryError?'成图交付待核对':states[item.state]||'原任务状态待核对'
-      const reason=item.deliveryError||item.error||(item.state==='failed'?'原因未知':'')
-      row.textContent='第 '+(item.index+1)+' 张'+(item.name?' · '+item.name:'')+'：'+state+(reason?' · '+reason:'')
-      details.append(row)
-     }
+     appendItemFeedback(details,result)
      appendDeliveredOriginals(details,result)
     }catch(error){details.textContent=error.message}finally{check.disabled=false}
    }

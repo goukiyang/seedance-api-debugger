@@ -40,8 +40,9 @@ export default {
   "src/app/api/tools/zaojing-kv/runtime/[...path]/route.ts": {"previous": null, "current": "21ff96f2ea11fee7af3296283cd118427a890a4332c13e72eb6c4aad5b95d098"},
   "src/app/api/tools/zaojing-kv/status/route.ts": {"previous": "7f89e5be39d9c1f2c01bddfbe2420b7a0d026d47ff991ae820f6c02084b02466", "current": "9fdc4bd5d0c7391fb7d898bc406aa62c81df298520fe7ed5d2a1ca9980e7de27"},
   "src/lib/zaojing-kv/access.ts": {"previous": null, "current": "02b0c841597c632d490dc37dcd40dec8a5a0421758507db4cdf8ef7dfbeaeb28"},
-  "src/lib/zaojing-kv/generation.ts": {"previous": "f184326fab03bb2a637e70b6b2faa7c9e288d1b9504102d0118e869a97cafb6c", "current": "1e560a3109cbf545937d85385fe6d1cc37885905f323b3e68f88909b81349eff"},
-  "src/lib/zaojing-kv/library.ts": {"previous": null, "current": "c79278674a37b3cc62e929b224d3671fdb6979e077bf20b1e85f83a389969195"},
+  // Composer adds quote display fields and owner-scoped combo keys. Main and guard share both readers.
+  "src/lib/zaojing-kv/generation.ts": {"previous": "1e560a3109cbf545937d85385fe6d1cc37885905f323b3e68f88909b81349eff", "current": "830d0031ab37b16e49b1499b5f4cb2829996f7ac79c13079aefbe56d568fee29"},
+  "src/lib/zaojing-kv/library.ts": {"previous": "c79278674a37b3cc62e929b224d3671fdb6979e077bf20b1e85f83a389969195", "current": "8882a46b6e34597789e9c3fc98f8fbc64d55874056e525f6ec2eccc21d7178f5"},
   "src/lib/zaojing-kv/media.ts": {"previous": null, "current": "d8cc04380fba8bdfa361e1878c70ede4c53a1d89740843af5182901f78042e8c"},
   "src/lib/zaojing-kv/runtime.ts": {"previous": null, "current": "a133d3f82c86e2cf1b3cef8aa0cb440cd21e374fa80ffaa0b6343340140f64dc"},
   "src/lib/zaojing-kv/store.ts": {"previous": null, "current": "bae270e3066935a2a3a3da735a04a0882aa313d7fb90a01ec56b49143fddbbab"},
