@@ -1,20 +1,16 @@
-import { getSession } from '@/lib/auth/session';
-import { isExternalUser } from '@/lib/access/external-role';
-import { apiError, authenticateCustomerApi, CustomerApiError } from '@/lib/customer-api/auth';
+import { requireSoundAccess } from '@/lib/tools/sounds/access';
+import { apiError, CustomerApiError } from '@/lib/customer-api/auth';
 import { requestSound } from '@/lib/tools/sounds/queue';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    if (request.headers.has('authorization')) {
-      await authenticateCustomerApi(request, 'content:read', ['sound']);
-    } else {
-      const user = await getSession();
-      if (!user) throw new CustomerApiError('LOGIN_REQUIRED', '请登录后访问音效库。', 401);
-      if (isExternalUser(user)) throw new CustomerApiError('MEMBER_REQUIRED', '仅限站内成员使用。', 403);
-    }
+    await requireSoundAccess(request);
     const params = new URL(request.url).searchParams;
+    if (params.has('mode') && params.get('mode') !== 'keyword') {
+      throw new CustomerApiError('INVALID_QUERY', 'AI 搜索请使用 /api/v1/sounds/ai。');
+    }
     const id = params.get('preview');
     const q = params.get('q')?.trim() ?? '';
     const folder = params.get('folder') ?? '';

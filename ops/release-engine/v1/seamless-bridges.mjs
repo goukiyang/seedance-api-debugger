@@ -1,9 +1,11 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/app/api/v1/sounds/ai/route.ts": {"previous": null, "current": "c055e4d44f32fe54d71f99424deefae8d9b52c7740d81119a16a09243c06a570"},
+  "src/lib/tools/sounds/access.ts": {"previous": null, "current": "b38bc57e7d4a5460caeaf329c63a2bd5052e5720ff5af33a747acaee1560011b"},
   // Sound queries and previews have no persistent write protocol.
-  "src/app/api/tools/sounds/worker/route.ts": {"previous": null, "current": "345bb49effb8bcd87255792db1afd69f915f0948d33e8d2af449814481ddf280"},
-  "src/app/api/v1/sounds/route.ts": {"previous": null, "current": "8b357deeaceca9a93341ad4168fe7bf3c3cf1155a0f9f5a7fd21652bd676f41f"},
-  "src/lib/tools/sounds/queue.ts": {"previous": null, "current": "eb502b81f71eda09489819a8b3f96e2d46cf782d4ef14885ed2717c166f9963e"},
+  "src/app/api/tools/sounds/worker/route.ts": {"previous": "345bb49effb8bcd87255792db1afd69f915f0948d33e8d2af449814481ddf280", "current": "9151b61067a2e8d67e93b1d0945fb8ddd588ca377e347d6776a04fe5d939bc18"},
+  "src/app/api/v1/sounds/route.ts": {"previous": "8b357deeaceca9a93341ad4168fe7bf3c3cf1155a0f9f5a7fd21652bd676f41f", "current": "000ff2b3809bfce25edbd8d3611a1d5a31904b8a53449b4b86422ff82e4ef086"},
+  "src/lib/tools/sounds/queue.ts": {"previous": "eb502b81f71eda09489819a8b3f96e2d46cf782d4ef14885ed2717c166f9963e", "current": "1150e91878cdb18f7ebc7f315f7dad11405ec8284a4be165ee01e876ab930a98"},
   "src/lib/integrations/codex.ts": {"previous": "bdc3d7f0a07ee4e59fd8392e48a103332381b12cabe195d011dfeb7be551693f", "current": "f229ea5a0fa622211d1ab1083ec3aafa3ebc227db1418124917e21089dba6807"},
   "src/lib/pricing/video.ts": {"previous": "d0a18cf3512b617b19b1847cc71f876fb814844c8b1e2f280062a5b02ffc67b2", "current": "10b32ecb79c3d1fbbfaf2c552a6b97e1778ba9207a3b5df8b3cf1634c56e1de0"},
   "src/lib/integrations/seedance-route.ts": {"previous": "e0f5270021d60ee3db9f66f1203b6c6187ec68f4641cddbd3ea12948fe16f8c6", "current": "f652b612441e9d14d97a3a262341d102c6eff5ccd6d4d3dab81b6cda50913140"},
@@ -506,7 +508,7 @@ export default {
     "previous": "2f3f266198339cdd3e786af3ed2fecbf18a7474af6b674a24ed63a48db528005",
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
-  "src/lib/customer-api/api-links.ts": {"previous": "7c54c7f7d1f9c77aeeb4a2f5ce904975300b00dc607f439addde7542fb5ebaee", "current": "91210f1ce6a646f91cab5b0fc48027b0133fb07be854f15a475defeacd4c068f"},
+  "src/lib/customer-api/api-links.ts": {"previous": "91210f1ce6a646f91cab5b0fc48027b0133fb07be854f15a475defeacd4c068f", "current": "207ad6dad6f7c0f7c3aa8933275d111497610820a52eec6f40f2a47c470d3a3c"},
   "src/lib/customer-api/enhance-create.server.ts": {
     "previous": null,
     "current": "bd32440a6fe24906ebc701677083b34a697b0584bd6c2d164abae29e5ffd0360"

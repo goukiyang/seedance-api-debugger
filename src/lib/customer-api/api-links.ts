@@ -62,6 +62,23 @@ const model3dPaths = Object.fromEntries([
     '409': { description: '报价、租约或原操作冲突；核对原请求' }, '503': { description: '3D 迁移或换算率尚未就绪' } } } }]));
 
 const soundPaths = {
+  '/sounds/ai': { get: {
+    operationId: 'searchSoundsAi',
+    summary: 'YouDoo Sound · 描述声音搜索全库',
+    description: '使用免费音效权限。例 GET /api/v1/sounds/ai?q=雨中踩过水洼。items 按原版顺序，id 用于 /sounds?preview= 试听，path 为相对路径，size 为字节。match_percent 是排序参考。fallback 为 true 表示仅匹配文件资料，null 表示原版未报告。skipped 为无法定位的条数。按 nextOffset 翻页，null 表示结束。truncated 为 true 时请缩小范围。',
+    security: [{ bearerAuth: [] }],
+    parameters: [
+      { name: 'q', in: 'query', required: true, schema: { type: 'string', minLength: 1, maxLength: 128 } },
+      { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, maximum: 1000, default: 0 } },
+      { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 30 } },
+    ],
+    responses: {
+      '200': { description: '音效列表与分页信息', content: { 'application/json': { schema: { type: 'object' } } } },
+      '400': { description: '查询参数无效' }, '401': { description: '需要有效身份' },
+      '403': { description: '音效权限不可用' }, '429': { description: '正在处理其他查询' },
+      '503': { description: '音效服务或只读连接暂不可用' },
+    },
+  } },
   '/sounds': { get: {
     operationId: 'searchSounds',
     summary: '免费音效库 · 搜索、浏览目录或按编号试听',

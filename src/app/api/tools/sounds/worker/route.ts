@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     if (job) {
       finishSound(job, request.headers.get('x-sound-result') === 'ok' ? await request.arrayBuffer() : null);
     } else {
-      const task = await pollSound(request.signal);
+      const task = await pollSound(request.signal, request.headers.get('x-sound-lane') === 'youdoo');
       if (task) return apiJson(task);
     }
     return new Response(null, { status: 204 });
