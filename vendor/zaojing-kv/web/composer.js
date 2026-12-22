@@ -161,8 +161,9 @@ export function mountComposer(env){
   $('kcQuote').textContent=env.manual()?'本地排版 →':'查看报价 →'
   $('kcFeedback').textContent=$('persistence').textContent
   const status=$('status')
-  $('kcResume').hidden=!status.textContent.trim()
-  $('kcResume').textContent=status.textContent.trim().slice(0,76)+' · 查看详情'
+  const message=status.querySelector('span')?.textContent?'当前稿已修改，请先处理原报价':status.firstChild?.textContent.trim()
+  $('kcResume').hidden=!message
+  $('kcResume').textContent=message?message.slice(0,76)+' · 查看详情':''
  }
  function show(){
   if(jobActive())return toast('请等待本次操作完成')

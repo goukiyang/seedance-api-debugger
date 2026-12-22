@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '造境 KV 组合创作',
-  outline: ['分别锁定构图、角色和标题，换组合可一步撤销', '保存个人组合，按张查看生成与交付状态']
+  title: '造境 KV 保留原单反馈',
+  outline: ['修改画面后仍可查看逐张交付结果', '输入有变化时，保留原报价入口并提示重新报价']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

@@ -4,7 +4,7 @@
   "sourceSha256": "4040bdb44eafae4b26a4ed546614426880f280ebfc7bebd15d5a7db4c8020beb",
   "files": {
     "web/analyze.js": "ae77630800ef64e3056d6d17e94b11385d91c3e55f489b479d86ec8ba7e6a323",
-    "web/app.js": "18dcd8b34dd0667a9654fb940afb3c759176e1f5067448138fdfdfc1f4031cdd",
+    "web/app.js": "03099bf78e3ec1ab50fad3b1e4ae25f956b9cf0fffb1b63c43674396c5b40e65",
     "web/art.js": "6d7827e0142b9ede30a5c3165c40c9c048ba278752c856ac9ed29f7c39dbd80c",
     "web/artwork/cards.webp": "a2490ebc41aec4905fe39e63e42997c9f56238c1ef41d1d410f783e9cadf526c",
     "web/artwork/hero.webp": "9ea710764c57ec9c922753d2e4c84d81cbc00de6f4eff5899d65525bcc3114a4",
@@ -16,7 +16,7 @@
     "web/artwork/tall.webp": "162e29a8dcb2cd543b3207c34c9da7cca4c1f3807e3136ff41d54b3ef692a31a",
     "web/artwork/wide.webp": "f84e597781e14bcd753c5c56e2397e9fffd413782d837038892e93f0c6796cf1",
     "web/composer.css": "6eeec2d86f223bd205a1fea1beb341e86e96afa7014afbb631cf6e9f8d9c2477",
-    "web/composer.js": "2d24591731f5a10dc199145e47a81b12096915d2ed00c74a7bc347fee31db579",
+    "web/composer.js": "e0c40d741702ec163f4f6b7cd125e3eb813314b3ff09a5919d19aebb86f687b3",
     "web/critique.js": "eb5238dbcfa312ef8ecdbe201e428b2ab00c33e1fb83798ca5904656b9f1827c",
     "web/direction.js": "985107ec93ee92ac8ad38c1768edae5903077ecb0d05955ed0244a42b7f21780",
     "web/export.js": "aad42a89e11747a7a13df9ed2167d66cb6ba450d86755ddcd067b5e188c6b7dd",
@@ -62,5 +62,5 @@
     "web/vision/text.onnx",
     "web/vision/u2netp.onnx"
   ],
-  "packageSha256": "ed27d86a49cf5b05f13976132b8ecc352a0c8484c4a70f46e807d9df6a818e73"
+  "packageSha256": "1539d4d15372f6a39cf29b282b5e5e2ff28b09692c2b13e8ea2f79c6a4e3c8d9"
 }

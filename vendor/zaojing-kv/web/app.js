@@ -75,7 +75,15 @@ const editSession=uuid()
 const tabKey='zaojing-tab-draft',legacyQuickKey='zaojing-reload'
 const quickKey=id=>'zaojing-reload:'+id
 let draftId=sessionStore.getItem(tabKey)||'draft:'+uuid()
+const layoutWarning=document.createElement('small')
+layoutWarning.className='warning'
+$('status').before(layoutWarning)
+let refreshPreparedQuote=null
 function bindDraft(id,revision){
+ if(id!==draftId){
+  refreshPreparedQuote=null
+  $('status').replaceChildren()
+ }
  sessionStore.setItem(tabKey,id);draftId=id
  if(Number.isSafeInteger(revision))library?.expectRevision(id,revision)
 }
@@ -438,7 +446,9 @@ function draw(){
    $('canvasTitle').textContent=(s.generated?'AI 成图':s.bg?'背景参考':'构图示例')+' · '+description+'　'+w+' × '+h
  }
  $('canvasTitle').title=o.warning||'点击微调构图区域'
- if(!job)$('status').textContent=o.warning
+ layoutWarning.textContent=o.warning||''
+ layoutWarning.hidden=!o.warning
+ refreshPreparedQuote?.()
 }
 function thumb(st){return preview(st,360).canvas.toDataURL('image/jpeg',.86)}
 let showSlots=true
@@ -1475,7 +1485,10 @@ async function restoreWork(r,index=-1){
  else if(s.generated&&mode==='layout')setMode(preferred)
  dialog.close();sync();pane('center')
  toast(independentQuick?'旧本机快照已恢复为独立草稿，原稿保留':'已恢复到画布，可撤销。未发起生成')
- if(db){const original=await browserStore('get',activeKey());if(original?.task)showRecovery({state:'此草稿有原操作，可继续核对'},original.task,{...original.ctx,storageKey:activeKey()})}
+ if(db){
+  const storageKey=activeKey(),original=await browserStore('get',storageKey)
+  if(original?.task&&storageKey===activeKey()&&!job)showRecovery({state:'此草稿有原操作，可继续核对'},original.task,{...original.ctx,storageKey})
+ }
 }
 // Review uses its own decoded images so browsing never evicts the active canvas.
 async function reviewImages(st){
@@ -1895,14 +1908,26 @@ function showRecovery(resp,id,ctx){
  ctx.storageKey??=activeKey()
  $('status').textContent=resp.saveError||resp.error||resp.state||'原任务待核对'
  const ownsDraft=ctx.storageKey===activeKey()
- const changed=ownsDraft&&!sameOriginal(ctx)
- if(changed&&resp.prepared)$('status').append(' · 当前稿已修改，请停止未受理项后按新稿报价。')
+ refreshPreparedQuote=null
  const recoverQuote=ownsDraft&&ctx.phase==='quoting'&&!!ctx.quoteInput
  const button=document.createElement('button');button.textContent=recoverQuote?'恢复原报价':resp.prepared&&ownsDraft?'继续确认本次费用':'核对原任务'
- button.disabled=changed&&(resp.prepared||recoverQuote)
  button.onclick=()=>run({...ctx,resume:id,confirmPrepared:!!resp.prepared,recoverQuote});$('status').append(button)
- if(resp.prepared&&ownsDraft){
-  const requote=document.createElement('button');requote.textContent='重报未受理项';requote.disabled=changed;requote.onclick=()=>run({...ctx,resume:id,requote:true});$('status').append(requote)
+ if(ownsDraft&&(resp.prepared||recoverQuote)){
+  const note=document.createElement('span')
+  button.before(note)
+  const requote=resp.prepared?document.createElement('button'):null
+  if(requote){
+   requote.textContent='重报未受理项'
+   requote.onclick=()=>run({...ctx,resume:id,requote:true})
+   $('status').append(requote)
+  }
+  refreshPreparedQuote=()=>{
+   const changed=!sameOriginal(ctx)
+   button.disabled=changed
+   if(requote)requote.disabled=changed
+   note.textContent=changed?' · 当前稿已修改，请停止未受理项后按新稿报价。':''
+  }
+  refreshPreparedQuote()
  }
  if(resp.prepared||ctx.phase==='quoting'||resp.quotePreparing){
   const stop=document.createElement('button');stop.textContent=ctx.phase==='quoting'?'停止未受理报价':'停止未受理项'
@@ -1913,9 +1938,11 @@ function showRecovery(resp,id,ctx){
     const result=await api('result',{id})
     if(result.stopped&&result.done&&!result.unknown&&!result.prepared&&!result.saveError&&!result.deliveryPending){
      await clearPendingOriginal(id,ctx)
-     if(activeKey()===ctx.storageKey)$('status').textContent='已停止未受理报价，当前输入保留，可修改后继续生成'+(result.images?.length?'；原结果保留在历史记录':'')
-     else toast('原草稿的未受理报价已停止，当前草稿保持')
-    }else showRecovery(result,id,ctx)
+     if(activeKey()===ctx.storageKey&&stop.isConnected){
+      refreshPreparedQuote=null
+      $('status').textContent='已停止未受理报价，当前输入保留，可修改后继续生成'+(result.images?.length?'；原结果保留在历史记录':'')
+     }else toast('原草稿的未受理报价已停止，当前草稿保持')
+    }else if(stop.isConnected)showRecovery(result,id,ctx)
    }catch(error){stop.disabled=false;stop.textContent='停止未受理报价';toast(error.message)}
   }
   $('status').append(stop)
@@ -2064,6 +2091,7 @@ async function run(opts={}){
  if(checkingDraftTasks)return
  if(!opts.resume&&!job&&mode!=='layout'){
   const checkedDraft=draftId,checkedKey=activeKey()
+  refreshPreparedQuote=null
   checkingDraftTasks=true;$('generate').disabled=true;$('status').textContent='正在核对本稿原任务…'
   try{
    if(db){
@@ -2105,6 +2133,7 @@ async function run(opts={}){
  }
  if(!ctx.resume&&ctx.mode==='layout'&&st.refs.length&&!confirm('本地排版不会调用 AI 参考图。要直接排版吗？若需使用图片，请选择换背景、换角色或叠加。'))return
 
+ refreshPreparedQuote=null
  job={};lock(true);$('status').textContent='正在准备画面…'
  try{
    if(ctx.mode==='layout'){
@@ -2187,7 +2216,11 @@ async function run(opts={}){
    await clearPendingOriginal(id,ctx)
    await api('release',{id}).catch(()=>{})
  }catch(e){$('status').textContent=e.message;toast(e.message);if(job?.id)showRecovery({error:e.message},job.id,ctx)}
- finally{job=null;lock(false);if($('status').textContent.startsWith('正在')||['完成','已取消'].includes($('status').textContent))$('status').textContent=''}
+ finally{
+  job=null;lock(false)
+  const status=$('status')
+  if(!status.childElementCount&&(status.textContent.startsWith('正在')||['完成','已取消'].includes(status.textContent)))status.textContent=''
+ }
 }
 $('generate').onclick=$('refresh').onclick=()=>run()
 $('extend').onclick=()=>{
