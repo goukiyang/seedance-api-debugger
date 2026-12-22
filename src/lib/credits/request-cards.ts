@@ -1,4 +1,4 @@
-import { CREDIT_GRANT_AMOUNTS } from './request-rules';
+import { MAX_FEISHU_GRANT } from './request-rules';
 
 const plain = (content: string) => ({ tag: 'plain_text', content });
 const section = (content: string) => ({ tag: 'div', text: plain(content) });
@@ -12,10 +12,17 @@ export function creditApprovalCard(input: {
     header: { title: plain('SD2 积分申请'), template: 'blue' },
     elements: [
       section(`${input.name}\n申请时可用：${input.available} 点\n用途：${input.purpose}`),
-      { tag: 'action', actions: CREDIT_GRANT_AMOUNTS.map((amount) => ({
+      { tag: 'action', actions: [2000, 3000, MAX_FEISHU_GRANT].map((amount) => ({
         tag: 'button', text: plain(`发放 ${amount}`), type: 'primary',
         value: { source, requestId: input.id, nonce: input.nonce, action: 'prepare', amount },
       })) },
+      { tag: 'form', name: 'custom_grant', elements: [
+        { tag: 'input', name: 'points', required: true, placeholder: plain(`自定义积分（1–${MAX_FEISHU_GRANT} 的整数）`) },
+        { tag: 'action', actions: [{
+          tag: 'button', name: 'prepare_grant', action_type: 'form_submit', text: plain('下一步'),
+          value: { source, requestId: input.id, nonce: input.nonce, action: 'prepare', custom: true },
+        }] },
+      ] },
       { tag: 'action', actions: [{
         tag: 'button', text: plain('暂不发放'), type: 'default',
         confirm: { title: plain('确认暂不发放'), text: plain('申请人将收到未通过通知，可在网站查看结果。') },

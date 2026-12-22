@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { NextRequest } from 'next/server';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,10 +53,36 @@ async function main() {
     assert.deepEqual(recipients, ['open-admin'], 'Email request approval goes to the real configured approver');
     await assert.rejects(handleCreditDecision({ requestId: request.id, actorId: 'stranger', action: 'prepare', amount: 2000 }), /无权/);
     await assert.rejects(handleCreditDecision({ requestId: request.id, openId: 'open-admin', nonce: 'wrong', action: 'prepare', amount: 2000 }), /无权/);
-    const prepared = await handleCreditDecision({ requestId: request.id, openId: 'open-admin', nonce: request.nonce, action: 'prepare', amount: 2000 });
-    await handleCreditDecision({ requestId: request.id, openId: 'open-admin', nonce: request.nonce, action: 'confirm', confirmationNonce: prepared.confirmationNonce });
-    await handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'confirm', confirmationNonce: prepared.confirmationNonce });
-    assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: 'email' } })).balance, 2000);
+    const { POST } = await import('../src/app/api/feishu/credit-actions/route');
+    const { creditApprovalCard } = await import('../src/lib/credits/request-cards');
+    const card = creditApprovalCard({ ...request, name: 'email', available: 0 });
+    const [, quick, form] = card.elements;
+    assert('actions' in quick && quick.actions && 'elements' in form && form.elements);
+    const buttons = quick.actions;
+    assert.deepEqual(buttons.map(button => 'amount' in button.value && button.value.amount), [2000, 3000, 10000]);
+    const custom = form.elements[1].actions![0].value;
+    const click = async (value: unknown, points?: string) => {
+      const body = JSON.stringify({ header: { app_id: 'test-app', tenant_key: 'test-tenant', event_type: 'card.action.trigger' },
+        event: { operator: { open_id: 'open-admin' }, action: { value, form_value: { points } } } });
+      const time = String(Date.now());
+      const signature = createHmac('sha256', 'test-only').update(`sd2-credit-relay-v1\n${time}\n${body}`).digest('hex');
+      return (await POST(new NextRequest('https://example.invalid/api/feishu/credit-actions', {
+        method: 'POST', body, headers: { 'x-sd2-credit-time': time, 'x-sd2-credit-signature': signature },
+      }))).json();
+    };
+    await assert.rejects(handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'prepare', amount: 3000 }), /有效/);
+    assert.equal((await click({ ...buttons[0].value, amount: 5000 })).toast.type, 'success');
+    const previous = await click(buttons[1].value);
+    assert.equal(previous.card.data.elements[1].actions[0].text.content, '确认发放 3000');
+    for (const invalid of ['', '0', '-1', '2.5', '1e3', '10001']) assert.equal((await click(custom, invalid)).toast.type, 'error');
+    const prepared = await click(custom, ' 3210 ');
+    const confirm = prepared.card.data.elements[1].actions[0];
+    assert.equal(confirm.text.content, '确认发放 3210');
+    assert.equal((await click(previous.card.data.elements[1].actions[0].value)).toast.type, 'error');
+    assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: 'email' } })).balance, 0);
+    await click(confirm.value);
+    await click(confirm.value);
+    assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: 'email' } })).balance, 3210);
     assert.equal(await prisma.creditLedger.count({ where: { idempotency_key: `credit_request:${request.id}` } }), 1);
     assert.equal(await prisma.notification.count({ where: { target_user_id: 'email', type: 'credit_request_result' } }), 1);
     assert.equal(await prisma.creditRequestDelivery.count({ where: { request_id: request.id, kind: 'result' } }), 0);
