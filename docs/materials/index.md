@@ -1,3 +1,10 @@
+<a id="kv-b-r06"></a>
+## 2026-12-23 造境 KV · R06 组合创作
+
+[四案对照图，右上 B](2026-12-23-zaojing-kv-composer-b/zaojing-kv-directions-r06.png) · [交互预演，打开 B](2026-12-23-zaojing-kv-composer-b/zaojing-kv-directions-r06.html#B) · [实施规划](../../tasks/todo/2026-12-22-zaojing-kv.md#kv-b-r06)
+
+来源为本轮 R06 离线原型与其 5104 × 3400 对照图。下载 HTML 后在本机打开，顶部选 B。仅 B 为本轮选定方向，演示角色与费用不代表实单。原件 SHA-256 前十二位分别为 PNG `2e65103dc0f7`、HTML `c0fdf5344094`。原型使用的[得意黑许可](https://github.com/goukiyang/seedance-api-debugger/blob/95c6a24e83fb8fc4ee1347794409703b0cad991e/vendor/zaojing-kv/web/artwork/Smiley-LICENSE.txt)随项目保留。
+
 <!-- FB-PULL-20261112-MATERIALS -->
 ## 2026-11-12 后台提交反馈与Ark受控传图修复（v0.148.4已部署待手验）
 
