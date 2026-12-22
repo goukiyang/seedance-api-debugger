@@ -1,6 +1,6 @@
 ## [游戏音效库](todo/2026-12-21-sound-library.md)
 
-待同事[补传 YouDoo Sound 完整版](todo/2026-12-21-youdoo-sound-upload.txt)，原版 AI 搜索尚未上线。
+12 月 22 日已收到 [YouDoo Sound 新提交](todo/2026-12-21-sound-library.md)，下载校验中。安装、建库和网站/API 接入待执行。[原上传工单](todo/2026-12-21-youdoo-sound-upload.txt)
 
 v0.177.0 已部署，搬砖索引实读 202124 条。搬砖已单实例后台接管，www 登录后自动启动。前台实测搜索、试听成功，初次两次超时后恢复，免费申请待手验。
 
