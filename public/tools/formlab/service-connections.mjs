@@ -6,7 +6,6 @@ import { apiKeyFormatError, request } from './generation.mjs';
 const services = [
   ['tripo', 'Tripo3D 中国站', '三视图与 3D 建模'],
   ['hi3d', 'Hi3D · fal', '单图 3D 建模'],
-  ['ark', '火山方舟', 'Seedream 图片生成'],
 ];
 export const connectionProviders = services.map(([provider]) => provider);
 

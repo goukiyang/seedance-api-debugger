@@ -1,7 +1,7 @@
 import { resolveKvTaskSource } from '@/lib/zaojing-kv/task-source';
 import { withLegacyImageReasons } from '@/lib/image-studio/provider-error-evidence';
 import { resolveUiTaskSource } from '@/lib/ui-design/task-source';
-import { headlessFingerprint, resolveCustomerApiStudioSource, type StudioHeadlessSource } from './headless-source';
+import { headlessFingerprint, matchesFormLabSource, resolveCustomerApiStudioSource, type StudioHeadlessSource } from './headless-source';
 import { releaseWorkerKey } from './process-provenance';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseStudioCurrentInputs } from './current-inputs';
@@ -532,8 +532,11 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
   try {
   if (typeof body?.requestId === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(body.requestId)) {
     const acceptedBatchId = createHash('sha256').update(`${ownerId}:${body.requestId}`).digest('hex');
-    const accepted = await prisma.imageStudioTask.findFirst({ where: { batch_id: acceptedBatchId, owner_id: ownerId }, select: { id: true, module_id: true } });
+    const accepted = await prisma.imageStudioTask.findFirst({ where: { batch_id: acceptedBatchId, owner_id: ownerId }, select: { id: true, module_id: true, snapshot_json: true } });
     if (accepted && !avatar && !canvasUse && !canvasPrompt && !roleMedia) {
+      if (headlessSource?.kind === 'formlab' && !matchesFormLabSource(accepted.snapshot_json, headlessSource.requestId, headlessSource.inputHash)) {
+        throw new StudioError('原编号不属于本次 FormLab 生图，请核对原任务', 409);
+      }
       if (body.moduleId !== undefined && body.moduleId !== accepted.module_id) throw new StudioError('提交编号已用于其他目标，请查询原任务', 409);
       return acceptedBatchId;
     }
@@ -677,8 +680,11 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       throw new StudioError('图片飞书选择仅用于模板图片生成', 400);
     }
     const imageFeishu = preparation ? preparation.imageFeishuFrozen ?? null : await freezeImageFeishuChoice(tx, ownerId, imageFeishuChoice);
-    if (headlessSource?.kind === 'youdooart') {
+    if (headlessSource?.kind === 'youdooart' || headlessSource?.kind === 'formlab') {
       if (headlessSource.requestId !== body.requestId) throw new StudioError('作品编号不匹配', 403);
+      if (headlessSource.kind === 'formlab' && (headlessSource.ownerId !== ownerId || !/^[a-f0-9]{64}$/.test(headlessSource.inputHash))) {
+        throw new StudioError('FormLab 生图来源不匹配', 403);
+      }
       const ids = input.referenceIds;
       if (ids.length && await tx.asset.count({ where: { id: { in: ids }, owner_id: ownerId, status: 'active', type: 'image' } }) !== ids.length) {
         throw new StudioError('请选择本人可用的参考图', 404);
@@ -1281,7 +1287,7 @@ export async function submitStudioBatch(ownerId: string, body: Record<string, un
       personalPrompt,
       ...(kvSource ? { zaojingKv: { version: 1, requestId: kvSource.job.id, runId: kvSource.job.runId, inputHash: kvSource.job.inputHash, references: kvSource.job.references } } : {}),
       ...(uiSource ? { uiDesign: { version: 1, requestId: uiSource.job.id, workspaceId: uiSource.job.workspaceId, frameId: uiSource.job.frameId, runId: uiSource.job.runId, inputHash: uiSource.job.inputHash, references: uiSource.job.references } } : {}),
-      ...(headlessSource?.kind === 'youdooart' ? headlessFingerprint(headlessSource) : {}),
+      ...(headlessSource?.kind === 'youdooart' || headlessSource?.kind === 'formlab' ? headlessFingerprint(headlessSource) : {}),
       ...(apiSource ? { customerApi: apiSource.snapshot } : {}),
       ...(characterLabPlanId ? { characterLab: { version: 1, planId: characterLabPlanId,
         ...(input.personalPrompt !== undefined ? { personalPromptSeparated: 1 } : {}) } } : {}),

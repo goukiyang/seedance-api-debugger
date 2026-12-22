@@ -1311,40 +1311,7 @@
                         return canvasStyles.generate(payload, promptWithConnectedText(payload));
                     }
                     payload = { ...payload, referenceImageIds: payload.referenceImageIds || collectReferenceImageIds(payload) };
-                    const result = await canvasStyles.generateOrdinary(payload, promptWithConnectedText(payload));
-                    if (!result.legacyRequired) return result;
-                    if (engine.nodes.get(payload.nodeId)?.data?.roleMediaOrigin) throw Error('此旧图片通道无法固定回传角色任务，未生成。');
-                    const descriptor = window.UltimateCanvasGenerationNodes.imageRequest({
-                        projectId: canvasRuntime.selectedProjectId,
-                        cardId: canvasRuntime.selectedVideoCardId,
-                        branchId: payload.videoBranchId || canvasRuntime.selectedVideoBranchId,
-                        documentId: canvasRuntime.documentId,
-                        nodeId: payload.nodeId,
-                        workspaceKey: canvasWorkspaceKey(),
-                        requestId: payload.requestId,
-                        mode: payload.mode,
-                        prompt: promptWithConnectedText(payload),
-                        ...(payload.promptMentions ? { promptMentions: payload.promptMentions } : {}),
-                        referenceImageIds: payload.referenceImageIds || collectReferenceImageIds(payload),
-                        canvasReferences: payload.canvasReferences || canvasReferencesForNode(payload.nodeId),
-                        settings: payload.settings || {}
-                    });
-                    descriptor.url = backendEndpoint(capabilities.image?.endpoint, descriptor.url, 'image');
-                    const data = await requestJson(descriptor.url, {
-                        method: descriptor.method,
-                        payload: descriptor.payload,
-                        policy: 'image'
-                    });
-                    const normalized = window.UltimateCanvasGenerationNodes.normalizeImageResult(data);
-                    return {
-                        ...data,
-                        ...normalized,
-                        message: '图片生成完成，已进入资产库',
-                        previewImage: normalized.imageUrl,
-                        asset_id: normalized.assetId,
-                        reference_image_id: normalized.referenceImageId,
-                        workspace_asset_id: normalized.workspaceAssetId
-                    };
+                    return canvasStyles.generateOrdinary(payload, promptWithConnectedText(payload));
                 }
 
                 if (payload.kind === 'video') {

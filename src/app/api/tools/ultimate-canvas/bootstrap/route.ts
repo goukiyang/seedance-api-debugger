@@ -380,10 +380,7 @@ export async function GET(request: NextRequest) {
 
   const availability = await getPricingModelAvailability();
   const textReady = isMuskApiReady(muskSettings) && STUDIO_TEXT_MODELS.some(model => pricingModelAvailable(availability, 'text', model.id));
-  const imageModels = imageChannels.shared.provider === 'seedream'
-    ? [imageChannels.shared.default_model, 'gemini-nano-banana-2.1', 'gemini-3-pro-image-preview']
-    : Array.from(new Set([...IMAGE_STUDIO_NEW_REQUEST_MODELS,
-      ...(imageChannels.shared.default_model === 'gemini-3.1-flash-image-preview' ? [] : [imageChannels.shared.default_model])]));
+  const imageModels = [...IMAGE_STUDIO_NEW_REQUEST_MODELS];
   const imageSettingsByModel = new Map(await Promise.all(imageModels.map(async model => [model, await imageSettingsForModel(imageChannels, model)] as const)));
   const imageReady = imageModels.some(model => isImageGenerationApiReady(imageSettingsByModel.get(model)!));
   const imageLabel = imageSettings.label || imageModelLabel(imageSettings.provider, imageSettings.default_model);

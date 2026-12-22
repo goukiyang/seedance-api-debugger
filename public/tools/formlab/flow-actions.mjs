@@ -4,8 +4,8 @@ import { addAsset } from './project.mjs';
 import { loadImage, makeCanvas, raster } from './image-tools.mjs';
 import { editSettings, sourceLayout, editPlans, renderEdit } from './image-edit.mjs';
 import { editCutGuides } from './cut-guides.mjs';
-import { latestModelJobs, nodeGeneration, hasUnconfirmedImages, unconfirmedImageFailure } from './flow-status.mjs';
-import { imageModel, imageModelGroups, imageProviders, imageOptions, imageSizeLabels, maxImageReferences } from './image-models.mjs';
+import { latestModelJobs, nodeGeneration } from './flow-status.mjs';
+import { imageModel, imageModelGroups, imageOptions } from './image-models.mjs';
 import {
   assetKey,
   connect,
@@ -200,111 +200,18 @@ export function flowActions(api) {
     if (!model?.id || current?.key === model.key) return;
     api.checkpoint();
     n.imageModel = model.key;
-    if (n.imageOptions) n.imageOptions = imageOptions(n.imageOptions, model);
+    const previous = imageOptions(n.imageOptions, model);
+    const quality = model.default_quality;
+    const resolutions = model.quality_options.find(option => option.quality === quality)?.resolutions || [];
+    n.imageOptions = { ...previous, quality, size: resolutions.includes(previous.size) ? previous.size : resolutions[0],
+      ratio: previous.ratio === 'auto' || model.aspect_ratios.includes(previous.ratio) ? previous.ratio : 'auto' };
     api.changed();
   }
   async function viewSheet(p, n, images) {
-    if (hasUnconfirmedImages(n.generation)) throw Error('本次结果待核对，请先核对供应商任务记录和用量，请勿重复提交');
-    const model = imageModel(n.imageModel);
-    if (!model?.id) throw Error('请先选择已接入的生图模型');
-    const provider = model.provider === 'gemini' ? 'Nano Banana' : imageProviders[model.provider];
-    const g = p.flow,
-      prompt = wiredNodes(g, n, 'text')[0]?.text?.trim();
-    if (!prompt) throw Error('请连接提示词节点并填写生成要求');
-    if (!images.length || images.length > maxImageReferences)
-      throw Error('请连接 1 到 ' + maxImageReferences + ' 张参考图');
-    if (!api.configured(model.provider)) return api.services();
-    const { count, size, ratio } = imageOptions(n.imageOptions, model);
-    const sameSource = checkImageInputs(p, n, images);
-    const reply = await api.modal(
-      '图片生成',
-      '<p>' +
-        esc(model.label) +
-        '（' +
-        esc(provider) +
-        '）将使用 ' +
-        images.length +
-        ' 张参考图，生成 ' + count + ' 张图片（' + esc(imageSizeLabels[size]) + ' · ' + ratio +
-        '）。每张图片单独调用一次生图服务。</p><p>' +
-        esc(prompt) +
-        '</p>',
-      [
-        ['cancel', '取消', 'btn'],
-        ['ok', '调用 ' + provider, 'primary'],
-      ],
-    );
-    if (!reply || api.project() !== p || !p.flow.nodes.includes(n) || runId) return;
-    if (!sameSource()) throw Error('输入已更改，请重新确认生成');
-    if (hasUnconfirmedImages(n.generation)) throw Error('本次结果待核对，请勿重复提交');
-    const previousStatus = n.generation;
-    const attemptId = crypto.randomUUID(), items = Array.from({ length: count }, (_, index) => ({ id: crypto.randomUUID(), index, state: 'not_submitted' }));
-    let completed = 0, activeIndex = -1, dispatched = false;
+    if (runId) return;
     runId = n.id;
-    const report = (state, label, detail) => {
-      n.generation = { state, label, provider: model.label, detail, attemptId, items: items.map(item => ({ ...item })),
-        ...(count > 1 && { count: completed + ' / ' + count + ' 完成' }) };
-    };
-    report('running', '正在生成三视图');
-    api.busy(true);
-    try {
-      await api.changed();
-      const refs = [];
-      for (const a of images) refs.push((await raster(a, { limit: images.length > 4 ? 1120 : 1440 })).toDataURL('image/png'));
-      for (let index = 0; index < count; index++) {
-        activeIndex = index; dispatched = false;
-        if (!sameSource()) throw Error('输入或节点已更改，请重新打开当前工作流');
-        items[index].state = 'submitting';
-        report('running', '正在生成第 ' + (index + 1) + ' 张');
-        await api.changed();
-        if (!sameSource()) throw Error('输入或节点已更改，本张未提交');
-        dispatched = true;
-        const generated = await api.request({ prompt, images: refs, imageModel: model.key, imageOptions: { size, ratio } });
-        const im = await loadImage(generated.src);
-        if (!sameSource()) throw Error('输入或节点已更改，请重新打开当前工作流');
-        if (!completed) {
-          if (previousStatus) n.generation = previousStatus;
-          else delete n.generation;
-          api.checkpoint();
-        }
-        const previous = g.edges.filter((e) => e.from === n.id && e.slot === 'source').map((e) => e.to);
-        const a = addAsset(p, {
-          src: generated.src, w: im.width, h: im.height,
-          ext: im.src.startsWith('data:image/jpeg') ? 'JPEG' : im.src.startsWith('data:image/webp') ? 'WEBP' : 'PNG',
-          flowSheet: true, flowProducer: n.id,
-        }, 'unknown', n.group, '三视图排版图' + (count > 1 ? ' ' + (index + 1) : ''));
-        a.parent = images[0].id;
-        a.imageModel = generated.model;
-        syncFlow(p);
-        for (const e of g.edges)
-          if (e.slot === 'image' && (e.from === n.id || previous.includes(e.from)) &&
-              g.nodes.some((v) => v.id === e.to && v.followProducer === n.id))
-            e.from = assetKey(a.id);
-        items[index] = { ...items[index], state: 'done', assetId: a.id };
-        completed++;
-        report(completed === count ? 'done' : 'running', completed === count ? '图片已生成' : '正在生成图片');
-        await api.changed();
-      }
-      api.notice('已生成 ' + completed + ' 张图片');
-    } catch (e) {
-      if (api.project() === p && p.flow.nodes.includes(n)) {
-        const current = items[activeIndex];
-        const afterDelivery = dispatched && current?.state === 'done';
-        if (current && current.state !== 'done') Object.assign(current, {
-          state: dispatched ? (unconfirmedImageFailure(e) ? 'uncertain' : 'failed') : 'not_submitted',
-          detail: dispatched ? (e.message || '图片请求结果未确认') : '派发前准备或保存未完成，本张未提交',
-        });
-        const uncertain = afterDelivery || items.some(item => item.state === 'uncertain');
-        const detail = afterDelivery ? '图片已返回，本机保存尚未确认。' + (e.message || '') : e.message;
-        report(uncertain ? 'uncertain' : completed || activeIndex < 0 || !dispatched ? 'paused' : 'failed',
-          uncertain ? '本次结果待核对' : completed ? '部分图片已生成，其余未完成' : dispatched ? '本次生成未完成' : '本次未提交', detail);
-        try { await api.changed(); } catch { api.notice('本机保存未成功，输入和已有图片保留，请先导出工程。'); }
-      }
-      throw e;
-    } finally {
-      runId = null;
-      api.busy(false);
-      api.render();
-    }
+    try { return await api.siteImages.generate(n, images); }
+    finally { runId = null; api.render(); }
   }
   async function cropInput(p, n, images) {
     if (images.length === 1) return images[0];
@@ -468,6 +375,14 @@ export function flowActions(api) {
       if (status?.detail)
         return api.modal('生成详情', '<div class="flow-error-detail">' + esc(status.detail) + '</div>');
       return;
+    }
+    if (n.type === 'generate' && ['image-refresh', 'image-original', 'image-confirm', 'image-requote', 'image-cancel-quote'].includes(cmd)) {
+      if (api.isBusy()) throw Error('请等待当前操作完成');
+      if (cmd === 'image-refresh') return api.siteImages.refresh().then(() => api.notice('站内模型目录已更新，原选择和输入已保留'));
+      if (cmd === 'image-original') return api.siteImages.recover(n);
+      if (cmd === 'image-confirm') return api.siteImages.resumeQuote(n);
+      if (cmd === 'image-requote') return api.siteImages.resumeQuote(n, true);
+      return api.siteImages.cancelQuote(n);
     }
     if (cmd === 'image-model' && n.type === 'generate' && runId !== n.id) return selectImageModel(p, n);
     if (cmd === 'inputs') return inputs(p, n, slot);

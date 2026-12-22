@@ -28,6 +28,7 @@ import { partImageReference, finishPartImage, alignedPartCanvas } from './part-i
 import { drawPanels, btn, options } from './panels.mjs';
 import { setupBoard } from './board.mjs';
 import { flowActions } from './flow-actions.mjs';
+import { createSiteImages } from './site-images.mjs';
 import { setupModelPreview } from './model-preview.mjs?v=4';
 import { configureProcessing, textureTools } from './workbench-processing.mjs?v=3';
 import { robotPreview } from './robot-preview.mjs';
@@ -72,6 +73,7 @@ let project = newProject(),
 let board,
   modelPreview,
   nodeActions,
+  siteImages,
   promptTemplates,
   flowSession = null,
   regionEditor,
@@ -2629,11 +2631,13 @@ async function start() {
   promptTemplates = setupPromptTemplates($('#prompt-templates'), {
     notice, close: () => closePromptTemplates(true), insert: insertPromptTemplate, insertWorkflow: insertWorkflowTemplate,
   });
+  siteImages = createSiteImages({ project: () => project, save: saveNow, render, modal, notice, checkpoint,
+    busy: on => { busy = on; } });
   nodeActions = flowActions({
     project: () => project, board: () => board, checkpoint, changed, render, modal, notice,
     nodeRemoved: node => { if (flowSession === node) closeSides(); },
     services, configured: (provider) => available()[provider], busy: on => { busy=on; }, isBusy: () => busy,
-    request: body => request('view-sheet',body,serviceKeys), import: () => action('import-options'),
+    siteImages, import: () => action('import-options'),
     crop: async (n,a) => { selectAsset(a.id,false); await action('tool-crop'); flowSession=n; },
     split: (n,a) => { selectAsset(a.id,false); openWorkflow('split',false); flowSession=n; },
     model: (n,assets) => { selectAsset(assets[0].id,false); return generate({id:n.id,settings:n.settings,assets}); },
@@ -2731,6 +2735,7 @@ async function start() {
     return;
   }
   if (!market.time || Date.now() - market.time > 86400000) refreshMarket();
+  await siteImages.refresh().then(() => siteImages.restore()).catch(error => notice(error.message));
 }
 start().catch((e) => {
   document.querySelector('#board').textContent = '无法打开工作台 · ' + e.message;

@@ -10,16 +10,20 @@ const captions = {
   paused: '已暂停',
   uncertain: '提交结果待确认',
 };
-const imageItemCaptions = { not_submitted: '未提交', submitting: '提交中', done: '已生成', failed: '生成未成功', uncertain: '结果待核对' };
+const imageItemCaptions = { not_submitted: '未提交', submitting: '提交中', running: '处理中', done: '已生成', failed: '生成未成功', uncertain: '结果待核对' };
 const rejectedImageStatuses = new Set([400, 401, 402, 403, 404, 405, 409, 413, 415, 422, 429, 451]);
 export function unconfirmedImageFailure(error) {
   return !rejectedImageStatuses.has(Number(error?.status));
 }
 export function hasUnconfirmedImages(status) {
+  if (status?.transport === 'site') return !status.finished && status.phase !== 'preparing';
   return status?.state === 'uncertain' || status?.items?.some?.(item => ['submitting', 'uncertain'].includes(item.state));
 }
 export function restoreImageGeneration(status) {
   if (!status) return status;
+  if (status.transport === 'site' && !status.finished) return { ...status,
+    state: status.submitAttempted ? 'uncertain' : 'paused',
+    label: status.submitAttempted ? '本站原任务待核对，勿重复提交' : '尚未提交，原报价与输入保留' };
   if (Array.isArray(status.items)) {
     const items = status.items.map(item => ['submitting', 'running'].includes(item.state)
       ? { ...item, state: 'uncertain', detail: item.detail || '页面曾中断，结果待核对，请勿重复提交' } : { ...item });
@@ -110,6 +114,14 @@ export function generationStatus(status) {
         esc(detail) +
         '</button>'
       : '') +
-    '</div>'
+    (status.transport === 'site' ? '<div class="flow-generation-provider">原号 ' + esc(status.requestId) + '</div>' +
+      '<div class="flow-actions">' +
+      '<button type="button" data-flow-run="image-original">核对原任务</button>' +
+      (!status.finished && !status.submitAttempted && !status.cancelAttempted && status.input ?
+        '<button type="button" data-flow-run="image-confirm">' + (status.quote ? '继续确认报价' : '恢复原报价') + '</button>' +
+        (status.quote ? '<button type="button" data-flow-run="image-requote">重新报价</button>' : '') : '') +
+      (!status.finished && !status.submitAttempted ? '<button type="button" data-flow-run="image-cancel-quote">' +
+        (status.cancelAttempted ? '核对取消' : '取消未提交报价') + '</button>' : '') +
+      '</div>' : '') + '</div>'
   );
 }

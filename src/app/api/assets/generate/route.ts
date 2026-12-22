@@ -3,14 +3,11 @@ import { assertCanEditCanvasDocument } from '@/lib/canvas-documents';
 import { resolveCanvasReferenceInputs } from '@/lib/canvas-reference-inputs';
 import fs from 'fs';
 import path from 'path';
-import { createHash } from 'node:crypto';
 import { AuthError, getSession, type SessionUser } from '@/lib/auth/session';
 import { assertInternalOnly } from '@/lib/access/feature-guard';
 import { assertCanvasPromptCompatibility } from '@/lib/canvas-prompt-compatibility';
 import { compileCanvasPromptReferences, parseCanvasPromptMentions, validateCanvasBoundReferenceImageIds, CanvasPromptReferenceError } from '@/lib/canvas-prompt-references';
 import {
-  createImageGeneration,
-  imageGenerationModelOutputSize,
   getImageGenerationChannels,
   selectImageGenerationSettings,
   ImageGenerationApiError,
@@ -27,18 +24,14 @@ import { defaultStudioModuleId } from '@/lib/image-studio/modules';
 import { StudioError, submitStudioBatch } from '@/lib/image-studio/tasks';
 import { prepareImageBillingQuote } from '@/lib/image-studio/billing-quote-service';
 import { withImagePricing } from '@/lib/pricing/image';
-import { assertImageStudioAdmissionOpen, reserveImageStudioQueueCapacity, QueueMaintenanceError, QueueCapacityError } from '@/lib/image-studio/queue-capacity';
-import { createSynchronousImageAdmission, finishSynchronousImageAdmission, SynchronousImageAdmissionError } from '@/lib/image-studio/synchronous-admission';
-import { attachAssetToSiteReferenceImage, ReferenceImportError } from '@/lib/assets/reference-import';
-import { getOrCreateWorkspace } from '@/lib/assets/workspace';
-import { uploadAsset } from '@/lib/assets/storage';
+import { QueueMaintenanceError, QueueCapacityError } from '@/lib/image-studio/queue-capacity';
 import { prisma } from '@/lib/prisma';
 import { getProjectAccess, getProjectForGeneration } from '@/lib/projects/permissions';
 import { assertCanUseReferenceImage, uniquePreserveOrder } from '@/lib/reference-albums/permissions';
 import { assertCanGenerateInVideoCard } from '@/lib/video-cards/permissions';
 import { IMAGE_STUDIO_MODELS, IMAGE_STUDIO_MODEL_LABELS, normalizeImageStudioQuality, type ImageStudioModel } from '@/lib/image-studio/model-catalog';
-import { resolveStudioAspectRatio, normalizeStudioRatio } from '@/lib/image-studio/ratios';
-import { isGeminiImageModel, isValidImageDimension, normalizeImageResolution, IMAGE_RESOLUTION_OPTIONS } from '@/lib/image-generation/resolution';
+import { normalizeStudioRatio } from '@/lib/image-studio/ratios';
+import { isGeminiImageModel, normalizeImageResolution, IMAGE_RESOLUTION_OPTIONS } from '@/lib/image-generation/resolution';
 import { resolveImageGenerationRequestChannel, ImageGenerationQualityRouteError } from '@/lib/integrations/image-generation-defaults';
 import { captureImageGenerationRequestChannel } from '@/lib/integrations/image-generation';
 import { assertImageQualityReferenceCount } from '@/lib/image-studio/quality-routing';
@@ -81,10 +74,6 @@ function normalizeInput(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {};
-}
-
-function normalizeStringList(value: unknown, limit: number) {
-  return uniquePreserveOrder(Array.isArray(value) ? value : []).slice(0, limit);
 }
 
 function inputTooLarge(input: Record<string, unknown>) {
@@ -156,12 +145,6 @@ function resolveImageGenerationReferenceInputs(images: AuthorizedReferenceImage[
   return inputs;
 }
 
-function roleForAction(action: ImageGenerationAction) {
-  if (action === 'first_frame_draft') return 'first_frame';
-  if (action === 'last_frame_draft') return 'last_frame';
-  return 'reference_image';
-}
-
 function buildGenerationPrompt(
   body: Record<string, unknown>,
   input: Record<string, unknown>,
@@ -199,80 +182,6 @@ function buildGenerationPrompt(
     cover_image: '生成一张视频封面图',
   };
   return labelByAction[action];
-}
-
-function inferMimeFromDataUrl(value: string) {
-  const match = value.match(/^data:(image\/[-+.a-z0-9]+);base64,/i);
-  return match?.[1] || null;
-}
-
-function decodeBase64Image(raw: string, fallbackMimeType?: string) {
-  const trimmed = raw.trim();
-  const mimeType = inferMimeFromDataUrl(trimmed) || fallbackMimeType || 'image/png';
-  const base64 = trimmed.replace(/^data:image\/[-+.a-z0-9]+;base64,/i, '');
-  const buffer = Buffer.from(base64, 'base64');
-  if (buffer.length === 0) {
-    throw new ImageGenerationApiError('图形生成 API 返回的 base64 图片为空', 502, 'image_generation_empty_image');
-  }
-  return { buffer, mimeType };
-}
-
-async function downloadGeneratedImage(output: { url?: string; b64Json?: string; mimeType?: string }) {
-  if (output.b64Json) return decodeBase64Image(output.b64Json, output.mimeType);
-  if (!output.url) {
-    throw new ImageGenerationApiError('图形生成 API 返回的图片缺少 URL 或 base64', 502, 'image_generation_invalid_image');
-  }
-  if (output.url.startsWith('data:image/')) return decodeBase64Image(output.url, output.mimeType);
-
-  let parsed: URL;
-  try {
-    parsed = new URL(output.url);
-  } catch {
-    throw new ImageGenerationApiError('图形生成 API 返回的图片 URL 无效', 502, 'image_generation_invalid_image_url');
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new ImageGenerationApiError('图形生成 API 返回的图片 URL 协议不支持', 502, 'image_generation_invalid_image_url');
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
-  try {
-    const response = await fetch(output.url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new ImageGenerationApiError(`下载生成图片失败 (HTTP ${response.status})`, 502, 'image_generation_download_failed');
-    }
-    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() || output.mimeType || 'image/png';
-    if (!contentType.startsWith('image/')) {
-      throw new ImageGenerationApiError('图形生成 API 返回的文件不是图片', 502, 'image_generation_non_image_output');
-    }
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length === 0) {
-      throw new ImageGenerationApiError('下载到的生成图片为空', 502, 'image_generation_empty_image');
-    }
-    if (buffer.length > 30 * 1024 * 1024) {
-      throw new ImageGenerationApiError('生成图片超过 30MB，已拒绝入库', 413, 'image_generation_image_too_large');
-    }
-    return { buffer, mimeType: contentType };
-  } catch (error) {
-    if (error instanceof ImageGenerationApiError) throw error;
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new ImageGenerationApiError('下载生成图片超时', 504, 'image_generation_download_timeout');
-    }
-    throw new ImageGenerationApiError('下载生成图片失败', 502, 'image_generation_download_failed');
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-function imageFileName(action: ImageGenerationAction, index: number, mimeType: string) {
-  const extByMime: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'image/gif': 'gif',
-  };
-  const ext = extByMime[mimeType] || 'png';
-  return `${action}-${Date.now()}-${index + 1}.${ext}`;
 }
 
 async function writeGenerationAttemptLog(params: {
@@ -363,8 +272,6 @@ async function assertCanAttachCanvasContext(user: SessionUser, canvasDocumentId:
 export async function POST(request: NextRequest) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: '未登录' }, { status: 401 });
-  let synchronousAdmission: { key: string; requestId: string } | undefined;
-  let synchronousStatus: 'succeeded' | 'accepted_unknown' = 'accepted_unknown';
 
   try {
     assertInternalOnly(user, '外部账号无权使用资产图形生成。');
@@ -406,6 +313,10 @@ export async function POST(request: NextRequest) {
     const channels = await getImageGenerationChannels();
     const requestedModel = cleanString(input.model);
     const selectedModel = requestedModel || channels.shared.default_model;
+    if (!IMAGE_STUDIO_MODELS.includes(selectedModel as ImageStudioModel)) {
+      return NextResponse.json({ error: 'image_generation_model_requires_site_catalog', submitted: false,
+        message: '此旧型号未接入本站生图报价。请保留输入，明确选择本站可用型号后重新报价；未换模型、未提交' }, { status: 409 });
+    }
     const channelId = typeof input.channelId === 'string' ? input.channelId : typeof body.channelId === 'string' ? body.channelId : 'original';
     const routedChannelId = IMAGE_STUDIO_MODELS.includes(selectedModel as ImageStudioModel)
       ? await resolveImageGenerationRequestChannel(selectedModel as ImageStudioModel, channelId, undefined, cleanString(input.quality || body.quality))
@@ -430,10 +341,9 @@ export async function POST(request: NextRequest) {
     const mentions = parseCanvasPromptMentions(input.promptMentions);
     if (mentions && (!canvasDocumentId || !canvasNodeId)) throw new AuthError('图片绑定仅用于合法画布请求', 400);
     const referenceImageIds = mentions ? validateCanvasBoundReferenceImageIds(rawReferenceImageIds)
-      : imageChannel ? uniquePreserveOrder(Array.isArray(rawReferenceImageIds) ? rawReferenceImageIds : [])
-        : normalizeStringList(rawReferenceImageIds, referenceLimit);
-    if (imageChannel && referenceImageIds.length > MAX_REFERENCE_IMAGES) throw new AuthError(`此通道最多接收 ${MAX_REFERENCE_IMAGES} 张参考图；未截掉原选择，也未生成`, 400);
-    if (mentions && referenceImageIds.length > referenceLimit) throw new AuthError('绑定参考图超过限制，请重新选择', 400);
+      : uniquePreserveOrder(Array.isArray(rawReferenceImageIds) ? rawReferenceImageIds : []);
+    if (referenceImageIds.length > referenceLimit) throw new AuthError('参考图超过当前模型上限，未删减原输入，未生成', 400);
+    if (referenceImageIds.length > MAX_REFERENCE_IMAGES) throw new AuthError(`此通道最多接收 ${MAX_REFERENCE_IMAGES} 张参考图；未截掉原选择，也未生成`, 400);
     const referenceImages: AuthorizedReferenceImage[] = [];
     for (const referenceImageId of referenceImageIds) {
       referenceImages.push(await assertCanUseReferenceImage(user, referenceImageId));
@@ -478,22 +388,19 @@ export async function POST(request: NextRequest) {
     if (!prompt) return NextResponse.json({ error: '图形生成提示词不能为空' }, { status: 400 });
 
     const requestedCount = input.count ?? input.output_count ?? input.outputCount;
-    if (imageChannel && requestedCount !== undefined && (!Number.isInteger(requestedCount) || Number(requestedCount) < 1 || Number(requestedCount) > 8)) {
+    if (requestedCount !== undefined && (!Number.isInteger(requestedCount) || Number(requestedCount) < 1 || Number(requestedCount) > 8)) {
       throw new AuthError('一次队列提交为 1 到 8 张；未改变原数量，也未生成', 400);
     }
     const count = normalizeCount(
       requestedCount,
       1,
       1,
-      imageChannel ? 8 : settings.max_outputs_per_request,
+      8,
     );
     const rawRatio = input.ratio ?? body.ratio;
     let requestedRatio: string;
     try { requestedRatio = normalizeStudioRatio(rawRatio === undefined ? settings.default_ratio : rawRatio); }
     catch (error) { return NextResponse.json({ error: 'image_generation_invalid_ratio', message: error instanceof Error ? error.message : '图片比例无效' }, { status: 400 }); }
-    const firstReference = referenceImages.find(image => image.asset?.width && image.asset?.height)?.asset || null;
-    const ratioResolution = resolveStudioAspectRatio(requestedRatio, firstReference);
-    const ratio = ratioResolution.resolved;
     const rawRequestedResolution = cleanString(input.resolution || body.resolution)
       || (IMAGE_RESOLUTION_OPTIONS.includes(cleanString(input.size) as typeof IMAGE_RESOLUTION_OPTIONS[number]) ? cleanString(input.size) : '');
     const resolution = normalizeImageResolution(settings.default_model, rawRequestedResolution || settings.default_size, settings.provider);
@@ -503,12 +410,8 @@ export async function POST(request: NextRequest) {
         quality: quality || normalizeImageStudioQuality(selectedModel, 'auto'), resolution, ratio: requestedRatio })
       : { settings: rawSettings, quote: null };
     settings = priced.settings;
-    if (priced.quote && !imageChannel) imageChannel = await captureImageGenerationChannel(selectedModel, 'original');
-    const requestedSize = cleanString(input.size || input.default_size || body.size);
-    const imageSize = isValidImageDimension(requestedSize)
-      ? requestedSize
-      : imageGenerationModelOutputSize(settings, settings.default_model, resolution, ratio);
-    // Explicit channels use the durable queue. Never issue an untracked POST here.
+    if (!imageChannel) imageChannel = await captureImageGenerationChannel(selectedModel, 'original');
+    // Every supported model uses the shared quote and durable queue; no synchronous supplier fallback.
     if (imageChannel) {
       if (!canUseCompanyTemplates(user)) throw new AuthError('当前账号没有此图片生成通道权限', 403);
       const requestId = cleanString(body.requestId || input.requestId);
@@ -525,6 +428,10 @@ export async function POST(request: NextRequest) {
       const referenceAssets = Object.fromEntries(referenceImages.map(image => [image.id, image.asset_id!]));
       const promptBinding = mentions ? { mentions, referenceAssets } : undefined;
       if (body.quote === true) return NextResponse.json(await prepareImageBillingQuote(user.id, submission, undefined, canvasUse, promptBinding), { headers: { 'Cache-Control': 'private, no-store' } });
+      if (typeof body.billingQuoteId !== 'string' || !body.billingQuoteId
+        || typeof body.maxEstimatedCost !== 'number' || !Number.isFinite(body.maxEstimatedCost) || body.maxEstimatedCost < 0) {
+        throw new AuthError('请先获取并明确确认本站生图报价；原输入保留，未提交', 409);
+      }
       const batchId = await submitStudioBatch(user.id, submission, undefined, undefined, canvasUse, promptBinding);
       return NextResponse.json({ success: true, pending: true, batchId, requestId, count,
         resultsEndpoint: '/api/tools/ultimate-canvas/styles/results',
@@ -532,147 +439,8 @@ export async function POST(request: NextRequest) {
           moduleId: defaultStudioModuleId(user.id), requestId, batchId, count } }, { status: 202, headers: { 'Cache-Control': 'private, no-store' } });
     }
 
-    assertImageStudioAdmissionOpen();
-    const explicitWorkspaceId = cleanString(body.workspace_id || body.workspaceId);
-    const canonicalWorkspace = canvasInput ? await getOrCreateWorkspace(canvasInput.scope.workspace_key, user.id) : null;
-    if (canonicalWorkspace && explicitWorkspaceId && explicitWorkspaceId !== canonicalWorkspace.id) throw new AuthError('图片输入与当前画布工作区不一致', 409);
-    let workspaceId = canonicalWorkspace?.id || explicitWorkspaceId;
-    if (workspaceId) {
-      const workspace = await prisma.workspace.findFirst({
-        where: { id: workspaceId, owner_id: user.id, status: 'active' }, select: { id: true },
-      });
-      if (!workspace) return NextResponse.json({ error: '当前工作区不存在或无权使用' }, { status: 404 });
-    } else {
-      const tabId = cleanString(body.tab_id || body.tabId || request.headers.get('x-tab-id'), 'default');
-      workspaceId = (await getOrCreateWorkspace(v2 ? `asset-generation:v2:${user.id}:${project.id}:${canvasDocumentId || tabId}` : tabId, user.id)).id;
-    }
-    // A maintenance freeze must also cover the compatible synchronous path.
-    assertImageStudioAdmissionOpen();
-    const scope = createHash('sha256').update(JSON.stringify([settings.provider, settings.base_url, settings.api_key])).digest('hex');
-    const fingerprint = createHash('sha256').update(JSON.stringify({ action, projectId: project.id, videoCardId: videoCardId,
-      ...(canvasInput ? { canvas_references: canvasInput.references } : {}),
-      canvasDocumentId, canvasNodeId, prompt, referenceImageIds, model: settings.default_model, ratio, size: imageSize,
-      quality: cleanString(input.quality || body.quality), count, scope })).digest('hex');
-    synchronousAdmission = await prisma.$transaction(async tx => {
-      await resolveCanvasReferenceInputs(user, referenceInput, tx, { target: 'image' });
-      await reserveImageStudioQueueCapacity(tx, user.id, count);
-      return createSynchronousImageAdmission(tx, { ownerId: user.id, requestId: cleanString(body.requestId || input.requestId) || undefined,
-        fingerprint, count, model: settings.default_model, scope });
-    });
-    const providerResult = await createImageGeneration({
-      settings,
-      prompt,
-      ratio,
-      size: imageSize,
-      count,
-      referenceImages: referenceInputs,
-      quality: cleanString(input.quality || body.quality),
-    });
-    synchronousStatus = providerResult.images.length === count ? 'succeeded' : 'accepted_unknown';
-    const generatedAssets: Array<{
-      assetId: string;
-      referenceImageId: string;
-      workspaceAssetId: string;
-      originalUrl: string;
-      thumbnailUrl: string | null;
-      fileName: string;
-      width?: number;
-      height?: number;
-      mimeType: string;
-      revisedPrompt?: string;
-    }> = [];
-    const role = roleForAction(action);
-
-    for (let index = 0; index < providerResult.images.length; index += 1) {
-      const image = providerResult.images[index];
-      const downloaded = await downloadGeneratedImage(image);
-      const asset = await uploadAsset(
-        downloaded.buffer,
-        imageFileName(action, index, downloaded.mimeType),
-        downloaded.mimeType,
-        user.id,
-      );
-      const reference = await attachAssetToSiteReferenceImage(
-        {
-          user,
-          workspaceId,
-          projectId: project.id,
-          sourceRequestId: `${action}:${videoCardId || project.id}:${Date.now()}:${index + 1}`,
-          sourceLabel: `图形生成 API / ${modelLabel}`,
-          role,
-          albumName: '图形生成结果',
-          albumDescription: '图形生成 API 生成并自动归档的图片',
-          metadataSource: 'image_generation_api',
-        },
-        asset.assetId,
-      );
-      generatedAssets.push({
-        assetId: asset.assetId,
-        referenceImageId: reference.referenceImageId,
-        workspaceAssetId: reference.workspaceAssetId,
-        originalUrl: asset.originalUrl,
-        thumbnailUrl: asset.thumbnailUrl,
-        fileName: reference.fileName,
-        width: asset.width,
-        height: asset.height,
-        mimeType: downloaded.mimeType,
-        revisedPrompt: image.revisedPrompt,
-      });
-    }
-
-    await writeGenerationAttemptLog({
-      userId: user.id,
-      action,
-      status: 'succeeded',
-      projectId: project.id,
-      videoCardId: videoCardId,
-      canvasDocumentId,
-      canvasNodeId,
-      provider: settings.provider,
-      model: settings.default_model,
-      modelLabel,
-      size: imageSize,
-      outputFormat: settings.output_format,
-      responseFormat: settings.response_format,
-      referenceImageCount: referenceImageIds.length,
-      workspaceId,
-      assetIds: generatedAssets.map((asset) => asset.assetId),
-      referenceImageIds: generatedAssets.map((asset) => asset.referenceImageId),
-      canvasPromptFingerprint: compiled?.fingerprint,
-      canvasReferences: canvasInput?.references,
-    });
-
-    return NextResponse.json({
-      success: true,
-      synchronous_request_id: synchronousAdmission.requestId,
-      action,
-      requested_count: count,
-      delivered_count: generatedAssets.length,
-      partial: generatedAssets.length < count,
-      message: generatedAssets.length < count
-        ? `本次请求 ${count} 张，已交付 ${generatedAssets.length} 张，其余未确认交付；已保留成功图片，未自动重试。`
-        : `已生成 ${generatedAssets.length} 张图片，并保存到资产库。`,
-      provider: settings.provider,
-      model: settings.default_model,
-      source_model_label: modelLabel,
-      size: imageSize,
-      resolution,
-      requested_ratio: ratioResolution.requested,
-      resolved_ratio: ratio,
-      aspect_ratio_source: ratioResolution.source,
-      output_format: settings.output_format,
-      response_format: settings.response_format,
-      reference_image_count: referenceImageIds.length,
-      ...(compiled ? { canvas_prompt_fingerprint: compiled.fingerprint } : {}),
-      workspaceId,
-      assets: generatedAssets,
-      asset_id: generatedAssets[0]?.assetId || null,
-      reference_image_id: generatedAssets[0]?.referenceImageId || null,
-      workspace_asset_id: generatedAssets[0]?.workspaceAssetId || null,
-    });
+    throw new AuthError('当前型号没有可用的本站报价通道，原输入保留，未提交', 409);
   } catch (error) {
-    if (error instanceof SynchronousImageAdmissionError) return NextResponse.json({ error: 'image_generation_request_already_recorded', message: error.message,
-      ...(error.requestId ? { synchronous_request_id: error.requestId } : {}) }, { status: error.status });
     if (error instanceof ImageGenerationChannelError) return NextResponse.json({ error: error.code, message: error.message, submitted: false }, { status: error.status });
     if (error instanceof ImageGenerationQualityRouteError) return NextResponse.json({ error: error.message, code: error.code, submitted: false }, { status: error.status });
     if (error instanceof QueueMaintenanceError || error instanceof QueueCapacityError) return NextResponse.json({ error: error.code, message: error.message }, { status: error.status });
@@ -681,26 +449,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     if (error instanceof StudioError) return NextResponse.json({ error: error.message }, { status: error.status });
-    if (error instanceof ImageGenerationApiError) {
-      return NextResponse.json({ error: error.code, message: error.message,
-        ...(synchronousAdmission ? { synchronous_request_id: synchronousAdmission.requestId, acceptance: synchronousStatus,
-          recovery_message: '原请求已留档，请先核对结果与费用；没有自动重发。' } : {}) }, { status: error.status });
-    }
-    if (error instanceof ReferenceImportError) {
-      return NextResponse.json({ error: error.code, message: error.message }, { status: error.status });
-    }
+    if (error instanceof ImageGenerationApiError) return NextResponse.json({ error: error.code, message: error.message }, { status: error.status });
     console.error('[ImageGeneration] Generate failed; request details omitted');
     return NextResponse.json({
       error: 'image_generation_failed',
       message: '图形生成请求未确认，请查询原请求或联系管理员；没有自动重发',
-      ...(synchronousAdmission ? { synchronous_request_id: synchronousAdmission.requestId, acceptance: synchronousStatus,
-        recovery_message: '原请求已留档，请先核对结果与费用；没有自动重发。' } : {}),
     }, { status: 500 });
-  } finally {
-    // The awaited server Promise has settled here, including timeout exceptions.
-    // Unknown acceptance/fees remain auditable, but do not consume execution capacity forever.
-    if (synchronousAdmission) await finishSynchronousImageAdmission(synchronousAdmission, synchronousStatus).catch(() => {
-      console.error('[ImageGeneration] Synchronous admission finalization failed; administrator reconciliation required');
-    });
   }
 }

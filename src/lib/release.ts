@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '生图反馈与原任务恢复',
-  outline: ['逐张显示生图状态和具体原因', '保留已成图片，区分待核与未提交', '原任务恢复后清除同号旧提示']
+  title: '生图工具统一站内服务',
+  outline: ['FormLab使用站内模型与总价确认', '各工具共用任务、素材和原号核对', '保留旧任务与已成图片']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.

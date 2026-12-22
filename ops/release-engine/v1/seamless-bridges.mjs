@@ -1,5 +1,9 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // 0.179.7: common site image services; paired guard keeps original requests and new FormLab readers.
+  "src/app/api/assets/generate/route.ts": {"previous":"e862366e959f5e92a6af8be252228cc189a1e15f1f32a337c2a3adcb69b97279","current":"c508472d68e60e7e275469f3f942fe725096a850e2ed8c5890ff19a5def5b881"},
+  "src/app/api/tools/ultimate-canvas/bootstrap/route.ts": {"previous":"bf4785bb0b608479dc34f7b94f45c024f5b312123f186cd077ffa0da8e34e389","current":"347b022495d4510c898674fcfb497f6c1bc9fde7d65b313733fa4a917d91a59a"},
+  "src/lib/tools/formlab/site-images.ts": {"previous":null,"current":"c78db08a038f9e6fc247952d9bc354308f0b3ddfe316ad30d8276b9a807b0565"},
   "src/app/youdooart/api/[action]/route.ts": {"previous":"923132354dd1bfdef76f4a7d037fe76308051671445f81a10baa1b579b0700ea","current":"dcbcc11b7680eb1027f3f8174b764c852aed8eb4e7ad279335d4fdaf8dd9add5"},
   // Account-gated, read-only sound pilot with separate workers and no persistent writes.
   "src/lib/tools/sounds/pilot.ts": {"previous": null, "current": "3dfb2eb75ca75b72ce0f247fb468cba26ab07e83b2fbcdf67c1cf07f6fdc2c61"},
@@ -314,7 +318,7 @@ export default {
     "previous": "1ebf813f1bb6065dc4153e0482c7348ba4b41bd63cfbfbaa1efa44d5ca747f2b",
     "current": "c795b8f6c3370cf1402d78989a6f1d66757f9f1c2a9c7887f4e210dd3fe2317a"
   },
-  "src/lib/image-studio/tasks.ts": {"previous": "df7e1b08c92c90cc4b5b2155515efd9ac7389aa4260da78ff0dd2f58a3a28923", "current": "fba661a9696f1997ea6e4cedc64af63959350372867a27dd7e014d87759cf2bd"},
+  "src/lib/image-studio/tasks.ts": {"previous":"fba661a9696f1997ea6e4cedc64af63959350372867a27dd7e014d87759cf2bd","current":"003272dbe023d54c249cab262fb3c1795bf94ff0cb76b5500483dad4561eba50"},
   "src/lib/security/private-prompts.server.ts": {
     "previous": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2",
     "current": "ff29e9bc73536293bfb079d8def40bce5453859bf7313524f75b53e34dcc729a"
@@ -671,8 +675,8 @@ export default {
     "previous": "a6c4c4f097443d1965a7cb0329b5a770eeb8fc73ada70c7d511fbf98952135df",
     "current": "aab6e17a8af22bd38fb945f2c06fb145ffd4b90327ef55e858e840f98eed402a"
   },
-  "src/lib/image-studio/headless-source.ts": {"previous": "9bd11dd3f3b7dbe3c2e5675777ba9d803edc4cff59f00f7238786c813449afac", "current": "fa31adddfd74cd4d68f494a9655dab3e1e2a4595c68cc5220f7acf4979a60d83"},
-  "src/lib/ui-design/generation.ts": {"previous": "e5d239dda06716c68490f7f18ef4cf61eaeedaea75c50690442022e5d78be0fc", "current": "ad4aca95b763a363f23f3b956698d3bbc51a9eabc1f02547936611bdfd1e5720"},
+  "src/lib/image-studio/headless-source.ts": {"previous":"fa31adddfd74cd4d68f494a9655dab3e1e2a4595c68cc5220f7acf4979a60d83","current":"ccfa87feb73a0daecd4c8f4c48552296aeb14ed62b80494a098d0f80f3802091"},
+  "src/lib/ui-design/generation.ts": {"previous":"ad4aca95b763a363f23f3b956698d3bbc51a9eabc1f02547936611bdfd1e5720","current":"51a9c1dea6ee3e17dade4aa3d09e4998057f129fa1b42d40d3eac86433a95afb"},
   // 0.155.0 works permissions, retained receipts, ranked snapshots and drained writer handoff.
   "prisma/schema.prisma": {
     "previous": "1a6106c960b86a8a73847c8c939f5e894e1d4f85136f28a626f57df10b3d71e1",
@@ -860,10 +864,7 @@ export default {
   },
   "src/lib/navigation.ts": {"previous": "8a425f084bcb375176fc8ef275462aeb3d5818ff1172b26f450cb3a556b55a3f", "current": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c"},
   "src/lib/tools/formlab/api.mjs": {"previous": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435", "current": "3e9a8706719f609f41a87b3bad281959bfe17045b78f0cd10167924ac2a0d027"},
-  "src/app/api/tools/formlab/[action]/route.ts": {
-    "previous": "e5582b373c8d0860a837c52f3e791c77f0fab4bca59440657f6b9c523847e437",
-    "current": "aa98082570641899236ebf2e179dcb006e06399190e7567ed8b3e79970caf944"
-  },
+  "src/app/api/tools/formlab/[action]/route.ts": {"previous":"aa98082570641899236ebf2e179dcb006e06399190e7567ed8b3e79970caf944","current":"a813322ed7e6a55465cc4257829585eb5b8909cbf15f30140baa57664332079d"},
   "src/lib/tools/formlab/member-3d.ts": {
     "previous": "ec2c8b8a55cdea391f17718bf221c8d60d39e30664e1491c655123dc5f2f3047",
     "current": "7062bb89495413288c7763164676cde2ed808e1fc0605c9d17a918458b63746e"

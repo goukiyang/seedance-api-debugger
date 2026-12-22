@@ -185,6 +185,8 @@ export function apiKeyFormatError(key) {
 }
 
 export async function request(action, body, keys = {}, blob = false, signal) {
+  if (action === 'view-sheet' || action === 'part-image') throw Object.assign(
+    new Error('个人 Key 生图入口已关闭，本次未提交，请使用站内模型与报价确认'), { status: 409, notSubmitted: true });
   const provider = action==='view-sheet' ? imageModel(body.imageModel)?.provider :
     ['segment','part-image'].includes(action)?'gemini':body.provider,
     headers = { 'Content-Type': 'application/json', 'X-FormLab-Request': '1' };

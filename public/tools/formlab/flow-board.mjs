@@ -3,7 +3,7 @@ import { editHeight, editMode, sourceLayout } from './image-edit.mjs';
 import { editorShell, updateEditor, editControl } from './image-edit-controls.mjs';
 import { generationStatus, latestModelJobs, nodeGeneration, hasUnconfirmedImages } from './flow-status.mjs';
 import { orientations, roles } from './routing.mjs';
-import { imageModel, imageOptions, imageSizes, imageRatios, imageCounts, imageSizeLabels, maxImageReferences } from './image-models.mjs';
+import { imageModel, imageOptions, imageSizes, imageRatios, imageCounts, imageSizeLabels, maxImageReferences, imageOptionIssue } from './image-models.mjs';
 import { modelControls } from './model-node-controls.mjs';
 import { faceRange } from './model-options.mjs';
 import {
@@ -92,17 +92,18 @@ function imageParameters(n, model, running) {
   const open = !!n.imageParamsOpen;
   const select = (key, name, values, label = String) =>
     '<label><span>' + name + '</span><select aria-label="' + name + '" data-image-setting="' + key + '"' +
-    (running ? ' disabled' : '') + '>' + values.map((v) =>
+    (running ? ' disabled' : '') + '>' + (values.includes(settings[key]) ? '' : '<option selected value="' + esc(settings[key]) + '">' + esc(settings[key]) + '（当前不可用）</option>') + values.map((v) =>
       '<option value="' + esc(v) + '"' + (v === settings[key] ? ' selected' : '') + '>' +
       esc(label(v)) + '</option>').join('') + '</select></label>';
   return '<div class="flow-image-field"><span>参数</span><button type="button" class="flow-input" ' +
     'data-flow-run="image-params" aria-expanded="' + open + '"><span>' +
-    settings.count + ' 张 · ' + imageSizeLabels[settings.size] + ' · ' + settings.ratio +
+    settings.count + ' 张 · ' + settings.quality + ' · ' + (imageSizeLabels[settings.size] || settings.size) + ' · ' + settings.ratio +
     '</span>' + icon('down', 12) + '</button></div>' +
     (open ? '<div class="flow-image-parameters">' +
       select('count', '生成张数', imageCounts) +
-      select('size', '分辨率', imageSizes(model, settings.ratio), (v) => imageSizeLabels[v]) +
-      select('ratio', '画面比例', imageRatios) + '</div>' : '');
+      select('quality', '画质', model?.qualities || []) +
+      select('size', '分辨率', imageSizes(model, settings.ratio, settings.quality), (v) => imageSizeLabels[v] || v) +
+      select('ratio', '画面比例', ['auto', ...(model?.aspect_ratios || imageRatios)]) + '</div>' : '');
 }
 const row = (label, value) =>
   '<div class="flow-value"><span>' + label + '</span><strong>' + esc(value) + '</strong></div>';
@@ -436,22 +437,22 @@ export function setupFlowBoard(world, board, api) {
       const run = api.running(n.id);
       if (n.type === 'generate') {
         const selected = imageModel(n.imageModel);
-        const enoughReferences = views.length >= 1 && views.length <= maxImageReferences;
+        const issue = imageOptionIssue(selected, imageOptions(n.imageOptions, selected), views.length);
         body +=
           '<div class="flow-image-field"><span>模型</span>' +
-          '<button type="button" class="flow-settings flow-image-model" data-flow-run="image-model" aria-label="选择生图模型" aria-haspopup="dialog"' +
+          '<div style="display:flex;gap:6px;min-width:0"><button type="button" class="flow-settings flow-image-model" data-flow-run="image-model" aria-label="选择生图模型" aria-haspopup="dialog"' +
           (run ? ' disabled' : '') +
           '>' + icon('wand', 13) + '<strong>' +
-          esc(selected?.label || '选择模型') +
+          esc(selected?.label || (n.imageModel ? '原型号：' + n.imageModel : '选择模型')) +
           '</strong>' +
           icon('down', 12) +
-          '</button></div>' +
-          imageParameters(n, selected, run) +
+          '</button><button type="button" class="flow-settings" data-flow-run="image-refresh"' + (run ? ' disabled' : '') + '>更新</button></div></div>' +
+          imageParameters(n, selected, run) + (issue ? '<p class="flow-reference-limit">' + esc(issue) + '</p>' : '') +
           primary(
             'generate',
             'wand',
             run ? '正在生成…' : hasUnconfirmedImages(n.generation) ? '结果待核对' : '生成',
-            !!run || hasUnconfirmedImages(n.generation) || !enoughReferences || !selected?.id,
+            !!run || hasUnconfirmedImages(n.generation) || !!issue,
           );
       }
       if (n.type === 'edit') body += editorShell();

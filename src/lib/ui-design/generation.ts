@@ -94,7 +94,7 @@ export async function submitUiJob(user: SessionUser, input: JsonObject, send: ty
   const job = claim.job;
   try {
     await assertCanGenerateInProject(user, job.body.projectId);
-    const batchId = await send(user.id, { ...job.body, billingQuoteId: job.quote!.billingQuoteId || undefined, maxEstimatedCost: job.quote!.estimatedCredits,
+    const batchId = await send(user.id, { ...job.body, billingQuoteId: job.quote!.billingQuoteId || undefined, pricingRevision: job.quote!.pricingRevision, maxEstimatedCost: job.quote!.estimatedCredits,
       ...(job.quote!.imageChannel ? { imageChannel: job.quote!.imageChannel } : {}) }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source(user, job));
     const current = await readUiDocument(user.id, 'request', job.id);
     await saveUiDocument(user.id, 'request', job.id, current.revision, { ...current.data, state: 'accepted', batchId });
