@@ -1,0 +1,52 @@
+{
+  "schema": "sd2-image-tools-unification-handover.v1",
+  "at": "2026-12-22T16:00:30.758Z",
+  "runId": "8a2fc3f5-93b7-438c-a11e-a782fcd7fbec",
+  "version": "0.179.7",
+  "main": {
+    "source": "95c6a24e83fb8fc4ee1347794409703b0cad991e",
+    "build": "EjFfPyNCSZ3TVYoYvA3XP"
+  },
+  "guard": {
+    "source": "752e8800c71847fe9b0c0903dcfc233b7cbfd293",
+    "build": "J3yHCWFtGtWxcdbB2gwzd"
+  },
+  "completed": [
+    "preflight",
+    "prepare",
+    "cutToCandidate",
+    "drainOriginal",
+    "publishCanonical",
+    "startCanonical",
+    "cutToCanonical",
+    "retireCandidate"
+  ],
+  "forcedKill": false,
+  "databaseRestored": false,
+  "staticAssetsRetained": true,
+  "activeServices": 7,
+  "fixedWorkingDirectories": 12,
+  "processes": {
+    "sd2-gray": {
+      "source": "95c6a24e83fb8fc4ee1347794409703b0cad991e",
+      "build": "EjFfPyNCSZ3TVYoYvA3XP"
+    },
+    "sd2-image-studio": {
+      "source": "95c6a24e83fb8fc4ee1347794409703b0cad991e",
+      "build": "EjFfPyNCSZ3TVYoYvA3XP"
+    }
+  },
+  "timers": {
+    "sd2-backup": "active",
+    "sd2-credit-delivery": "active",
+    "sd2-feedback-delivery": "active",
+    "sd2-video-delivery": "active"
+  },
+  "siteImageFilesReadable": true,
+  "sharedAliasesUnchanged": true,
+  "localHealth": 200,
+  "publicReleases": {
+    "sd2.youdooart.com": "0.179.7",
+    "sd2-server.youdoodesign.com": "0.179.7"
+  }
+}

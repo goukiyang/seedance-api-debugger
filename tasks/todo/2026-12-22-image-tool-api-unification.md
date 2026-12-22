@@ -45,19 +45,29 @@
 - [x] 关闭资产同步新建与死fallback，目录与站内报价集合一致；补UI报价修订。
 - [x] 完成FormLab目录、报价确认、原号任务及素材接入。
 - [x] 整批工程验证及负责人源码/相容复核。
-- [ ] 聚焦提交推送、主备完整构建、无感发布和定时任务交接。
+- [x] 聚焦提交推送、主备完整构建、无感发布和定时任务交接。
 - [ ] 用户手验：FormLab新节点选择站内模型、真实总价确认，刷新查同号且成功图可用；另一个节点独立可操作；非生图和旧未知保持原状。
 
 Git Plan：base为实际线上f983228a9；branch为codex/image-api-unification-1797-20261222，独立worktree同名。沿正常origin提交本批源/规则/工单，先核远端；发布后如有最终记录，只补文档提交，不为记录再升版构建。
 
-风险按L3共享任务/费用入口处理：验证规范化输入与报价一致、本人素材、单次受理、未知/迟到原号及备版同协议；不改生产账务、旧请求或schema。复用既有工程入口，新增隔离工程只捕获本次已证旁路和漏修订，不自动派审核或功能验收。实际命令、结果和发布身份随后写回；手验按上列入口由用户完成。
+风险按L3共享任务/费用入口处理：验证规范化输入与报价一致、本人素材、单次受理、未知/迟到原号及备版同协议；不改生产账务、旧请求或schema。复用既有工程入口，新增隔离工程只捕获本次已证旁路和漏修订，不自动派审核或功能验收。实际命令、结果和发布身份见下文；手验按上列入口由用户完成。
 
 实现已锁范围。UI设计真实函数离线六组通过：旧版复现漏修订、当前报价通过、重新报价使用新修订、旧缺字段保持缺失、变价仍拒、unknown/accepted零新发送。无浏览器、收费或生产写。
 
 资产实际路由隔离工程14组通过，目录外拒绝且不换型、报价零提交、确认单次公共受理、权限/本人素材及超限拒绝；UI真实函数6组通过。FormLab真实handler与controller隔离工程通过：同输入/总价/线路/费率冻结、单次受理、owner/source隔离、报价过期和迟到CAS、混批继续追运行图、空投影不完成、取消墓碑与迟到确认互斥、刷新后台有限原号查询释放全局busy，另一个独立节点可操作。旧缓存个人Key view-sheet明确409未提交，引导刷新；原已受理/未知不重新判断。
 
-负责人已核实际源码差异及主备同协议；精确相容登记仅更新7个本候选源对，其余有效登记完全不变，未改发布程序/政策。无schema、账务或旧原号写入。完整主备构建与无感交接准备中。此单不把代码或构建当用户功能验收；完成后按实际版本写“已部署，待用户手动验收”。
+负责人已核实际源码差异及主备同协议；精确相容登记仅更新7个本候选源对，其余有效登记完全不变，未改发布程序/政策。无schema、账务或旧原号写入。完整主备构建与无感交接已完成，实际状态见下文。此单不把代码或构建当用户功能验收，当前为“已部署，待用户手动验收”。
 
-最终统一类型命令 `tsc --noEmit --incremental false` exit 0；8个FormLab mjs语法、画布语法及范围diff检查通过。Youdooart从原JSX重新生成workspace包成功。候选版本0.179.7，依赖锁仅根版本变化，原prebuild和主备完整Next构建继续。
+首轮隔离树的整批 `tsc --noEmit --incremental false` exit 0；重接f983后，实际主备各自完整Next构建均覆盖类型/lint，没有重复独立tsc。8个FormLab mjs语法、画布语法及范围diff检查通过，最后报价传参修正另核语法和定向工程。Youdooart从原JSX重新生成workspace包成功。应用版本0.179.7，依赖锁仅根版本变化；原prebuild和主备完整Next构建均已通过。
 
 补齐报价闭环：真实controller定向工程先复现明确未受理409后继续确认仍发requote=false，修后继续按钮强制新报价并再次展示新价；取消不提交，明确确认仅使用新quote一次提交；unknown不重新报价/重发，仅原号查询；正常报价不变。命令 `node scripts/formlab-image-quote-engineering.mjs` 修后exit0，真实请求0，mjs语法与差异检查通过。旧6d69ed053/a4a68bf5候选构建已停止且未切流；其原prebuild回执不用于替换主备，替换产物重新走原准入/prebuild/完整Next构建。
+
+## 发布记录
+
+0.179.7主版 `95c6a24e83fb8fc4ee1347794409703b0cad991e` / BUILD `EjFfPyNCSZ3TVYoYvA3XP`；备版 `752e8800c71847fe9b0c0903dcfc233b7cbfd293` / BUILD `J3yHCWFtGtWxcdbB2gwzd`。两版均完成各自原 `node scripts/check-image-recovery.mjs` 及回执复核、完整Next构建（含类型/lint），官方产物读取器与精确相容准入通过，sameSchema/unchangedPersistedContracts为true、SQL为0，无cold fallback。未跳prebuild、未改发布程序/政策。
+
+Git经本机既有7897正常origin推送，远端逐条读回上述主备提交一致；未复制凭据到服务器。外置主备bundle已 `git bundle verify` exit0，基线f983228a9，SHA256 `399c3724322bf0f738ebd93a3fb7de81aa0f6727ed6cfb330da0dd74486276dc`。新stage为 `/data/video-api-debugger/release-staging/image-api-unification-1797-95c6a24e8`；发布计划 `8a2fc3f5-93b7-438c-a11e-a782fcd7fbec`。
+
+已部署，待用户手动验收。2026-12-23 00:00完成交接：1.1.2/seamless/automatic-same-plan原8阶段全部complete，候选健康才切流；没有forcedKill或数据库回滚，旧资源保留。7个常驻服务active，12个固定工作目录指向主版95c6a24e8；Web及图片worker实际进程cwd/.deployed-commit/BUILD均匹配。登记备版为752e8800c，实际BUILD匹配；主备新FormLab文件哈希和gouki读取均通过。4个原timer全部active，共享.env/storage/uploads/videos别名保持；本机health200、两个正式域名release均0.179.7。工程/发布检查不冒功能验收；本轮无浏览器、收费生成、旧未知重发或账务修改。
+
+[实际交接原件](../../docs/materials/2026-12-22-image-tool-api-unification/handover.json)与资料索引已同步；该文件从正式发布stage原样取回，无凭据或业务原图。

@@ -1,6 +1,6 @@
 ## [站内生图工具统一接入](todo/2026-12-22-image-tool-api-unification.md)
 
-全站入口已核，FormLab个人Key同步生图与assets/generate旁路已统一站内公共服务；UI报价修订和Youdooart误导提示已补。0.179.7工程检查通过，保并行3D修复，主备构建准备中。允许工具薄适配，不要求同URL或成员Key；旧未知与非生图保持，功能待用户手验。
+全站入口已核，FormLab个人Key同步生图与assets/generate旁路已统一站内公共服务；UI报价修订、FormLab变价后重新确认及Youdooart误导提示已补。0.179.7已无感部署并完成主备、7服务/12目录和4timer交接，保并行3D修复。允许工具薄适配，不要求同URL或成员Key；旧未知与非生图保持，功能待用户手验。
 
 ## 全站生图失败原因与待核对反馈
 
