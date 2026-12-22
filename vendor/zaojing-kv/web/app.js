@@ -1900,7 +1900,14 @@ function appendDeliveredOriginals(container,result){
   const box=document.createElement('div'),picture=document.createElement('img'),save=document.createElement('button')
   picture.src=src;picture.alt='已交付'+label;picture.style.cssText='width:100%;object-fit:contain'
   save.textContent='下载'+label
-  save.onclick=async()=>download(await (await fetch(src)).blob(),'造境原图'+(number?'-'+number:'')+'.png')
+  save.onclick=()=>{
+   // The authenticated result already contains the original bytes. CSP disallows fetch(data:).
+   const link=document.createElement('a')
+   const extension=src.startsWith('data:image/jpeg;')?'jpg':src.startsWith('data:image/webp;')?'webp':'png'
+   link.download='造境原图'+(number?'-'+number:'')+'.'+extension
+   link.href=src
+   link.click()
+  }
   box.append(picture,save);container.append(box)
  }
 }
