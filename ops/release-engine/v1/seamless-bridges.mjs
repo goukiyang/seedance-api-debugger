@@ -1,12 +1,15 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // Project approvals use the existing request, outbox and ledger schema on both builds.
+  "src/lib/credits/request-rules.ts": {"previous": "9f462504fec95273c9582ca1f5d45c447e671d9a00bda4344a3234bf0402ea9b", "current": "799469c45f97c0f002a42e54ad60b3006d5df2d911b74595f3377b699778fd33"},
+  "src/lib/credits/requests.ts": {"previous": "02ec0aed4fc470a02ec1adf37ad0417fbfd5a58d6e677281b5b5c9ca32b2f931", "current": "d0794e29f0816b214b005cb77cfed23ca0aaec1aed8840bcfa9efecb6d8d829b"},
+  "src/lib/credits/request-cards.ts": {"previous": "50514ad36d5557a9bdb87966173425cc3c3961e45a3777c98f4f9520264f6670", "current": "1474eadf3c3c1b9f0967e565cf3b5615deec28fb3f20f169b1d6007eea9efb09"},
+  "src/lib/credits/request-delivery.ts": {"previous": "db0816d45400aa1595b363d20d851ca827c44bed107cfac14f39eaceeed28afb", "current": "1b9e0a1bf31461f33c73a0890128da79c90a84b152561d1bf0355d853a9ac794"},
+  "src/app/api/me/credit-requests/route.ts": {"previous": "c51123b9d68efbb084af73da8a9caa00ba9ca1be5c9aff9a3fb662c791b53544", "current": "c1ce5a695b91ca52d46bb3d663b58039093cd6260e9c78b793aa79de39c5bd88"},
+  "src/app/api/feishu/credit-actions/route.ts": {"previous": "3795eff3f01002f8cc07f3ffa0a628f7469c97f0031a6ed5b77eb916bb35bcd9", "current": "f2affec4cbd315831d0b8d9697263c12257a974ee9bf49d9504cb85f63622929"},
   "src/app/api/v1/sounds/ai/route.ts": {"previous": null, "current": "c055e4d44f32fe54d71f99424deefae8d9b52c7740d81119a16a09243c06a570"},
   "src/lib/tools/sounds/access.ts": {"previous": null, "current": "b38bc57e7d4a5460caeaf329c63a2bd5052e5720ff5af33a747acaee1560011b"},
   // Both builds accept old Feishu cards and confirm the stored proposal with its original nonce.
-  "src/app/api/feishu/credit-actions/route.ts": {"previous": "be595f5635e38a754900e3773037b24bddafa6e78db5b0c8402f07841051fdd3", "current": "3795eff3f01002f8cc07f3ffa0a628f7469c97f0031a6ed5b77eb916bb35bcd9"},
-  "src/lib/credits/request-cards.ts": {"previous": "0b64e08a093d5dfd85a82d3dffea0e5ba5482fe939171a264c513b879813266c", "current": "50514ad36d5557a9bdb87966173425cc3c3961e45a3777c98f4f9520264f6670"},
-  "src/lib/credits/request-rules.ts": {"previous": "36c1c448bad4844072195b5805243588a335df05cbae486fdb1cdf72c7a9c59a", "current": "9f462504fec95273c9582ca1f5d45c447e671d9a00bda4344a3234bf0402ea9b"},
-  "src/lib/credits/requests.ts": {"previous": "1526ca0503b098ec50cba01b519e57101aaedfeab4c99d1a337bba358f14528b", "current": "02ec0aed4fc470a02ec1adf37ad0417fbfd5a58d6e677281b5b5c9ca32b2f931"},
   // Zaojing KV uses new owner-scoped records and an independent task source.
   // Existing request, billing, media and schema contracts remain readable in the paired guard.
   "src/app/api/tools/zaojing-kv/cancel/route.ts": {"previous": null, "current": "0e6fb6aeda497af059b8d71ac7af08b6a53ff55042146eb579976ac041e4cc13"},
