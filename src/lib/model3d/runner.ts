@@ -1,3 +1,4 @@
+import { claimPreflight, preflightAsset } from './preflight';
 import { createInAppNotification } from '@/lib/notifications';
 import { requireModel3dSchema } from './schema';
 import { randomBytes, timingSafeEqual, createHmac } from 'node:crypto';
@@ -31,7 +32,7 @@ function text(value: unknown, name: string, required = true): string | null {
   if (typeof value !== 'string' || !value.trim() || value.length > 180) throw new CustomerApiError('INVALID_RUNNER_BODY', `${name} 无效。`);
   return value;
 }
-function inputSignature(task: Model3DTask, assetId: string, expires: number, token: string) {
+function inputSignature(task: Pick<Model3DTask, 'id' | 'lease_digest'>, assetId: string, expires: number, token: string) {
   return createHmac('sha256', token).update(JSON.stringify([task.id, task.lease_digest, assetId, expires])).digest('hex');
 }
 /** Heartbeats keep the version from the most recent claim. */
@@ -53,7 +54,14 @@ export async function model3dRunnerStatus() {
   return { online, lastSeenAt, reason,
     runnerId: contact?.runnerId ?? configuredModel3DRunnerId(), version: contact?.version ?? null, ready };
 }
-export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true, version?: unknown, started?: unknown) {
+function imageArgs(input: Model3DInput, urls: string[]) {
+  const args: Record<string, unknown> = { ...input.args };
+  if (input.inputMode === 'single') args.image_url = urls[0];
+  if (input.inputMode === 'multi') args.image_urls = urls;
+  if (input.inputMode === 'multiview') args.view_urls = Object.fromEntries(['front', 'left', 'right', 'back'].map((view, i) => [view, urls[i]]));
+  return args;
+}
+export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true, version?: unknown, started?: unknown, supportsPreflight = false) {
   await requireModel3dSchema();
   const id = text(runnerId, 'runnerId')!;
   const reportedVersion = text(version, 'version', false)?.trim() ?? null;
@@ -71,6 +79,19 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
       OR: [...(ready ? [{ status: 'queued' }] : []), ...(canResume ? [
         { runner_id: id, status: { in: ['running', 'generating'] }, lease_until: { lte: now } },
       ] : [])] }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
+    if (!task && supportsPreflight && ready && state?.started) {
+      const pending = await claimPreflight(tx, state.started);
+      if (pending) {
+        const { check, input } = pending;
+        const { id, until } = check;
+        const urls = input.assetIds.map(asset => {
+          const signature = inputSignature({ id, lease_digest: null }, asset, until, secret);
+          return `${base}/api/internal/model3d-runner/inputs/${id}/${asset}?expires=${until}&signature=${signature}`;
+        });
+        await markRunnerBusy(tx, state);
+        return { task: null, preflight: { id, until, args: imageArgs(input, urls) } };
+      }
+    }
     if (!task) return { task: null };
     const input = JSON.parse(task.input_json) as Model3DInput;
     try {
@@ -94,10 +115,7 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
       claimed_at: task.claimed_at || now, lease_digest: digest(leaseToken), lease_until: new Date(now.getTime() + LEASE_MS) } });
     const expires = now.getTime() + LEASE_MS;
     const urls = input.assetIds.map(assetId => `${base}/api/internal/model3d-runner/inputs/${task.id}/${assetId}?expires=${expires}&signature=${inputSignature(leased, assetId, expires, secret)}`);
-    const args: Record<string, unknown> = { ...input.args };
-    if (input.inputMode === 'single') args.image_url = urls[0];
-    if (input.inputMode === 'multi') args.image_urls = urls;
-    if (input.inputMode === 'multiview') args.view_urls = Object.fromEntries(['front', 'left', 'right', 'back'].map((view, i) => [view, urls[i]]));
+    const args = imageArgs(input, urls);
     return { task: { id: task.id, leaseToken, resumeOnly: !!task.claimed_at, tripoTaskId: task.tripo_task_id, tool: input.tool, args, maxTripoCredits: task.max_tripo_credits, dryRun: task.dry_run } };
   }));
 }
@@ -263,6 +281,11 @@ function readCostEvidence(value: unknown, taskId: string | null, credits: unknow
 export async function runnerInput(taskId: string, assetId: string, params: URLSearchParams, secret: string) {
   const expires = Number(params.get('expires')), signature = params.get('signature') || '';
   if (!Number.isSafeInteger(expires) || expires <= Date.now() || expires > Date.now() + LEASE_MS) throw new CustomerApiError('INPUT_EXPIRED', '输入读取凭证已过期。', 403);
+  if (taskId.startsWith('pf-')) {
+    if (digest(signature) !== digest(inputSignature({ id: taskId, lease_digest: null }, assetId, expires, secret)))
+      throw new CustomerApiError('INPUT_DENIED', '无权读取预检输入。', 403);
+    return preflightAsset(prisma, taskId, assetId);
+  }
   const task = await prisma.model3DTask.findUnique({ where: { id: taskId } });
   if (!task?.lease_until || task.lease_until.getTime() <= Date.now() || task.settled_at || task.review_required
     || digest(signature) !== digest(inputSignature(task, assetId, expires, secret))) throw new CustomerApiError('INPUT_DENIED', '无权读取输入。', 403);

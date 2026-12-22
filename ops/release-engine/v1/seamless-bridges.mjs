@@ -1,5 +1,9 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // 3D preflight uses short-lived quote references only. Main and guard share the same handlers.
+  "src/app/api/v1/3d/preflight/route.ts": {"previous": null, "current": "a6be538a73fb4557467f95615fcb853bb203fccd017ce16137813f4489417180"},
+  "src/lib/model3d/preflight.ts": {"previous": null, "current": "516903954984e1ad9b3fe023e6b298cbce8e17f89ef7a7c79e92c8627e0ae28d"},
+  "src/app/api/internal/model3d-runner/preflight/route.ts": {"previous": null, "current": "1b8ef856a556ebc4c6e7c3e479b2ca051cb2b37e6e3e6adf2e1e23f876bb52eb"},
   // 0.179.7: common site image services; paired guard keeps original requests and new FormLab readers.
   "src/app/api/assets/generate/route.ts": {"previous":"e862366e959f5e92a6af8be252228cc189a1e15f1f32a337c2a3adcb69b97279","current":"c508472d68e60e7e275469f3f942fe725096a850e2ed8c5890ff19a5def5b881"},
   "src/app/api/tools/ultimate-canvas/bootstrap/route.ts": {"previous":"bf4785bb0b608479dc34f7b94f45c024f5b312123f186cd077ffa0da8e34e389","current":"347b022495d4510c898674fcfb497f6c1bc9fde7d65b313733fa4a917d91a59a"},
@@ -548,7 +552,7 @@ export default {
     "previous": "2f3f266198339cdd3e786af3ed2fecbf18a7474af6b674a24ed63a48db528005",
     "current": "08300c1f509241cf2447d71f77a24ea32b70a24511904c5d93b96c6824eeb164"
   },
-  "src/lib/customer-api/api-links.ts": {"previous": "91210f1ce6a646f91cab5b0fc48027b0133fb07be854f15a475defeacd4c068f", "current": "207ad6dad6f7c0f7c3aa8933275d111497610820a52eec6f40f2a47c470d3a3c"},
+  "src/lib/customer-api/api-links.ts": {"previous": "207ad6dad6f7c0f7c3aa8933275d111497610820a52eec6f40f2a47c470d3a3c", "current": "37fa9d25a50767fd32e71eda6785c1e161ee59edc5cad507bc738c8e256f2285"},
   "src/lib/customer-api/enhance-create.server.ts": {
     "previous": null,
     "current": "bd32440a6fe24906ebc701677083b34a697b0584bd6c2d164abae29e5ffd0360"
@@ -865,10 +869,7 @@ export default {
   "src/lib/navigation.ts": {"previous": "8a425f084bcb375176fc8ef275462aeb3d5818ff1172b26f450cb3a556b55a3f", "current": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c"},
   "src/lib/tools/formlab/api.mjs": {"previous": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435", "current": "3e9a8706719f609f41a87b3bad281959bfe17045b78f0cd10167924ac2a0d027"},
   "src/app/api/tools/formlab/[action]/route.ts": {"previous":"aa98082570641899236ebf2e179dcb006e06399190e7567ed8b3e79970caf944","current":"a813322ed7e6a55465cc4257829585eb5b8909cbf15f30140baa57664332079d"},
-  "src/lib/tools/formlab/member-3d.ts": {
-    "previous": "ec2c8b8a55cdea391f17718bf221c8d60d39e30664e1491c655123dc5f2f3047",
-    "current": "7062bb89495413288c7763164676cde2ed808e1fc0605c9d17a918458b63746e"
-  },
+  "src/lib/tools/formlab/member-3d.ts": {"previous": "7062bb89495413288c7763164676cde2ed808e1fc0605c9d17a918458b63746e", "current": "4bab3c55f4c8c9e23bd49f6e2ddbc717665b040131d0460aace9c25cf1436742"},
   "src/lib/tools/formlab/connector-archive.mjs": {
     "previous": null,
     "current": "bf5d46254ec36b4fcf4d0f7bffe82a6da89e372cd7c5017d7f2106cdfa09df98"
@@ -976,10 +977,7 @@ export default {
     "previous": "d8d0560f6006f2ab22e4e6f83fd5f93b9bf54cabb12294380af10aa9d9880973",
     "current": "1433b8a14b6560e70e6be95308d59d984a3f394ab4639297519c83b81a0e825d"
   },
-  "src/lib/model3d/runner.ts": {
-    "previous": "72fd7f925c8bf8b89a1759611aac53406942b60c685951703feccde489f55049",
-    "current": "aa429fc8ac0ef27da158ed2e9e15363a17f2d21d68ce03afd88fa8602317c0ea"
-  },
+  "src/lib/model3d/runner.ts": {"previous": "aa429fc8ac0ef27da158ed2e9e15363a17f2d21d68ce03afd88fa8602317c0ea", "current": "eb374763fdcb870252e20e0e2dab1122d83b7193169af1dec05a77d75b1b568c"},
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,
     "current": "5abc3006882bc1b392b6b2eaa792e7a4ea0e6c989353eafd907ddc6d66201f79"
@@ -1020,10 +1018,7 @@ export default {
     "previous": null,
     "current": "546e7c1367f50ae4597155adfe2f53c974c4782184a82d1f99a858ac5354b767"
   },
-  "src/app/api/internal/model3d-runner/claim/route.ts": {
-    "previous": "b16f4207eb3fdd483a88f75ce85b2c17f592e213ff3b7ddc0bb46bc8181944db",
-    "current": "8cbfef392b4156904fd54ff43d75b92c7472c457672bfaf9203c1a50747878c2"
-  },
+  "src/app/api/internal/model3d-runner/claim/route.ts": {"previous": "8cbfef392b4156904fd54ff43d75b92c7472c457672bfaf9203c1a50747878c2", "current": "ae751b345c40bb2a71346893b0a823ca9f0b4b427f6d20cd9c8bf68fbebbbef1"},
   "src/app/api/internal/model3d-runner/inputs/[taskId]/[assetId]/route.ts": {
     "previous": null,
     "current": "8f736171f57d375fed35d738eadf2314ff75c7731270235049e8edc8fa5a3a2b"

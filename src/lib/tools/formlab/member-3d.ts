@@ -1,3 +1,4 @@
+import { preflightModel3D } from '@/lib/model3d/preflight';
 import {
   apiError, apiJson, authenticateCustomerApi, CustomerApiError, isMemberApiSessionWrite, readJson, requestId,
 } from '@/lib/customer-api/auth';
@@ -16,7 +17,7 @@ export async function handleFormLabMember3D(request: Request, userId: string) {
     }
     const body = await readJson(request);
     const { operation, ...input } = body;
-    if (!['catalog', 'assets', 'quote', 'create', 'request', 'cancel', 'download'].includes(String(operation))) {
+    if (!['catalog', 'assets', 'quote', 'preflight', 'create', 'request', 'cancel', 'download'].includes(String(operation))) {
       throw new CustomerApiError('INVALID_ACTION', '无效的站内 3D 操作。');
     }
     const context = await authenticateCustomerApi(request, ['catalog', 'assets', 'request', 'download'].includes(String(operation))
@@ -33,6 +34,7 @@ export async function handleFormLabMember3D(request: Request, userId: string) {
       await inputAssets(prisma, userId, input.ids);
       return apiJson({ ok: true });
     }
+    if (operation === 'preflight') return apiJson(await preflightModel3D(context, input, await model3dRunnerStatus()));
     if (operation === 'quote') {
       if (!(await model3dRunnerStatus()).online) throw new CustomerApiError('RUNNER_OFFLINE', '3D 执行端离线，请稍后再试。', 503);
       return apiJson(await quoteModel3D(context, { dryRun: true, ...input }));

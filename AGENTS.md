@@ -269,6 +269,7 @@ VID-DL03：暂停下载timer只阻止下一轮启动，不停止正在执行的�
 
 ## 项目关系与复用入口
 
+- 通过 SD2 生成 3D 时，每次报价后先用本人 quoteId 调用 /api/v1/3d/preflight，按[成员协议](docs/model3d-member-api.md)查到终态并在当前对话展示 markdown 表格。仅 passed 且用户确认费用后才能创建。已有或未知原单只查原号。
 - 3D 接单程序 tripo-runner 只在「搬砖」Windows 电脑运行（runnerId=banzhuan）。Mac 上只改 /Volumes/Data/Projects/tripo-runner 的代码，不运行 daemon、Chrome 或 MCP。上线步骤见该目录的 AGENTS.md。
 
 ## 发版更新提示（2026-10-25 用户规则）

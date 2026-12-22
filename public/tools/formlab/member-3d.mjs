@@ -214,13 +214,40 @@ async function showOriginal(api, records, row, account, key) {
   await api.modal('站内 3D 任务记录', taskDetails(next));
 }
 
-async function confirmQuotes(api, plans, dryRun) {
+async function confirmQuotes(api, plans, dryRun, account, key) {
+  const project = api.project();
+  const group = project.group;
+  const reports = [];
+  for (const plan of plans) {
+    const { quoteId } = plan.quote;
+    const deadline = Date.now() + 125000;
+    let report;
+    do {
+      if (project !== api.project() || project.group !== group) return;
+      if (Date.now() >= deadline) throw Error('预检超时，未创建任务或预留积分。');
+      api.notice('正在搬砖检查 ' + (reports.length + 1) + '/' + plans.length + ' · ' + plan.name + '，不会生成或扣费。');
+      report = await request(account, key, 'preflight', { quoteId, preflightId: report?.preflightId });
+      if (report.status === 'pending') await new Promise(resolve => setTimeout(resolve, 2000));
+    } while (report.status === 'pending');
+    if (project !== api.project() || project.group !== group) return;
+    const table = '<h3>' + esc(plan.name) + '</h3><table><tbody>' + report.rows.map(row =>
+      '<tr><th scope="row">' + esc(row.label) + '</th><td>' +
+      (row.status === 'pass' ? '✓ ' : row.status === 'fail' ? '未通过 · ' : '待核实 · ') + esc(row.value) +
+      '</td></tr>').join('') + '</tbody></table>';
+    reports.push(table);
+    if (report.status !== 'passed') {
+      await api.modal('3D 预检未通过', '<p role="status">' + esc(report.message) +
+        '。本批未建单，未预留积分。</p>' + reports.join(''));
+      return;
+    }
+  }
+  if (plans.some(plan => Date.parse(plan.quote.expiresAt) <= Date.now())) throw Error('报价过期，请重新预检。');
   const total = Math.round(plans.reduce((sum, plan) => sum + plan.quote.frozenPoints, 0) * 10) / 10;
   const detail = dryRun ? '演练结束自动退回，演练不生成 GLB。' : '按实际扣款凭证结算，成品保存到私有作品库。';
   return api.modal(dryRun ? '确认演练预留' : '确认正式生成',
     '<p>' + plans.length + ' 个任务 · 合计预留 ' + total + ' 点。' + detail + '</p><ul>' +
     plans.map(plan => '<li>' + esc(plan.name) + ' · 预留 ' + plan.quote.frozenPoints +
-      (dryRun ? '' : ' 点 · 预计 ' + plan.quote.points) + ' 点</li>').join('') + '</ul>',
+      (dryRun ? '' : ' 点 · 预计 ' + plan.quote.points) + ' 点</li>').join('') + '</ul>' + reports.join(''),
     submit(dryRun ? '提交演练' : '提交正式生成'));
 }
 
@@ -272,7 +299,7 @@ async function retryBatch(api, project, records, original, account, key) {
     plan.quote = await quoteInputs(plan, account, key, { model_type: config.type }, dryRun);
     if (project !== api.project() || project.group !== group) return;
   }
-  if (!await confirmQuotes(api, plans, dryRun) || !await unchanged()) return;
+  if (!await confirmQuotes(api, plans, dryRun, account, key) || !await unchanged()) return;
   const current = records.batch(batchId);
   if (plans.some(({ row }) => !current.some(item => item.requestId === row.requestId && retryable.has(item.status)))) {
     throw Error('本批状态已变化，请查询原任务。');
@@ -306,7 +333,15 @@ export async function openMember3D(api) {
   const catalog = await request(account, key, 'catalog');
   connection = { account, key };
   if (reply.choice === 'original') return showOriginal(api, records, history.find(row => row.requestId === reply.original), account, key);
-  if (!catalog.runner.online) throw Error('3D 执行端离线，请稍后再试。');
+  if (!catalog.runner.online || !catalog.runner.ready) {
+    const reason = !catalog.runner.online ? '离线' : ({
+      login: '等待登录恢复', identity: '账号或团队未核实', busy: '正在处理其他任务', checking: '正在自检',
+      paused: '暂停接单', network: '网络异常', browser: '网页暂不可用',
+    })[catalog.runner.reason] || '未就绪';
+    await api.modal('3D 预检未通过', '<table><tbody><tr><th>搬砖接单机</th><td>' + reason +
+      '</td></tr><tr><th>输入与报价</th><td>未检查</td></tr></tbody></table><p>本次未上传、未建单、未预留积分。请稍后再试。</p>');
+    return;
+  }
 
   const config = await api.modal('准备站内 3D',
     field('运行方式', select('mode', [['dry', '演练 · 预留积分后退回'], ...(catalog.paidGeneration ? [['paid', '正式生成 · 按实际结果扣费']] : [])])) +
@@ -337,7 +372,7 @@ export async function openMember3D(api) {
     plan.quote = await quoteInputs(plan, account, key, { model_type: config.type }, dryRun);
     if (project !== api.project() || project.group !== group) return;
   }
-  const confirmed = await confirmQuotes(api, plans, dryRun);
+  const confirmed = await confirmQuotes(api, plans, dryRun, account, key);
   if (!confirmed || project !== api.project() || project.group !== group) return;
   if (assemblyVersion && assemblyVersion !== await memberAssemblyVersion(project, group, partIds)) {
     throw Error('原画或部件选区已改动，请重新报价。');

@@ -184,6 +184,59 @@ async function main() {
   await assert.rejects(reportModel3DRunnerReadiness('engineering-runner', true), /过期/);
   await reportStatus(true);
   assert.equal((await runnerState())?.since, undefined);
+  const { POST: previewRoute } = await import('../src/app/api/v1/3d/preflight/route');
+  const { POST: finishRoute } = await import('../src/app/api/internal/model3d-runner/preflight/route');
+  const { runnerInput } = await import('../src/lib/model3d/runner');
+  const ledgerCount = await prisma.creditLedger.count();
+  const taskCount = await prisma.model3DTask.count();
+  const previewRequest = (quoteId: string, preflightId?: string, auth = a.key) =>
+    previewRoute(new Request(endpoint + '/api/v1/3d/preflight', { method: 'POST',
+      headers: { authorization: 'Bearer ' + auth, 'content-type': 'application/json' }, body: JSON.stringify({ quoteId, preflightId }) }));
+  const previewQuote = await quoteModel3D(a.context, imageInput);
+  const qid = previewQuote.quoteId;
+  assert.equal((await previewRequest(qid, undefined, b.key)).status, 409);
+  await reportStatus(false);
+  assert.equal((await (await previewRequest(qid)).json()).reason, 'login');
+  await reportStatus(true);
+  const queuedCheck = await previewRequest(qid);
+  assert.equal(queuedCheck.status, 202);
+  const { preflightId } = await queuedCheck.json();
+  assert.ok(preflightId);
+  assert.equal((await (await previewRequest(qid)).json()).preflightId, preflightId);
+  assert.equal((await (await previewRequest(qid, 'other')).json()).status, 'blocked');
+  const take = () => claimModel3D('engineering-runner', endpoint, token, true, 'session-fixture', started, true);
+  const check = await take();
+  assert.ok(!check.task && 'preflight' in check && check.preflight && check.preflight.id === preflightId);
+  const url = new URL(String(check.preflight.args.image_url));
+  const img = url.pathname.split('/').pop()!;
+  assert.equal((await runnerInput(preflightId, img, url.searchParams, token)).id, img);
+  await assert.rejects(runnerInput(preflightId, img, url.searchParams, 'wrong'), /无权/);
+  const finish = (id: string, verified: boolean, cost: number) => finishRoute(new Request(endpoint + '/api/internal/model3d-runner/preflight', {
+    method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ id, runnerId: 'engineering-runner', started, reason: 'checked', ready: true, cost,
+      settingsVerified: verified, sufficient: true }) }));
+  assert.equal((await finish('unknown', true, 1)).status, 409);
+  assert.equal((await finish(preflightId, true, previewQuote.estimatedTripoCredits)).status, 200);
+  await finish(preflightId, false, 1);
+  await assert.rejects(runnerInput(preflightId, img, url.searchParams, token), /不可用/);
+  await reportStatus(true);
+  const passed = await (await previewRequest(qid, preflightId)).json();
+  assert.equal(passed.status, 'passed');
+  assert.match(passed.markdown, /网页预检通过/);
+  assert.ok(!passed.markdown.includes(img));
+  for (const [verified, reason] of [[false, 'settings'], [true, 'price']] as const) {
+    const test = await quoteModel3D(a.context, input);
+    const id = (await (await previewRequest(test.quoteId)).json()).preflightId;
+    await take();
+    await finish(id, verified, 1);
+    await reportStatus(true);
+    const blocked = await (await previewRequest(test.quoteId, id)).json();
+    assert.equal(blocked.status, 'blocked');
+    assert.equal(blocked.reason, reason);
+  }
+  assert.equal(await prisma.creditLedger.count(), ledgerCount);
+  assert.equal(await prisma.model3DTask.count(), taskCount);
+  result['quote_preflight_no_tasks_no_ledger'] = 'PASS';
   const freshQuote = await quoteModel3D(a.context, input);
   const key = randomUUID();
   const submit = () => createModel3DTask(a.context, { quoteId: freshQuote.quoteId }, key);
