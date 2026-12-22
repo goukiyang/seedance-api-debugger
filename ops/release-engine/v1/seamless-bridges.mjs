@@ -1,7 +1,16 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
-  "src/app/api/v1/sounds/ai/route.ts": {"previous": null, "current": "c055e4d44f32fe54d71f99424deefae8d9b52c7740d81119a16a09243c06a570"},
-  "src/lib/tools/sounds/access.ts": {"previous": null, "current": "b38bc57e7d4a5460caeaf329c63a2bd5052e5720ff5af33a747acaee1560011b"},
+  // Account-gated, read-only sound pilot with separate workers and no persistent writes.
+  "src/lib/tools/sounds/pilot.ts": {"previous": null, "current": "3dfb2eb75ca75b72ce0f247fb468cba26ab07e83b2fbcdf67c1cf07f6fdc2c61"},
+  "src/lib/tools/sounds/pilot-queue.ts": {"previous": null, "current": "dfe4249c73fc5dcc8bea44298cb7cfefc6364ae650937810107af973374cadcb"},
+  "src/lib/tools/sounds/weather.ts": {"previous": null, "current": "c4a331a2ee8758cbfd71ce74ce87031184d37d5587a99c6e71798b3e90de5a86"},
+  "src/lib/tools/sounds/reference.ts": {"previous": null, "current": "4a78eeb8c2e8cf01cda08be9255f779f4addab749169b65d45dbb6582800289c"},
+  "src/lib/tools/sounds/access.ts": {"previous": "b38bc57e7d4a5460caeaf329c63a2bd5052e5720ff5af33a747acaee1560011b", "current": "3cfa8aa9060ac05f062026cad8e7a1a1752161b5c907edf7538f15be8e6b5782"},
+  "src/app/api/v1/sounds/route.ts": {"previous": "000ff2b3809bfce25edbd8d3611a1d5a31904b8a53449b4b86422ff82e4ef086", "current": "3c3008d65260d246fff878768673ab1cde1d4350aff62d3463b23338f74c13f0"},
+  "src/app/api/v1/sounds/ai/route.ts": {"previous": "c055e4d44f32fe54d71f99424deefae8d9b52c7740d81119a16a09243c06a570", "current": "a4d61578fcd51951a93291e18d0547b0e8c59e8d34c082f5f994010885a52187"},
+  "src/app/api/v1/sounds/search-audio/route.ts": {"previous": null, "current": "22ff0730830883a783d8b10bd4a1a0858cb74157fc5966f7860196e6fd72f1e4"},
+  "src/app/api/v1/sounds/similar/route.ts": {"previous": null, "current": "e55a624c089ffa38e927badcf14eda2e89fbcb74519b0cbfc513eb9e898e9c84"},
+  "src/app/api/tools/sounds/pilot-worker/route.ts": {"previous": null, "current": "f96d1bdd89e2b962a0444f2a8b1c29b4872a0d816a052af0d81e95be30577a21"},
   // Both builds accept old Feishu cards and confirm the stored proposal with its original nonce.
   "src/app/api/feishu/credit-actions/route.ts": {"previous": "be595f5635e38a754900e3773037b24bddafa6e78db5b0c8402f07841051fdd3", "current": "3795eff3f01002f8cc07f3ffa0a628f7469c97f0031a6ed5b77eb916bb35bcd9"},
   "src/lib/credits/request-cards.ts": {"previous": "0b64e08a093d5dfd85a82d3dffea0e5ba5482fe939171a264c513b879813266c", "current": "50514ad36d5557a9bdb87966173425cc3c3961e45a3777c98f4f9520264f6670"},
@@ -28,7 +37,6 @@ export default {
   "src/lib/zaojing-kv/types.ts": {"previous": null, "current": "de01ef3b9aa0ea6630332c8ca1889ddaa32fafa0644d4ffe8ae71d5301043c2d"},
   // Sound queries and previews have no persistent write protocol.
   "src/app/api/tools/sounds/worker/route.ts": {"previous": "345bb49effb8bcd87255792db1afd69f915f0948d33e8d2af449814481ddf280", "current": "9151b61067a2e8d67e93b1d0945fb8ddd588ca377e347d6776a04fe5d939bc18"},
-  "src/app/api/v1/sounds/route.ts": {"previous": "8b357deeaceca9a93341ad4168fe7bf3c3cf1155a0f9f5a7fd21652bd676f41f", "current": "000ff2b3809bfce25edbd8d3611a1d5a31904b8a53449b4b86422ff82e4ef086"},
   "src/lib/tools/sounds/queue.ts": {"previous": "eb502b81f71eda09489819a8b3f96e2d46cf782d4ef14885ed2717c166f9963e", "current": "1150e91878cdb18f7ebc7f315f7dad11405ec8284a4be165ee01e876ab930a98"},
   "src/lib/integrations/codex.ts": {"previous": "bdc3d7f0a07ee4e59fd8392e48a103332381b12cabe195d011dfeb7be551693f", "current": "f229ea5a0fa622211d1ab1083ec3aafa3ebc227db1418124917e21089dba6807"},
   "src/lib/pricing/video.ts": {"previous": "d0a18cf3512b617b19b1847cc71f876fb814844c8b1e2f280062a5b02ffc67b2", "current": "10b32ecb79c3d1fbbfaf2c552a6b97e1778ba9207a3b5df8b3cf1634c56e1de0"},
