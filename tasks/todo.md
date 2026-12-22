@@ -1,3 +1,7 @@
+## [特殊项目积分申请](todo/2026-09-15-credit-applications.md#credit-special01)
+
+CREDIT-SPECIAL01 已规划，独立审批，不受 500 点门槛限制。入口方案和单次 10 万点建议上限待定，未实施。
+
 - [飞书积分审批](todo/2026-09-15-credit-applications.md) 新增 3000 和自定义输入，v0.178.1 已部署，隔离检查通过，待用户手动验收。
 
 ## [造境 KV 接入](todo/2026-12-22-zaojing-kv.md)

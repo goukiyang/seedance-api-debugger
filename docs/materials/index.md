@@ -1,3 +1,7 @@
+## 2026-12-22 特殊项目积分申请
+
+[四版入口对照](2026-12-22-credit-special/credit-options.png) · [原工单](../../tasks/todo/2026-09-15-credit-applications.md#credit-special01) · 设计候选，未定稿。
+
 <!-- FB-PULL-20261112-MATERIALS -->
 ## 2026-11-12 后台提交反馈与Ark受控传图修复（v0.148.4已部署待手验）
 
