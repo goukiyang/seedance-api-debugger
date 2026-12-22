@@ -67,6 +67,7 @@ function readFeedbackDraft(key: string): FeedbackDraft {
 
 export default function FeedbackWidget() {
   const pathname = usePathname();
+  const zaojingDock = pathname === '/tools/zaojing-kv';
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState('');
   const [uploads, setUploads] = useState<UploadItem[]>([]);
@@ -358,7 +359,7 @@ export default function FeedbackWidget() {
   };
 
   return (
-    <div style={{ position: 'fixed', right: 24, bottom: pathname === '/tools/character-fusion' ? 'var(--character-fusion-feedback-bottom, 24px)' : 24, zIndex: 60 }}>
+    <div style={{ position: 'fixed', right: 24, bottom: zaojingDock ? 8 : pathname === '/tools/character-fusion' ? 'var(--character-fusion-feedback-bottom, 24px)' : 24, zIndex: 60 }}>
       {open && (
         <section ref={panelRef} onPaste={onPaste} style={{
           width: 360,
@@ -461,7 +462,9 @@ export default function FeedbackWidget() {
         </section>
       )}
 
-      {message && <div role="status" style={{ position: 'absolute', bottom: 8, right: 68, padding: '10px 14px',
+      {message && <div role="status" style={{ position: 'absolute', bottom: zaojingDock ? 0 : 8, right: zaojingDock ? 'calc(100% + 8px)' : 68, padding: zaojingDock ? '5px 10px' : '10px 14px',
+        lineHeight: zaojingDock ? '20px' : undefined, maxWidth: zaojingDock ? 'calc(100vw - 140px)' : undefined,
+        overflow: zaojingDock ? 'hidden' : undefined, textOverflow: zaojingDock ? 'ellipsis' : undefined,
         background: '#202a24', color: '#b8ebc9', border: '1px solid #4a6654', borderRadius: 8,
         whiteSpace: 'nowrap', fontSize: 13, pointerEvents: 'none' }}>{message}</div>}
       <button
@@ -472,21 +475,23 @@ export default function FeedbackWidget() {
         aria-label="提意见"
         title="提意见"
         style={{
-          width: 56,
-          height: 56,
-          borderRadius: '50%',
+          width: zaojingDock ? 'auto' : 56,
+          height: zaojingDock ? 32 : 56,
+          padding: zaojingDock ? '0 10px' : undefined,
+          borderRadius: zaojingDock ? 8 : '50%',
           border: '1px solid rgba(255,255,255,0.2)',
           background: open ? '#4f46e5' : '#181b22',
           color: '#fff',
           boxShadow: '0 10px 24px rgba(0,0,0,0.24)',
           cursor: 'pointer',
-          fontSize: 24,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: zaojingDock ? 13 : 24,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
         }}
         onMouseEnter={(event) => { event.currentTarget.style.transform = 'scale(1.06)'; }}
         onMouseLeave={(event) => { event.currentTarget.style.transform = 'scale(1)'; }}
       >
-        <MessageSquare size={24} />
+        <MessageSquare size={zaojingDock ? 16 : 24} />
+        {zaojingDock && '提意见'}
       </button>
     </div>
   );
