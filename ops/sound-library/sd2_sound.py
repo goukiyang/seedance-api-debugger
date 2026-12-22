@@ -1,5 +1,6 @@
 """Read-only sound worker for the signed-in Windows user. No incoming port."""
 import hashlib
+from importlib.util import module_from_spec, spec_from_file_location
 import json
 import logging
 import os
@@ -14,6 +15,12 @@ import imageio_ffmpeg
 
 ROOT = Path(r'\\172.28.252.43\游戏音效\音效库')
 HOME = Path(__file__).resolve().parent
+# The scheduled task uses Python -I, so load the verified sibling explicitly.
+adapter_spec = spec_from_file_location("youdoo_ai", HOME / "youdoo_ai.py")
+if adapter_spec is None or adapter_spec.loader is None:
+    raise ImportError("Cannot load the installed YouDoo Sound adapter")
+youdoo_ai = module_from_spec(adapter_spec)
+adapter_spec.loader.exec_module(youdoo_ai)
 ENDPOINT = 'https://sd2.youdooart.com/api/tools/sounds/worker'
 FORMATS = {'.wav', '.mp3', '.ogg', '.flac', '.aif', '.aiff', '.m4a', '.wma', '.au', '.opus', '.aac'}
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -71,6 +78,10 @@ def preview(files, ident):
     path = (ROOT / relative).resolve(strict=True)
     if not path.is_relative_to(ROOT.resolve(strict=True)):
         raise KeyError(ident)
+    info = path.stat()
+    version = f'{relative}:{info.st_size}:{info.st_mtime_ns}'
+    if hashlib.sha256(version.encode()).hexdigest()[:32] != ident:
+        raise KeyError(ident)
     result = subprocess.run([
         FFMPEG, '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
         '-i', str(path), '-vn', '-t', '30', '-ac', '2', '-ar', '44100',
@@ -87,21 +98,26 @@ def exchange(data, **headers):
         return response.read()
 
 
-def serve():
+def serve(ai=False):
     while True:
         try:
-            raw = exchange(b'')
+            raw = exchange(b'', **({'X-Sound-Lane': 'youdoo'} if ai else {}))
             if not raw:
                 continue
             job = json.loads(raw)
             try:
-                if job['kind'] == 'preview':
-                    data = preview(catalog, job['id'])
+                files, ids = catalog
+                if job['kind'] == 'ai':
+                    config = json.loads((HOME / 'youdoo.json').read_text(encoding='utf-8-sig'))
+                    result = youdoo_ai.search(config, job, files, ids)
+                    data = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+                elif job['kind'] == 'preview':
+                    data = preview(files, job['id'])
                 else:
-                    data = json.dumps(search(catalog, job), ensure_ascii=False).encode()
+                    data = json.dumps(search(files, job), ensure_ascii=False).encode()
                 status = 'ok'
-            except (KeyError, OSError, subprocess.SubprocessError) as error:
-                logging.warning('Cannot preview: %s', type(error).__name__)
+            except (KeyError, OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
+                logging.warning('Cannot serve %s: %s', job['kind'], type(error).__name__)
                 data, status = b'', 'unavailable'
             exchange(data, **{'X-Sound-Job': job['job'], 'X-Sound-Result': status})
         except (OSError, ValueError) as error:
@@ -112,7 +128,7 @@ def serve():
 if __name__ == '__main__':
     logging.basicConfig(filename=HOME / 'worker.log', format='%(asctime)s %(message)s', level=logging.INFO)
     token = (HOME / 'worker.key').read_text(encoding='utf-8-sig').strip()
-    catalog = {}
+    catalog = None
     while True:
         try:
             updated = index_library()
@@ -121,8 +137,9 @@ if __name__ == '__main__':
             time.sleep(60)
             continue
         initial = not catalog
-        catalog = updated
+        catalog = updated, youdoo_ai.index_asset_ids(ROOT, updated)
         if initial:
+            threading.Thread(target=serve, args=(True,), daemon=True).start()
             for _ in range(3):
                 threading.Thread(target=serve, daemon=True).start()
         time.sleep(1800)

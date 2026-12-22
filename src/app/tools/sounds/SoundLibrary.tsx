@@ -6,13 +6,13 @@ import MemberApiAccess from '@/app/account/MemberApiAccess';
 import styles from './sounds.module.css';
 
 type Sound = { id: string; path: string; size: number };
-type Result = { total: number; items: Sound[]; folders: { name: string; count: number }[] };
+type Result = { total?: number; nextOffset?: number | null; fallback?: boolean | null; truncated?: boolean; skipped?: number; items: Sound[]; folders: { name: string; count: number }[] };
 const pageSize = 30;
 const endpoint = '/api/v1/sounds';
 
 export default function SoundLibrary({ actorId }: { actorId: string }) {
   const [input, setInput] = useState('');
-  const [view, setView] = useState({ q: '', folder: '', offset: 0 });
+  const [view, setView] = useState({ q: '', folder: '', offset: 0, ai: false });
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
   const [showApi, setShowApi] = useState(false);
@@ -24,15 +24,19 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
   const [copyError, setCopyError] = useState('');
   const audio = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const { folder, q, offset } = view;
+  const { folder, q, offset, ai } = view;
+  const history = useRef<number[]>([]);
+  const next = ai ? result?.nextOffset : offset + pageSize < (result?.total ?? 0) ? offset + pageSize : null;
   const parts = folder ? folder.split('/') : [];
 
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ folder: view.folder, q: view.q, offset: String(view.offset), limit: String(pageSize) });
+    if (view.ai) params.delete('folder');
     async function load() {
       try {
-        const response = await fetch(endpoint + '?' + params, { signal: controller.signal, cache: 'no-store' });
+        const response = await fetch(endpoint + (view.ai ? '/ai?' : '?') + params, { signal: controller.signal, cache: 'no-store' });
+        if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('音效服务暂不可用。');
         const data = await response.json();
         if (!response.ok) throw new Error(data.error?.message || '暂时无法读取音效库。');
         if (!controller.signal.aborted) setResult(data);
@@ -44,11 +48,12 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     return () => controller.abort();
   }, [view]);
 
-  function browse(nextFolder: string, term: string, from = 0) {
+  function browse(nextFolder: string, term: string, from = 0, useAi = false) {
+    if (!from) history.current = [];
     setError('');
     setInput(term);
     setResult(undefined);
-    setView({ folder: nextFolder, q: term.trim(), offset: from });
+    setView({ folder: nextFolder, q: term.trim(), offset: from, ai: useAi });
     list.current?.scrollTo(0, 0);
   }
 
@@ -89,9 +94,11 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
       <form onSubmit={event => { event.preventDefault(); browse(folder, input); }}>
         <Search size={18} />
         <input value={input} maxLength={128} onChange={event => setInput(event.target.value)}
-          aria-label="搜索音效" placeholder="搜索文件名或目录，例如 脚步、rain" />
+          aria-label="搜索音效" placeholder="文件名或声音描述，如雨中踩过水洼" />
         {input && <button type="button" aria-label="清空搜索" onClick={() => browse(folder, '')}><X size={16} /></button>}
-        <button className={styles.submit}>搜索</button>
+        <button type="submit">关键词</button>
+        <button type="button" className={styles.submit} disabled={!input.trim() || (ai && !result && !error && input.trim() === q)}
+          title="用 YouDoo Sound 搜索全部音效" onClick={() => browse(folder, input, 0, true)}>全库 AI 搜索</button>
       </form>
       <button className={styles.api} aria-expanded={showApi} onClick={() => setShowApi(!showApi)}>
         <Code2 size={17} />{showApi ? '收起 API' : '免费 API'}
@@ -104,7 +111,7 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
           <FolderOpen size={18} />全部音效
         </button>
         {parts.map((name, i) => <button key={i} aria-current={i === parts.length - 1}
-          onClick={() => browse(parts.slice(0, i + 1).join('/'), q)} title={name}>
+          onClick={() => browse(parts.slice(0, i + 1).join('/'), ai ? '' : q)} title={name}>
           <FolderOpen size={17} /><span>{name}</span>
         </button>)}
         {result?.folders.map(child => <button key={child.name} title={child.name}
@@ -114,16 +121,22 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
       </aside>
       <section className={styles.results}>
         <div className={styles.summary}>
-          {folder && <button aria-label="上一级" onClick={() => browse(parts.slice(0, -1).join('/'), q)}><ChevronLeft size={18} /></button>}
-          <strong title={folder}>{parts.at(-1) || '全部音效'}</strong>
+          {folder && !ai && <button aria-label="上一级" onClick={() => browse(parts.slice(0, -1).join('/'), q)}><ChevronLeft size={18} /></button>}
+          <strong title={ai ? 'YouDoo Sound' : folder}>{ai ? '全库 AI 搜索' : parts.at(-1) || '全部音效'}</strong>
           {q && <button onClick={() => browse(folder, '')}>{q}<X size={14} /></button>}
-          {result && <span>{result.total.toLocaleString()} 条</span>}
+          {result && <span>{ai ? '本页 ' + result.items.length : result.total?.toLocaleString()} 条</span>}
         </div>
         <div className={styles.rows} ref={list} aria-busy={!result && !error}>
-          {error && <div className={styles.notice} role="alert">{error}<button onClick={() => browse(folder, q, offset)}>重试</button></div>}
-          {!error && !result && <div className={styles.notice} role="status"><LoaderCircle className={styles.spin} />正在查询音效库…</div>}
-          {result?.items.length === 0 && <div className={styles.notice}>当前范围没有匹配的音效。
-            <button onClick={() => browse('', folder ? q : '')}>{folder ? '搜索全部目录' : '清空搜索'}</button></div>}
+          {ai && result && <div role="status" className={styles.aiStatus}>
+            YouDoo Sound{result.fallback ? ' · 仅匹配文件资料' : ''}
+            {result.skipped ? ' · ' + result.skipped + ' 条素材路径待更新' : ''}
+            {result.truncated ? ' · 已达查询上限，请细化描述' : ''}
+          </div>}
+          {error && <div className={styles.notice} role="alert">{error}<button onClick={() => browse(folder, q, offset, ai)}>重试</button>
+            {ai && <button onClick={() => browse(folder, q)}>改用关键词</button>}</div>}
+          {!error && !result && <div className={styles.notice} role="status"><LoaderCircle className={styles.spin} />{ai ? 'YouDoo Sound 正在搜索全库…' : '正在查询音效库…'}</div>}
+          {result?.items.length === 0 && !result.skipped && <div className={styles.notice}>当前范围没有匹配的音效。
+            <button onClick={() => browse('', folder && !ai ? q : '')}>{folder && !ai ? '搜索全部目录' : '清空搜索'}</button></div>}
           {result?.items.map(sound => {
             const selected = current?.id === sound.id;
             const name = sound.path.split('/').pop()!;
@@ -146,10 +159,14 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
           })}
         </div>
         {copyError && <div role="alert">{copyError}</div>}
-        {result && result.total > pageSize && <footer className={styles.pages}>
-          <button aria-label="上一页" disabled={!offset} onClick={() => browse(folder, q, offset - pageSize)}><ChevronLeft size={18} /></button>
-          {offset / pageSize + 1} / {Math.ceil(result.total / pageSize)}
-          <button aria-label="下一页" disabled={offset + pageSize >= result.total} onClick={() => browse(folder, q, offset + pageSize)}><ChevronRight size={18} /></button>
+        {result && (offset > 0 || next != null) && <footer className={styles.pages}>
+          <button aria-label="上一页" disabled={!offset} onClick={() => browse(folder, q, history.current.pop() ?? 0, ai)}><ChevronLeft size={18} /></button>
+          {ai ? '第 ' + (history.current.length + 1) + ' 页' : (offset / pageSize + 1) + ' / ' + Math.ceil((result.total ?? 0) / pageSize)}
+          <button aria-label="下一页" disabled={next == null} onClick={() => {
+            if (next == null) return;
+            history.current.push(offset);
+            browse(folder, q, next, ai);
+          }}><ChevronRight size={18} /></button>
         </footer>}
       </section>
     </div>
