@@ -1,5 +1,25 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // Zaojing KV uses new owner-scoped records and an independent task source.
+  // Existing request, billing, media and schema contracts remain readable in the paired guard.
+  "src/app/api/tools/zaojing-kv/cancel/route.ts": {"previous": null, "current": "0e6fb6aeda497af059b8d71ac7af08b6a53ff55042146eb579976ac041e4cc13"},
+  "src/app/api/tools/zaojing-kv/jobs/route.ts": {"previous": null, "current": "7b9146c88a97951ea27e4076172b8058b5d16ebfea1c46029c1125c7ba8b1a79"},
+  "src/app/api/tools/zaojing-kv/library/route.ts": {"previous": null, "current": "3a2406bf77ba1e7706fb5e6378e0f292d1e4ef19be690f00ec5e0e9c004dbef2"},
+  "src/app/api/tools/zaojing-kv/media/route.ts": {"previous": null, "current": "220bff6d5a6f1e9136dd82bb407481ea4ef480adcca596ac2e3ccaa16f1e477d"},
+  "src/app/api/tools/zaojing-kv/quote/route.ts": {"previous": null, "current": "b1ff342504e8897e48010b98bfbcf49a5ed24e14c2f966e71460a92cf790d681"},
+  "src/app/api/tools/zaojing-kv/release/route.ts": {"previous": null, "current": "48620008daaad0321ae80c05c498c1308baa72db852c3247575316c552dfd5bd"},
+  "src/app/api/tools/zaojing-kv/result/route.ts": {"previous": null, "current": "4e5596133e01b5bb20346a2744abbda6adb2c8f3f0ea4458025a7d852aac25b9"},
+  "src/app/api/tools/zaojing-kv/runtime/[...path]/route.ts": {"previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "current": "21ff96f2ea11fee7af3296283cd118427a890a4332c13e72eb6c4aad5b95d098"},
+  "src/app/api/tools/zaojing-kv/status/route.ts": {"previous": null, "current": "7f89e5be39d9c1f2c01bddfbe2420b7a0d026d47ff991ae820f6c02084b02466"},
+  "src/lib/image-studio/headless-source.ts": {"previous": "9bd11dd3f3b7dbe3c2e5675777ba9d803edc4cff59f00f7238786c813449afac", "current": "fa31adddfd74cd4d68f494a9655dab3e1e2a4595c68cc5220f7acf4979a60d83"},
+  "src/lib/zaojing-kv/access.ts": {"previous": null, "current": "02b0c841597c632d490dc37dcd40dec8a5a0421758507db4cdf8ef7dfbeaeb28"},
+  "src/lib/zaojing-kv/generation.ts": {"previous": null, "current": "261d74e627cf57198f811cb335ce93534ea38bb075fe299fd959f34524563eb5"},
+  "src/lib/zaojing-kv/library.ts": {"previous": null, "current": "c79278674a37b3cc62e929b224d3671fdb6979e077bf20b1e85f83a389969195"},
+  "src/lib/zaojing-kv/media.ts": {"previous": null, "current": "d8cc04380fba8bdfa361e1878c70ede4c53a1d89740843af5182901f78042e8c"},
+  "src/lib/zaojing-kv/runtime.ts": {"previous": null, "current": "a133d3f82c86e2cf1b3cef8aa0cb440cd21e374fa80ffaa0b6343340140f64dc"},
+  "src/lib/zaojing-kv/store.ts": {"previous": null, "current": "bae270e3066935a2a3a3da735a04a0882aa313d7fb90a01ec56b49143fddbbab"},
+  "src/lib/zaojing-kv/task-source.ts": {"previous": null, "current": "f1429b0f30b92e37b80b3a5243ea5383bd571995827f05858c521aeb1f893575"},
+  "src/lib/zaojing-kv/types.ts": {"previous": null, "current": "de01ef3b9aa0ea6630332c8ca1889ddaa32fafa0644d4ffe8ae71d5301043c2d"},
   // Sound queries and previews have no persistent write protocol.
   "src/app/api/tools/sounds/worker/route.ts": {"previous": null, "current": "345bb49effb8bcd87255792db1afd69f915f0948d33e8d2af449814481ddf280"},
   "src/app/api/v1/sounds/route.ts": {"previous": null, "current": "8b357deeaceca9a93341ad4168fe7bf3c3cf1155a0f9f5a7fd21652bd676f41f"},
@@ -276,7 +296,7 @@ export default {
     "previous": "1ebf813f1bb6065dc4153e0482c7348ba4b41bd63cfbfbaa1efa44d5ca747f2b",
     "current": "c795b8f6c3370cf1402d78989a6f1d66757f9f1c2a9c7887f4e210dd3fe2317a"
   },
-  "src/lib/image-studio/tasks.ts": {"previous": "07ebb209f7f76978cac30cde2b712361af1382e6658779934fa6534be620c680", "current": "df7e1b08c92c90cc4b5b2155515efd9ac7389aa4260da78ff0dd2f58a3a28923"},
+  "src/lib/image-studio/tasks.ts": {"previous": "df7e1b08c92c90cc4b5b2155515efd9ac7389aa4260da78ff0dd2f58a3a28923", "current": "fba661a9696f1997ea6e4cedc64af63959350372867a27dd7e014d87759cf2bd"},
   "src/lib/security/private-prompts.server.ts": {
     "previous": "c86f5f0701c819612402ead0f23ada2255cf308dfdd6df70e736383b9ab64db2",
     "current": "ff29e9bc73536293bfb079d8def40bce5453859bf7313524f75b53e34dcc729a"
@@ -823,7 +843,7 @@ export default {
     "previous": "3f1e0cb75ca1bcd3a3282e5bd36b1a8fea4acbf4038b75b30205935d273e979e",
     "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
   },
-  "src/lib/navigation.ts": {"previous": "813f12ee8ed6b3e4d6ccb9888ef52dbd84186115a66ae070c888cec1a38a7e85", "current": "8a425f084bcb375176fc8ef275462aeb3d5818ff1172b26f450cb3a556b55a3f"},
+  "src/lib/navigation.ts": {"previous": "8a425f084bcb375176fc8ef275462aeb3d5818ff1172b26f450cb3a556b55a3f", "current": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c"},
   "src/lib/tools/formlab/api.mjs": {"previous": "d9cde3e4b334681af63e88c1e556dba7555d48597477cfca8cbc92257564d3a8", "current": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435"},
   "src/app/api/tools/formlab/[action]/route.ts": {
     "previous": "e5582b373c8d0860a837c52f3e791c77f0fab4bca59440657f6b9c523847e437",
@@ -906,7 +926,7 @@ export default {
     "previous": "fab53ce50017ee0347d3134a67624a09f7637d50371cc8093e81b41bf04182dd",
     "current": "3d670ad0ba4851156320cba76577d822a7650fe3cb7fd69a41dcdd17ad18bfa5"
   },
-  "package.json": {"previous": "68b7d1c98a7d026097cbe1528dc9f62bd33bfd97eb060b013db02f2193ccce3a", "current": "5878de1571f4921be96e4020190bc0b3c95f60b1f67cb624b69c287c1aa31ecd"},
+  "package.json": {"previous": "22ecb587ca98708eca9f51965f8235dd90a4402a0a4ed3788c3354ae3c5212ae", "current": "fb349f2173fe46c55b9b53e6e03f226ceab10ff510badc6d1f6c0ddca9878c6a"},
   "package-lock.json": {"previous": "914ce0517c4cc5107f125b6e48914d25c3b307c7da63a6e1412bccb5cfee8611", "current": "1699abf68c004e77ddc0298914a4afea4d92c806c5945819a89fb86df96b48d9"},
   "scripts/process-periodic-credits.ts": {
     "previous": "d9607c4c7dec84f94934a459e186e10e2b569639158886001a04b144c005ebce",
