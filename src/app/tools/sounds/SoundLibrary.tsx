@@ -8,7 +8,8 @@ import WavePlayer from './WavePlayer';
 import styles from './sounds.module.css';
 
 type Facet = { name: string; count: number };
-type Result = { categories?: Facet[]; queryInfo?: { semantic: string; reordered: boolean }; indexed?: number; total?: number; nextOffset?: number | null; fallback?: boolean | null; truncated?: boolean; skipped?: number; items: Sound[]; folders: { name: string; count: number }[] };
+type Coverage = { ready: number; total: number };
+type Result = { coverage?: Coverage; categories?: Facet[]; queryInfo?: { semantic: string; reordered: boolean }; indexed?: number; total?: number; nextOffset?: number | null; fallback?: boolean | null; truncated?: boolean; skipped?: number; items: Sound[]; folders: { name: string; count: number }[] };
 type Query = { category?: string; mode: 'keyword' | 'ai' | 'favorites' | 'similar'; q: string; folder: string; sound?: Sound; region?: Region; wav?: Blob };
 type Pane = { key: number; query: Query };
 const root: Query = { mode: 'keyword', q: '', folder: '' };
@@ -74,6 +75,7 @@ type Actions = {
   similar: (sound: Sound, region?: Region) => void;
   favorite: (sound: Sound) => void;
   detailed: boolean;
+  pageCategory: string;
 };
 
 function Results({ query, actions, close, folders }: {
@@ -87,7 +89,7 @@ function Results({ query, actions, close, folders }: {
     ? { items: actions.favorites.slice(offset, offset + pageSize), total: actions.favorites.length, folders: [] }
     : page.result;
   useEffect(() => {
-    if (folders && query.mode === 'keyword' && page.result) folders(page.result);
+    if (folders && page.result) folders(page.result);
   }, [folders, query, page.result]);
   const next = result?.nextOffset ?? (offset + pageSize < (result?.total ?? 0) ? offset + pageSize : null);
   useEffect(() => {
@@ -129,6 +131,7 @@ function Results({ query, actions, close, folders }: {
         <th>操作</th>
       </tr></thead>
       <tbody>{result?.items.map((item,i) => {
+        if (!close && query.mode === 'ai' && actions.pageCategory && item.category !== actions.pageCategory) return null;
         const active = actions.current?.id === item.id;
         const liked = actions.favorites.some(s => s.id === item.id);
         const pixels = item.thumbnail?.length ? Uint8Array.from(item.thumbnail) : actions.pixels.get(item.id);
@@ -167,6 +170,9 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
   const [volume, setVolume] = useState(1);
   const [current, setCurrent] = useState<Sound>();
   const [folders, setFolders] = useState<Result['folders']>([]);
+  const [coverage, setCoverage] = useState<Coverage>();
+  const [pageCategory, setPageCategory] = useState('');
+  const [facets, setFacets] = useState<Facet[]>([]);
   const [categories, setCategories] = useState<Facet[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [total, setTotal] = useState<number>();
@@ -191,9 +197,20 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
   const folder = primary.query.folder;
 
   const updateTree = useCallback((result: Result) => {
+    if (primary.query.mode === 'ai') {
+      const counts = new Map<string,number>();
+      for (const item of result.items) {
+        if (item.category) counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+      }
+      setPageCategory('');
+      setFacets(Array.from(counts, ([name,count]) => ({ name, count })));
+      return;
+    }
+    if (primary.query.mode !== 'keyword') return;
     setFolders(result.folders);
     if (!folder && !primary.query.q && !primary.query.category) {
       setTotal(result.total);
+      setCoverage(result.coverage);
       setCategories(result.categories ?? []);
       setRoots(result.folders);
     }
@@ -201,6 +218,8 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
 
   function search(query: Query) {
     setNotice('');
+    setPageCategory('');
+    setFacets([]);
     setInput(query.q);
     if (query.mode === 'ai' || query.mode === 'keyword') setMode(query.mode);
     setPrimary({ key: ++sequence.current, query });
@@ -239,7 +258,7 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     requestAnimationFrame(() => panels.current?.scrollTo({ left: panels.current.scrollWidth }));
   }
   const actions: Actions = {
-    favorites, current, pixels, detailed, similar,
+    favorites, current, pixels, detailed, similar, pageCategory,
     select: sound => { setCurrent(sound); setNotice(''); },
     favorite: item => saveFavorites(favorites.some(f => f.id === item.id)
       ? favorites.filter(f => f.id !== item.id) : [item, ...favorites]),
@@ -248,6 +267,7 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     <header className={styles.header}>
       <h1><AudioLines color="#73d5bd"/>YouDoo Sound</h1>
       <span>音效库</span>
+      {coverage && <small>本库已分析 {coverage.ready.toLocaleString()} · 待分析 {(coverage.total - coverage.ready).toLocaleString()}</small>}
       {total != null && <small>● 已扫描 {total.toLocaleString()} 条</small>}
       <button aria-pressed={detailed} onClick={() => setDetailed(!detailed)}>详细列</button>
       <button aria-expanded={api} onClick={() => setApi(!api)}>{api ? '收起 API' : '免费 API'}</button>
@@ -299,8 +319,13 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
           <button aria-pressed={showHistory} onClick={() => setShowHistory(true)}>搜索历史</button>
         </nav>
         {!showHistory ? <div>
-          {!categories.length && <small>暂无分类数据</small>}
-          {categories.map(c => <button key={c.name} aria-pressed={primary.query.category === c.name}
+          {!!facets.length && <>
+            <button aria-pressed={!pageCategory} onClick={() => setPageCategory('')}>本页全部</button>
+            {facets.map(c => <button key={c.name} aria-pressed={pageCategory === c.name}
+              onClick={() => setPageCategory(c.name)}><span>{c.name}</span><small>{c.count}</small></button>)}
+          </>}
+          {!facets.length && !categories.length && <small>暂无分类数据</small>}
+          {!facets.length && categories.map(c => <button key={c.name} aria-pressed={primary.query.category === c.name}
             onClick={() => search({ ...root, category: c.name })}><span>{c.name}</span><small>{c.count.toLocaleString()}</small></button>)}
         </div> : <div>{history.map((item,i) => <button key={i} onClick={() => search(item)}><span>{item.q}</span><small>{item.mode === 'ai' ? 'AI' : '关键词'}</small></button>)}</div>}
       </aside>

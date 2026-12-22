@@ -7,6 +7,7 @@ import math
 import re
 import sqlite3
 import subprocess
+import time
 from functools import lru_cache
 
 
@@ -87,6 +88,18 @@ def read_page(adapter, config, root, files, ids, job, search, result=None):
                 version = hashlib.sha256(f"{item['path']}:{data.get('sourceStamp')}".encode()).hexdigest()[:32]
                 if ids.get(ident) == version == item['id']:
                     item.update(details(name, data, pixels, ucs))
+            if 'categories' in result:
+                # The keyword worker has an eight-second budget. Skip slow progress counts.
+                deadline = time.monotonic() + 1.5
+                db.set_progress_handler(lambda: int(time.monotonic() > deadline), 5000)
+                ready, total = db.execute("""
+                    SELECT count(v.asset_id),count(*) FROM asset a
+                    LEFT JOIN file_vector v ON v.asset_id=a.id AND v.model=?
+                      AND length(v.vector)=2048 AND v.stamp=json_extract(a.data,'$.sourceStamp')
+                    WHERE a.library_id=?
+                """, ('laion-clap-htsat-fused/file-v1', str(root))).fetchone()
+                db.set_progress_handler(None, 0)
+                result['coverage'] = dict(ready=ready, total=total)
             return result
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         logging.warning('Catalog metadata unavailable: %s', type(exc).__name__)
