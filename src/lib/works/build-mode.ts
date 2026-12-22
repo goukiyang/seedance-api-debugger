@@ -1,1 +1,1 @@
-export const WORKS_PLAZA_RANKING_ENABLED = true;
+export const WORKS_PLAZA_RANKING_ENABLED = false;
