@@ -1,0 +1,131 @@
+.shell {
+  --line:#39342d;
+  --gold:#efb460;
+  --dim:#b5b1a9;
+  display:flex;
+  flex-direction:column;
+  height:calc(100dvh - 70px);
+  min-height:570px;
+  background:#191612;
+  color:#e9e5dd;
+  font:14px/1.45 system-ui,sans-serif;
+  color-scheme:dark;
+}
+.shell button,.shell select {
+  background:#282420;
+  color:inherit;
+  border:1px solid var(--line);
+  border-radius:6px;
+  padding:6px 10px;
+  cursor:pointer;
+  flex-shrink:0;
+  white-space:nowrap;
+}
+.shell button:disabled {opacity:.4;cursor:default}
+.shell button:enabled:hover,.shell button[aria-pressed=true] {color:var(--gold);background:#41331f}
+.shell button.gold,.shell button.gold:hover {background:var(--gold);color:#211609;font-weight:700}
+.shell button:focus-visible,.shell select:focus-visible {outline:2px solid #73d5bd}
+.header,.search,.bar,.header h1,.search label {display:flex;align-items:center;gap:10px}
+.header,.search,.player,.empty {padding:11px 18px;background:#211d18;border-bottom:1px solid var(--line)}
+.header h1 {font-size:20px;font-weight:750;margin:0}
+.header span {margin-right:auto;color:var(--gold)}
+.search {background:#111719}
+.search label {flex:1;min-width:0;background:#0f1415;border:1px solid #39464b;padding:0 10px;border-radius:7px}
+.search label:focus-within {border-color:#73d5bd}
+.search input {height:40px;border:none;flex:1;min-width:0;background:transparent;color:inherit;outline:none}
+.search button,.search select {height:40px}
+.search label button {background:none;border:none}
+.api {max-height:40vh;overflow:auto;background:white;color:#162945;color-scheme:light;flex-shrink:0}
+.body,.panels {display:flex;flex:1;min-height:0;min-width:0}
+.tree,.pane {display:flex;flex-direction:column;min-width:0;min-height:0}
+.tree {width:clamp(200px,21vw,340px);background:#211d18;padding:8px;border-right:1px solid var(--line)}
+.tree>div {flex:3;overflow:auto;min-height:0}
+.tree>div:last-child {flex:1}
+.tree h2 {font-size:14px;border-top:1px solid var(--line);padding:9px;margin:0;color:var(--gold)}
+.tree button {display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;border:none;background:transparent;text-align:left}
+.tree span,.bar strong,.pane td {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.tree small,.bar span,.empty,.pane small {color:var(--dim);font-variant-numeric:tabular-nums}
+.panels {overflow-x:auto}
+.pane {flex:1 0 min(100%,490px);border-right:1px solid var(--line)}
+.bar {padding:8px;overflow:auto;flex-shrink:0;white-space:nowrap}
+.bar strong {flex:1;min-width:94px}
+.pane .bar {border-bottom:1px solid var(--line)}
+.scroll {overflow:auto;flex:1}
+.pane table {width:100%;text-align:left;border-collapse:separate;border-spacing:0;white-space:nowrap;color:var(--dim)}
+.pane th,.pane td {padding:6px 9px;max-width:clamp(180px,21vw,440px);border-bottom:1px solid #2c2823}
+.pane th {position:sticky;top:0;z-index:1;background:#24201b;font-size:13px}
+.pane td:nth-child(3) {color:#e7e2d8}
+.pane tr {cursor:pointer}
+.pane tbody tr:hover {background:#302b24}
+.pane tr[data-active=true] {background:#223932;box-shadow:inset 3px 0 var(--gold)}
+.pane td button {padding:4px 6px;background:none;border:none;color:#73d5bd}
+.pane td:first-child button {color:var(--gold)}
+.notice {margin:20px auto;color:var(--gold);padding:8px}
+.player {border-top:1px solid var(--line);padding:0 12px}
+.player audio {height:34px;width:280px;flex-shrink:0}
+.wave {position:relative;background:#101617;overflow:hidden;border-radius:6px;border:1px solid #31403f}
+.wave canvas {display:block;width:100%;height:clamp(60px,14vh,180px);cursor:crosshair;touch-action:none}
+.wave i,.wave b {position:absolute;top:0;bottom:0;pointer-events:none}
+.wave i {background:#eeb75c40;border-inline:1px solid var(--gold)}
+.wave b {width:2px;background:#fff}
+@media(max-width:760px) {
+  .header,.search,.bar {padding:6px;gap:5px}
+  .header h1 {font-size:16px}
+  .header span {font-size:0}
+  .search {flex-wrap:wrap}
+  .search label {flex:1 0 100%}
+  .search select {flex:1}
+  .body {flex-direction:column}
+  .tree {width:100%;flex-direction:row;overflow:auto;padding:3px}
+  .tree button {width:auto}
+  .tree h2,.tree>div,.tree>div:last-child {display:flex;flex:none;white-space:nowrap;align-items:center}
+  .player {padding:0 4px}
+  .player .bar {flex-wrap:wrap}
+  .player audio {width:100%}
+  .shell {min-height:800px}
+}
+.reference {display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:14px;border:1px dashed #73d5bd;background:#152422}
+.reference input[type=number] {width:100px;background:#101617;color:inherit;border:1px solid #53615f;padding:5px}
+
+/* Member desktop: split navigator, dense results, fixed transport. */
+.shell {scrollbar-color:#475154 #191612;font-variant-numeric:tabular-nums}
+.header small {color:var(--dim);margin-right:12px}
+.tree nav,.ticks,.volume {display:flex;align-items:center}
+.tree nav {border-top:2px solid var(--line);padding:6px 0;gap:4px}
+.tree nav button {width:auto;font-weight:700;border-radius:0;color:var(--dim)}
+.tree nav button[aria-pressed=true] {background:none;border-bottom:2px solid var(--gold);color:#fff}
+.tree h2 {color:#f5ede3;border:none;font-size:16px}
+.tree>div,.tree>div:last-child {flex:1}
+.tree>div:first-of-type {flex:1.45}
+.tree>div button {padding:4px 9px}
+.pane td,.pane th {padding:4px 7px;max-width:clamp(134px,12vw,234px)}
+.pane td.path {direction:rtl;text-align:left;max-width:clamp(185px,16vw,340px)}
+.path bdi {direction:ltr;unicode-bidi:embed}
+.pane td:nth-child(2) button {color:var(--gold)}
+.pane td button {padding:3px}
+.pane td canvas {display:block}
+.pane td {height:36px}
+.pane td:last-child {max-width:none}
+.pane .bar {padding-inline:14px}
+.player .play {color:var(--gold);background:#463921;border-color:#526957;font-size:17px;padding:3px 12px}
+.wave {background:linear-gradient(#2b393955 1px,transparent 1px) 0 0/100% 25%,linear-gradient(90deg,#304342 1px,transparent 1px) 0 0/25% 100%,#101617}
+.ticks {justify-content:space-between;color:var(--dim)}
+.volume {margin-left:auto;gap:9px;color:var(--dim);accent-color:var(--gold)}
+@media(min-width:1600px) {
+  .shell {font-size:16px}
+  .tree {width:22%;max-width:440px}
+  .pane td {height:42px}
+  .pane th {font-size:14px;padding-block:8px}
+  .wave canvas {height:16vh}
+}
+@media(max-width:1450px) {
+  .shell {font-size:13px}
+  .tree {width:19%}
+  .pane td,.pane th {padding-inline:5px}
+  .volume input {width:86px}
+}
+@media(max-width:760px) {
+  .tree {width:100%;flex-shrink:0}
+  .tree>div:first-of-type,.tree>div:last-child {flex:none}
+  .header small {display:none}
+}
