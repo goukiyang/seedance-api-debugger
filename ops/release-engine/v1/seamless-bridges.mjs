@@ -1,5 +1,10 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // Both builds accept old Feishu cards and confirm the stored proposal with its original nonce.
+  "src/app/api/feishu/credit-actions/route.ts": {"previous": "be595f5635e38a754900e3773037b24bddafa6e78db5b0c8402f07841051fdd3", "current": "3795eff3f01002f8cc07f3ffa0a628f7469c97f0031a6ed5b77eb916bb35bcd9"},
+  "src/lib/credits/request-cards.ts": {"previous": "0b64e08a093d5dfd85a82d3dffea0e5ba5482fe939171a264c513b879813266c", "current": "50514ad36d5557a9bdb87966173425cc3c3961e45a3777c98f4f9520264f6670"},
+  "src/lib/credits/request-rules.ts": {"previous": "36c1c448bad4844072195b5805243588a335df05cbae486fdb1cdf72c7a9c59a", "current": "9f462504fec95273c9582ca1f5d45c447e671d9a00bda4344a3234bf0402ea9b"},
+  "src/lib/credits/requests.ts": {"previous": "1526ca0503b098ec50cba01b519e57101aaedfeab4c99d1a337bba358f14528b", "current": "02ec0aed4fc470a02ec1adf37ad0417fbfd5a58d6e677281b5b5c9ca32b2f931"},
   // Zaojing KV uses new owner-scoped records and an independent task source.
   // Existing request, billing, media and schema contracts remain readable in the paired guard.
   "src/app/api/tools/zaojing-kv/cancel/route.ts": {"previous": null, "current": "0e6fb6aeda497af059b8d71ac7af08b6a53ff55042146eb579976ac041e4cc13"},
