@@ -4,7 +4,7 @@
   "sourceSha256": "4040bdb44eafae4b26a4ed546614426880f280ebfc7bebd15d5a7db4c8020beb",
   "files": {
     "web/analyze.js": "ae77630800ef64e3056d6d17e94b11385d91c3e55f489b479d86ec8ba7e6a323",
-    "web/app.js": "3ca715eaf6438daac673beeea0c6c2b4ab0bad6fef4e42ff265449a5be65dee2",
+    "web/app.js": "7dec559dc5e2dd74e4d35f3189ad6e05d7d188257048f792f1523bd7af612d84",
     "web/art.js": "6d7827e0142b9ede30a5c3165c40c9c048ba278752c856ac9ed29f7c39dbd80c",
     "web/artwork/cards.webp": "a2490ebc41aec4905fe39e63e42997c9f56238c1ef41d1d410f783e9cadf526c",
     "web/artwork/hero.webp": "9ea710764c57ec9c922753d2e4c84d81cbc00de6f4eff5899d65525bcc3114a4",
@@ -58,5 +58,5 @@
     "web/vision/text.onnx",
     "web/vision/u2netp.onnx"
   ],
-  "packageSha256": "1cfd3c2489066ae973745e7f661a15b916d2726754db7cd188e54b8294924c1e"
+  "packageSha256": "53b0d34dc9547c63e07bd1de4d5b44bfa42d3d7354439a088e009955d3d5b805"
 }

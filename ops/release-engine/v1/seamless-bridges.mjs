@@ -1,5 +1,6 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  "src/app/youdooart/api/[action]/route.ts": {"previous":"923132354dd1bfdef76f4a7d037fe76308051671445f81a10baa1b579b0700ea","current":"dcbcc11b7680eb1027f3f8174b764c852aed8eb4e7ad279335d4fdaf8dd9add5"},
   // Account-gated, read-only sound pilot with separate workers and no persistent writes.
   "src/lib/tools/sounds/pilot.ts": {"previous": null, "current": "3dfb2eb75ca75b72ce0f247fb468cba26ab07e83b2fbcdf67c1cf07f6fdc2c61"},
   "src/lib/tools/sounds/pilot-queue.ts": {"previous": null, "current": "dfe4249c73fc5dcc8bea44298cb7cfefc6364ae650937810107af973374cadcb"},

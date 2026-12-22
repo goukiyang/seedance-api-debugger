@@ -1,4 +1,5 @@
 import { requestAI } from '../lib/auth';
+import { pendingImageRequests, queryImageRequest, forgetImageRequest } from '../lib/image-requests';
 import { storageKey } from '../lib/base';
 'use client';
 import { useEffect, useRef, useState } from 'react';
@@ -162,7 +163,7 @@ function Thumb({ up = true }) {
 function RunRow({ m, open, onToggle, now }) {
   const end = m.endedAt || now;
   const secs = Math.max(1, Math.round((end - m.startedAt) / 1000));
-  const live = !m.endedAt && m.status !== 'awaiting' && m.status !== 'error';
+  const live = !m.endedAt && m.status !== 'awaiting' && m.status !== 'error' && m.status !== 'uncertain';
   const statusLabel =
     m.status === 'thinking'
       ? '思考中'
@@ -172,7 +173,9 @@ function RunRow({ m, open, onToggle, now }) {
           ? '等待你的选择'
           : m.status === 'running'
             ? '生成中'
-            : m.status === 'error'
+            : m.status === 'uncertain'
+              ? '原图结果待核对'
+              : m.status === 'error'
               ? '已中断'
               : '思考完成';
   return (
@@ -258,7 +261,7 @@ function AskCard({ m, onAnswer, onPage, onSubmit, onSkip }) {
   );
 }
 
-function Message({ m, openRuns, onToggleRun, now, askHandlers, onOpenPage, currentPageId, onEditPage, editPageId }) {
+function Message({ m, openRuns, onToggleRun, now, askHandlers, onOpenPage, currentPageId, onEditPage, editPageId, onCheckOriginal, checkingOriginal }) {
   if (m.role === 'user') {
     return (
       <div className="chat-user">
@@ -416,6 +419,10 @@ function Message({ m, openRuns, onToggleRun, now, askHandlers, onOpenPage, curre
         <div className="chat-actions">
           <Thumb />
           <Thumb up={false} />
+          {m.imagePending && m.imageRequestId && <button type="button" className="chat-shot-link"
+            disabled={checkingOriginal} title={'原号 ' + m.imageRequestId} onClick={() => onCheckOriginal(m.imageRequestId)}>
+            {checkingOriginal ? '正在核对…' : '核对原任务'}
+          </button>}
         </div>
       </>
     );
@@ -449,6 +456,9 @@ export default function ChatView({
   const composerRef = useRef(null);
   const [editSource, setEditSource] = useState(null);
   const [busy, setBusy] = useState(Boolean(initialPrompt));
+  const [checkingOriginal, setCheckingOriginal] = useState(false);
+  const originalCheck = useRef(null);
+  const busyRef = useRef(busy); busyRef.current = busy;
   const [now, setNow] = useState(Date.now());
   const [openRuns, setOpenRuns] = useState({});
   const [mode, setMode] = useState(currentMode);
@@ -634,6 +644,26 @@ export default function ChatView({
   const reveal = (runId, count) =>
     setThread((t) => t.map((m) => (m.id === runId ? { ...m, revealed: count } : m)));
 
+  const imageRecoveryScope = (runId, editedFrom = null) => ({
+    kind: 'chat', projectId: projectRef.current, runId, editedFrom,
+    beforeSubmit: (requestId) => {
+      const next = threadRef.current.map(m => m.id === runId ? { ...m, imageRequestId: requestId, imagePending: true } : m);
+      if (!saveProjectThread(projectRef.current, next)) return false;
+      threadRef.current = next; setThread(next);
+      return true;
+    },
+  });
+
+  const showImageIssue = (runId, error) => {
+    const pending = error.imagePending === true;
+    const next = threadRef.current.filter(m => m.id !== `e-${runId}`).map(m => m.id === runId
+      ? { ...m, status: pending ? 'uncertain' : 'error', imagePending: pending, endedAt: Date.now() } : m);
+    next.push({ id: `e-${runId}`, role: 'reply', text: error.message || '本次未交付图片，请核对原任务',
+      imageRequestId: error.imageRequestId, imagePending: pending });
+    threadRef.current = next; setThread(next);
+    saveProjectThread(projectRef.current, next);
+  };
+
   const saveResult = async (image, nextThread) => {
     await flushStageEdit();
     const saved = await finishProject({
@@ -646,6 +676,54 @@ export default function ChatView({
     if (!saved) setToast('项目保存失败，请先下载图片再离开');
     return saved;
   };
+
+  const checkImageOriginal = async (requestId, alive = () => true) => {
+    if (busyRef.current || originalCheck.current) return;
+    const request = pendingImageRequests({ kind: 'chat', projectId: projectRef.current }).find(item => item.id === requestId);
+    if (!request) return;
+    const operation = {}; originalCheck.current = operation;
+    setCheckingOriginal(true);
+    try {
+      const result = await queryImageRequest(requestId);
+      if (!alive() || busyRef.current || projectRef.current !== request.context.projectId) return;
+      const { runId, editedFrom } = request.context;
+      if (!result.delivered) {
+        showImageIssue(runId, Object.assign(new Error(result.body.error), { imageRequestId: requestId, imagePending: result.body.pending }));
+        if (!result.body.pending) forgetImageRequest(requestId);
+        return;
+      }
+      const data = result.body, pageId = `original-${requestId}`;
+      const existing = pagesRef.current.find(p => p.id === pageId || p.meta?.requestId === requestId);
+      if (!existing) {
+        pagesRef.current = [...pagesRef.current, { id: pageId, image: data.image, meta: { ...data, editedFrom } }];
+        setPages(pagesRef.current);
+      }
+      const next = threadRef.current.filter(m => m.id !== `e-${runId}`).map(m => m.id === runId
+        ? { ...m, status: 'done', imagePending: false, endedAt: Date.now() } : m);
+      if (!next.some(m => m.id === `r-${runId}`)) next.push({ id: `r-${runId}`, role: 'result',
+        image: data.image, model: data.model, pageId: existing?.id || pageId, editedFrom, imageRequestId: requestId });
+      threadRef.current = next; setThread(next); setStageOn(true);
+      if (await saveResult(data.image, next)) forgetImageRequest(requestId);
+    } catch {
+      if (alive()) setToast('原号查询暂不可用，原记录保持，请勿重新生成');
+    } finally {
+      if (originalCheck.current === operation) { originalCheck.current = null; setCheckingOriginal(false); }
+    }
+  };
+
+  useEffect(() => {
+    originalCheck.current = null; setCheckingOriginal(false);
+    if (!project?.id) return undefined;
+    let alive = true;
+    const requests = pendingImageRequests({ kind: 'chat', projectId: project.id });
+    void (async () => {
+      for (const request of requests) {
+        if (!alive) break;
+        await checkImageOriginal(request.id, () => alive);
+      }
+    })();
+    return () => { alive = false; originalCheck.current = null; setCheckingOriginal(false); };
+  }, [project?.id]);
 
   const generate = async (runId, text, answers, refList = [], context = []) => {
     const current = await ensureSession();
@@ -721,7 +799,7 @@ export default function ChatView({
           quality: MODES[mode]?.quality || 'high',
           mode,
         }),
-      });
+      }, imageRecoveryScope(runId));
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) clearAuth();
@@ -729,9 +807,9 @@ export default function ChatView({
         // "生成失败（504）". Say what happened and what to try instead.
         const fallback =
           res.status === 504 || res.status === 502
-            ? '生成超时了：模型这次响应太慢。稍后再试一次，或把生成档位换成「均衡 / 快速」。'
+            ? '生成结果待核对，请核对原任务，勿重复提交。'
             : `生成失败（${res.status}）`;
-        throw new Error(data.error || fallback);
+        throw Object.assign(new Error(data.error || fallback), { imageRequestId: data.requestId, imagePending: data.pending === true });
       }
       saveAuth({
         ...current,
@@ -765,13 +843,9 @@ export default function ChatView({
       ];
       setThread(nextThread);
       // Save the picture, every page and the whole conversation as history.
-      await saveResult(data.image, nextThread);
+      if (await saveResult(data.image, nextThread)) forgetImageRequest(data.requestId);
     } catch (err) {
-      patch(runId, { status: 'error', endedAt: Date.now() });
-      setThread((t) => [
-        ...t,
-        { id: `e-${runId}`, role: 'reply', text: err.message || '生成失败，请稍后重试' },
-      ]);
+      showImageIssue(runId, err);
     } finally {
       setBusy(false);
     }
@@ -840,11 +914,11 @@ export default function ChatView({
           mode,
           context,
         }),
-      });
+      }, imageRecoveryScope(runId, source.pageId || null));
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 401) clearAuth();
-        throw new Error(data.error || `修改失败（${res.status}）`);
+        throw Object.assign(new Error(data.error || `修改失败（${res.status}）`), { imageRequestId: data.requestId, imagePending: data.pending === true });
       }
       saveAuth({
         ...current,
@@ -878,13 +952,9 @@ export default function ChatView({
         },
       ];
       setThread(nextThread);
-      if (await saveResult(data.image, nextThread)) setToast('已生成修改版本');
+      if (await saveResult(data.image, nextThread)) { forgetImageRequest(data.requestId); setToast('已生成修改版本'); }
     } catch (err) {
-      patch(runId, { status: 'error', endedAt: Date.now() });
-      setThread((t) => [
-        ...t,
-        { id: `e-${runId}`, role: 'reply', text: err.message || '修改失败，请稍后重试' },
-      ]);
+      showImageIssue(runId, err);
     } finally {
       setBusy(false);
     }
@@ -1009,6 +1079,7 @@ export default function ChatView({
 
   const send = () => {
     const text = draft.trim();
+    if (checkingOriginal) { setToast('正在核对原任务，当前输入已保留'); return; }
     if (!text || busy || readingRefs) return;
     if (local) { showGuide(); return; }
     const issue = referenceIssue(mode, editSource ? 1 : refs.length);
@@ -1245,6 +1316,8 @@ export default function ChatView({
                 currentPageId={current?.id || null}
                 onEditPage={selectPageForEdit}
                 editPageId={editSource?.pageId || null}
+                onCheckOriginal={checkImageOriginal}
+                checkingOriginal={checkingOriginal || busy}
               />
             ))}
             {project?.interrupted && thread === project.thread && (
@@ -1333,8 +1406,8 @@ export default function ChatView({
                 />
                 <button
                   className="chat-send"
-                  disabled={busy || readingRefs || !draft.trim()}
-                  aria-label={busy ? '生成中' : '发送'}
+                  disabled={busy || checkingOriginal || readingRefs || !draft.trim()}
+                  aria-label={checkingOriginal ? '正在核对原任务' : busy ? '生成中' : '发送'}
                   onClick={send}
                 >
                   <Icon name={busy ? 'clock' : 'sendUp'} size={18} strokeWidth={1.8} />

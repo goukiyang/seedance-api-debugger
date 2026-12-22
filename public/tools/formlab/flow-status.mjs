@@ -10,6 +10,28 @@ const captions = {
   paused: '已暂停',
   uncertain: '提交结果待确认',
 };
+const imageItemCaptions = { not_submitted: '未提交', submitting: '提交中', done: '已生成', failed: '生成未成功', uncertain: '结果待核对' };
+const rejectedImageStatuses = new Set([400, 401, 402, 403, 404, 405, 409, 413, 415, 422, 429, 451]);
+export function unconfirmedImageFailure(error) {
+  return !rejectedImageStatuses.has(Number(error?.status));
+}
+export function hasUnconfirmedImages(status) {
+  return status?.state === 'uncertain' || status?.items?.some?.(item => ['submitting', 'uncertain'].includes(item.state));
+}
+export function restoreImageGeneration(status) {
+  if (!status) return status;
+  if (Array.isArray(status.items)) {
+    const items = status.items.map(item => ['submitting', 'running'].includes(item.state)
+      ? { ...item, state: 'uncertain', detail: item.detail || '页面曾中断，结果待核对，请勿重复提交' } : { ...item });
+    if (items.some(item => item.state === 'uncertain')) return { ...status, items, state: 'uncertain', label: '本次结果待核对' };
+    if (status.state === 'running') return { ...status, items, state: 'paused', label: items.some(item => item.state === 'done') ? '已有图片保留，其余未提交' : '本次尚未提交' };
+    return { ...status, items };
+  }
+  const interrupted = status.state === 'running' || status.state === 'uncertain' ||
+    (status.state === 'failed' && /[（(](?:408|500|502|503|504|524)[）)]|超时|结果待核对|结果待确认|fetch failed|network/i.test(status.detail || ''));
+  return interrupted ? { ...status, state: 'uncertain', label: '本次结果待核对',
+    detail: status.detail?.includes('请先核对供应商任务记录和用量，请勿重复提交') ? status.detail : (status.detail ? status.detail + '\n' : '') + '请先核对供应商任务记录和用量，请勿重复提交' } : status;
+}
 export function latestModelJobs(jobs, id) {
   const list = jobs.filter((j) => j.flowProducer === id && j.kind === 'model');
   const last = list.at(-1);
@@ -78,7 +100,10 @@ export function generationStatus(status) {
         (percent !== null ? ' value="' + percent + '"' : '') +
         '></progress>'
       : '') +
-    (detail
+    (Array.isArray(status.items) ? status.items.map((item, index) => '<div class="flow-generation-item">' +
+      esc('第 ' + (index + 1) + ' 张 · ' + (imageItemCaptions[item.state] || item.state)) +
+      (item.detail ? ' · ' + esc(item.detail) : '') + '</div>').join('') : '') +
+    (detail && !(Array.isArray(status.items) && status.items.some(item => item.detail === detail))
       ? '<button type="button" class="flow-error" data-flow-run="generation-detail" title="' +
         esc(detail) +
         '">' +

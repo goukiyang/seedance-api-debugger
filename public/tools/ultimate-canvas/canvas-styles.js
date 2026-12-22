@@ -354,6 +354,7 @@
             if (polling.has(node)) return polling.get(node);
             const operation = (async () => {
                 let failures = 0;
+                let projectedResult = '';
                 for (let attempt = 0; attempt < 100; attempt++) {
                     if (!current(node, job.context)) throw contextError();
                     let result;
@@ -375,7 +376,7 @@
                             ? '提交尚未确认，请查看生成状态；不会重新发送或扣点。'
                             : '提交尚未确认。点击生成可安全重试原请求，不会重复扣费。');
                     }
-                    if (result.submission_unconfirmed || result.status === 'unconfirmed') {
+                    if (result.submission_unconfirmed || ['unconfirmed', 'uncertain'].includes(result.status)) {
                         job.state = 'review';
                         const message = result.error || '结果待核对，请勿重复提交';
                         hooks.save('canvas_style_submission_unknown');
@@ -387,6 +388,11 @@
                         }
                     }
                     if (!result.pending) {
+                        if (!['succeeded', 'failed', 'cancelled'].includes(result.status)) {
+                            job.state = 'review';
+                            hooks.save('canvas_style_submission_unknown');
+                            throw new Error(result.error || '结果状态待核对，请查询原任务；不会重新生成。');
+                        }
                         hooks.billing?.(node.id, result.billing || []);
                         if ((result.billing || []).some(item => item.assetId && item.billing)) {
                             node.data.imageBillingJob = { context: job.context, moduleId: job.moduleId,
@@ -394,15 +400,26 @@
                                 state: billingPending(result.billing) ? 'pending' : 'settled' };
                             if (billingPending(result.billing)) void resumeBilling(node.id);
                         }
+                        node.data.generationStatus = result.status;
+                        node.data.generationError = result.error || (result.status === 'cancelled' ? '生成已取消，输入和参考已保留。' : null);
                         delete node.data.styleJob;
                         hooks.save('canvas_style_finished');
                         hooks.quoteConsumed?.(node.id);
-                        if (!result.assets?.length) throw new Error(result.error || '风格生成失败，输入和参考已保留。');
+                        if (!result.assets?.length) throw new Error(node.data.generationError || '生成未交付图片，输入和参考已保留。');
                         const { billing, billingPending: pendingBilling, ...publicResult } = result;
                         return { ...publicResult, partial: result.status !== 'succeeded' || Boolean(result.error),
                             message: result.error ? `已保存 ${result.assets.length} 张图片；${result.error}` : `已生成 ${result.assets.length} 张图片，并保存到资产库。` };
                     }
                     if (job.state !== 'review') job.state = 'running';
+                    if (result.assets?.length) {
+                        const projection = JSON.stringify([result.status, result.error, result.assets.map(asset => asset.assetId)]);
+                        if (projection !== projectedResult) {
+                            projectedResult = projection;
+                            hooks.billing?.(node.id, result.billing || []);
+                            const { billing, billingPending: pendingBilling, ...available } = result;
+                            hooks.apply(node.id, job.payload, { ...available, partial: true });
+                        }
+                    }
                     hooks.status(node.id, result.error ? 'warn' : 'loading', result.error || `${job.kind === 'ordinary' ? '图片' : '风格'}生成中 · 已完成 ${Number(result.completedCount) || 0}/${Number(result.totalCount) || job.count} 张`);
                     await new Promise(resolve => window.setTimeout(resolve, document.hidden ? 15000 : attempt < 5 ? 3000 : 6000));
                 }

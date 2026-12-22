@@ -1,10 +1,12 @@
 import { requestAI } from '../lib/auth';
+import { pendingImageRequests, forgetImageRequest, imageEditScope } from '../lib/image-requests';
 'use client';
 // The conversation's right-hand stage. It carries the same image operations as
 // the full canvas: click a picture to float the toolbar, right-click for the
 // layer menu, and every action edits the stage in place.
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import ToolStudio, { imageToolName } from './ToolStudio';
 import { useLocalMode } from './Workspace';
 import { showGuide } from '../lib/workspace';
 import { addAsset } from '../lib/media';
@@ -65,6 +67,7 @@ export default function StageBoard({
   const [sub, setSub] = useState(null);
   const [moreOpen, setMoreOpen] = useState(false);
   const [busy, setBusy] = useState(null);
+  const [recoveryTool, setRecoveryTool] = useState(null);
   const [quickEdit, setQuickEdit] = useState({ open: false, text: '', busy: false, error: '', targetId: null });
 
   const areaRef = useRef(null);
@@ -604,6 +607,17 @@ export default function StageBoard({
     const account = await ensureSession();
     if (!account?.id) throw new Error('会话尚未就绪，请稍后重试');
 
+    const scope = await imageEditScope(layer, tool, note, quality, 'stage');
+    const reopenOriginal = request => {
+      const original = { tool: imageToolName(tool), image: request.context.source || layer.image, requestId: request.id };
+      setQuickEdit(q => ({ ...q, open: false, busy: false }));
+      setRecoveryTool(original);
+    };
+    const previous = pendingImageRequests(scope)[0];
+    if (previous) {
+      reopenOriginal(previous);
+      throw new Error('本次原任务结果待核对，请在原任务入口核对，勿重复提交');
+    }
     const res = await requestAI('/api/edit', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -615,9 +629,15 @@ export default function StageBoard({
         size: editSize(layer),
         quality,
       }),
-    });
+    }, scope);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `处理失败（${res.status}）`);
+    if (!res.ok) {
+      if (data.pending && data.requestId) {
+        const original = pendingImageRequests(scope).find(request => request.id === data.requestId);
+        if (original) reopenOriginal(original);
+      }
+      throw new Error(data.error || `处理失败（${res.status}）`);
+    }
     if (data.credits != null) {
       saveAuth({
         ...account,
@@ -657,6 +677,7 @@ export default function StageBoard({
     try {
       const data = await aiEdit({ layer, tool: kind });
       await replaceLayerImage(layer.id, data.image);
+      forgetImageRequest(data.requestId);
       notify(kind === 'cutout' ? '背景已去除' : '已变清晰');
     } catch (err) {
       notify(err.message || '处理失败，请稍后重试');
@@ -692,6 +713,7 @@ export default function StageBoard({
         return next;
       });
       setSelection([fg.id]);
+      forgetImageRequest(data.requestId);
       notify('已拆分为「原图 + 主体」两个图层');
     } catch (err) {
       notify(err.message || '拆分失败，请稍后重试');
@@ -722,6 +744,7 @@ export default function StageBoard({
     try {
       const data = await aiEdit({ layer, tool: 'edit', prompt: text });
       await replaceLayerImage(layer.id, data.image);
+      forgetImageRequest(data.requestId);
       setQuickEdit({ open: false, text: '', busy: false, error: '', targetId: null });
       notify('已应用编辑');
     } catch (err) {
@@ -1220,6 +1243,8 @@ export default function StageBoard({
           </button>
         </div>
       )}
+      {recoveryTool && <ToolStudio open tool={recoveryTool.tool} initialImage={recoveryTool.image}
+        originalRequestId={recoveryTool.requestId} onClose={() => setRecoveryTool(null)} />}
     </div>
   );
 }

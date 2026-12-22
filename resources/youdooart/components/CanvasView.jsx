@@ -1,4 +1,5 @@
 import { requestAI } from '../lib/auth';
+import { pendingImageRequests, forgetImageRequest, imageEditScope } from '../lib/image-requests';
 import { storageKey } from '../lib/base';
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { importDocument } from '../lib/canvasFile';
 import { prepareRef, prepareLayer, addAsset, removeAsset as deleteAsset, useAssets, pickAssets } from '../lib/media';
 import { useLocalMode } from './Workspace';
 import { showGuide } from '../lib/workspace';
-import ToolStudio from './ToolStudio';
+import ToolStudio, { imageToolName } from './ToolStudio';
 import { Icon, LogoGlyph } from './Icon';
 import { useAuth, ensureSession, saveAuth } from '../lib/auth';
 import { SKILLS } from '../lib/data';
@@ -716,6 +717,17 @@ export default function CanvasView() {
     const account = await ensureSession();
     if (!account?.id) throw new Error('会话尚未就绪，请稍后重试');
 
+    const scope = await imageEditScope(layer, kind, note, quality, 'canvas');
+    const reopenOriginal = request => {
+      const original = { tool: imageToolName(kind), image: request.context.source || layer.image, requestId: request.id };
+      setQuickEdit(q => ({ ...q, open: false, busy: false }));
+      setStudio(original);
+    };
+    const previous = pendingImageRequests(scope)[0];
+    if (previous) {
+      reopenOriginal(previous);
+      throw new Error('本次原任务结果待核对，请在原任务入口核对，勿重复提交');
+    }
     const res = await requestAI('/api/edit', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -727,9 +739,15 @@ export default function CanvasView() {
         size: editSize(layer),
         quality,
       }),
-    });
+    }, scope);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `处理失败（${res.status}）`);
+    if (!res.ok) {
+      if (data.pending && data.requestId) {
+        const original = pendingImageRequests(scope).find(request => request.id === data.requestId);
+        if (original) reopenOriginal(original);
+      }
+      throw new Error(data.error || `处理失败（${res.status}）`);
+    }
     if (data.credits != null) {
       saveAuth({
         ...account,
@@ -778,6 +796,7 @@ export default function CanvasView() {
     try {
       const data = await aiEdit({ layer, tool: kind });
       await replaceLayerImage(layer.id, data.image);
+      forgetImageRequest(data.requestId);
       setToast(kind === 'cutout' ? '背景已去除' : '已变清晰');
     } catch (err) {
       setToast(err.message || '处理失败，请稍后重试');
@@ -818,6 +837,7 @@ export default function CanvasView() {
         })
       );
       setSelection([fg.id]);
+      forgetImageRequest(data.requestId);
       setToast('已拆分为「原图 + 主体」两个图层');
     } catch (err) {
       setToast(err.message || '拆分失败，请稍后重试');
@@ -848,6 +868,7 @@ export default function CanvasView() {
     try {
       const data = await aiEdit({ layer, tool: 'edit', prompt: text });
       await replaceLayerImage(layer.id, data.image);
+      forgetImageRequest(data.requestId);
       setQuickEdit({ open: false, text: '', busy: false, error: '', targetId: null });
       setToast('已应用编辑');
     } catch (err) {
@@ -2257,8 +2278,9 @@ export default function CanvasView() {
       {studio && (
         <ToolStudio
           open
-          tool={studio}
-          initialImage={primary?.image || topLayer?.image || null}
+          tool={typeof studio === 'string' ? studio : studio.tool}
+          initialImage={typeof studio === 'string' ? primary?.image || topLayer?.image || null : studio.image}
+          originalRequestId={typeof studio === 'string' ? null : studio.requestId}
           onClose={() => setStudio(null)}
         />
       )}

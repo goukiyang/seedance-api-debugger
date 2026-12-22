@@ -4003,13 +4003,25 @@
             const nodeEl = document.querySelector(`[data-node-id="${CSS.escape(node.id)}"]`);
             if (!nodeEl) return;
             renderGenerationNodeControls(node.id);
-            if (node.data?.generationStatus === 'failed') {
+            if (node.type === 'image' && node.data?.generationResult
+                && ['succeeded', 'unconfirmed', 'uncertain'].includes(node.data.generationStatus)
+                && (!node.data?.styleJob || node.data.styleJob.state === 'review')) {
+                const restored = window.UltimateCanvasGenerationNodes.normalizeImageResult(node.data.generationResult);
+                const result = node.data.styleJob
+                    ? { ...node.data.generationResult, pending: true, submission_unconfirmed: true }
+                    : node.data.generationResult;
+                const feedback = imageGenerationFeedback(result,
+                    restored.assets.length || (restored.imageUrl ? 1 : 0));
+                node.data.generationStatus = feedback.status;
+                setNodeGenerationStatus(nodeEl, feedback.tone, feedback.message);
+            } else if (node.data?.generationStatus === 'failed') {
                 setNodeGenerationStatus(nodeEl, 'error', node.data.generationError || '上次生成失败，输入和素材已保留');
             } else if (node.data?.generationStatus === 'succeeded') {
                 setNodeGenerationStatus(nodeEl, 'success', '生成已完成');
             } else if (node.data?.generationStatus && node.data.generationStatus !== 'idle') {
                 const needsAction = ['unconfirmed', 'uncertain'].includes(node.data.generationStatus);
-                setNodeGenerationStatus(nodeEl, needsAction ? 'warn' : 'info', videoStageLabel(node.data.generationStatus));
+                setNodeGenerationStatus(nodeEl, needsAction ? 'warn' : 'info',
+                    node.type === 'image' && node.data?.generationResult?.error || videoStageLabel(node.data.generationStatus));
             }
             if (node.type === 'image') {
                 syncImageModeButtons(nodeEl, node.data?.mode || 'text-to-image');
@@ -6517,16 +6529,30 @@
         })[status] || '任务状态尚未确认，请读取任务状态';
     }
 
+    function imageGenerationFeedback(result, count = result?.assets?.length || 0) {
+        const uncertain = result?.submission_unconfirmed || ['unconfirmed', 'uncertain'].includes(result?.status);
+        const pending = uncertain || result?.pending || ['submitted', 'running', 'queued', 'processing'].includes(result?.status);
+        const status = uncertain ? 'unconfirmed' : pending ? result?.status === 'queued' ? 'queued' : 'running'
+            : count ? 'succeeded' : result?.status === 'cancelled' ? 'cancelled' : 'failed';
+        const message = result?.error || (pending
+            ? `已取回 ${count} 张图片；${uncertain ? '其余结果待核对，请勿重复提交' : '其余图片仍在处理中，请查询原任务'}`
+            : result?.message || (count ? `已生成 ${count} 张图片，并保存到资产库。` : '未取得可用图片，请查询原任务。'));
+        const tone = status === 'failed' || status === 'cancelled' ? 'error'
+            : uncertain || result?.error || result?.partial && !pending ? 'warn' : pending ? 'loading' : 'success';
+        return { status, message, tone };
+    }
+
     function applyImageGenerationResult(nodeEl, payload, result) {
         const node = engine.nodes.get(payload.nodeId);
         const normalized = window.UltimateCanvasGenerationNodes.normalizeImageResult(result);
         const imageUrl = normalized.imageUrl;
         const title = normalized.fileName || '图片生成结果';
+        const feedback = imageGenerationFeedback(result, normalized.assets.length || (imageUrl ? 1 : 0));
         const snapshot = result?.snapshot || result?.task?.snapshot || result?.generation?.snapshot || null;
         const channelLabel = typeof snapshot?.imageChannelLabel === 'string' ? snapshot.imageChannelLabel.trim() : '';
         const supplierName = typeof snapshot?.imageSupplierName === 'string' ? snapshot.imageSupplierName.trim() : '';
         const historicalChannel = [supplierName, channelLabel].filter(Boolean).join(' · ');
-        const desc = [result?.message || `${payload.modeLabel || payload.mode} 已完成并写入资产库`, historicalChannel].filter(Boolean).join(' · ');
+        const desc = [feedback.message, historicalChannel].filter(Boolean).join(' · ');
         if (node) {
             node.data = {
                 ...node.data,
@@ -6550,7 +6576,7 @@
                 generationPayload: payload,
                 generationResult: result,
                     ...(historicalChannel ? { imageGenerationSourceLabel: historicalChannel } : {}),
-                generationStatus: 'succeeded'
+                generationStatus: feedback.status
             };
         }
         decorateGeneratedNode(payload.nodeId, title, desc, imageUrl, {
@@ -6585,9 +6611,8 @@
                 renderGenerationNodeControls(id);
             });
         }
-        const message = result?.message || `已生成 ${normalized.assets.length || 1} 张图片，并保存到资产库。`;
-        setNodeGenerationStatus(nodeEl, 'success', message);
-        showCanvasNotice(message, result?.partial ? 'warn' : 'info');
+        setNodeGenerationStatus(nodeEl, feedback.tone, feedback.message);
+        showCanvasNotice(feedback.message, feedback.tone === 'warn' ? 'warn' : 'info');
         scheduleCanvasSave('image_generation');
         loadLibraryPanels(true);
     }

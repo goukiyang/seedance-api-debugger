@@ -34,11 +34,12 @@ async function handle(request: NextRequest, { params: { action } }: { params: { 
       if (action !== 'result') return json({ error: '请求无效' }, 400);
       const { tasks } = await listStudioTasks(user.id, undefined, undefined, false, undefined, id);
       const task = tasks[0];
-      if (!task) return json({ error: '未查到原任务，请保留原编号核对' }, 404);
-      if (task.asset) return json({ taskId: task.id, assetId: task.asset.id, model: task.model, image: task.asset.original_url, credits: await credits(),
+      if (!task) return json({ requestId: id, pending: true, error: '未查到原任务，请保留原编号核对，请勿重复提交' }, 404);
+      if (task.asset) return json({ requestId: id, pending: false, status: 'succeeded', taskId: task.id, assetId: task.asset.id, model: task.model, image: task.asset.original_url, credits: await credits(),
         cost: task.billing?.mode === 'actual' ? task.billing.chargedCredits : task.unitCredits });
-      if (['queued', 'running', 'processing', 'pending'].includes(task.status)) return json({ status: task.status }, 202);
-      return json({ error: task.error || '结果待核对，请勿重复提交' }, 409);
+      if (['queued', 'running', 'processing', 'pending'].includes(task.status)) return json({ requestId: id, pending: true, status: task.status }, 202);
+      return json({ requestId: id, status: task.status, pending: !['failed', 'cancelled'].includes(task.status),
+        error: task.error || (task.status === 'succeeded' ? '原任务已生成，图片尚未交付，请核对原号，勿重新生成' : '结果待核对，请勿重复提交') }, 409);
     }
     const id = request.headers.get('x-request-id') || '';
     if (!validId.test(id) || !request.headers.get('content-type')?.startsWith('application/json')) return json({ error: '无效请求' }, 400);

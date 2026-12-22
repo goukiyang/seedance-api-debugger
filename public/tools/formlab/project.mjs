@@ -1,5 +1,6 @@
 import { roles, orientations } from './routing.mjs';
 import { validateFlow } from './workflow.mjs';
+import { restoreImageGeneration } from './flow-status.mjs';
 import { matchDirection, matchLabels, interruptMatches } from './cross-view.mjs';
 export const uid = () => crypto.randomUUID();
 const defaults = {
@@ -326,11 +327,10 @@ export function validateProject(raw) {
       });
   validateFlow(clean);
   for (const n of clean.flow?.nodes || []) {
+    if (n.type === 'generate') { n.generation = restoreImageGeneration(n.generation); continue; }
     if (n.generation?.state !== 'running') continue;
     if (n.type === 'assemble')
       n.generation = { state: 'paused', label: '组装已中断', detail: '可以重新执行自动对齐并组装。' };
-    if (n.type === 'generate')
-      Object.assign(n.generation,{state:'uncertain',label:'三视图生成已中断',detail:'请核对供应商用量后重新生成。'});
     if (n.type === 'split')
       Object.assign(n.generation,{state:'paused',label:'拆件处理已中断',detail:'请打开图片拆件查看已有结果并继续。'});
   }

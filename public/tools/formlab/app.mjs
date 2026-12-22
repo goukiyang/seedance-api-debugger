@@ -127,7 +127,9 @@ function saveNow(doc = project, focusOnly = false) {
   return saveSeq;
 }
 function save() {
-  saveNow().catch(() => {});
+  const pending = saveNow();
+  pending.catch(() => {});
+  return pending;
 }
 function checkpoint(rememberCamera = false) {
   history.push(
@@ -177,9 +179,10 @@ function undo(redo = false) {
   else if (previousActive !== project.active && current(project) && project.stage !== 'model') board.fit('one');
 }
 function changed(fit = false) {
-  save();
+  const pending = save();
   render();
   if (fit) board.fit();
+  return pending;
 }
 function closeSides() {
   closePromptTemplates();

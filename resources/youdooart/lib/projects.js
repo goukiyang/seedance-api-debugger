@@ -183,7 +183,7 @@ function compactThread(thread, pages) {
     }
     copy.pending = false;
     if (copy.status === 'running' || copy.status === 'thinking' || copy.status === 'analyzing') {
-      copy.status = 'error';
+      copy.status = copy.imageRequestId ? 'uncertain' : 'error';
       copy.endedAt ||= Date.now();
     }
     if (Array.isArray(copy.steps)) {

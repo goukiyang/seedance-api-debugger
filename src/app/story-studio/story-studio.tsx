@@ -692,6 +692,15 @@ export default function StoryStudio({ userId, documentId, nodeId, imageAllowed, 
         ...(asset?.id ? { media: { src: `/api/image-studio/assets/${asset.id}`, thumbnailSrc: asset.thumbnail_url,
           alt: '分镜画面', contentKey: `asset:${asset.id}` as ContentKey } } : {}) };
     });
+    const run = current.current.imageRuns?.[shotId];
+    const observed = run?.taskId ? data.tasks.find(task => task.id === run.taskId) : undefined;
+    if (run && observed) {
+      const error = observed.error && ['failed', 'uncertain'].includes(observed.status) ? observed.error : undefined;
+      const next = { ...run, status: observed.status, error };
+      if (JSON.stringify(next) !== JSON.stringify(run)) {
+        change({ ...current.current, imageRuns: { ...current.current.imageRuns, [shotId]: next } });
+      }
+    }
     setResultShot(shotId); setResults(old => more ? [...old, ...items.filter(item => !old.some(existing => existing.id === item.id))] : items);
     setResultAssets(old => more ? { ...old, ...assets } : assets); setCursor(data.nextCursor || null); setResultTotal(Number.isSafeInteger(data.total) && data.total >= 0 ? data.total : null);
   }

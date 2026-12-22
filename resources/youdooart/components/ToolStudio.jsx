@@ -1,5 +1,6 @@
 import { prepareRef, pickAssets } from '../lib/media';
 import { requestAI } from '../lib/auth';
+import { pendingImageRequests, queryImageRequest, forgetImageRequest } from '../lib/image-requests';
 import { storageKey } from '../lib/base';
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,6 +40,8 @@ const TOOLS = {
     action: '生成效果图',
   },
 };
+
+export function imageToolName(key) { return Object.keys(TOOLS).find(name => TOOLS[name].key === key) || '精准编辑'; }
 
 const SIZES = [
   { key: '1024x1024', label: '方形 1:1' },
@@ -92,7 +95,7 @@ function formatBytes(n) {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export default function ToolStudio({ open, tool, initialImage = null, onClose }) {
+export default function ToolStudio({ open, tool, initialImage = null, originalRequestId = null, onClose }) {
   const router = useRouter();
   const meta = TOOLS[tool] || TOOLS['精准编辑'];
   const isVideo = meta.key === 'video';
@@ -110,6 +113,8 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [pendingImageId, setPendingImageId] = useState(null);
+  const recoveryScope = useRef(0);
 
   const [video, setVideo] = useState(null);
   const [target, setTarget] = useState(10);
@@ -126,7 +131,27 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
   const videoUrlRef = useRef(null);
   const resultUrlRef = useRef(null);
 
+  const checkToolOriginal = async (requestId, alive = () => true) => {
+    const scope = recoveryScope.current;
+    setBusy(true);
+    try {
+      const original = await queryImageRequest(requestId);
+      if (!alive() || recoveryScope.current !== scope) return;
+      if (original.delivered) {
+        setResult(original.body); setError(''); setPendingImageId(null);
+        forgetImageRequest(requestId);
+      } else {
+        setError(original.body.error); setPendingImageId(original.body.pending ? requestId : null);
+        if (!original.body.pending) forgetImageRequest(requestId);
+      }
+    } catch {
+      if (alive() && recoveryScope.current === scope) setError('原号查询暂不可用，请保留原号，勿重新生成');
+    } finally { if (alive() && recoveryScope.current === scope) setBusy(false); }
+  };
+
   const reset = useCallback(() => {
+    recoveryScope.current++;
+    setPendingImageId(null);
     setFile(null);
     setDragging(false);
     setPrompt('');
@@ -161,8 +186,18 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
         .then((f) => { if (alive) setFile(f); })
         .catch(() => {});
     }
+    if (!isVideo) {
+      const scope = { kind: 'tool', tool: meta.key };
+      if (initialImage) scope.source = initialImage.split('?')[0];
+      const original = pendingImageRequests(scope).filter(item => !originalRequestId || item.id === originalRequestId)
+        .sort((a, b) => b.createdAt - a.createdAt)[0];
+      if (original) {
+        setPendingImageId(original.id);
+        void checkToolOriginal(original.id, () => alive);
+      }
+    }
     return () => { alive = false; };
-  }, [open, tool, initialImage, isVideo, reset]);
+  }, [open, tool, initialImage, originalRequestId, isVideo, reset]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -183,6 +218,7 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
 
   const onPickImage = async (f) => {
     if (!f) return;
+    recoveryScope.current++; setPendingImageId(null);
     setError('');
     if (!f.src && !/^image\//i.test(f.type || '')) { setError('请选择 PNG、JPG 或 WebP 图片'); return; }
     if (f.size > MAX_UPLOAD) { setError('图片超过 25MB，请压缩后再试'); return; }
@@ -258,7 +294,9 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
   /* ------------------------------------------------------------ run a tool */
 
   const run = async () => {
-    if (!file || busy) return;
+    if (busy) return;
+    if (pendingImageId) { await checkToolOriginal(pendingImageId); return; }
+    if (!file) return;
     if (meta.key === 'edit' && !prompt.trim()) {
       setError('先用一句话描述要怎么改，例如「把背景换成雪山」');
       return;
@@ -283,9 +321,16 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
           size,
           quality,
         }),
-      });
+      }, { kind: 'tool', tool: meta.key, beforeSubmit: (id, scope) => {
+        setPendingImageId(id);
+        setFile(current => current?.dataUrl === file.dataUrl ? { ...current, dataUrl: scope.source } : current);
+        return true;
+      } });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `处理失败（${res.status}）`);
+      if (!res.ok) {
+        setPendingImageId(data.pending ? data.requestId : null);
+        throw new Error(data.error || `处理失败（${res.status}）`);
+      }
       if (data.credits != null) {
         saveAuth({
           ...auth,
@@ -294,7 +339,7 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
           spentTokens: data.spentTokens,
         });
       }
-      setResult(data);
+      setResult(data); setPendingImageId(null); forgetImageRequest(data.requestId);
     } catch (err) {
       setError(err.message || '处理失败，请稍后重试');
     } finally {
@@ -647,8 +692,8 @@ export default function ToolStudio({ open, tool, initialImage = null, onClose })
                 </div>
               </div>
 
-              <button className="ts-run" data-testid="ts-run" disabled={!file || busy} onClick={run}>
-                {busy ? '处理中…' : meta.action}
+              <button className="ts-run" data-testid="ts-run" disabled={(!file && !pendingImageId) || busy} onClick={run}>
+                {busy ? '处理中…' : pendingImageId ? '核对原任务' : meta.action}
               </button>
 
               {error && <p className="ts-error">{error}</p>}

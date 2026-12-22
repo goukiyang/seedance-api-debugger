@@ -1,7 +1,7 @@
 import { icon, esc } from './icons.mjs';
 import { editHeight, editMode, sourceLayout } from './image-edit.mjs';
 import { editorShell, updateEditor, editControl } from './image-edit-controls.mjs';
-import { generationStatus, latestModelJobs, nodeGeneration } from './flow-status.mjs';
+import { generationStatus, latestModelJobs, nodeGeneration, hasUnconfirmedImages } from './flow-status.mjs';
 import { orientations, roles } from './routing.mjs';
 import { imageModel, imageOptions, imageSizes, imageRatios, imageCounts, imageSizeLabels, maxImageReferences } from './image-models.mjs';
 import { modelControls } from './model-node-controls.mjs';
@@ -450,8 +450,8 @@ export function setupFlowBoard(world, board, api) {
           primary(
             'generate',
             'wand',
-            run ? '正在生成…' : '生成',
-            !!run || !enoughReferences || !selected?.id,
+            run ? '正在生成…' : hasUnconfirmedImages(n.generation) ? '结果待核对' : '生成',
+            !!run || hasUnconfirmedImages(n.generation) || !enoughReferences || !selected?.id,
           );
       }
       if (n.type === 'edit') body += editorShell();

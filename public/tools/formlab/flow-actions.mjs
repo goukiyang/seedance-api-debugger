@@ -4,7 +4,7 @@ import { addAsset } from './project.mjs';
 import { loadImage, makeCanvas, raster } from './image-tools.mjs';
 import { editSettings, sourceLayout, editPlans, renderEdit } from './image-edit.mjs';
 import { editCutGuides } from './cut-guides.mjs';
-import { latestModelJobs, nodeGeneration } from './flow-status.mjs';
+import { latestModelJobs, nodeGeneration, hasUnconfirmedImages, unconfirmedImageFailure } from './flow-status.mjs';
 import { imageModel, imageModelGroups, imageProviders, imageOptions, imageSizeLabels, maxImageReferences } from './image-models.mjs';
 import {
   assetKey,
@@ -204,6 +204,7 @@ export function flowActions(api) {
     api.changed();
   }
   async function viewSheet(p, n, images) {
+    if (hasUnconfirmedImages(n.generation)) throw Error('本次结果待核对，请先核对供应商任务记录和用量，请勿重复提交');
     const model = imageModel(n.imageModel);
     if (!model?.id) throw Error('请先选择已接入的生图模型');
     const provider = model.provider === 'gemini' ? 'Nano Banana' : imageProviders[model.provider];
@@ -234,21 +235,29 @@ export function flowActions(api) {
     );
     if (!reply || api.project() !== p || !p.flow.nodes.includes(n) || runId) return;
     if (!sameSource()) throw Error('输入已更改，请重新确认生成');
+    if (hasUnconfirmedImages(n.generation)) throw Error('本次结果待核对，请勿重复提交');
     const previousStatus = n.generation;
-    let completed = 0;
+    const attemptId = crypto.randomUUID(), items = Array.from({ length: count }, (_, index) => ({ id: crypto.randomUUID(), index, state: 'not_submitted' }));
+    let completed = 0, activeIndex = -1, dispatched = false;
     runId = n.id;
     const report = (state, label, detail) => {
-      n.generation = { state, label, provider: model.label, detail,
+      n.generation = { state, label, provider: model.label, detail, attemptId, items: items.map(item => ({ ...item })),
         ...(count > 1 && { count: completed + ' / ' + count + ' 完成' }) };
     };
     report('running', '正在生成三视图');
     api.busy(true);
-    api.changed();
     try {
+      await api.changed();
       const refs = [];
       for (const a of images) refs.push((await raster(a, { limit: images.length > 4 ? 1120 : 1440 })).toDataURL('image/png'));
       for (let index = 0; index < count; index++) {
+        activeIndex = index; dispatched = false;
         if (!sameSource()) throw Error('输入或节点已更改，请重新打开当前工作流');
+        items[index].state = 'submitting';
+        report('running', '正在生成第 ' + (index + 1) + ' 张');
+        await api.changed();
+        if (!sameSource()) throw Error('输入或节点已更改，本张未提交');
+        dispatched = true;
         const generated = await api.request({ prompt, images: refs, imageModel: model.key, imageOptions: { size, ratio } });
         const im = await loadImage(generated.src);
         if (!sameSource()) throw Error('输入或节点已更改，请重新打开当前工作流');
@@ -270,15 +279,25 @@ export function flowActions(api) {
           if (e.slot === 'image' && (e.from === n.id || previous.includes(e.from)) &&
               g.nodes.some((v) => v.id === e.to && v.followProducer === n.id))
             e.from = assetKey(a.id);
+        items[index] = { ...items[index], state: 'done', assetId: a.id };
         completed++;
-        report(completed === count ? 'done' : 'running', completed === count ? '三视图已生成' : '正在生成三视图');
-        api.changed();
+        report(completed === count ? 'done' : 'running', completed === count ? '图片已生成' : '正在生成图片');
+        await api.changed();
       }
       api.notice('已生成 ' + completed + ' 张图片');
     } catch (e) {
       if (api.project() === p && p.flow.nodes.includes(n)) {
-        report('failed', completed ? '部分图片已生成' : '三视图生成失败', e.message);
-        api.changed();
+        const current = items[activeIndex];
+        const afterDelivery = dispatched && current?.state === 'done';
+        if (current && current.state !== 'done') Object.assign(current, {
+          state: dispatched ? (unconfirmedImageFailure(e) ? 'uncertain' : 'failed') : 'not_submitted',
+          detail: dispatched ? (e.message || '图片请求结果未确认') : '派发前准备或保存未完成，本张未提交',
+        });
+        const uncertain = afterDelivery || items.some(item => item.state === 'uncertain');
+        const detail = afterDelivery ? '图片已返回，本机保存尚未确认。' + (e.message || '') : e.message;
+        report(uncertain ? 'uncertain' : completed || activeIndex < 0 || !dispatched ? 'paused' : 'failed',
+          uncertain ? '本次结果待核对' : completed ? '部分图片已生成，其余未完成' : dispatched ? '本次生成未完成' : '本次未提交', detail);
+        try { await api.changed(); } catch { api.notice('本机保存未成功，输入和已有图片保留，请先导出工程。'); }
       }
       throw e;
     } finally {

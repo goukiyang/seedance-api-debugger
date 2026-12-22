@@ -73,7 +73,7 @@ export function CharacterLabWorkbench(p: Props) {
   const text = p.draft[fields[part]] || '';
   const basePlan = p.plans.find(plan => plan.id === base?.planId);
   const own = p.plans.filter(plan => plan.sourceAssetId === p.draft.sourceAssetId && partOf(plan) === part);
-  const batch = own.find(plan => plan.id === position.batches[part]) || own.find(plan => p.tasks[plan.id]?.asset) || own[0];
+  const batch = own.find(plan => plan.id === position.batches[part]) || own[0];
   const shown = batch && p.tasks[batch.id]?.asset ? batch : own.find(plan => p.tasks[plan.id]?.asset);
   const numbers = new Map<string, number>();
   const counts = { faces: 0, side: 0, body: 0, legacy: 0 };

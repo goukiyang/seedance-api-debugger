@@ -3,6 +3,7 @@ import { loadModels, modeInfo, currentMode } from './models';
 import { setWorks } from './projects';
 import { prepareRef } from './media';
 import { owner, storageKey, withBase } from './base';
+import { rememberImageRequest, forgetImageRequest, queryImageRequest } from './image-requests';
 
 let account;
 const listeners = new Set();
@@ -47,7 +48,7 @@ export async function ensureSession() {
   return account;
 }
 
-export async function requestAI(path, options) {
+export async function requestAI(path, options, recovery = {}) {
   const id = crypto.randomUUID();
   const send = body => fetch(withBase(path), {
     ...options, body, headers: { ...options.headers, 'x-request-id': id },
@@ -105,18 +106,32 @@ export async function requestAI(path, options) {
     return Response.json({ error: '已取消，未提交生成。' }, { status: 400 });
   }
   const started = Date.now();
-  const original = { headers: { 'x-owner': owner }, cache: 'no-store' };
-  const pending = () => Response.json({ error: `请在 SD2 核对原任务 ${id}，请勿重复提交。` }, { status: 409 });
+  const { beforeSubmit, ...context } = recovery;
+  if (context.kind === 'tool' && referenceIds[0]) context.source = '/api/image-studio/assets/' + referenceIds[0];
+  const pending = () => Response.json({ requestId: id, pending: true,
+    error: `原任务 ${id} 的结果待核对，请勿重复提交。` }, { status: 409 });
+  try {
+    rememberImageRequest(id, context);
+    if (beforeSubmit && beforeSubmit(id, context) === false) throw new Error('image_request_not_saved');
+  } catch {
+    forgetImageRequest(id);
+    return Response.json({ error: '原任务记录未能保存，本次未提交；请保留当前输入。' }, { status: 409 });
+  }
   try {
     const submitted = await send(JSON.stringify({ ...input, confirm }));
-    if (!submitted.ok && submitted.status < 500) return submitted;
+    if (!submitted.ok && submitted.status < 500) {
+      forgetImageRequest(id);
+      return submitted;
+    }
     while (Date.now() - started < 600000) {
       await new Promise(resolve => setTimeout(resolve, 3000));
-      const status = await fetch(withBase('/api/result?id=' + id), original);
-      if (status.status === 202) continue;
-      if (!status.ok) return status.status === 409 ? status : pending();
-      const result = await status.json();
-      return Response.json({ ...result, elapsed: Date.now() - started });
+      const result = await queryImageRequest(id);
+      if (result.status === 202) continue;
+      if (!result.delivered) {
+        if (!result.body.pending) forgetImageRequest(id);
+        return Response.json(result.body, { status: result.status === 409 ? 409 : 503 });
+      }
+      return Response.json({ ...result.body, elapsed: Date.now() - started });
     }
   } catch {
     return pending();

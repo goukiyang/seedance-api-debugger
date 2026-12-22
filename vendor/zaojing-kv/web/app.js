@@ -1863,6 +1863,19 @@ async function clearPendingOriginal(id,ctx){
  const original=await browserStore('get',key)
  if(original?.task===id)await browserStore('delete',key)
 }
+function appendDeliveredOriginals(container,result){
+ for(const [outputIndex,src] of (result.images||[]).entries()){
+  // Delivered images are compacted; only the server mapping identifies the original child.
+  const index=result.imageIndexes?.[outputIndex]
+  const number=Number.isInteger(index)&&index>=0?index+1:null
+  const label=number?'第 '+number+' 张原图':'原图'
+  const box=document.createElement('div'),picture=document.createElement('img'),save=document.createElement('button')
+  picture.src=src;picture.alt='已交付'+label;picture.style.cssText='width:100%;object-fit:contain'
+  save.textContent='下载'+label
+  save.onclick=async()=>download(await (await fetch(src)).blob(),'造境原图'+(number?'-'+number:'')+'.png')
+  box.append(picture,save);container.append(box)
+ }
+}
 function showRecovery(resp,id,ctx){
  ctx.storageKey??=activeKey()
  $('status').textContent=resp.saveError||resp.error||resp.state||'原任务待核对'
@@ -1893,12 +1906,7 @@ function showRecovery(resp,id,ctx){
   const view=document.createElement('button');view.textContent='查看已交付 '+resp.images.length+' 张'
   view.onclick=()=>{
    modal('已交付原图','<p>其余结果仍按原号核对。</p><div id="deliveredPictures" class="grid"></div>',true)
-   for(const [index,src] of resp.images.entries()){
-    const box=document.createElement('div'),picture=document.createElement('img'),save=document.createElement('button')
-    picture.src=src;picture.alt='已交付原图 '+(index+1);picture.style.width='100%'
-    save.textContent='下载原图';save.onclick=async()=>download(await (await fetch(src)).blob(),'造境原图-'+(index+1)+'.png')
-    box.append(picture,save);$('deliveredPictures').append(box)
-   }
+   appendDeliveredOriginals($('deliveredPictures'),resp)
   }
   $('status').append(view)
  }
@@ -2596,12 +2604,15 @@ async function showDraftTasks(active){
     try{
      const result=await api('result',{id:task.id,readOnly:true})
      details.textContent=result.saveError||result.error||result.state
-     for(const [index,src] of (result.images||[]).entries()){
-      const picture=document.createElement('img'),downloadButton=document.createElement('button')
-      picture.src=src;picture.alt='已交付原图 '+(index+1);picture.style.cssText='width:100%;object-fit:contain'
-      downloadButton.textContent='下载原图';downloadButton.onclick=async()=>download(await (await fetch(src)).blob(),'造境原图-'+(index+1)+'.png')
-      details.append(picture,downloadButton)
+     const states={prepared:'费用待确认',queued:'排队中',running:'生成中',succeeded:'已生成',failed:'生成失败',cancelled:'已取消',rejected:'未受理',closed:'已结束未生成',uncertain:'结果待核对',pending_reconciliation:'结果待核对',unknown:'提交结果待确认'}
+     for(const item of result.items||[]){
+      const row=document.createElement('p')
+      const state=item.delivered?'已交付':item.deliveryError?'成图交付待核对':states[item.state]||'原任务状态待核对'
+      const reason=item.deliveryError||item.error||(item.state==='failed'?'原因未知':'')
+      row.textContent='第 '+(item.index+1)+' 张'+(item.name?' · '+item.name:'')+'：'+state+(reason?' · '+reason:'')
+      details.append(row)
      }
+     appendDeliveredOriginals(details,result)
     }catch(error){details.textContent=error.message}finally{check.disabled=false}
    }
    box.append(label,copy,check,details);list.append(box)
