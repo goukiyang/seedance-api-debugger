@@ -38,7 +38,8 @@ export default function ZaojingFrame({ userId }: { userId: string }) {
   if (user && user.id !== userId) return <p role="alert">账号已变化，请重新打开造境 KV。</p>;
   return <>
     <iframe ref={frame} key={userId} title="造境 KV" src={`/api/tools/zaojing-kv/runtime/index.html?account=${encodeURIComponent(userId)}`}
-      style={{ width: '100%', height: 'calc(100dvh - 56px)', border: 0, display: 'block' }} sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-modals" />
+      style={{ width: '100%', height: 'calc(100dvh - 104px)', border: 0, display: 'block' }} sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-modals" />
+    <div aria-hidden="true" style={{ height: 48 }} />
     {selection && user?.id === userId && <ResourceLibraryPicker open imageOnly target="workspace" title="添加造境素材"
       contextKey={`${userId}:zaojing-kv:${selection.draftId}`} purpose="zaojing-kv-reference" maxSelection={selection.capacity}
       currentCount={0} currentAssetIds={[]} onClose={() => { reply({ references: [] });setSelection(null); }}

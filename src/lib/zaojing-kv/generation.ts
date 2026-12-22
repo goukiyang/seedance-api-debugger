@@ -184,7 +184,7 @@ async function submitKvChild(user: SessionUser, runId: string, childId: string) 
   const job = claim.job;
   try {
     await assertCanGenerateInProject(user, job.body.projectId);
-    await submitStudioBatch(user.id, { ...job.body, billingQuoteId: job.quote!.billingQuoteId, maxEstimatedCost: job.quote!.estimatedCredits,
+    await submitStudioBatch(user.id, { ...job.body, billingQuoteId: job.quote!.billingQuoteId, pricingRevision: job.quote!.pricingRevision, maxEstimatedCost: job.quote!.estimatedCredits,
       ...(job.quote!.imageChannel ? { imageChannel: job.quote!.imageChannel } : {}) }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, source(user, job));
     const record = await readKvDocument(user.id, 'request', childId);
     await saveKvDocument(user.id, 'request', childId, record.revision, { ...record.data, state: 'accepted' });

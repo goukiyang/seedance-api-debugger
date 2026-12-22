@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     const user = await kvUser(request);
     const [options, ids] = await Promise.all([getPricingImageChannelOptions(), getAccessibleProjectIds(user)]);
     const projects = await prisma.project.findMany({ where: { id: { in: ids }, status: 'active', type: { not: 'system' } },
-      select: { id: true, name: true, type: true, owner: { select: { name: true, email: true } } }, orderBy: { updated_at: 'desc' } });
+      select: { id: true, name: true, type: true, owner_user_id: true, owner: { select: { name: true, email: true } } }, orderBy: { updated_at: 'desc' } });
     const routes = options.items.filter(channel => channel.ready && channel.enabled).flatMap(channel => IMAGE_STUDIO_NEW_REQUEST_MODELS.flatMap(model => {
       const capability = channel.models[model];
       if (!capability?.ready) return [];
@@ -24,6 +24,6 @@ export async function POST(request: NextRequest) {
         maxReferenceImages: capability.maxReferences }];
     }));
     return kvJson({ accountId: user.id, userId: user.id, library: 1, admin: false, share: 0, routes,
-      projects: projects.map(project => ({ id: project.id, name: projectDisplayName(project) })) });
+      projects: projects.map(project => ({ id: project.id, name: `${projectDisplayName(project)}${project.owner_user_id === user.id ? '（本人项目）' : ''}` })) });
   } catch (error) { return kvFailure(error); }
 }
