@@ -14,7 +14,7 @@ import { resolveImageGenerationRequestChannel } from '@/lib/integrations/image-g
 import { captureImageGenerationRequestChannel } from '@/lib/integrations/image-generation';
 import { sumCredits } from '@/lib/credits/precision';
 import { publicPricingBillingState } from '@/lib/image-studio/pricing-state';
-import { readKvDocument, saveKvDocument, kvKey } from './store';
+import { readKvDocument, saveKvDocument, kvKey, kvId } from './store';
 import { registerKvImage, kvUseAsset, kvImageBytes } from './media';
 import { kvLibrary } from './library';
 import type { JsonObject } from './types';
@@ -22,7 +22,7 @@ import type { JsonObject } from './types';
 export type KvReference = { assetId: string; hash: string; referenceImageId?: string; label: string };
 export type KvJob = { id: string; runId: string; index: number; name: string; body: JsonObject; context: string;
   references: KvReference[]; inputHash: string; state: 'prepared' | 'sending' | 'accepted' | 'unknown' | 'rejected'; quote?: JsonObject; error?: string };
-type KvBatch = { id: string; sourceHash: string; state: 'preparing' | 'ready'; archive: JsonObject | null; createdAt: number;
+type KvBatch = { id: string; draftId?: string; sourceHash: string; state: 'preparing' | 'ready'; archive: JsonObject | null; createdAt: number;
   jobIds: string[]; inputHash?: string; total?: number; expiresAt?: string; confirmed: boolean; stopped: boolean };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const source = (user: SessionUser, job: KvJob) => ({ kind: 'zaojing_kv' as const, source: { user, requestId: job.id } });
@@ -46,7 +46,10 @@ function projectQuote(document: { revision: number; data: JsonObject }, jobs: Kv
 }
 export async function quoteKvBatch(user: SessionUser, input: JsonObject) {
   const id = requestId(input.requestId || input.id);
+  const existing = await optionalDocument(user.id, 'batch', id);
+  if (existing?.data.stopped) throw new AuthError('原报价已停止，输入仍保留；请主动开始新的生成', 409);
   if (input.action === 'requote') return requoteKvBatch(user, id);
+  const draftId = existing ? undefined : kvId(input.draftId);
   if (!Number.isInteger(input.count) || input.count < 1 || input.count > 4 || typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 20000)
     throw new AuthError('请检查生成描述和张数，单批最多四张', 400);
   if (!input.settings || typeof input.settings.model !== 'string' || !input.settings.model || typeof input.projectId !== 'string')
@@ -56,14 +59,14 @@ export async function quoteKvBatch(user: SessionUser, input: JsonObject) {
   if (input.plans !== undefined && (!Array.isArray(input.plans) || input.plans.length !== input.count || input.plans.some((plan: JsonObject) => typeof plan.prompt !== 'string' || !plan.prompt.trim() || plan.prompt.length > 20000)))
     throw new AuthError('候选构图方案不完整或描述过长', 400);
   await assertCanGenerateInProject(user, input.projectId);
-  const sourceHash = hash(input), existing = await optionalDocument(user.id, 'batch', id);
+  const sourceHash = hash(input);
   if (existing) {
     const batch = existing.data as KvBatch;
     if (existing.data.requoting) throw new AuthError('原批次重新报价尚未完成，请按原号继续重新报价', 409);
     if (batch.sourceHash !== sourceHash) throw new AuthError('此生成编号已绑定其他输入，请核对原任务', 409);
     if (batch.state === 'ready') return projectQuote(existing, await jobsFor(user.id, batch));
   }
-  const batch: KvBatch = existing ? existing.data as KvBatch : { id, sourceHash, state: 'preparing',
+  const batch: KvBatch = existing ? existing.data as KvBatch : { id, draftId, sourceHash, state: 'preparing',
     archive: input.archive || null, createdAt: Date.now(), jobIds: Array.from({ length: input.count }, (_, index) => hash([id, index])), confirmed: false, stopped: false };
   let parent = existing || await saveKvDocument(user.id, 'batch', id, 0, batch);
   const references: KvReference[] = [];
@@ -195,16 +198,76 @@ async function submitKvChild(user: SessionUser, runId: string, childId: string) 
 }
 
 export async function stopKvBatch(user: SessionUser, id: string) {
-  const record = await readKvDocument(user.id, 'batch', requestId(id));
-  await saveKvDocument(user.id, 'batch', id, record.revision, { ...record.data, stopped: true });
-  return { id, stopped: true };
+  requestId(id);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const record = await optionalDocument(user.id, 'batch', id);
+    if (record?.data.stopped) return { id, stopped: true };
+    const stopped: KvBatch = record ? { ...(record.data as KvBatch), stopped: true } : {
+      id, sourceHash: '', state: 'preparing', archive: null, createdAt: Date.now(), jobIds: [], confirmed: false, stopped: true,
+    };
+    try {
+      // The same parent key and zero-revision create serialize a stop that arrives before quotation.
+      await saveKvDocument(user.id, 'batch', id, record?.revision || 0, stopped);
+      return { id, stopped: true };
+    } catch (error) {
+      const knownContention = error instanceof AuthError && error.status === 409
+        || ['P2002', 'P2034'].includes(String((error as { code?: string })?.code));
+      if (!knownContention || attempt) throw error;
+      // A quote or admission changed this exact original key. Fresh-read once and stop that record.
+    }
+  }
+  throw new AuthError('停止结果尚未确认，请核对原编号', 409);
 }
-export async function kvBatchResult(user: SessionUser, id: string) {
+
+/** Same-account, same-draft discovery only. This never restores a client context or submits a request. */
+export async function activeKvBatches(user: SessionUser, draftIdValue: unknown) {
+  const draftId = kvId(draftIdValue), prefix = `zaojing-kv:v1:${user.id}:batch:`;
+  const records = await prisma.platformSetting.findMany({ where: { key: { startsWith: prefix } }, orderBy: { updated_at: 'desc' } });
+  const active: JsonObject[] = [];
+  for (const row of records) {
+    const document = JSON.parse(row.value_json), batch = document.data as KvBatch;
+    if (document.ownerId !== user.id || document.kind !== 'batch' || document.id !== batch.id || batch.draftId !== draftId) continue;
+    const summary = { id: batch.id, title: batch.archive?.title || '造境 KV 原操作', createdAt: batch.createdAt, done: false, active: true };
+    if (batch.state !== 'ready' && !batch.stopped) {
+      active.push({ ...summary, state: document.data.requoting ? '重新报价待确认' : '原报价准备待确认', unknown: true, prepared: true });
+      continue;
+    }
+    if (batch.state !== 'ready' && batch.stopped && !document.data.requoting) continue;
+    let unknown = false, running = false, prepared = false, deliveryPending = false;
+    try {
+      const jobs = await jobsFor(user.id, batch);
+      for (const job of jobs) {
+        if (job.state === 'prepared') { prepared ||= !batch.stopped; continue; }
+        const receipt = await readStudioSubmitReceipt(user.id, job.id);
+        const batchId = createHash('sha256').update(`${user.id}:${job.id}`).digest('hex');
+        const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: batchId },
+          select: { status: true, asset_id: true, usage_json: true } });
+        if (!tasks.length && !['closed', 'rejected'].includes(receipt.state)) unknown = true;
+        for (const task of tasks) {
+          const state = publicImageTaskStatus(task.status);
+          if (studioTaskHasViewableOutput(task)) continue;
+          if (state === 'succeeded') deliveryPending = true;
+          else if (['uncertain', 'pending_reconciliation'].includes(state)) unknown = true;
+          else if (!['failed', 'cancelled'].includes(state)) running = true;
+        }
+      }
+    } catch { unknown = true; }
+    // Actual terminal children end the active operation even before lazy history materialization.
+    if (unknown || running || prepared || deliveryPending) active.push({ ...summary, unknown, prepared, deliveryPending,
+      state: unknown ? '原任务状态待核对' : deliveryPending ? '成图交付待核对' : running ? '生成中' : '费用待确认' });
+  }
+  return active;
+}
+
+export async function kvBatchResult(user: SessionUser, id: string, options: { readOnly?: boolean } = {}) {
   const record = await readKvDocument(user.id, 'batch', requestId(id)), batch = record.data as KvBatch;
-  if (batch.state !== 'ready') return { id, state: record.data.requoting ? '重新报价尚未完成，请按原号继续报价' : '报价准备尚未完成，请恢复原输入继续核对', done: false, images: [], unknown: true, quotePreparing: !record.data.requoting, prepared: Boolean(record.data.requoting), requiresRequote: Boolean(record.data.requoting), quote: { id }, items: [] };
+  if (batch.state !== 'ready' && batch.stopped && !record.data.requoting)
+    return { id, state: '已停止未受理报价', done: true, stopped: true, images: [], items: [] };
+  // A stopped reprice may still have older accepted children. Keep querying those originals.
+  if (batch.state !== 'ready' && !batch.stopped) return { id, state: record.data.requoting ? '重新报价尚未完成，请按原号继续报价' : '报价准备尚未完成，请恢复原输入继续核对', done: false, stopped: false, images: [], unknown: true, quotePreparing: !record.data.requoting, prepared: Boolean(record.data.requoting), requiresRequote: Boolean(record.data.requoting), quote: { id }, items: [] };
   const jobs = await jobsFor(user.id, batch), items: JsonObject[] = [];
   const images: string[] = [], delivered: { index: number; assetId: string }[] = [];
-  let unknown = false, running = false;
+  let unknown = false, running = false, deliveryPending = false;
   for (const job of jobs) {
     if (job.state === 'prepared') { items.push({ id: job.id, index: job.index, name: job.name, state: batch.stopped ? 'cancelled' : 'prepared' }); continue; }
     const receipt = await readStudioSubmitReceipt(user.id, job.id);
@@ -216,32 +279,49 @@ export async function kvBatchResult(user: SessionUser, id: string) {
       const state = publicImageTaskStatus(task.status), usable = studioTaskHasViewableOutput(task);
       if (!usable && ['uncertain', 'pending_reconciliation'].includes(state)) childUnknown = true;
       else if (!usable && !['failed', 'cancelled', 'succeeded'].includes(state)) running = true;
-      const error = externalStudioTaskError(task.error, state, false);
-      items.push({ id: job.id, taskId: task.id, index: job.index, name: job.name, state, error, assetId: usable ? task.asset_id : null, billingStatus: publicPricingBillingState(task.billing_status), chargedCredits: task.actual_credits, quotedCredits: job.quote?.estimatedCredits });
+      const error = usable ? null : externalStudioTaskError(task.error, state, false);
+      const item: JsonObject = { id: job.id, taskId: task.id, index: job.index, name: job.name, state, error, assetId: usable ? task.asset_id : null,
+        billingStatus: publicPricingBillingState(task.billing_status), chargedCredits: task.actual_credits, quotedCredits: job.quote?.estimatedCredits };
       if (usable && task.asset_id) {
-        const { asset, bytes } = await kvImageBytes(user, task.asset_id);
-        images.push(`data:${asset.mime_type};base64,${bytes.toString('base64')}`);
-        delivered.push({ index: job.index, assetId: task.asset_id });
+        try {
+          const { asset, bytes } = await kvImageBytes(user, task.asset_id);
+          if (!bytes.length) throw new AuthError('成图文件为空', 422);
+          images.push(`data:${asset.mime_type};base64,${bytes.toString('base64')}`);
+          delivered.push({ index: job.index, assetId: task.asset_id });
+          item.delivered = true;
+        } catch {
+          deliveryPending = true;
+          item.deliveryError = '原任务已有成图记录，图片暂不可读取；请按原号核对，费用状态保持原记录';
+        }
+      } else if (state === 'succeeded') {
+        deliveryPending = true;
+        item.deliveryError = '原任务标记成功，但尚未找到可读取的成图；请按原号核对，未重新生成';
       }
+      items.push(item);
     }
     if (!tasks.length) items.push({ id: job.id, index: job.index, name: job.name,
       state: childUnknown ? 'unknown' : receipt.state, error: receipt.state === 'rejected' ? job.error || receipt.message : receipt.message });
     unknown ||= childUnknown;
   }
   const prepared = !batch.stopped && jobs.some(job => job.state === 'prepared');
-  const done = !unknown && !running && !prepared;
-  let saveError: string | undefined;
-  if (delivered.length) {
+  const done = !unknown && !running && !prepared && !deliveryPending;
+  let saveError: string | undefined = deliveryPending ? '部分原任务的成图尚不可读取，其他可用图片继续保留；请核对原号，不要重复生成' : undefined;
+  if (delivered.length && !options.readOnly) {
     try {
       await captureKvOutputs(user, batch, jobs, delivered, done);
-      await writeKvDeliveryWarning(user.id, batch.id, null);
+      if (!deliveryPending) await writeKvDeliveryWarning(user.id, batch.id, null);
     }
     catch { saveError = '原图已保留，写入设计历史暂未成功；请核对原号继续保存，无需重新生成'; }
   }
-  if (done && !saveError) await markKvMaterialized(user.id, await readKvDocument(user.id, 'batch', batch.id));
+  if (deliveryPending && !options.readOnly) {
+    try { await writeKvDeliveryWarning(user.id, batch.id, saveError!); }
+    catch { /* The response still exposes deliveryPending if notice storage is unavailable. */ }
+  }
+  if (done && !saveError && !options.readOnly) await markKvMaterialized(user.id, await readKvDocument(user.id, 'batch', batch.id));
   const errors = items.filter(item => item.error && ['failed', 'rejected'].includes(item.state)).map(item => `${item.name}：${item.error}`);
-  return { id, state: unknown ? '提交结果待确认，请核对原号' : running ? `生成中，已完成 ${images.length} / ${jobs.length}` : prepared ? '费用待确认或尚有未受理项' : batch.stopped ? '已停止未受理项' : errors.length ? images.length ? '部分完成' : '失败' : '完成',
-    done, images, unknown, prepared, items, ...(saveError ? { saveError } : {}), imageIndexes: delivered.map(item => item.index),
+  const closed = done && !images.length && items.some(item => item.state === 'closed');
+  return { id, state: unknown ? '提交结果待确认，请核对原号' : deliveryPending ? '部分成图交付待核对' : running ? `生成中，已完成 ${images.length} / ${jobs.length}` : prepared ? '费用待确认或尚有未受理项' : batch.stopped ? '已停止未受理项' : closed ? '已结束未生成' : errors.length ? images.length ? '部分完成' : '失败' : images.length === jobs.length ? '完成' : images.length ? '部分完成，部分项已结束未生成' : '已结束未交付图片',
+    done, stopped: batch.stopped, closed, noOutput: done && !images.length, images, unknown, prepared, deliveryPending, items, ...(saveError ? { saveError } : {}), imageIndexes: delivered.map(item => item.index),
     ...(errors.length ? { error: errors.join('\n') } : {}), quote: projectQuote(record, jobs) };
 }
 
@@ -270,8 +350,9 @@ export async function syncKvDeliveries(user: SessionUser) {
   const prefix = `zaojing-kv:v1:${user.id}:batch:`;
   const records = await prisma.platformSetting.findMany({ where: { key: { startsWith: prefix } }, orderBy: { updated_at: 'desc' } });
   for (const record of records) {
-    const batch = JSON.parse(record.value_json).data as KvBatch;
-    if (batch.state !== 'ready' || !batch.confirmed || !batch.archive?.st || JSON.parse(record.value_json).data.materialized) continue;
+    const data = JSON.parse(record.value_json).data, batch = data as KvBatch;
+    const stoppedReprice = batch.stopped && data.requoting;
+    if ((batch.state !== 'ready' || !batch.confirmed) && !stoppedReprice || !batch.archive?.st || data.materialized) continue;
     try {
       const existing = await optionalDocument(user.id, 'work', `work:${batch.id}`);
       if (existing && (existing.archived || !existing.data.raw || existing.data.capturedComplete)) {
@@ -279,20 +360,29 @@ export async function syncKvDeliveries(user: SessionUser) {
         continue;
       }
       const jobs = await jobsFor(user.id, batch), delivered = [];
-      let complete = true;
+      let complete = true, deliveryPending = false;
       for (const job of jobs) {
         if (job.state === 'prepared') { complete = batch.stopped && complete; continue; }
         const batchId = createHash('sha256').update(`${user.id}:${job.id}`).digest('hex');
         const tasks = await prisma.imageStudioTask.findMany({ where: { owner_id: user.id, batch_id: batchId },
           select: { status: true, asset_id: true, usage_json: true } });
         if (!tasks.length && job.state !== 'rejected' || tasks.some(task => !studioTaskHasViewableOutput(task) && !['failed', 'cancelled'].includes(publicImageTaskStatus(task.status)))) complete = false;
-        for (const task of tasks) if (studioTaskHasViewableOutput(task) && task.asset_id) delivered.push({ index: job.index, assetId: task.asset_id });
+        for (const task of tasks) {
+          if (studioTaskHasViewableOutput(task) && task.asset_id) {
+            try {
+              const { bytes } = await kvImageBytes(user, task.asset_id);
+              if (!bytes.length) throw new AuthError('成图文件为空', 422);
+              delivered.push({ index: job.index, assetId: task.asset_id });
+            } catch { deliveryPending = true; complete = false; }
+          } else if (publicImageTaskStatus(task.status) === 'succeeded') { deliveryPending = true; complete = false; }
+        }
       }
       if (delivered.length) {
         await captureKvOutputs(user, batch, jobs, delivered, complete);
-        await writeKvDeliveryWarning(user.id, batch.id, null);
+        if (!deliveryPending) await writeKvDeliveryWarning(user.id, batch.id, null);
         if (complete) await markKvMaterialized(user.id, await readKvDocument(user.id, 'batch', batch.id));
       }
+      if (deliveryPending) await writeKvDeliveryWarning(user.id, batch.id, '部分原任务的成图尚不可读取，其他可用图片继续保留；请核对原号，不要重复生成');
     } catch {
       try {
         await writeKvDeliveryWarning(user.id, batch.id, '原图已保留，设计历史补存尚未完成；请按原号核对继续保存，无需重新生成');

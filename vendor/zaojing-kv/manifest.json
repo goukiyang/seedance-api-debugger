@@ -4,7 +4,7 @@
   "sourceSha256": "4040bdb44eafae4b26a4ed546614426880f280ebfc7bebd15d5a7db4c8020beb",
   "files": {
     "web/analyze.js": "ae77630800ef64e3056d6d17e94b11385d91c3e55f489b479d86ec8ba7e6a323",
-    "web/app.js": "90a67f6e6769baecbdbc20c6389b8b22615159034d3ebd8c43a4473a9a7cc58b",
+    "web/app.js": "3ca715eaf6438daac673beeea0c6c2b4ab0bad6fef4e42ff265449a5be65dee2",
     "web/art.js": "6d7827e0142b9ede30a5c3165c40c9c048ba278752c856ac9ed29f7c39dbd80c",
     "web/artwork/cards.webp": "a2490ebc41aec4905fe39e63e42997c9f56238c1ef41d1d410f783e9cadf526c",
     "web/artwork/hero.webp": "9ea710764c57ec9c922753d2e4c84d81cbc00de6f4eff5899d65525bcc3114a4",
@@ -18,8 +18,8 @@
     "web/critique.js": "eb5238dbcfa312ef8ecdbe201e428b2ab00c33e1fb83798ca5904656b9f1827c",
     "web/direction.js": "985107ec93ee92ac8ad38c1768edae5903077ecb0d05955ed0244a42b7f21780",
     "web/export.js": "aad42a89e11747a7a13df9ed2167d66cb6ba450d86755ddcd067b5e188c6b7dd",
-    "web/index.html": "c34f72ecb4a6fbb3cf0697bb3fd70dbde2060b8560ca4241beb701cdfc245f22",
-    "web/library.js": "46e1091181f132118de05da2c0ddf017161615ccfab4cf0364724ea25d1c52ab",
+    "web/index.html": "0afb0285d92c3683a83e990b4360c894600567aa427981f5a057992591190d14",
+    "web/library.js": "ed656328cbcba21d9137ef218c470c633bd8b7854d8fc417ee732aa4d167116f",
     "web/sd2.js": "917914d8bbc2bcc52ad5cf6529ca4a0a3ee66c120c71ba6937e31e6340f824f9",
     "web/style.css": "91a90a2ba8430a69dd4d0db07f815d806175e54caa1984f875240ea85b1bac15",
     "web/vision/LICENSE-ort.txt": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
@@ -58,5 +58,5 @@
     "web/vision/text.onnx",
     "web/vision/u2netp.onnx"
   ],
-  "packageSha256": "db5e8d955aa4d591dbe1247f9ce2aff4092bdb7ecdf43157b9cf570f00d60d59"
+  "packageSha256": "1cfd3c2489066ae973745e7f661a15b916d2726754db7cd188e54b8294924c1e"
 }

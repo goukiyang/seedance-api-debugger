@@ -62,5 +62,5 @@ export function localLibrary(api){
  }
  async function register(src,reference){const key=await call('attach',{src,...reference});remember(src,key);return key}
  async function restore(row,version){const saved=await call('restore',{id:row.id,kind:row.kind,version,revision:row._revision});revisions.set(saved.id,saved._revision);return unpack(saved)}
- return {store,rows,all,pack,packNow,unpack,register,restore,reference:src=>hashes.get(src)}
+ return {store,rows,all,pack,packNow,unpack,register,restore,reference:src=>hashes.get(src),revision:id=>revisions.get(id),expectRevision:(id,revision)=>revisions.set(id,revision)}
 }
