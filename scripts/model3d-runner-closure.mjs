@@ -29,6 +29,7 @@ const server = http.createServer(async (req, res) => {
   let result = { ok: true };
   if (name === 'claim' && req.method === 'PATCH') {
     assert.equal(body.ready, true);
+    result.sessionChecks = 1;
   } else if (name === 'claim') {
     const id = cases[index++];
     result = { task: id ? { id, leaseToken: `lease-${id}`, tool: 'tripo_text_to_3d', maxTripoCredits: 100,
@@ -44,7 +45,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 await fs.writeFile(path.join(home, 'sd2.json'), JSON.stringify({ baseUrl: base, runnerId: 'local-fault-fixture', pollSec: .02 }), { mode: 0o600 });
 process.env.TRIPO_RUNNER_HOME = home; process.env.TRIPO_SD2_TOKEN = 'local-fixture-only';
-const { startSd2Source } = await import('../ops/model3d-runner/sd2-source.mjs');
+const { startSd2Source } = await import(process.env.MODEL3D_FIXTURE_SOURCE || '../ops/model3d-runner/sd2-source.mjs');
 await startSd2Source({
   delay: async () => {},
   findJob: predicate => [...jobs.values()].find(predicate),
@@ -64,7 +65,7 @@ await startSd2Source({
     return job;
   },
   tripo: {
-    async checkReadiness() { return { space: 'team', credits: 1000 }; },
+    async checkReadiness() { return { verified: true, space: 'team', credits: 1000 }; },
     async getTask(id) {
       if (id === 'provider-transient' && ++queryCount === 1) throw new Error('temporary disconnect');
       if (['provider-query_error', 'provider-replay_query_error'].includes(id)) throw new Error('synthetic accepted query failure'); return { status: 'done' }; },

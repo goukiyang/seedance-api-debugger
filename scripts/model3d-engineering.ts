@@ -7,7 +7,7 @@ import { requestMemberApi, claimMemberApiKey } from '../src/lib/customer-api/mem
 import { decideApproval } from '../src/lib/approvals';
 import { quoteModel3D, createModel3DTask, ownModel3DTask, cancelModel3DTask, expireQueuedModel3DTasks, settleModel3DTask } from '../src/lib/model3d/tasks';
 import { claimModel3D, heartbeatModel3D, completeModel3D, failModel3D } from '../src/lib/model3d/runner';
-import { reportModel3DRunnerReadiness } from '../src/lib/model3d/settings';
+import { reportModel3DRunnerReadiness, runnerState } from '../src/lib/model3d/settings';
 import { normalizeModel3DInput, MODEL3D_SETTINGS, LEASE_MS, QUEUE_TIMEOUT_MS } from '../src/lib/model3d/contract';
 
 if (!process.env.DATABASE_URL?.includes('model3d-local') || process.env.MODEL3D_DRY_RUN_ONLY !== '1') throw new Error('Isolated local dry-run database required');
@@ -166,6 +166,47 @@ async function main() {
   if (oldPublicBase === undefined) delete process.env.SITE_PUBLIC_BASE_URL; else process.env.SITE_PUBLIC_BASE_URL = oldPublicBase;
   result['runner_image_urls_public_proxy_and_local'] = 'PASS';
   result['runner_identity_and_version'] = 'PASS';
+  assert.equal((await claimRequest('127.0.0.1:3337', 'office01')).status, 403);
+  const started = Date.now() - 1000;
+  let sampled = started;
+  const reportStatus = (ready: boolean, confirmed: string[] = []) => reportModel3DRunnerReadiness('engineering-runner', ready, {
+    started, sampled: ++sampled, version: 'session-fixture', reason: ready ? 'ready' : 'login', confirmed });
+  const queued = await create(a.context);
+  await reportStatus(false);
+  assert.equal((await claimModel3D('engineering-runner', endpoint, token, true, 'session-fixture', started)).task, null);
+  assert.equal((await ownModel3DTask(a.context, queued.id)).claimed_at, null);
+  await cancelModel3DTask(a.context, queued.id);
+  const incident = (await runnerState())?.since;
+  await reportStatus(false);
+  assert.ok(incident && incident === (await runnerState())?.since);
+  await assert.rejects(reportModel3DRunnerReadiness('engineering-runner', true, {
+    started, sampled: started, version: 'stale', reason: 'ready' }), /过期/);
+  await assert.rejects(reportModel3DRunnerReadiness('engineering-runner', true), /过期/);
+  await reportStatus(true);
+  assert.equal((await runnerState())?.since, undefined);
+  const freshQuote = await quoteModel3D(a.context, input);
+  const key = randomUUID();
+  const submit = () => createModel3DTask(a.context, { quoteId: freshQuote.quoteId }, key);
+  const before = await prisma.creditLedger.count();
+  await assert.rejects(submit(), /3D 暂停接单/);
+  assert.equal(await prisma.creditLedger.count(), before);
+  assert.equal(await prisma.model3DTask.count({ where: { quote_id: freshQuote.quoteId } }), 0);
+  const pending = Promise.all([submit(), submit()]);
+  for (let i = 0; i < 50; i++) {
+    if ((await runnerState())?.probes?.length === 2) break;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  const poll = await claimModel3D('engineering-runner', endpoint, token, true, 'session-fixture', started);
+  assert.ok('probes' in poll && poll.probes?.length === 2 && !poll.task);
+  await reportStatus(true, poll.probes);
+  const [one, two] = await pending;
+  assert.equal(one.id, two.id);
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: one.id, type: 'task_freeze' } }), 1);
+  await reportStatus(false);
+  assert.equal((await submit()).id, one.id);
+  assert.equal((await ownModel3DTask(a.context, key, true)).id, one.id);
+  await cancelModel3DTask(a.context, one.id);
+  result['session_probe_timeout_zero_freeze_and_original_replay'] = 'PASS';
 
   await requestMemberApi(a.user.id, 'video');
   const videoApproval = await prisma.approvalRecord.findFirstOrThrow({ where: { requester_user_id: a.user.id, type: 'member_api_access' } });

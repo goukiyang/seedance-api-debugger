@@ -4,7 +4,7 @@ import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { allocateTaskCredits, settleTaskCredits } from '@/lib/credits/policy';
 import { CustomerApiError, requestId, recheckApiContext, type ApiContext, type ApiTx } from '@/lib/customer-api/auth';
 import { assertSingleModelDelivery, estimatedTripoCredits, model3dHash, normalizeModel3DInput, QUEUE_TIMEOUT_MS, sitePoints, type Model3DInput, type Model3DCostEvidence } from './contract';
-import { model3dRunnerReady, model3dSettings } from './settings';
+import { runnerState, freshState, requestReadiness, waitForReadiness, model3dSettings } from './settings';
 import { model3dSchemaReady } from './schema';
 
 export async function inputAssets(tx: ApiTx, userId: string, ids: string[]) {
@@ -51,14 +51,16 @@ export async function ownModel3DTask(context: ApiContext, id: string, byRequest 
 export async function createModel3DTask(context: ApiContext, raw: Record<string, unknown>, idempotency: unknown) {
   const original = requestId(idempotency);
   if (Object.keys(raw).some(k => k !== 'quoteId') || typeof raw.quoteId !== 'string') throw new CustomerApiError('QUOTE_REQUIRED', '请提供 quoteId。');
-  return retrySqliteBusy(() => prisma.$transaction(async tx => {
+  const admission = (probe?: string) => retrySqliteBusy(() => prisma.$transaction(async tx => {
     const fresh = await recheckApiContext(tx, context, 'model3d:write');
     const prior = await tx.model3DTask.findUnique({ where: { user_id_request_id: { user_id: fresh.user.id, request_id: original } } });
     if (prior) {
       if (prior.quote_id !== raw.quoteId) throw new CustomerApiError('IDEMPOTENCY_CONFLICT', '原请求号已经用于另一个报价。', 409);
       return model3dTaskView(prior);
     }
-    if (!await model3dRunnerReady(tx)) {
+    const state = await runnerState(tx);
+    const proof = state?.probes?.find(item => item.id === probe);
+    if (!freshState(state) || (probe && (!proof?.confirmed || proof.until <= Date.now()))) {
       throw new CustomerApiError('MODEL3D_RUNNER_UNAVAILABLE', '3D 暂停接单，本次未创建任务或预留积分，请稍后重试。', 503);
     }
     const quote = await tx.apiQuote.findFirst({ where: { id: raw.quoteId as string, customer_id: fresh.customer.id, product: 'model3d' } });
@@ -80,6 +82,11 @@ export async function createModel3DTask(context: ApiContext, raw: Record<string,
     if (used + input.maxTripoCredits > limit) throw new CustomerApiError('DAILY_LIMIT', '已达到本人每日 Tripo 积分上限。', 429);
     const id = randomUUID();
     const owner = await tx.user.findUniqueOrThrow({ where: { id: fresh.user.id } });
+    if (state?.started && !probe) {
+      const challenge = randomUUID();
+      await requestReadiness(tx, state, challenge);
+      return { challenge };
+    }
     const allocation = await allocateTaskCredits(tx, owner, quote.max_cost_points, id);
     const task = await tx.model3DTask.create({ data: { id, user_id: owner.id, key_id: fresh.key.id, request_id: original,
       quote_id: quote.id, input_hash: quote.input_hash, input_json: quote.input_json, asset_versions_json: quote.asset_versions_json,
@@ -90,6 +97,13 @@ export async function createModel3DTask(context: ApiContext, raw: Record<string,
       frozen_after: allocation.frozen_after, related_task_id: id, reason: '3D API 任务预留积分', metadata_json: JSON.stringify({ product: 'model3d', dryRun: input.dryRun }) } });
     return model3dTaskView(task);
   }));
+  const first = await admission();
+  if (!('challenge' in first)) return first;
+  // Never wait on the runner while holding SQLite's write lock. Recheck the original id first.
+  await waitForReadiness(first.challenge);
+  const result = await admission(first.challenge);
+  if ('challenge' in result) throw new Error('Duplicate runner challenge');
+  return result;
 }
 /** Called only while holding the task's write transaction; settled_at makes callback replay a no-op. */
 export async function settleModel3DTask(tx: ApiTx, task: Model3DTask, status: string, credits: number, actual: number, costEvidence: Model3DCostEvidence | null = null) {

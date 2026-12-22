@@ -7,7 +7,7 @@ import type { Model3DTask } from '@prisma/client';
 import { LEASE_MS, type Model3DInput, type Model3DCostEvidence, sitePoints } from './contract';
 import { expireQueuedModel3DTasks, inputAssets, settleModel3DTask } from './tasks';
 import { saveModel3DFile, registerModel3DWork } from './storage';
-import { configuredModel3DRunnerId, model3dRunnerContact, model3dRunnerReady, MODEL3D_RUNNER_SEEN } from './settings';
+import { configuredModel3DRunnerId, model3dRunnerContact, freshState, runnerState, markRunnerBusy, MODEL3D_RUNNER_SEEN } from './settings';
 
 export function authenticateModel3DRunner(request: Request) {
   const secret = process.env.MODEL3D_RUNNER_TOKEN;
@@ -44,13 +44,16 @@ async function noteRunnerSeen(runnerId: string | null, version?: string | null) 
   await prisma.platformSetting.upsert({ where: { key: MODEL3D_RUNNER_SEEN }, create: { key: MODEL3D_RUNNER_SEEN, value_json }, update: { value_json } });
 }
 export async function model3dRunnerStatus() {
-  const [contact, ready] = await Promise.all([model3dRunnerContact(), model3dRunnerReady()]);
+  const [contact, state] = await Promise.all([model3dRunnerContact(), runnerState()]);
   const lastSeenAt = contact?.at ?? null;
   // The runner polls every 15 s and beats every 60 s while busy; three minutes of silence means it is down.
-  return { online: !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000, lastSeenAt,
+  const online = !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000;
+  const ready = freshState(state);
+  const reason = !online ? 'offline' : ready ? 'ready' : state?.readyAt ? 'expired' : state?.reason ?? 'unknown';
+  return { online, lastSeenAt, reason,
     runnerId: contact?.runnerId ?? configuredModel3DRunnerId(), version: contact?.version ?? null, ready };
 }
-export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true, version?: unknown) {
+export async function claimModel3D(runnerId: unknown, base: string, secret: string, canResume = true, version?: unknown, started?: unknown) {
   await requireModel3dSchema();
   const id = text(runnerId, 'runnerId')!;
   const reportedVersion = text(version, 'version', false)?.trim() ?? null;
@@ -58,8 +61,14 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
   await expireQueuedModel3DTasks();
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const now = new Date();
+    const state = await runnerState(tx);
+    if (state?.started && state.started !== started) return { task: null };
+    const ready = freshState(state);
+    const probes = state?.probes?.filter(p => !p.confirmed && p.until > Date.now()).map(p => p.id);
+    if (ready && probes?.length) return { task: null, probes };
+    if (!ready && !canResume) return { task: null };
     const task = await tx.model3DTask.findFirst({ where: { review_required: false, settled_at: null,
-      OR: [{ status: 'queued' }, ...(canResume ? [
+      OR: [...(ready ? [{ status: 'queued' }] : []), ...(canResume ? [
         { runner_id: id, status: { in: ['running', 'generating'] }, lease_until: { lte: now } },
       ] : [])] }, orderBy: [{ created_at: 'asc' }, { id: 'asc' }] });
     if (!task) return { task: null };
@@ -79,6 +88,7 @@ export async function claimModel3D(runnerId: unknown, base: string, secret: stri
       }
       return { task: null };
     }
+    await markRunnerBusy(tx, state);
     const leaseToken = randomBytes(32).toString('base64url');
     const leased = await tx.model3DTask.update({ where: { id: task.id }, data: { status: task.status === 'generating' ? 'generating' : 'running', stage: task.stage === 'queued' ? 'running' : task.stage, runner_id: id,
       claimed_at: task.claimed_at || now, lease_digest: digest(leaseToken), lease_until: new Date(now.getTime() + LEASE_MS) } });

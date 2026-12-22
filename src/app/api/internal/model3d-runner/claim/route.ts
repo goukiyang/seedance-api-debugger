@@ -8,7 +8,7 @@ export async function PATCH(request: Request) {
     authenticateModel3DRunner(request);
     const body = await readJson(request);
     requireModel3DClaimRunner(body.runnerId);
-    return apiJson(await reportModel3DRunnerReadiness(body.runnerId, body.ready));
+    return apiJson(await reportModel3DRunnerReadiness(body.runnerId, body.ready, body));
   } catch (error) { return apiError(error); }
 }
 
@@ -21,6 +21,6 @@ export async function POST(request: Request) {
     const host = (request.headers.get('x-forwarded-host') || request.headers.get('host') || url.host).split(',')[0].trim();
     const local = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
     const base = local ? url.origin : resolveSitePublicBaseUrl() || url.origin;
-    return apiJson(await claimModel3D(body.runnerId, base, secret, body.resumeOnly === true, body.version));
+    return apiJson(await claimModel3D(body.runnerId, base, secret, body.resumeOnly === true, body.version, body.started));
   } catch (error) { return apiError(error); }
 }

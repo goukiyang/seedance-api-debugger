@@ -19,22 +19,100 @@ export async function model3dRunnerContact() {
   return contact?.runnerId === runnerId ? contact : null;
 }
 
-export async function model3dRunnerReady(tx: Pick<ApiTx, 'platformSetting'> = prisma) {
+type StatusReader = Pick<ApiTx, 'platformSetting'>;
+type Probe = { id: string; until: number; confirmed?: number };
+type Readiness = {
+  runnerId: string; readyAt: number | null; reason?: string; since?: number;
+  started?: number; sampled?: number; probes?: Probe[];
+};
+const reasons = ['ready', 'busy', 'checking', 'network', 'browser', 'login', 'identity', 'paused', 'unknown'];
+const PROBE_WAIT = 9000;
+export async function runnerState(tx: StatusReader = prisma) {
   const runnerId = configuredModel3DRunnerId();
-  if (!runnerId) return false;
+  if (!runnerId) return null;
   const row = await tx.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_READINESS } });
-  const state = row ? JSON.parse(row.value_json) as { runnerId: string; readyAt: number | null } : null;
-  return state?.runnerId === runnerId && state.readyAt != null && Date.now() - state.readyAt < MODEL3D_RUNNER_READINESS_MS;
+  const state = row ? JSON.parse(row.value_json) as Readiness : null;
+  return state?.runnerId === runnerId ? state : null;
 }
 
-export async function reportModel3DRunnerReadiness(runnerId: unknown, ready: unknown) {
-  if (typeof ready !== 'boolean') throw new CustomerApiError('INVALID_RUNNER_BODY', 'ready 无效。');
-  const key = MODEL3D_RUNNER_READINESS;
-  await retrySqliteBusy(() => {
-    const value_json = JSON.stringify({ runnerId, readyAt: ready ? Date.now() : null });
-    return prisma.platformSetting.upsert({ where: { key }, create: { key, value_json }, update: { value_json } });
-  });
-  return { ok: true };
+export function freshState(state: Readiness | null) {
+  return state?.readyAt != null && Date.now() - state.readyAt < MODEL3D_RUNNER_READINESS_MS;
+}
+
+export async function model3dRunnerReady(tx: StatusReader = prisma) {
+  return freshState(await runnerState(tx));
+}
+
+function saveState(tx: StatusReader, state: Readiness) {
+  const key = MODEL3D_RUNNER_READINESS, value_json = JSON.stringify(state);
+  return tx.platformSetting.upsert({ where: { key }, create: { key, value_json }, update: { value_json } });
+}
+
+export async function markRunnerBusy(tx: StatusReader, state: Readiness | null) {
+  if (state?.started) await saveState(tx, { ...state, readyAt: null, reason: 'busy', probes: [] });
+}
+
+// Store only short-lived random challenges. No customer or task data goes to the idle runner.
+export async function requestReadiness(tx: StatusReader, state: Readiness, id: string) {
+  const now = Date.now();
+  const probes = state.probes?.filter(p => p.until > now) ?? [];
+  probes.push({ id, until: now + PROBE_WAIT });
+  await saveState(tx, { ...state, probes });
+}
+export async function waitForReadiness(id: string) {
+  const deadline = Date.now() + PROBE_WAIT;
+  while (Date.now() < deadline) {
+    const state = await runnerState();
+    const probe = state?.probes?.find(p => p.id === id);
+    if (!probe || probe.confirmed || probe.until <= Date.now()) return;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+}
+
+export async function reportModel3DRunnerReadiness(runnerId: unknown, ready: unknown, report: Record<string, unknown> = {}) {
+  const { started, sampled, reason, version, confirmed } = report;
+  const modern = started !== undefined;
+  if (typeof runnerId !== 'string' || runnerId !== configuredModel3DRunnerId() || typeof ready !== 'boolean'
+    || (modern && (typeof started !== 'number' || typeof sampled !== 'number' || !Number.isSafeInteger(started)
+      || !Number.isSafeInteger(sampled) || started <= 0 || sampled < started || sampled > Date.now() + 60000
+      || typeof version !== 'string' || !version || version.length > 100
+      || typeof reason !== 'string' || !reasons.includes(reason) || ready !== (reason === 'ready')
+      || (confirmed !== undefined && (!Array.isArray(confirmed) || !confirmed.every(id => typeof id === 'string')))))) {
+    throw new CustomerApiError('INVALID_RUNNER_BODY', '执行器状态无效。');
+  }
+  return retrySqliteBusy(() => prisma.$transaction(async tx => {
+    const previous = await runnerState(tx);
+    const now = Date.now();
+    if (previous?.started && (!modern || (started as number) < previous.started
+      || ((started as number) === previous.started && (sampled as number) <= previous.sampled!))) {
+      throw new CustomerApiError('STALE_RUNNER_REPORT', '执行器状态已过期。', 409);
+    }
+    const stamp = modern ? Math.min(now, sampled as number) : now;
+    if (modern && now - stamp > 60000) throw new CustomerApiError('STALE_RUNNER_REPORT', '执行器状态已过期。', 409);
+    const problem = !ready && reason !== 'busy' && reason !== 'checking';
+    const state: Readiness = { runnerId, readyAt: ready ? stamp : null };
+    if (modern) {
+      state.started = started as number;
+      state.sampled = sampled as number;
+      state.reason = reason as string;
+      if (!ready) {
+        const last = await tx.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
+        const contact = last && JSON.parse(last.value_json) as Model3DRunnerContact;
+        const offlineSince = contact?.runnerId === runnerId && now - Date.parse(contact.at) > 30 * 60_000
+          ? Date.parse(contact.at) : undefined;
+        state.since = previous?.since ?? offlineSince ?? (problem ? now : undefined);
+      }
+      if (ready && previous?.started === started) {
+        state.probes = previous.probes?.filter(p => p.until > now).map(p =>
+          !p.confirmed && Array.isArray(confirmed) && confirmed.includes(p.id) ? { ...p, confirmed: now } : p);
+      }
+      const key = MODEL3D_RUNNER_SEEN;
+      const value_json = JSON.stringify({ runnerId, version, at: new Date(now).toISOString() });
+      await tx.platformSetting.upsert({ where: { key }, create: { key, value_json }, update: { value_json } });
+    }
+    await saveState(tx, state);
+    return { ok: true, sessionChecks: 1 };
+  }));
 }
 
 export type Model3DSettings = { pointsPerCredit: number | null; dailyCredits: number; memberDailyCredits: Record<string, number>; revision: number };
