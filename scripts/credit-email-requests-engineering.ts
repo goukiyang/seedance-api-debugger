@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,7 +58,7 @@ async function main() {
     const card = creditApprovalCard({ ...request, name: 'email', available: 0 });
     const [, quick, form] = card.elements;
     assert('actions' in quick && quick.actions && 'elements' in form && form.elements);
-    const buttons = quick.actions;
+    const buttons = quick.actions.filter(button => 'value' in button);
     assert.deepEqual(buttons.map(button => 'amount' in button.value && button.value.amount), [2000, 3000, 10000]);
     const custom = form.elements[1].actions![0].value;
     const click = async (value: unknown, points?: string) => {
@@ -105,8 +105,39 @@ async function main() {
     assert.equal(await prisma.creditRequestDelivery.count({ where: { request_id: feishu.id, kind: 'result' } }), 1);
     assert.ok(readFileSync('src/components/ComposerTopbar.tsx', 'utf8').includes('{user && <CreditRequestDialog />}'));
     assert.ok(!readFileSync('src/components/CreditRequestDialog.tsx', 'utf8').includes('user.feishu'));
+    const proposal = { operationId: randomUUID(), projectName: '临时测试', requested: 100000 };
+    for (const requested of [0, 100001, 1.1, null, '1']) {
+      await assert.rejects(submitCreditRequest('rich', '用途', { ...proposal, requested }));
+    }
+    await assert.rejects(submitCreditRequest('test-admin', '用途', proposal), /独立审批人/);
+    await assert.rejects(submitCreditRequest('rich', '用途', { operationId: randomUUID(), projectId: 'inaccessible', requested: 1 }), /无权/);
+    const special = await submitCreditRequest('rich', '用途', proposal);
+    await assert.rejects(submitCreditRequest('rich', '修改', proposal), /不一致/);
+    await assert.rejects(submitCreditRequest('rich', '用途', { ...proposal, operationId: randomUUID() }), /待|已/);
+    assert.equal((await listCreditRequests('stranger', undefined, special.id)).selected, null);
+    const delivery = await prisma.creditRequestDelivery.findFirstOrThrow({ where: { request_id: special.id } });
+    const specialCard = JSON.parse(JSON.parse(delivery.payload_json).content);
+    assert.equal(specialCard.header.template, 'orange');
+    const customValue = specialCard.elements[2].elements[1].actions[0].value;
+    assert.equal((await click(customValue, '100001')).toast.type, 'error');
+    const first = await click(customValue, '12000');
+    const actions = first.card.data.elements[2].actions;
+    const revision = (await listCreditRequests('test-admin', undefined, special.id)).selected!.revision;
+    const base = { requestId: special.id, actorId: 'test-admin' };
+    const next = await handleCreditDecision({ ...base, action: 'prepare', amount: 11000, nonce: revision });
+    for (const action of actions.slice(0, 2)) assert.equal((await click(action.value)).toast.type, 'error');
+    const decision = { ...base, action: 'confirm' as const, nonce: next.revision, confirmationNonce: next.confirmationNonce };
+    await handleCreditDecision(decision);
+    await handleCreditDecision(decision);
+    assert.equal((await submitCreditRequest('rich', '用途', proposal)).status, 'approved');
+    assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: 'rich' } })).balance, 11500);
+    assert.equal(await prisma.creditLedger.count({ where: { idempotency_key: 'credit_request:' + special.id } }), 1);
+    await add('low', 499);
+    await submitCreditRequest('low', '普通');
+    for (const projectName of ['A', 'B']) await submitCreditRequest('low', '特殊', { operationId: randomUUID(), requested: 1, projectName });
+    assert.equal((await listCreditRequests('low')).requests.length, 3);
     console.log(JSON.stringify({ completed: true, synthetic: true, currentSchema: true, isolatedDatabase: true,
-      checks: ['email submit/pending', 'admin approval delivery', 'signed identity/nonce', 'one grant/ledger', 'site result without empty Feishu delivery',
+      checks: ['project limits, isolation, replay, stale decisions, single grant', 'email submit/pending', 'admin approval delivery', 'signed identity/nonce', 'one grant/ledger', 'site result without empty Feishu delivery',
         'history/privacy', 'reject/withdraw', 'threshold/status/expiry', 'approver change', 'foreign tenant blocked', '1080p unchanged', 'Feishu result unchanged', 'topbar existing entry'],
       productionWrites: 0, providerCalls: 0, browserRuns: 0 }));
   } finally { globalThis.fetch = originalFetch; await prisma.$disconnect(); }

@@ -20,3 +20,11 @@ export class CreditRequestError extends Error {
 // 3D multiview 1080p: every use needs the configured approver's Feishu approval; the approver is exempt.
 export const MULTIVIEW_1080P_KIND = 'multiview_1080p';
 export const MULTIVIEW_1080P_TTL_MS = 24 * 3600_000; // pending and approved-but-unused both lapse after 24h
+
+export const SPECIAL_KIND = 'project_credits_v1';
+export const SPECIAL_LIMIT = 100000;
+export type ProjectGrant = { projectId: string | null; projectName: string; requested: number; purpose: string };
+export const projectLabel = (p: ProjectGrant) => (p.projectId ? '' : '临时 · ') + p.projectName;
+export function validProjectAmount(value: unknown, limit = SPECIAL_LIMIT): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= limit;
+}
