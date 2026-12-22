@@ -9,9 +9,8 @@ export default {
   "src/app/api/tools/zaojing-kv/quote/route.ts": {"previous": null, "current": "b1ff342504e8897e48010b98bfbcf49a5ed24e14c2f966e71460a92cf790d681"},
   "src/app/api/tools/zaojing-kv/release/route.ts": {"previous": null, "current": "48620008daaad0321ae80c05c498c1308baa72db852c3247575316c552dfd5bd"},
   "src/app/api/tools/zaojing-kv/result/route.ts": {"previous": null, "current": "4e5596133e01b5bb20346a2744abbda6adb2c8f3f0ea4458025a7d852aac25b9"},
-  "src/app/api/tools/zaojing-kv/runtime/[...path]/route.ts": {"previous": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "current": "21ff96f2ea11fee7af3296283cd118427a890a4332c13e72eb6c4aad5b95d098"},
+  "src/app/api/tools/zaojing-kv/runtime/[...path]/route.ts": {"previous": null, "current": "21ff96f2ea11fee7af3296283cd118427a890a4332c13e72eb6c4aad5b95d098"},
   "src/app/api/tools/zaojing-kv/status/route.ts": {"previous": null, "current": "7f89e5be39d9c1f2c01bddfbe2420b7a0d026d47ff991ae820f6c02084b02466"},
-  "src/lib/image-studio/headless-source.ts": {"previous": "9bd11dd3f3b7dbe3c2e5675777ba9d803edc4cff59f00f7238786c813449afac", "current": "fa31adddfd74cd4d68f494a9655dab3e1e2a4595c68cc5220f7acf4979a60d83"},
   "src/lib/zaojing-kv/access.ts": {"previous": null, "current": "02b0c841597c632d490dc37dcd40dec8a5a0421758507db4cdf8ef7dfbeaeb28"},
   "src/lib/zaojing-kv/generation.ts": {"previous": null, "current": "261d74e627cf57198f811cb335ce93534ea38bb075fe299fd959f34524563eb5"},
   "src/lib/zaojing-kv/library.ts": {"previous": null, "current": "c79278674a37b3cc62e929b224d3671fdb6979e077bf20b1e85f83a389969195"},
@@ -653,10 +652,7 @@ export default {
     "previous": "a6c4c4f097443d1965a7cb0329b5a770eeb8fc73ada70c7d511fbf98952135df",
     "current": "aab6e17a8af22bd38fb945f2c06fb145ffd4b90327ef55e858e840f98eed402a"
   },
-  "src/lib/image-studio/headless-source.ts": {
-    "previous": "ca2a929ea92a80e4e9c616f4b925a2944fcb3bcb805ecf6b00748c1545b7c81b",
-    "current": "9bd11dd3f3b7dbe3c2e5675777ba9d803edc4cff59f00f7238786c813449afac"
-  },
+  "src/lib/image-studio/headless-source.ts": {"previous": "9bd11dd3f3b7dbe3c2e5675777ba9d803edc4cff59f00f7238786c813449afac", "current": "fa31adddfd74cd4d68f494a9655dab3e1e2a4595c68cc5220f7acf4979a60d83"},
   "src/lib/ui-design/generation.ts": {"previous": "e5d239dda06716c68490f7f18ef4cf61eaeedaea75c50690442022e5d78be0fc", "current": "ad4aca95b763a363f23f3b956698d3bbc51a9eabc1f02547936611bdfd1e5720"},
   // 0.155.0 works permissions, retained receipts, ranked snapshots and drained writer handoff.
   "prisma/schema.prisma": {
