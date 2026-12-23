@@ -12,7 +12,7 @@ import { uploadFileAsAsset } from '@/lib/http/file-upload';
 import { ZoomableImagePreview } from '@/components/ZoomableImagePreview';
 import styles from './feedback-flow.module.css';
 
-type View = { revision: number; currentRound: number; receivedAt: number | null;
+type View = { work?: {label:string;report?:string;resume?:string;inspect?:string} | null; revision: number; currentRound: number; receivedAt: number | null;
   feedback: { content: string; created_at: string; image_urls_json: string | null };
   round: null | { number: number; summary: string; publishedAt: number; operationId?: string;
     review: null | { operationId: string; result: 'passed' | 'needs_work'; note: string; imageUrls: string[]; at: number };
@@ -59,6 +59,22 @@ export function FeedbackLifecyclePanel({ owner, feedbackId, admin = false, initi
   function edit(next: Draft) {
     setDraft(next);
     try { remember(next, pending); } catch { setError('本机暂时无法保存草稿，请保留页面'); }
+  }
+  async function resumeWork(run:string,inspect=false) {
+    if (inspect && !window.confirm('请先核实原对话没有排队或执行中的任务。确认原执行已停止？此操作不撤回 CX 消息。')) return;
+    if (!usable() || lock.current || !admin) return;
+    setBusy(true); setError(''); lock.current = true;
+    try {
+      const response = await fetch(endpoint,{method:'PATCH',headers:{'Content-Type':'application/json','x-app-session-user':owner},
+        body:JSON.stringify({action:inspect ? 'confirm_cx_stopped':'resume_cx',run}),signal:AbortSignal.timeout(15000)});
+      if (!response.ok) throw new Error('请重新读取原工单核对处理进度');
+      await refresh();
+    } catch {
+      if (usable()) setError('接续结果待确认，请重新读取原工单');
+    } finally {
+      lock.current = false;
+      if (usable()) setBusy(false);
+    }
   }
   async function refresh() {
     if (!usable()) return;
@@ -139,6 +155,14 @@ export function FeedbackLifecyclePanel({ owner, feedbackId, admin = false, initi
     {!view && busy && <LoadingSkeleton label="正在读取处理记录" />}
     {!admin && view && <><p className={styles.body}>{view.feedback.content}</p><RelativeTime value={view.feedback.created_at} /><div className={styles.images}>{images(view.feedback.image_urls_json).map(picture)}</div></>}
     {view && <p className={styles.meta}>{view.receivedAt ? <>已收到 · <RelativeTime value={new Date(view.receivedAt).toISOString()} /></> : '尚未收到接收确认'}</p>}
+    {view?.work && <div role="status">
+      <p>{admin ? '反馈｜每日需求 · ' : ''}{view.work.label}</p>
+      {admin && view.work.report && <details><summary>内部处理说明</summary><p style={{whiteSpace:'pre-wrap'}}>{view.work.report}</p></details>}
+      {admin && view.work.inspect && <button type="button" disabled={busy || !!pending}
+        onClick={() => void resumeWork(view.work!.inspect!,true)}>核实原执行已停止</button>}
+      {admin && view.work.resume && <button type="button" disabled={busy || !!pending}
+        onClick={() => void resumeWork(view.work!.resume!)}>{busy ? '正在核对…' : '继续处理原工单'}</button>}
+    </div>}
     {view && view.currentRound > 0 && <label className={styles.round}>修复轮次<select disabled={busy || Boolean(pending)} value={selected?.number || view.currentRound} onChange={event => setRound(Number(event.target.value))}>
       {Array.from({ length: view.currentRound }, (_, i) => view.currentRound - i).map(n => <option key={n} value={n}>第{n}轮</option>)}</select></label>}
     {selected ? <div><p className={styles.body}>{selected.summary}</p><p className={styles.meta}><RelativeTime value={new Date(selected.publishedAt).toISOString()} /> · {deliveryLabel(selected.delivery.status, selected.delivery.error)}</p>

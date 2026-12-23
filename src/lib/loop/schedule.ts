@@ -24,6 +24,8 @@ export async function heartbeat(tx: Tx, project: string, version?: string) {
 }
 
 export async function schedule(now = Date.now()) {
+  const { flagStalledWork } = await import('@/lib/feedback/cx-work');
+  await flagStalledWork(db,now);
   const midnight = Math.floor((now + 8 * hour) / day) * day - 8 * hour;
   const stale = {...loopScope(), type: HEARTBEAT, status: 'running', updated_at: {lt: new Date(now - hour)}};
   const stopped = await db.notification.findMany({where: stale, take: 20});

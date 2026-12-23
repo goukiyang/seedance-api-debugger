@@ -80,6 +80,15 @@ export function feedbackEventId(feedbackId: string, acknowledgment = false) {
   return createHash('sha256').update(`${acknowledgment ? FEEDBACK_ACK_NOTIFICATION_TYPE : FEEDBACK_NOTIFICATION_TYPE}:${feedbackId}`).digest('hex').slice(0, 32);
 }
 
+export function cxEnabled() {
+  return /^[a-f0-9]{64}$/.test(process.env.SD2_FEEDBACK_CX_SHA256 || '');
+}
+function transferRow(feedbackId: string, nonce?: string) {
+  return nonce && cxEnabled() ? [{ tag:'action', actions:[{
+    tag:'button', type:'primary', text:{tag:'plain_text',content:'转到「反馈｜每日需求」'},
+    value:{source:FEEDBACK_CARD_SOURCE,feedbackId,nonce,action:'cx'},
+  }] }] : [];
+}
 function acknowledgmentButton(feedbackId: string, nonce: string | undefined) {
   return nonce ? [{ tag: 'button', type: 'default', text: { tag: 'plain_text', content: '已收到' },
     value: { source: FEEDBACK_CARD_SOURCE, feedbackId, nonce, action: 'ack' } },
@@ -153,6 +162,7 @@ export function feedbackImageCard(meta: FeedbackDelivery): FeedbackMessage | nul
       { tag: 'action', actions: [{ tag: 'button', type: 'primary', text: plain('查看意见'),
         url: `${FEEDBACK_SITE}/admin/feedback?feedbackId=${encodeURIComponent(meta.feedbackId)}` },
         ...acknowledgmentButton(meta.feedbackId, meta.ackNonce)] },
+      ...transferRow(meta.feedbackId,meta.ackNonce),
     ],
   }) };
 }
@@ -170,6 +180,7 @@ function feedbackCard(feedbackId: string, author: string, page: string, summary:
       { tag: 'action', actions: [{ tag: 'button', type: 'primary', text: plain('查看意见'),
         url: `${FEEDBACK_SITE}/admin/feedback?feedbackId=${encodeURIComponent(feedbackId)}` },
         ...acknowledgmentButton(feedbackId, ackNonce)] },
+      ...transferRow(feedbackId,ackNonce),
     ],
   }) };
 }

@@ -1,3 +1,6 @@
+import { change, feedbackWorkView, finishWork, notice, readWork, reserve } from './cx-work';
+import { createInAppNotification } from '@/lib/notifications';
+import { cxEnabled } from './notification';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { feedbackConfig, FEEDBACK_ACK_NOTIFICATION_TYPE, FEEDBACK_SITE, parseFeedbackDelivery, recipientIdentity, safeFeedbackSummary, validFeedbackRecipient } from './notification';
@@ -55,6 +58,8 @@ export async function markFeedbackFixed(db: Prisma.TransactionClient, adminId: s
   }
   const before = await readFeedbackFlow(db, feedbackId);
   if (before.flow.revision !== input.revision) throw new FeedbackFlowError('反馈处理记录已变化，请重新读取；原操作保留');
+  const cx = await readWork(db,feedbackId);
+  if (cx && ['retest','passed'].includes(cx.work.state)) throw new FeedbackFlowError('已有该轮修复，请查看回测结果');
   const round = before.flow.currentRound + 1;
   const author = feedback.user_id ? await db.user.findUnique({ where: { id: feedback.user_id }, select: actorSelect }) : null;
   const config = feedbackConfig();
@@ -87,6 +92,12 @@ export async function markFeedbackFixed(db: Prisma.TransactionClient, adminId: s
         receiptId: null, ambiguousSend: false, lastErrorCode: null, message }) } });
   }
   await db.feedback.update({ where: { id: feedbackId }, data: { status: 'resolved' } });
+  if (cx) {
+    await finishWork(db,feedbackId,round,op,summary);
+    if (author?.status === 'active' && (!author.expires_at || author.expires_at.getTime() > Date.now()))
+      await createInAppNotification(db,{targetUserId:author.id,type:'feedback_cx_retest',title:'反馈修复已上线，请回测',
+        body:summary,metadata:{feedbackId,round}});
+  }
   return { round: saved, replayed: false };
 }
 export async function reviewFeedbackFix(db: Prisma.TransactionClient, userId: string, feedbackId: string, input: {
@@ -118,10 +129,16 @@ export async function reviewFeedbackFix(db: Prisma.TransactionClient, userId: st
   if (written.count !== 1) throw new FeedbackFlowError('回测记录已变化，请重新读取；原操作编号保留');
   await saveFeedbackFlow(db, before, { ...before.flow, revision: before.flow.revision + 1 }, userId);
   if (input.result === 'needs_work') await db.feedback.update({ where: { id: feedbackId }, data: { status: 'new', archived_at: null, archived_by: null } });
+  const current = await readWork(db,feedbackId);
+  if (current && current.work.state === 'retest' && current.work.identity === feedbackConfig().identity) {
+    const passed = input.result === 'passed';
+    await change(db,current,passed ? 'passed':'returned',{reviewImages:snapshot.items});
+    if (!passed) await notice(db,current.work,'回测仍有问题','请查看反馈人补充的说明和截图，可在原工单继续处理。');
+  }
   return { round: updated, replayed: false };
 }
 export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: {
-  feedbackId: unknown; nonce: unknown; openId: unknown; messageId: unknown; fixed?: boolean;
+  feedbackId: unknown; nonce: unknown; openId: unknown; messageId: unknown; fixed?: boolean; transfer?: boolean;
 }) {
   if (!validFeedbackId(input.feedbackId) || typeof input.nonce !== 'string' || !/^[a-f0-9]{48}$/.test(input.nonce)
     || typeof input.openId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(input.openId)
@@ -138,6 +155,13 @@ export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: {
     || notification.target_user_id !== recipient!.id || notification.status !== 'sent'
     || !meta || meta.identity !== ack.identity || meta.uuid !== ack.notificationId || meta.ackNonce !== ack.nonce
     || meta.feedbackId !== input.feedbackId || meta.receiptId !== input.messageId) throw new FeedbackFlowError('原通知回执尚未确认，请稍后或在后台查看');
+  if (input.transfer) {
+    if (!cxEnabled() || meta.message?.msgType !== 'interactive' ||
+      !JSON.parse(meta.message.content).elements.some((e:{actions?:Array<{value?:{action?:string}}>}) =>
+        e.actions?.some(a => a.value?.action === 'cx'))) throw new FeedbackFlowError('此卡片未开放转交',403);
+    const work = await reserve(db,input.feedbackId);
+    return {receivedAt:ack.receivedAt,message:meta.message,fixed:false,work};
+  }
   const receivedAt = ack.receivedAt ?? Date.now();
   if (ack.receivedAt === null) await saveFeedbackFlow(db, before, { ...before.flow, revision: before.flow.revision + 1,
     acknowledgment: { ...ack, receivedAt } }, recipient!.id);
@@ -145,13 +169,15 @@ export async function acknowledgeFeedback(db: Prisma.TransactionClient, input: {
   if (input.fixed) {
     const op = 'feishu-fix-' + ack.nonce;
     const receipt = await db.platformSetting.findUnique({ where: { key: `feedback-repair-op:v1:${input.feedbackId}:${op}` } });
-    if (!receipt) {
+    const existing = await readWork(db,input.feedbackId);
+    if (!receipt && !['retest','passed'].includes(existing?.work.state || '')) {
       const current = await readFeedbackFlow(db, input.feedbackId);
       await markFeedbackFixed(db, recipient!.id, input.feedbackId, { operationId: op, revision: current.flow.revision,
         summary: '维护人员已在飞书确认修复，请回测原问题。' });
     }
   }
-  return { receivedAt, message: meta.message, fixed: Boolean(input.fixed) };
+  const work = (await readWork(db,input.feedbackId))?.work;
+  return {receivedAt,message:meta.message,fixed:Boolean(input.fixed) || work?.state === 'retest' || work?.state === 'passed',work};
 }
 export async function feedbackLifecycleView(db: Prisma.TransactionClient, userId: string, feedbackId: string, options: {
   admin?: boolean; round?: number;
@@ -165,7 +191,7 @@ export async function feedbackLifecycleView(db: Prisma.TransactionClient, userId
   const selected = round > 0 ? (await roundRow(db, feedbackId, round)).round : null;
   const delivery = selected?.notificationId ? await db.notification.findUnique({ where: { id: selected.notificationId },
     select: { status: true, error_message: true } }) : null;
-  return { feedback, revision: flow.revision, currentRound: flow.currentRound, receivedAt: flow.acknowledgment?.receivedAt ?? null,
+  return { feedback, work:await feedbackWorkView(db,feedbackId,Boolean(options.admin)), revision: flow.revision, currentRound: flow.currentRound, receivedAt: flow.acknowledgment?.receivedAt ?? null,
     round: selected ? { number: selected.round, summary: selected.summary, publishedAt: selected.publishedAt,
       ...(options.admin ? { operationId: selected.operationId } : {}),
       review: selected.review ? { operationId: selected.review.operationId, result: selected.review.result, note: selected.review.note, imageUrls: selected.review.imageUrls, at: selected.review.at } : null,

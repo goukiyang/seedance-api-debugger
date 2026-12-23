@@ -1,3 +1,4 @@
+import { adminLink, labels } from '@/lib/feedback/cx-work';
 import { ACTION as LOOP_ACTION, fromCard } from '@/lib/loop/store';
 import { traceHttpRequest } from '@/lib/performance/request-trace';
 import { NextRequest, NextResponse } from 'next/server';
@@ -61,24 +62,31 @@ async function postFeedbackRequest(request: NextRequest) {
         elements: [{ tag: 'div', text: { tag: 'plain_text', content } }],
       } } });
     }
-    if (!value || value.source !== FEEDBACK_CARD_SOURCE || !['ack', 'fixed'].includes(value.action)) throw new FeedbackFlowError('卡片操作无效', 400);
+    if (!value || value.source !== FEEDBACK_CARD_SOURCE || !['ack', 'fixed', 'cx'].includes(value.action)) throw new FeedbackFlowError('卡片操作无效', 400);
     const result = await feedbackPrisma.$transaction(tx => acknowledgeFeedback(tx, {
       feedbackId: value.feedbackId, nonce: value.nonce, openId: verified.event.operator?.open_id,
-      messageId: verified.context?.open_message_id, fixed: value.action === 'fixed',
+      messageId: verified.context?.open_message_id, fixed: value.action === 'fixed', transfer:value.action === 'cx',
     }), { maxWait: 750, timeout: 1250 });
     // The durable receipt is authoritative even if Feishu cannot refresh the card.
     let card;
     try { if (result.message?.msgType === 'interactive') {
       const saved = JSON.parse(result.message.content);
       saved.elements = saved.elements.map((element: { tag: string; actions?: Array<{ value?: { source?: string; action?: string } }> }) => element.tag === 'action'
-        ? { ...element, actions: element.actions?.filter(action => action.value?.source !== FEEDBACK_CARD_SOURCE) } : element)
+        ? { ...element, actions: element.actions?.map(action => {
+          if (action.value?.source !== FEEDBACK_CARD_SOURCE) return action;
+          if (action.value.action === 'ack' && !result.receivedAt) return action;
+          if (action.value.action === 'fixed' && !result.fixed) return action;
+          if (action.value.action === 'cx' && result.work) return {tag:'button',type:'primary',
+            text:{tag:'plain_text',content:'查看处理进度'},url:adminLink(result.work.feedbackId)};
+          if (action.value.action === 'cx' && !result.fixed) return action;
+          return null;
+        }).filter(Boolean) } : element)
         .filter((element: { tag: string; actions?: unknown[] }) => element.tag !== 'action' || element.actions?.length);
-      if (!result.fixed) saved.elements.push({ tag: 'action', actions: [{ tag: 'button', type: 'primary', text: { tag: 'plain_text', content: '已修复' },
-        value: { source: FEEDBACK_CARD_SOURCE, feedbackId: value.feedbackId, nonce: value.nonce, action: 'fixed' } }] });
-      saved.elements.push({ tag: 'note', elements: [{ tag: 'plain_text', content: result.fixed ? '已修复，请反馈人回测' : '已收到' }] });
+      const notes = [result.receivedAt ? '已收到' : '',result.work ? labels[result.work.state] : result.fixed ? '请反馈人回测' : ''].filter(Boolean);
+      saved.elements.push({tag:'note',elements:[{tag:'plain_text',content:notes.join(' · ')}]});
       card = { type: 'raw', data: saved };
     } } catch { /* Receipt is committed; a card-render failure cannot undo it. */ }
-    return NextResponse.json({ toast: { type: 'success', content: result.fixed ? '已修复，已创建回测轮次' : '已收到' }, ...(card ? { card } : {}) });
+    return NextResponse.json({ toast: { type: 'success', content: value.action === 'cx' && result.work ? labels[result.work.state] : result.fixed ? '已记录修复' : '已收到' }, ...(card ? { card } : {}) });
   } catch (error) {
     return NextResponse.json({ toast: { type: 'error', content:
       error instanceof FeedbackFlowError || error instanceof CustomerApiError || error instanceof MemberApiRenewalError

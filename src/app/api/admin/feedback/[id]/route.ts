@@ -2,7 +2,8 @@ import { traceHttpRequest } from '@/lib/performance/request-trace';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { errorJson, getAdminUser } from '@/lib/auth/api-helpers';
-import { feedbackPrisma } from '@/lib/feedback/notification';
+import { change, readWork, reserve } from '@/lib/feedback/cx-work';
+import { feedbackPrisma, cxEnabled, feedbackConfig } from '@/lib/feedback/notification';
 import { feedbackLifecycleView, markFeedbackFixed } from '@/lib/feedback/lifecycle';
 import { FeedbackFlowError } from '@/lib/feedback/flow-state';
 
@@ -59,6 +60,19 @@ async function patchFeedbackRequest(request: NextRequest, { params }: { params: 
 
   try {
     const body = await request.json();
+    if (body?.action === 'resume_cx' || body?.action === 'confirm_cx_stopped') {
+      if (!cxEnabled() || admin.id !== feedbackConfig().recipientId || typeof body.run !== 'string' || !body.run)
+        return errorJson('仅原接收人可以继续处理',403);
+      await feedbackPrisma.$transaction(async tx => {
+        if (body.action === 'resume_cx') return reserve(tx,params.id,body.run);
+        const current = await readWork(tx,params.id);
+        if (!current || current.work.run !== body.run || !current.work.alerted ||
+          !['queued','delivered','unknown','analyzing','fixing'].includes(current.work.state))
+          throw new FeedbackFlowError('工单状态已变化');
+        return change(tx,current,'paused',{alerted:false});
+      });
+      return NextResponse.json({accepted:true});
+    }
     if (body?.action === 'mark_fixed') {
       try {
         const result = await feedbackPrisma.$transaction(tx => markFeedbackFixed(tx, admin.id, params.id, body));

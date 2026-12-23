@@ -1,3 +1,7 @@
+## [飞书转到「反馈｜每日需求」](todo/2026-12-04-feishu-feedback-cx-work-orders.md)
+
+单条授权、Mac 领取、原会话回写、飞书决策与回测接续已接入候选，正式状态见原单。
+
 ## [站内生图工具统一接入](todo/2026-12-22-image-tool-api-unification.md)
 
 全站入口已核，FormLab个人Key同步生图与assets/generate旁路已统一站内公共服务；UI报价修订和Youdooart误导提示已补。0.179.7工程检查通过，保并行3D修复，主备构建准备中。允许工具薄适配，不要求同URL或成员Key；旧未知与非生图保持，功能待用户手验。

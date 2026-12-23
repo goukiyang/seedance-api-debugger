@@ -1,9 +1,18 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // CX work uses a separate notification channel. Both builds retain the original card and review readers.
+  "src/app/api/admin/feedback/[id]/route.ts": {"previous": "602ac1876e1dfa54ce667578e05efa0794510b1640973f3c0f09d7469282b2e6", "current": "23da831ff78631f59d47593d6fcc84db081109d6c1ab7341ae005fbfa408538c"},
+  "src/app/api/feedback/cx/route.ts": {"previous": null, "current": "fa1451476abba9fea9ade9c9a73bde3b8ce43e79bc668cb5369f720ec5ecc949"},
+  "src/app/api/feishu/feedback-actions/route.ts": {"previous": "1cb7fcb4c6ea93057a0fa523e3472f9cb6154f99e8a2dbcef51090aacb7f510d", "current": "6f52a8c884fe87facf754e05c90939e0400db5b212d985b51bb4526836950d7c"},
+  "src/lib/feedback/cx-work.ts": {"previous": null, "current": "c7461573497401cfcf884f5712a0b45f7c92b96944d566cc26b08dbb930c3b52"},
+  "src/lib/feedback/lifecycle.ts": {"previous": "a9575f829d3396117aef2ce95069b86f6c11c0a04ca201db1b14836138a719ea", "current": "68688a5961f10bac68290277715e7608e6ad50a3313fe5e4c61c1753b79d930d"},
+  "src/lib/feedback/notification.ts": {"previous": "f894c96386fc7da8e23b54d75c6d1101ce0769cb56998d34c0a91f00089d4ff0", "current": "b3962862d0d73c907f872bf5e793aa8962c45eeebb763eac4355a7338d6d9325"},
+  "src/lib/loop/store.ts": {"previous": "60f7672deef3bec225a03ff8e0ee2ac962a0f5b390725d14619e5285e8965ca2", "current": "fd5d49ac171735eaf7ceda2a29540cc1f3cb8e6400ed7714772643073f6f8fa9"},
+  "src/lib/loop/schedule.ts": {"previous": "ab42ca288aa8e79ab86a8e862e291692cb49f1f6da66e094a253b2d3a930c784", "current": "3ab4e8e4b786e1bcb62b38735cdec6ae414686f269fb90576c89694d9d014254"},
+  "src/lib/notifications/display.ts": {"previous": "d7ff8b3a6b6e4d38bdb91cf49dee22113284cbd9e33932ef59531490d20591ba", "current": "cef14761bc1342348d352a2562c1df3cc053a8e922ec188d5d2ac35474b6693a"},
   // Same credit schema and decision handler. Notification links and inbox filtering only.
   "src/lib/credits/requests.ts": {"previous": "d0794e29f0816b214b005cb77cfed23ca0aaec1aed8840bcfa9efecb6d8d829b", "current": "47f8b465b1b1986c3763ac769fb3f72884e4185cafae6672673ff482c104d524"},
   "src/lib/navigation.ts": {"previous": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c", "current": "62d594b87a05a68fa0b432ea3deb417c051b5c7737feb433c13c986411101497"},
-  "src/lib/notifications/display.ts": {"previous": "749d0f006e7f803b97cc9345071f5326bc1f64dd5fa579166e9acd9b7365cf27", "current": "d7ff8b3a6b6e4d38bdb91cf49dee22113284cbd9e33932ef59531490d20591ba"},
   // 3D preflight uses short-lived quote references only. Main and guard share the same handlers.
   "src/app/api/v1/3d/preflight/route.ts": {"previous": null, "current": "a6be538a73fb4557467f95615fcb853bb203fccd017ce16137813f4489417180"},
   "src/lib/model3d/preflight.ts": {"previous": null, "current": "516903954984e1ad9b3fe023e6b298cbce8e17f89ef7a7c79e92c8627e0ae28d"},
@@ -616,10 +625,6 @@ export default {
     "previous": "62c6139b8aec37456bd0a5f18bc1fcbdc406fe08cd36c9a80580442145222e27",
     "current": "be6a7519f8a0daa835de8f822b2643977f2a9b67ada681155789e55de75140f2"
   },
-  "src/app/api/feishu/feedback-actions/route.ts": {
-    "previous": "4f86f4717bf945b70c394969276bcf10157d1f682cd3b0af23c0e723a11b5a58",
-    "current": "1cb7fcb4c6ea93057a0fa523e3472f9cb6154f99e8a2dbcef51090aacb7f510d"
-  },
   // Submission receipts use their own notification type and stable ID. Older workers only consume actionable approval cards.
   "src/lib/approvals/feishu-notifications.ts": {
     "previous": "353bd5c914967faf826516111daa37e380a94450e9edcb30ff4132a1667d23b7",
@@ -901,10 +906,6 @@ export default {
     "previous": null,
     "current": "c649c7a782975377ac6674a3dcaaf534b13a3a5c9f78f805793e95fb88f609aa"
   },
-  "src/app/api/admin/feedback/[id]/route.ts": {
-    "previous": "9416d769ab4a66c536c8f109b9847156e7376693c1cc0434e6ee53ffe19083ad",
-    "current": "602ac1876e1dfa54ce667578e05efa0794510b1640973f3c0f09d7469282b2e6"
-  },
   "src/app/api/admin/feedback/route.ts": {
     "previous": "ea1ac931f0a078ed3e68b8a4125a20768e8dc316a72167221e23207b8f6b34ca",
     "current": "4d18857be557cea02e393575b4491fc7120f7232e8293dcf0caf5909770ab64b"
@@ -920,14 +921,6 @@ export default {
   "src/app/api/admin/video-attention/route.ts": {
     "previous": "926f9a3751928276be41a64690e5a2ee5287ef56c95b3cfc76f2bbc3f6b10515",
     "current": "f44776c3b9dd643ab3a8b8e94c0dc8bf0918557873ce8fe7b7d23e6c04824d68"
-  },
-  "src/lib/feedback/lifecycle.ts": {
-    "previous": "247709b1a70a006d681e63f3e53b1832cf0386c1ebc97e31d075f275e2e70bf9",
-    "current": "a9575f829d3396117aef2ce95069b86f6c11c0a04ca201db1b14836138a719ea"
-  },
-  "src/lib/feedback/notification.ts": {
-    "previous": "1e45bb7ad0c6ae2d989c72d05c2ca27bb478f476ba956527a85e8599c273fc1b",
-    "current": "f894c96386fc7da8e23b54d75c6d1101ce0769cb56998d34c0a91f00089d4ff0"
   },
   "src/lib/feedback/pdf.ts": {
     "previous": "01a21aa00bba6b99f84c569f81c177919067d2604dddcf2411344935a66fd54e",
@@ -1292,14 +1285,6 @@ export default {
   "src/lib/loop/media.ts": {
     "previous": null,
     "current": "61290f01b81b6abfecae7c7e4927822cc99e0006f320971c1f6fe050851e1b1f"
-  },
-  "src/lib/loop/schedule.ts": {
-    "previous": "8110ad5914f6d007173b16cdac91125293ab699a05e2b69b4f897c32a73ecd59",
-    "current": "ab42ca288aa8e79ab86a8e862e291692cb49f1f6da66e094a253b2d3a930c784"
-  },
-  "src/lib/loop/store.ts": {
-    "previous": null,
-    "current": "60f7672deef3bec225a03ff8e0ee2ac962a0f5b390725d14619e5285e8965ca2"
   },
   "src/lib/loop/heading.ts": {
     "previous": null,

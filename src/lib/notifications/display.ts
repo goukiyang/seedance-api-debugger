@@ -108,6 +108,11 @@ export function notificationTone(notification: Pick<AppNotification, 'status' | 
 }
 
 export function notificationHref(notification: AppNotification) {
+  if (notification.type === 'feedback_cx_retest') {
+    const {feedbackId,round} = parseNotificationMetadata(notification.metadata_json);
+    if (typeof feedbackId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(feedbackId) && Number.isSafeInteger(round))
+      return '/feedback/' + feedbackId + '?round=' + round;
+  }
   if (notification.type === 'credit_request' || notification.type === 'credit_request_result') {
     const { href, request_id: requestId } = parseNotificationMetadata(notification.metadata_json);
     // 1080p shares these types. Only follow known internal destinations.

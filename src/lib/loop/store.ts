@@ -9,7 +9,7 @@ export type Reply = { option: string | null; text: string; circles: never[]; tim
 export type LoopRequest = {
   id: string; project: string; kind: 'decision' | 'hands' | 'fyi'; title: string; body: string;
   options: { id: string; label: string }[]; recommended?: string;
-  images: string[]; video?: { durationMs: number; fps: number }; reply?: Reply;
+  feedbackRun?: { id: string; run: string }; images: string[]; video?: { durationMs: number; fps: number }; reply?: Reply;
 };
 export const CARD = 'loop_card_v1', VIDEO = 'loop_video_v1', REQUEST = 'loop_request_v1';
 export const HEARTBEAT = 'loop_heartbeat_v1';
@@ -77,6 +77,10 @@ async function replyToLoop(tx: Tx, id: string, option: string | null, text: stri
   const saved = await tx.notification.updateMany({where: {...loopScope(), id, type: REQUEST, read_at: null},
     data: {read_at: now, status: 'answered', metadata_json: JSON.stringify(req)}});
   if (!saved.count) return (await loadRequest(tx, id)).reply!;
+  if (req.feedbackRun) {
+    const { applyDecision } = await import('@/lib/feedback/cx-work');
+    await applyDecision(tx,req);
+  }
   return req.reply;
 }
 

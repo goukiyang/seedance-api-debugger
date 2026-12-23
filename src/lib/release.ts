@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '造境 KV 保留原单反馈',
-  outline: ['修改画面后仍可查看逐张交付结果', '输入有变化时，保留原报价入口并提示重新报价']
+  title: '飞书反馈可一键转交',
+  outline: ['原卡转到「反馈｜每日需求」，可查看处理进度', '复杂问题由你决定，修复后沿原反馈回测']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.
