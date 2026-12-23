@@ -1,5 +1,9 @@
 // Exact additive bridges admitted from reviewed source pairs.
 export default {
+  // Same credit schema and decision handler. Notification links and inbox filtering only.
+  "src/lib/credits/requests.ts": {"previous": "d0794e29f0816b214b005cb77cfed23ca0aaec1aed8840bcfa9efecb6d8d829b", "current": "47f8b465b1b1986c3763ac769fb3f72884e4185cafae6672673ff482c104d524"},
+  "src/lib/navigation.ts": {"previous": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c", "current": "62d594b87a05a68fa0b432ea3deb417c051b5c7737feb433c13c986411101497"},
+  "src/lib/notifications/display.ts": {"previous": "749d0f006e7f803b97cc9345071f5326bc1f64dd5fa579166e9acd9b7365cf27", "current": "d7ff8b3a6b6e4d38bdb91cf49dee22113284cbd9e33932ef59531490d20591ba"},
   // 3D preflight uses short-lived quote references only. Main and guard share the same handlers.
   "src/app/api/v1/3d/preflight/route.ts": {"previous": null, "current": "a6be538a73fb4557467f95615fcb853bb203fccd017ce16137813f4489417180"},
   "src/lib/model3d/preflight.ts": {"previous": null, "current": "516903954984e1ad9b3fe023e6b298cbce8e17f89ef7a7c79e92c8627e0ae28d"},
@@ -22,7 +26,6 @@ export default {
   "src/app/api/tools/sounds/pilot-worker/route.ts": {"previous": null, "current": "f96d1bdd89e2b962a0444f2a8b1c29b4872a0d816a052af0d81e95be30577a21"},
   // Project approvals use the existing request, outbox and ledger schema on both builds.
   "src/lib/credits/request-rules.ts": {"previous": "9f462504fec95273c9582ca1f5d45c447e671d9a00bda4344a3234bf0402ea9b", "current": "799469c45f97c0f002a42e54ad60b3006d5df2d911b74595f3377b699778fd33"},
-  "src/lib/credits/requests.ts": {"previous": "02ec0aed4fc470a02ec1adf37ad0417fbfd5a58d6e677281b5b5c9ca32b2f931", "current": "d0794e29f0816b214b005cb77cfed23ca0aaec1aed8840bcfa9efecb6d8d829b"},
   "src/lib/credits/request-cards.ts": {"previous": "50514ad36d5557a9bdb87966173425cc3c3961e45a3777c98f4f9520264f6670", "current": "1474eadf3c3c1b9f0967e565cf3b5615deec28fb3f20f169b1d6007eea9efb09"},
   "src/lib/credits/request-delivery.ts": {"previous": "db0816d45400aa1595b363d20d851ca827c44bed107cfac14f39eaceeed28afb", "current": "1b9e0a1bf31461f33c73a0890128da79c90a84b152561d1bf0355d853a9ac794"},
   "src/app/api/me/credit-requests/route.ts": {"previous": "c51123b9d68efbb084af73da8a9caa00ba9ca1be5c9aff9a3fb662c791b53544", "current": "c1ce5a695b91ca52d46bb3d663b58039093cd6260e9c78b793aa79de39c5bd88"},
@@ -867,7 +870,6 @@ export default {
     "previous": "3f1e0cb75ca1bcd3a3282e5bd36b1a8fea4acbf4038b75b30205935d273e979e",
     "current": "19a2a51f8d426ae0eaf597da007a9d2206d5208dbe3b9e0723dd2204af89e5d4"
   },
-  "src/lib/navigation.ts": {"previous": "8a425f084bcb375176fc8ef275462aeb3d5818ff1172b26f450cb3a556b55a3f", "current": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c"},
   "src/lib/tools/formlab/api.mjs": {"previous": "c96216d4e18a8ff17cce9cee6abd25d3bd174566525cc5ea8dc62ee1eed62435", "current": "3e9a8706719f609f41a87b3bad281959bfe17045b78f0cd10167924ac2a0d027"},
   "src/app/api/tools/formlab/[action]/route.ts": {"previous":"aa98082570641899236ebf2e179dcb006e06399190e7567ed8b3e79970caf944","current":"a813322ed7e6a55465cc4257829585eb5b8909cbf15f30140baa57664332079d"},
   "src/lib/tools/formlab/member-3d.ts": {"previous": "7062bb89495413288c7763164676cde2ed808e1fc0605c9d17a918458b63746e", "current": "4bab3c55f4c8c9e23bd49f6e2ddbc717665b040131d0460aace9c25cf1436742"},
