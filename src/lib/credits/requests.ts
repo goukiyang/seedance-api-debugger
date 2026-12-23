@@ -280,7 +280,10 @@ export async function listCreditRequests(userId: string, cursor?: string, focus?
     ...(canApprove ? { OR: [{ user_id: userId }, { approver_id: userId }] } : { user_id: userId }),
   };
   const where: Prisma.CreditRequestWhereInput = { ...access };
-  if (filter === 'special') {
+  if (filter === 'pending') {
+    where.status = 'pending';
+    if (canApprove) where.approver_id = userId;
+  } else if (filter === 'special') {
     where.kind = SPECIAL_KIND;
     if (search) where.purpose = { contains: '"projectName":' + JSON.stringify(search).slice(0,-1) };
   } else if (filter === 'normal') where.kind = 'credits';

@@ -175,6 +175,7 @@ export const adminNavGroups: NavGroup[] = [
     items: [
       { label: '成本与账务', href: '/admin/costs', match: ['/admin/costs', '/admin/usage-costs'], prefixMatch: true },
       { label: '点数流水', href: '/admin/points' },
+      { label: '积分审批', href: '/points?filter=pending', match: ['/points'] },
       { label: '积分领取', href: '/admin/points/claims' },
       { label: '点数与费率', href: '/admin/pricing', prefixMatch: true },
     ],

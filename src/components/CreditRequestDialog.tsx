@@ -25,9 +25,11 @@ function clearReceipt(key: string) {
   sessionStorage.removeItem(key + ':input');
 }
 
-export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: boolean }) {
+export default function CreditRequestDialog({
+  page = false, requestId = '', pendingOnly = false,
+}: { page?: boolean; requestId?: string; pendingOnly?: boolean }) {
   const { user, credits, refreshCredits } = useAppSession();
-  const [open, setOpen] = useState(autoOpen);
+  const [open, setOpen] = useState(page);
   const [view, setView] = useState<'summary' | 'apply' | 'project'>('summary');
   const [data, setData] = useState<RequestData | null>(null);
   const [purpose, setPurpose] = useState('');
@@ -36,18 +38,18 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
   const [temporary, setTemporary] = useState('');
   const [requested, setRequested] = useState('');
   const [reason, setReason] = useState('');
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(pendingOnly ? 'pending' : '');
   const [search, setSearch] = useState('');
-  const [focusId, setFocusId] = useState('');
+  const [focusId, setFocusId] = useState(requestId);
   const [projectError, setProjectError] = useState('');
   const owner = user?.id;
   const receiptKey = 'credit-special:' + owner;
   useEffect(() => {
     if (!owner) return;
-    setFocusId((autoOpen && new URLSearchParams(location.search).get('creditRequest')) || sessionStorage.getItem(receiptKey) || '');
+    setFocusId(requestId || (!pendingOnly && sessionStorage.getItem(receiptKey)) || '');
     setView('summary'); setProjects([]); setProjectId(''); setTemporary(''); setReason(''); setRequested('');
-    setSearch(''); setFilter('');
-  }, [autoOpen, owner, receiptKey]);
+    setSearch(''); setFilter(pendingOnly ? 'pending' : '');
+  }, [requestId, pendingOnly, owner, receiptKey]);
   useEffect(() => {
     if (view !== 'project' || !owner) return;
     const controller = new AbortController();
@@ -73,6 +75,7 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
   const safeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (decision) safeButton.current?.focus({ preventScroll: true }); }, [decision]);
   const epoch = useRef(0);
+  const paged = useRef(false);
   const loadingRef = useRef(0);
   const load = useCallback(async (cursor?: string, replace = false) => {
     const seq = ++loadingRef.current;
@@ -86,8 +89,9 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
       if (!response.ok) throw new Error(result.error || '申请记录加载失败');
       if (current === epoch.current && seq === loadingRef.current) {
         if (result.selected?.id === sessionStorage.getItem(receiptKey)) clearReceipt(receiptKey);
+        paged.current = Boolean(cursor);
         setData((previous) => {
-          if (!previous || replace) return result;
+          if (!previous || replace || (filter === 'pending' && !cursor)) return result;
           const rows: RequestRow[] = cursor ? [...previous.requests, ...result.requests] : [...result.requests, ...previous.requests];
           const unique = rows.filter((item, index) => rows.findIndex((row) => row.id === item.id) === index);
           return { ...result, requests: unique, nextCursor: cursor ? result.nextCursor : previous.nextCursor };
@@ -103,13 +107,15 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
   const hasPending = Boolean(data?.pendingCount);
   useEffect(() => {
     if ((!open && !hasPending) || !user) return;
-    if (open) dialog.current?.showModal();
+    if (open && !page) dialog.current?.showModal();
     void load();
-    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && !(filter === 'pending' && paged.current)) void load();
+    };
     const interval = setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
     return () => { clearInterval(interval); window.removeEventListener('focus', refresh); };
-  }, [open, hasPending, user, load]);
+  }, [open, hasPending, user, load, page, filter]);
   useEffect(() => {
     if (!user) return;
     const refresh = () => { if (document.visibilityState === 'visible') void refreshCredits({ force: true }); };
@@ -118,7 +124,7 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
   }, [user, refreshCredits]);
 
   const close = () => { if (busy) return; setOpen(false); setView('summary'); setConfirmation(null); setDecision(null); dialog.current?.close(); };
-  useDialogDismiss({ open, dialogRef: dialog, nativeDialog: true, onDismiss: close });
+  useDialogDismiss({ open: open && !page, dialogRef: dialog, nativeDialog: true, onDismiss: close });
   useEffect(() => { setDecision(null); setDecisionReason(''); }, [user?.id]);
   async function act(body: Record<string, unknown>) {
     if (busy) return;
@@ -154,20 +160,16 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
     finally { if (current === epoch.current) setBusy(false); }
   }
   const pending = data?.pendingRequest;
-  const selected = data?.selected;
-  const visibleRequests = selected ? [selected, ...(data?.requests || []).filter(row => row.id !== selected.id)] : filter !== 'special' && pending && !data?.requests.some((item) => item.id === pending.id)
+  const selected = filter === 'pending' && data?.selected?.status !== 'pending' ? null : data?.selected;
+  const visibleRequests = selected ? [selected, ...(data?.requests || []).filter(row => row.id !== selected.id)] : filter !== 'special' && filter !== 'pending' && pending && !data?.requests.some((item) => item.id === pending.id)
     ? [pending, ...(data?.requests || [])] : (data?.requests || []);
   const eligible = data?.enabled && credits && canRequestCredits(credits.available) && !pending;
-  if (!user) return null;
-  return <>
-    <button type="button" className="composer-topbar-credit" onClick={() => setOpen(true)} aria-haspopup="dialog" title="查看积分与申请记录">
-      可用 {credits ? Math.floor(credits.available) : '—'}
-    </button>
-    {open && createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby="credit-request-title" onCancel={(event) => { event.preventDefault(); close(); }}>
+  if (!user) return page ? <p role="status">正在加载积分申请…</p> : null;
+  const content = <>
       <header className={styles.header}>
         {(view !== 'summary' || confirmation || decision) && <button type="button" aria-label="返回积分" title="返回积分" disabled={busy} onClick={() => { setView('summary'); setConfirmation(null); setDecision(null); }}><ArrowLeft size={18} /></button>}
-        <h2 id="credit-request-title">{decision ? decision.action === 'withdraw' ? '撤回申请' : '不予发放' : confirmation ? '确认发放' : view === 'project' ? '特殊项目申请' : view === 'apply' ? '申请积分' : '我的积分'}</h2>
-        <button type="button" aria-label="关闭" title="关闭" disabled={busy} onClick={close}><X size={20} /></button>
+        <h2 id={page ? undefined : 'credit-request-title'}>{decision ? decision.action === 'withdraw' ? '撤回申请' : '不予发放' : confirmation ? '确认发放' : view === 'project' ? '特殊项目申请' : view === 'apply' ? '申请积分' : data?.canApprove ? '积分申请与审批' : '我的积分'}</h2>
+        {!page && <button type="button" aria-label="关闭" title="关闭" disabled={busy} onClick={close}><X size={20} /></button>}
       </header>
       <div className={styles.body}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -237,16 +239,24 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
           <h3>{data?.canApprove ? '申请与审批' : '申请记录'}</h3>
           <div className={styles.actions}>
             <select aria-label="申请类型" value={filter} disabled={busy} onChange={e => { setData(null); setFocusId(''); setSearch(''); setFilter(e.target.value); }}>
-              <option value="">全部申请</option><option value="normal">普通申请</option><option value="special">特殊项目</option>
+              <option value="">全部申请</option>
+              <option value="pending">{data?.canApprove ? '待我审批' : '待审批'}</option>
+              <option value="normal">普通申请</option><option value="special">特殊项目</option>
             </select>
             {filter === 'special' && <>
               <input aria-label="项目名称前缀" placeholder="按项目名称开头筛选" maxLength={80} value={search} onChange={e => { setData(null); setSearch(e.target.value); }} />
               {data && <small>筛选范围已发放 {data.grantedTotal} 点</small>}
             </>}
           </div>
-          {focusId && data && !selected && <p>暂未查到这条申请，请核对登录账号或刷新记录。</p>}
-          {data?.canApprove && data.pendingCount > 0 && <p>待审批 {data.pendingCount} 条</p>}
-          {data && !visibleRequests.length && <p>暂无申请记录</p>}
+          {focusId && data && !data.selected && <p>暂未查到这条申请，请核对登录账号或刷新记录。</p>}
+          {data?.canApprove && data.pendingCount > 0 && (filter === 'pending'
+            ? <p>待审批 {data.pendingCount} 条</p>
+            : <Link className="btn btn-secondary" href="/points?filter=pending" onClick={event => {
+                if (busy) { event.preventDefault(); return; }
+                if (page) { setFocusId(''); setSearch(''); setFilter('pending'); setData(null); }
+                else close();
+              }}>待我审批（{data.pendingCount}）</Link>)}
+          {data && !visibleRequests.length && <p>{filter === 'pending' ? '暂无待审批申请' : '暂无申请记录'}</p>}
           <ul className={styles.list}>{visibleRequests.map((item) => <li key={item.id}>
             <div className={styles.row}><UserIdentityBadge user={item.requester} size="sm" /><strong>{statusLabels[item.status] || item.status}{item.amount ? ` ${item.amount} 点` : ''}</strong></div>
             {item.project && <p className={styles.project}>特殊项目 · {projectLabel(item.project)} · 申请 {item.project.requested} 点</p>}
@@ -274,6 +284,14 @@ export default function CreditRequestDialog({ autoOpen = false }: { autoOpen?: b
           {data?.nextCursor && <button type="button" className="btn btn-secondary" disabled={loading || busy} onClick={() => void load(data.nextCursor!)}>{loading ? '加载中…' : '加载更多'}</button>}
         </>}
       </div>
+  </>;
+  if (page) return <section className={styles.dialog + ' ' + styles.page}>{content}</section>;
+  return <>
+    <button type="button" className="composer-topbar-credit" onClick={() => setOpen(true)} aria-haspopup="dialog" title="查看积分与申请记录">
+      可用 {credits ? Math.floor(credits.available) : '—'}
+    </button>
+    {open && createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby="credit-request-title" onCancel={(event) => { event.preventDefault(); close(); }}>
+      {content}
     </dialog>, document.body)}
   </>;
 }

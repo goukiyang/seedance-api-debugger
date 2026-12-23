@@ -1,3 +1,4 @@
+import { creditLink } from '@/lib/credits/request-cards';
 import { showVideoCardManagementUi } from '@/lib/navigation';
 
 export interface NotificationActorSummary {
@@ -107,6 +108,12 @@ export function notificationTone(notification: Pick<AppNotification, 'status' | 
 }
 
 export function notificationHref(notification: AppNotification) {
+  if (notification.type === 'credit_request' || notification.type === 'credit_request_result') {
+    const { href, request_id: requestId } = parseNotificationMetadata(notification.metadata_json);
+    // 1080p shares these types. Only follow known internal destinations.
+    if (href === '/multiview') return '/multiview';
+    return typeof requestId === 'string' && requestId ? creditLink(requestId) : '/points';
+  }
   if (notification.type === 'multiview_share') {
     const value = parseNotificationMetadata(notification.metadata_json).shareId;
     if (typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value)) return `/multiview?shareId=${encodeURIComponent(value)}`;
@@ -130,6 +137,8 @@ export function notificationHref(notification: AppNotification) {
 }
 
 export function notificationActionLabel(notification: AppNotification) {
+  if (notification.type === 'credit_request') return '查看申请';
+  if (notification.type === 'credit_request_result') return '查看结果';
   if (notification.type === 'multiview_share') return '打开方案';
   if (notification.videoCard?.id) return showVideoCardManagementUi ? '打开视频卡' : '打开项目';
   if (notification.project?.id) return '打开项目';

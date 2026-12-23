@@ -106,6 +106,7 @@ export default function WorkspaceSidebar({ accountId, internal, images, imageTem
   ];
   const accountLinks = [
     { title: '我的用量', href: '/usage', icon: Coins, visible: true, current: current === 'usage' },
+    { title: '积分审批', href: '/points?filter=pending', icon: ListTodo, visible: user?.role === 'admin', current: pathname === '/points' },
     { title: '领取积分', href: '/points/claim', icon: Gift, visible: true, current: current === 'points/claim' },
     { title: '费率说明', href: '/pricing', icon: ReceiptText, visible: internal, current: current === 'pricing' },
     { title: '个人资料', href: '/account', icon: UserRound, visible: true, current: current === 'account' },

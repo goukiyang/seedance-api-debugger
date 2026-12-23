@@ -116,8 +116,18 @@ async function main() {
     await assert.rejects(submitCreditRequest('rich', '用途', { ...proposal, operationId: randomUUID() }), /待|已/);
     assert.equal((await listCreditRequests('stranger', undefined, special.id)).selected, null);
     const delivery = await prisma.creditRequestDelivery.findFirstOrThrow({ where: { request_id: special.id } });
+    const { notificationHref, notificationActionLabel } = await import('../src/lib/notifications/display');
+    const notice = await prisma.notification.findFirstOrThrow({ where: { target_user_id: 'test-admin', actor_user_id: 'rich', type: 'credit_request' } });
+    assert.equal(notificationHref(notice), '/points?creditRequest=' + encodeURIComponent(special.id));
+    assert.equal(notificationActionLabel(notice), '查看申请');
+    assert.equal(notificationHref({ ...notice, metadata_json: JSON.stringify({ href: '/multiview' }) }), '/multiview');
+    assert.equal(notificationHref({ ...notice, metadata_json: JSON.stringify({ href: 'https://example.invalid' }) }), '/points');
+    const inbox = () => listCreditRequests('test-admin', undefined, undefined, 'pending');
+    assert.ok((await inbox()).requests.some(row => row.id === special.id));
+    assert.ok((await inbox()).requests.every(row => row.status === 'pending' && row.approver_id === 'test-admin'));
     const specialCard = JSON.parse(JSON.parse(delivery.payload_json).content);
     assert.equal(specialCard.header.template, 'orange');
+    assert.equal(specialCard.elements.at(-1).actions[0].url, 'https://sd2.youdooart.com' + notificationHref(notice));
     const customValue = specialCard.elements[2].elements[1].actions[0].value;
     assert.equal((await click(customValue, '100001')).toast.type, 'error');
     const first = await click(customValue, '12000');
@@ -130,6 +140,9 @@ async function main() {
     await handleCreditDecision(decision);
     await handleCreditDecision(decision);
     assert.equal((await submitCreditRequest('rich', '用途', proposal)).status, 'approved');
+    assert.ok(!(await inbox()).requests.some(row => row.id === special.id));
+    const resultNotice = await prisma.notification.findFirstOrThrow({ where: { target_user_id: 'rich', type: 'credit_request_result' } });
+    assert.equal(notificationHref(resultNotice), notificationHref(notice));
     assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: 'rich' } })).balance, 11500);
     assert.equal(await prisma.creditLedger.count({ where: { idempotency_key: 'credit_request:' + special.id } }), 1);
     await add('low', 499);

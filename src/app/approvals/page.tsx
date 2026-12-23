@@ -282,7 +282,10 @@ export default function ApprovalsPage() {
         eyebrow="审批中心"
         title="成本与规格审批"
         description="集中处理生成规格、预算、视频卡和 API 使用权限。"
-        actions={<Link className="btn btn-secondary" href="/generate">返回生成页</Link>}
+        actions={<>
+          {session.user?.role === 'admin' && <Link className="btn btn-primary" href="/points?filter=pending">待审批的积分申请</Link>}
+          <Link className="btn btn-secondary" href="/generate">返回生成页</Link>
+        </>}
       />
 
       {(message || error) && (
