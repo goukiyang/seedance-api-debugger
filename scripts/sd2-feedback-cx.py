@@ -49,14 +49,21 @@ def cx(path, data=None):
     return request(BRIDGE + path, {"X-Token": (HOME / ".codex/bridge-web.token").read_text().strip()}, data)
 
 
-def target():
+def target(bind=False):
     status = cx("/api/turn_status", {"tid": THREAD})
     if not status.get("ok") or status.get("threadId") != THREAD or status.get("archived") is not False:
         raise ValueError("目标对话不可用")
+    binding = ROOT / "verified-worktree"
+    # launchd does not need filesystem access to the external project volume.
+    if not bind:
+        if status.get("cwd") != binding.read_text():
+            raise ValueError("目标工作树已变更，需要重新绑定")
+        return status
     common = subprocess.check_output(["/usr/bin/git", "-C", status["cwd"], "rev-parse", "--path-format=absolute",
                                       "--git-common-dir"], text=True).strip()
     if not Path(common).samefile(PROJECT / ".git"):
         raise ValueError("目标项目变更")
+    binding.write_text(status["cwd"])
     return status
 
 
@@ -119,7 +126,7 @@ def poll():
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["poll", "health", "start", "check", "fix", "decide", "blocked", "publish", "status"])
+    parser.add_argument("action", choices=["bind", "poll", "health", "start", "check", "fix", "decide", "blocked", "publish", "status"])
     parser.add_argument("id", nargs="?")
     parser.add_argument("run", nargs="?")
     parser.add_argument("--plan")
@@ -127,6 +134,10 @@ def main():
     parser.add_argument("--commit")
     parser.add_argument("--build")
     args = parser.parse_args()
+    if args.action == "bind":
+        target(bind=True)
+        print("已确认目标会话和项目")
+        return
     if args.action == "poll":
         poll()
         return

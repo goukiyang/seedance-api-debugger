@@ -1,6 +1,6 @@
 ## [飞书转到「反馈｜每日需求」](todo/2026-12-04-feishu-feedback-cx-work-orders.md)
 
-单条授权、Mac 领取、原会话回写、飞书决策与回测接续已接入候选，正式状态见原单。
+[单条转交「反馈｜每日需求」](todo/2026-12-04-feishu-feedback-cx-work-orders.md#实施和发布结果)已随 v0.181.0 无感部署，Mac 已绑定定时领取，真实飞书转交、决策和原单回测待用户手验。
 
 ## [站内生图工具统一接入](todo/2026-12-22-image-tool-api-unification.md)
 
