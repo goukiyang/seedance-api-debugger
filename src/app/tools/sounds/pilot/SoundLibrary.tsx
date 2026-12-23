@@ -221,7 +221,10 @@ export default function SoundLibrary({ actorId }: { actorId: string }) {
     setPageCategory('');
     setFacets([]);
     setInput(query.q);
-    if (query.mode === 'ai' || query.mode === 'keyword') setMode(query.mode);
+    // Browsing the full library uses the keyword endpoint without changing the next text search.
+    if (query.mode === 'ai' || (query.mode === 'keyword' && (query.q || query.folder || query.category))) {
+      setMode(query.mode);
+    }
     setPrimary({ key: ++sequence.current, query });
     setFolders(query.mode === 'keyword' ? [] : roots);
     if (query.q) saveHistory([query, ...history.filter(h => h.q !== query.q || h.mode !== query.mode || h.folder !== query.folder || h.category !== query.category)].slice(0, 25));
