@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma, VideoTask } from '@prisma/client';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
 import { apiOutputFile } from '@/lib/customer-api/output';
-import { getProviderTaskStatus } from '@/lib/provider/video-task-status';
+import { getProviderTaskStatus, VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT } from '@/lib/provider/video-task-status';
 import { isTaskOwnedLocalOriginal, savedVideoOriginal } from './saved-original';
 import { verifyDeliveryOriginal } from './original-proof';
 import { enqueueVideoDeliveryJob } from './delivery-queue';
@@ -10,8 +10,16 @@ import { finalizeVideoTaskStatus } from './task-finalizer';
 import { VIDEO_WAITING_FOR_ORIGINAL, videoReconciliationPolicy } from './reconciliation-policy';
 
 const sweepKey = 'video-delivery-reconcile:v1';
+const mediaKitStatusKey = 'video-mediakit-status-reconcile:v1';
+const mediaKitPollIntervalMs = 60_000;
 const visible: Prisma.VideoTaskWhereInput = { retention_status: { in: ['active', 'retained'] }, is_draft: false };
 const busyJob: Prisma.VideoDeliveryJobWhereInput = { status: { in: ['pending', 'running'] } };
+const hasActiveProviderTask: Prisma.VideoTaskWhereInput = {
+  ...visible,
+  local_status: { in: ['submitted', 'queued', 'running', 'processing'] },
+  provider_task_id: { not: null },
+  OR: [{ error_code: null }, { error_code: { notIn: ['IP_SUBMISSION_UNCONFIRMED', 'IP_CANCEL_UNCONFIRMED'] } }],
+};
 
 function snapshotGuard(task: VideoTask): Prisma.VideoTaskWhereInput {
   return { id: task.id, updated_at: task.updated_at, local_status: task.local_status,
@@ -96,7 +104,45 @@ async function generationHistory(spec: Spec, now: Date) {
   return history.map(sample => sample.completed_at!.getTime() - sample.created_at.getTime());
 }
 
+async function reconcileMediaKitStatus(now: Date, shouldStop: () => boolean) {
+  const policy = videoReconciliationPolicy();
+  const setting = await prisma.platformSetting.upsert({ where: { key: mediaKitStatusKey },
+    create: { key: mediaKitStatusKey, value_json: '{}' }, update: {} });
+  const previous: { nextAt?: number; leaseUntil?: number } = JSON.parse(setting.value_json);
+  if (Math.max(previous.nextAt ?? 0, previous.leaseUntil ?? 0) > now.getTime()) return;
+
+  const claim = JSON.stringify({ leaseUntil: now.getTime() + 2 * mediaKitPollIntervalMs, token: randomUUID() });
+  const leased = await prisma.platformSetting.updateMany({ where: { key: mediaKitStatusKey, value_json: setting.value_json },
+    data: { value_json: claim } });
+  if (!leased.count) return;
+
+  try {
+    const due = new Date(now.getTime() - mediaKitPollIntervalMs);
+    const tasks = await prisma.videoTask.findMany({
+      where: { ...hasActiveProviderTask, provider: VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT, updated_at: { lte: due } },
+      orderBy: [{ updated_at: 'asc' }, { id: 'asc' }],
+      select: { id: true, updated_at: true, local_status: true, provider_task_id: true },
+      take: policy.limit,
+    });
+    const deadline = Date.now() + 15_000;
+    for (let i = 0; i < tasks.length && !shouldStop() && Date.now() < deadline; i += policy.concurrency) {
+      const results = await Promise.allSettled(tasks.slice(i, i + policy.concurrency).map(async task => {
+        await finalizeVideoTaskStatus(task.id, { cacheOnSuccess: false, generateThumbnail: false,
+          providerSignal: AbortSignal.timeout(10_000) });
+        // Rotate unchanged tasks so a pending response does not monopolize each round.
+        await prisma.videoTask.updateMany({ where: task, data: { updated_at: now } });
+      }));
+      if (results.some(result => result.status === 'rejected')) console.warn('[video-mediakit-status] original checks deferred');
+    }
+  } finally {
+    await prisma.platformSetting.updateMany({ where: { key: mediaKitStatusKey, value_json: claim },
+      data: { value_json: JSON.stringify({ nextAt: now.getTime() + mediaKitPollIntervalMs }) } });
+  }
+}
+
 export async function reconcileVideoDeliveryBatch(now = new Date(), shouldStop: () => boolean = () => false) {
+  if (shouldStop()) return;
+  await reconcileMediaKitStatus(now, shouldStop).catch(() => console.warn('[video-mediakit-status] scan deferred'));
   if (shouldStop()) return;
   const policy = videoReconciliationPolicy();
   const lease = await prisma.platformSetting.upsert({ where: { key: sweepKey }, create: { key: sweepKey, value_json: '{}' }, update: {} });
@@ -123,8 +169,7 @@ export async function reconcileVideoDeliveryBatch(now = new Date(), shouldStop: 
   // Known running tasks use a separate clock and can only be refreshed by original provider ID.
   const capacity = policy.limit - pending.length;
   const running = capacity ? await prisma.videoTask.findMany({
-    where: { ...visible, local_status: { in: ['submitted', 'queued', 'running', 'processing'] }, provider_task_id: { not: null },
-      OR: [{ error_code: null }, { error_code: { notIn: ['IP_SUBMISSION_UNCONFIRMED', 'IP_CANCEL_UNCONFIRMED'] } }],
+    where: { ...hasActiveProviderTask, provider: { not: VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT },
       created_at: { lte: new Date(now.getTime() - policy.intervalMs) }, updated_at: { lte: new Date(now.getTime() - policy.intervalMs) } },
     orderBy: [{ updated_at: 'asc' }, { id: 'asc' }], take: capacity,
   }) : [];

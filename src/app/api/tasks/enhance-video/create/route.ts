@@ -49,7 +49,6 @@ import {
   normalizeEnhanceVideoCreateBody,
   validateEnhanceVideoUrl,
 } from '@/lib/tasks/enhance-video-create';
-import { startTaskLocalization } from '@/lib/video/task-localization-runner';
 import { apiOutputFile } from '@/lib/customer-api/output';
 import { consumeEnhanceApiVideo } from '@/lib/customer-api/enhance-create.server';
 import { CustomerApiError } from '@/lib/customer-api/auth';
@@ -625,8 +624,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    startTaskLocalization(createdTask.id);
-
     return NextResponse.json({
       id: createdTask.id,
       ...(!privateSourceMarker ? { provider_task_id: providerResult.provider_task_id } : {}),
@@ -652,7 +649,6 @@ export async function POST(request: NextRequest) {
         await prisma.videoTask.updateMany({ where: { id: createdTask.id, provider_task_id: null }, data: {
           provider_task_id: providerTaskId, local_status: 'submitted',
         } });
-        startTaskLocalization(createdTask.id);
       }
       // A missing provider response cannot release the original request or its frozen points.
       return NextResponse.json({ id: createdTask.id }, { status: 202 });

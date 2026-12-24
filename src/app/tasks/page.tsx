@@ -43,6 +43,7 @@ interface Task {
   local_video_path: string | null;
   delivery_stage?: { key?: string | null; label?: string | null } | null;
   stable_download_ready?: boolean | null;
+  download_url?: string | null;
   preview_available?: boolean | null;
   thumbnail_url?: string | null;
   retry_after_ms?: number | null;
@@ -232,10 +233,11 @@ export default function TasksPage() {
     if (!hasLoadedUser && !loadingUser) void refreshUser();
   }, [hasLoadedUser, loadingUser, refreshUser]);
 
-  const fetchTasks = useCallback(async () => {
+  const fetchTasks = useCallback(async (background = false) => {
     if (!returnPageLoaded || !hasLoadedUser) return;
-    const sequence = ++taskReadSequence.current;
     const owner = currentUser?.id || null;
+    if (background && (loadedOwner.current !== owner || loadedPage.current !== page)) return;
+    const sequence = background ? taskReadSequence.current : ++taskReadSequence.current;
     if (loadedOwner.current !== owner) {
       loadedOwner.current = owner;
       loadedPage.current = null;
@@ -244,7 +246,7 @@ export default function TasksPage() {
       setPagination(null);
       setHasTaskData(false);
     }
-    setLoading(true);
+    if (!background) setLoading(true);
     try {
       const endpoint = externalUser ? '/api/ip/video/list' : '/api/video/list';
       const res = await fetch(`${endpoint}?page=${page}&limit=20`);
@@ -258,14 +260,14 @@ export default function TasksPage() {
         ? current.filter(id => rows.some(task => task.id === id && isTaskDownloadable(task))) : []);
       loadedPage.current = page;
       setHasTaskData(true);
-      setError('');
+      if (!background) setError('');
       setPagination(data.pagination || null);
     } catch (error) {
-      if (sequence !== taskReadSequence.current) return;
+      if (sequence !== taskReadSequence.current || background) return;
       console.error('Failed to fetch tasks:', error);
       setError(taskLoadErrorMessage(error));
     } finally {
-      if (sequence === taskReadSequence.current) setLoading(false);
+      if (!background && sequence === taskReadSequence.current) setLoading(false);
     }
   }, [currentUser?.id, externalUser, hasLoadedUser, page, returnPageLoaded]);
 
@@ -273,6 +275,21 @@ export default function TasksPage() {
     void fetchTasks();
     return () => { taskReadSequence.current += 1; };
   }, [fetchTasks]);
+
+  const hasUnfinishedTasks = tasks.some(task => ['submitted', 'queued', 'running', 'processing'].includes(task.local_status)
+    || task.delivery_stage?.key === 'preparing');
+
+  useEffect(() => {
+    if (loading || !hasUnfinishedTasks) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      if (document.visibilityState === 'visible') await fetchTasks(true);
+      if (!stopped) timer = setTimeout(refresh, 10_000);
+    }
+    timer = setTimeout(refresh, 10_000);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [fetchTasks, hasUnfinishedTasks, loading]);
 
   const removeTask = async (task: Task) => {
     if (deletingTaskId || !await confirm('从我的任务列表移除此记录？管理员仍可在后台留存区审计和恢复。', { title: '移除记录', confirmLabel: '移除', danger: true })) return;
@@ -507,6 +524,9 @@ export default function TasksPage() {
                     </div>
 
                     <div className="tasks-card-actions">
+                      {task.stable_download_ready && task.download_url && (
+                        <a href={task.download_url} className="btn btn-secondary" download>下载视频</a>
+                      )}
                       <Link href={taskDetailHref(task.id, listReturnHref('/tasks', task.id, loadedPage.current || page))} className="btn btn-secondary">
                         查看详情
                       </Link>

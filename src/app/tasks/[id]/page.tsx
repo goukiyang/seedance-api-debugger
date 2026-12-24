@@ -976,7 +976,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     task?.public_video_storage_provider, currentEnhanceSourceTaskId, enhanceSourceTask?.id,
     enhanceSourceTask?.public_video_url, enhanceSourceTask?.local_video_path, enhanceSourceTask?.result_video_url, enhanceSourceTask?.play_url]);
 
-  const fetchTask = useCallback(async (forceProviderRefresh = false): Promise<VideoTask | null> => {
+  const fetchTask = useCallback(async (forceProviderRefresh = false, background = false): Promise<VideoTask | null> => {
     if (!activePageRef.current) return null;
     try {
       const refreshQuery = forceProviderRefresh ? '?refresh=true' : '';
@@ -1004,8 +1004,10 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
         const nextTask = data as VideoTask;
         setTask(nextTask);
         setTaskLoadError(null);
-        setTargetProjectId(nextTask.project_id || '');
-        setTargetVideoCardId('');
+        if (!background) {
+          setTargetProjectId(nextTask.project_id || '');
+          setTargetVideoCardId('');
+        }
         setVideoError(false);
         const embeddedLedgers = extractEmbeddedOfficialCharges(nextTask);
         if (embeddedLedgers.length > 0) {
@@ -1017,13 +1019,14 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
       const message = typeof data?.message === 'string'
         ? data.message
         : (typeof data?.error === 'string' ? data.error : `HTTP ${res.status}`);
-      setTaskLoadError(message);
-      if ([401, 403, 404].includes(res.status)) { setTask(null); setOfficialCharges([]); }
+      const unavailable = [401, 403, 404].includes(res.status);
+      if (!background || unavailable) setTaskLoadError(message);
+      if (unavailable) { setTask(null); setOfficialCharges([]); }
     } catch (error) {
       console.error('Failed to fetch task:', error);
-      setTaskLoadError(error instanceof Error ? error.message : '任务加载失败');
+      if (!background) setTaskLoadError(error instanceof Error ? error.message : '任务加载失败');
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
     return null;
   }, [ownerId, taskId]);
@@ -1164,16 +1167,24 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     };
   }, [task?.id, isCompareFullscreen]);
 
-  // Auto polling
+  const deliveryPending = task !== null && videoDetailDeliveryPending(task);
+  const followEnhance = currentIsEnhanceTask && task !== null && (
+    ['submitted', 'queued', 'running', 'processing'].includes(task.local_status) || deliveryPending
+  );
+  const pollStatus = autoPoll || followEnhance;
+
   useEffect(() => {
-    if (!autoPoll) return;
+    if (!pollStatus) return;
 
-    const interval = setInterval(() => {
-      fetchTask();
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [autoPoll, fetchTask]);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      if (document.visibilityState === 'visible') await fetchTask(false, true);
+      if (!stopped) timer = setTimeout(refresh, 5000);
+    }
+    timer = setTimeout(refresh, 5000);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [pollStatus, fetchTask]);
 
   // Stop polling when task is terminal
   useEffect(() => {
@@ -1186,25 +1197,23 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     }
   }, [task]);
 
-  const deliveryPending = task !== null && videoDetailDeliveryPending(task);
-
   useEffect(() => {
     setPublicDeliveryPollStartedAt(deliveryPending ? Date.now() : null);
   }, [deliveryPending, taskId]);
 
   useEffect(() => {
-    if (publicDeliveryPollStartedAt === null) return;
+    if (publicDeliveryPollStartedAt === null || pollStatus) return;
 
     const interval = setInterval(() => {
       if (Date.now() - publicDeliveryPollStartedAt > 60_000) {
         setPublicDeliveryPollStartedAt(null);
         return;
       }
-      fetchTask();
+      void fetchTask(false, true);
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [fetchTask, publicDeliveryPollStartedAt]);
+  }, [fetchTask, pollStatus, publicDeliveryPollStartedAt]);
 
   useEffect(() => {
     if (!currentEnhanceSourceTaskId || currentEnhanceSourceTaskId === taskId) {
@@ -1786,7 +1795,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
     : task.local_status === 'retry_submitting' ? '后台正在提交原任务，请刷新状态查看进度。' : task.local_status === 'failed'
     ? (isEnhanceTask ? '这次没有产出可用增强视频，可以回到源任务重新发起。' : '这次没有产出可用视频，可以复用输入重新生成。')
     : isProcessing
-      ? (isEnhanceTask ? '超分任务还在处理中，可以刷新状态或开启自动轮询。' : '任务还在生成中，可以刷新状态或开启自动轮询。')
+      ? (isEnhanceTask ? '超分完成并保存后，下载入口会自动显示。' : '任务还在生成中，可以刷新状态或开启自动轮询。')
       : isVideoPreparing
         ? '生成已完成，正在准备可流畅播放的视频链接。'
         : hasResultVideo
@@ -2213,7 +2222,7 @@ function TaskDetailContent({ ownerId, isAdmin, isExternal }: { ownerId: string; 
                     {downloading ? '准备中...' : '重试准备文件'}
                   </button>
                 )}
-                {isProcessing && (
+                {isProcessing && !isEnhanceTask && (
                   <label className="task-poll-toggle">
                     <span>自动轮询</span>
                     <div className="toggle-switch">

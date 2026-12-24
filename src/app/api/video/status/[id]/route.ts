@@ -11,6 +11,7 @@ import { isVideoDeliveryFastPathTask, withoutDeliveryCallback } from '@/lib/vide
 import { isFailedSeedanceVideoExtensionRatioTask, VIDEO_EXTENSION_RATIO_REQUIRED, visibleProviderErrorMessage } from '@/lib/provider/error-message';
 import { publicVideoTaskPricing } from '@/lib/pricing/video';
 import { getVideoTaskStatusByClientRequestId } from '@/lib/provider/jimeng';
+import { VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT } from '@/lib/provider/video-task-status';
 import { readPrivateApiVideoDelivery } from '@/lib/customer-api/output';
 import type { PrivateApiVideoDelivery } from '@/lib/video/delivery-status';
 import { isPrivateMultiviewTask, privateMultiviewFailure, projectPrivateMultiviewTask, type TaskProtectionSource } from '@/lib/video/multiview-task-privacy';
@@ -114,6 +115,10 @@ export async function GET(
         return NextResponse.json({ error: '权限不足', message: error.message }, { status: error.status });
       }
       throw error;
+    }
+
+    if (task.provider === VIDEO_TASK_PROVIDER_VOLCENGINE_MEDIAKIT && !forceProviderRefresh) {
+      return NextResponse.json(await serializeTaskIdentity(task), { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     if (task.source_type === 'customer_api' && task.local_status === 'succeeded') {

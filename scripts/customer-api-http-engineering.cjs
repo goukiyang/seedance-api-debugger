@@ -52,6 +52,8 @@ let overseasCreates = 0;
 let overseasPayload;
 let enhanceCreates = 0;
 let enhanceUploads = 0;
+let enhanceStatusChecks = 0;
+let enhanceStatus = 'completed';
 let enhancePayload;
 let loseEnhanceResponse = false;
 let providerStatus = 'succeeded';
@@ -93,8 +95,10 @@ async function main() {
         return Response.json({ task_id: 'fixture-enhance-' + enhanceCreates });
       }
       assert.match(url.pathname, /^\/api\/v1\/tasks\/fixture-enhance-/);
-      return Response.json({ task_id: url.pathname.split('/').pop(), status: 'completed',
-        result: { video_url: 'https://media.fixture.invalid/original.mp4', duration: 1, frames_per_second: 25 } });
+      assert.equal(init.method, 'GET');
+      enhanceStatusChecks++;
+      return Response.json({ task_id: url.pathname.split('/').pop(), status: enhanceStatus,
+        ...(enhanceStatus === 'completed' ? { result: { video_url: 'https://media.fixture.invalid/original.mp4', duration: 1, frames_per_second: 25 } } : {}) });
     }
     if (url.origin === 'https://open.feishu.cn') {
       if (url.pathname === '/open-apis/auth/v3/tenant_access_token/internal') return Response.json({ code: 0, tenant_access_token: 'fixture-feishu-token' });
@@ -546,13 +550,36 @@ async function main() {
     assert.equal(enhancePayload.video_url, 'mediakit://fixture-original');
     assert.equal(enhancePayload.fps, undefined);
     assert.equal(await prisma.creditLedger.count({ where: { related_task_id: enhanced.body.task_id, type: 'task_freeze' } }), 1);
-    await finalizeVideoTaskStatus(enhanced.body.task_id, { forceProviderRefresh: true, cacheOnSuccess: false, generateThumbnail: false });
+    const { reconcileVideoDeliveryBatch } = require('../src/lib/video/reconcile-delivery');
+    const firstPoll = Date.now() + 7 * 60_000;
+    enhanceStatus = 'running';
+    const checksBefore = enhanceStatusChecks;
+    await Promise.all([reconcileVideoDeliveryBatch(new Date(firstPoll)), reconcileVideoDeliveryBatch(new Date(firstPoll))]);
+    assert.equal(enhanceStatusChecks, checksBefore + 1);
+    const stillRunning = await read(await call('GET', 'video/requests/enhance-fixture-original', first));
+    assert.equal(stillRunning.body.status, 'running');
+    assert.equal(stillRunning.body.fee_status, 'reserved');
+    assert.equal(stillRunning.body.links.content, null);
+    assert.equal(await prisma.videoDeliveryJob.count({ where: { task_id: enhanced.body.task_id } }), 0);
+
+    // The periodic worker resumes from the persisted original after reconnecting.
+    await prisma.$disconnect();
+    enhanceStatus = 'completed';
+    const nextPoll = new Date(firstPoll + 61_000);
+    await Promise.all([reconcileVideoDeliveryBatch(nextPoll), reconcileVideoDeliveryBatch(nextPoll)]);
+    assert.equal(enhanceStatusChecks, checksBefore + 2);
+    assert.equal(enhanceCreates, 1);
+    assert.equal(await prisma.videoDeliveryJob.count({ where: { task_id: enhanced.body.task_id } }), 1);
+    const saving = await read(await call('GET', 'video/requests/enhance-fixture-original', first));
+    assert.equal(saving.body.delivery_status, 'pending');
+    assert.equal(saving.body.links.content, null);
     const delivery = await processVideoDeliveryQueueBatch({ limit: 1 });
     assert.equal(delivery.succeeded, 1, JSON.stringify(await prisma.videoDeliveryJob.findUniqueOrThrow({ where: { task_id: enhanced.body.task_id } })));
     const enhancedReady = await read(await call('GET', 'video/requests/enhance-fixture-original', first));
     assert.equal(enhancedReady.body.id, enhanced.body.id);
     assert.equal(enhancedReady.body.delivery_status, 'ready', JSON.stringify(enhancedReady));
     assert.equal(enhancedReady.body.charged_points, 1);
+    assert.equal(enhancedReady.body.content_sha256, createHash('sha256').update(mp4).digest('hex'));
     assert.equal(await prisma.creditLedger.count({ where: { related_task_id: enhanced.body.task_id, type: 'task_success_deduct' } }), 1);
     const download = await upscaleDownload.GET(new NextRequest(enhancedReady.body.links.content, {
       headers: { authorization: 'Bearer ' + first.token },
@@ -568,8 +595,14 @@ async function main() {
     assert.equal(uncertain.body.fee_status, 'reserved');
     assert.equal(uncertain.body.resubmit_allowed, false);
     assert.equal((await read(await call('POST', 'video/enhance/tasks', first, body, 'enhance-fixture-unconfirmed'))).body.id, uncertain.body.id);
+    const afterDeliveryChecks = enhanceStatusChecks;
+    await reconcileVideoDeliveryBatch(new Date(firstPoll + 122_000));
+    assert.equal(enhanceStatusChecks, afterDeliveryChecks);
+    assert.equal(await prisma.creditLedger.count({ where: { related_task_id: enhanced.body.task_id, type: 'task_success_deduct' } }), 1);
+    const uncertainAfterSweep = await read(await call('GET', 'video/requests/enhance-fixture-unconfirmed', first));
+    assert.equal(uncertainAfterSweep.body.status, 'submission_unconfirmed');
     assert.equal(enhanceCreates, 2);
-    console.log('PASS enhance quote, source isolation and exact bytes, unreadable original, insufficient balance, concurrent replay, settlement, download, and lost response.');
+    console.log('PASS enhance quote, source isolation and exact bytes, unreadable original, insufficient balance, concurrent replay, background completion after reconnect, single settlement, download, and lost response.');
 
     await feedbackPrisma.$disconnect();
     return;
