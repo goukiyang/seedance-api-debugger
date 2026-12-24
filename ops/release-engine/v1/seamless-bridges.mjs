@@ -190,8 +190,8 @@ export default {
     "current": "bbeffcacf1e686931f6683dd022c6a3d41e0d05b7b330e021a75bf56724f66d4"
   },
   "src/app/api/video/status/[id]/route.ts": {
-    "previous": "f7154df141e0a83627f9536545eef1a6d859cd57e0d700dd71568f69f4aa7547",
-    "current": "ee530d9772c654bf48417df7871a0d2e21172e225febbd75cf264d0e59f3b80f"
+    "previous": "ee530d9772c654bf48417df7871a0d2e21172e225febbd75cf264d0e59f3b80f",
+    "current": "83c11bf0df06d449dbbbd91c8d0291f0c2e3f54b9729a2d31b1a69f398cde6fd"
   },
   "src/app/api/video/retry/[id]/route.ts": {"previous": "cfc86e27db93ca8512037c1595d5ab6bfd2e77968dba6d3fcd9b7a65c850b9ef", "current": "768b69d5f57d7d49ce3867a4616e16ac3a1feb6a75b1c6449828e870b77a831c"},
   // SD2 Seedance continuation uses the existing intent, quote, task and retry records.
@@ -1052,8 +1052,8 @@ export default {
     "current": "60414cdb85752c5d7ebe90eb18d96a468fecc09a63e65ae277724a23bd7d5fb4"
   },
   "src/app/api/tasks/enhance-video/create/route.ts": {
-    "previous": "196a60c913cd002610b82d7bfb42281dac5f3d6ab0d9770e76b58187c8d78f7f",
-    "current": "93a138391021a164098ae93a66668d257942890ba763c45c6d3f7180747f7147"
+    "previous": "93a138391021a164098ae93a66668d257942890ba763c45c6d3f7180747f7147",
+    "current": "51cc724752ef03443fff16eb05c5397ba787344ce1ea1ac85dda61e2316951c7"
   },
   "src/app/api/v1/video/download/[id]/route.ts": {
     "previous": null,
@@ -1076,8 +1076,8 @@ export default {
     "current": "f5546fac69707fcb6153fd829095c3f707215e140940fe159c2ba6de010cd253"
   },
   "src/lib/video/reconcile-delivery.ts": {
-    "previous": null,
-    "current": "86e97f9220d3ed430522bb49fcf834a87dedfb578e5f43d6ff7880d2fcbcca19"
+    "previous": "86e97f9220d3ed430522bb49fcf834a87dedfb578e5f43d6ff7880d2fcbcca19",
+    "current": "f0f7553cd00dfc0d2b4bf98369b1b1e60a7d9c75c30dd46446bc94ff6552b75b"
   },
   "src/lib/video/reconciliation-policy.ts": {
     "previous": null,
