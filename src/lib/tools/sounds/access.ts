@@ -1,4 +1,4 @@
-import { usesSoundPilot } from './pilot';
+import { usesSoundPilot, usesSoundWorkbench } from './pilot';
 import { getSession } from '@/lib/auth/session';
 import { isExternalUser } from '@/lib/access/external-role';
 import { apiJson, authenticateCustomerApi, CustomerApiError } from '@/lib/customer-api/auth';
@@ -11,7 +11,7 @@ export async function requireSoundAccess(request: Request) {
     const user = await getSession();
     if (!user) throw new CustomerApiError('LOGIN_REQUIRED', '请登录后访问音效库。', 401);
     if (isExternalUser(user)) throw new CustomerApiError('MEMBER_REQUIRED', '仅限站内成员使用。', 403);
-    return usesSoundPilot(user.id);
+    return usesSoundWorkbench(user.id);
   }
 }
 

@@ -1,5 +1,5 @@
 import Pilot from './pilot/SoundLibrary';
-import { usesSoundPilot } from '@/lib/tools/sounds/pilot';
+import { usesSoundWorkbench } from '@/lib/tools/sounds/pilot';
 import { redirect } from 'next/navigation';
 import { externalFallbackPath, isExternalUser } from '@/lib/access/external-role';
 import { getSession } from '@/lib/auth/session';
@@ -11,6 +11,6 @@ export default async function SoundsPage() {
   const user = await getSession();
   if (!user) redirect('/login?next=/tools/sounds');
   if (isExternalUser(user)) redirect(externalFallbackPath());
-  if (await usesSoundPilot(user.id)) return <Pilot key={user.id} actorId={user.id} />;
+  if (await usesSoundWorkbench(user.id)) return <Pilot key={user.id} actorId={user.id} />;
   return <SoundLibrary key={user.id} actorId={user.id} />;
 }

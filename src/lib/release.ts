@@ -1,8 +1,8 @@
 import packageInfo from '../../package.json';
 // Update notice: one title and 2–4 short outline points in user language, never a detailed change list (2026-10-25).
 const notice = {
-  title: '飞书反馈可一键转交',
-  outline: ['原卡转到「反馈｜每日需求」，可查看处理进度', '复杂问题由你决定，修复后沿原反馈回测']
+  title: 'YouDoo Sound 音效库更新',
+  outline: ['在工具里用文字或声音查找音效', '拖动波形选取片段，搜索相似音效']
 };
 export const release = { version: packageInfo.version, channel: 'production', title: notice.title, outline: notice.outline,
   // Older open pages still read `summary`; it now carries only the title.
