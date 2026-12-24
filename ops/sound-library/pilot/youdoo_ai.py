@@ -3,6 +3,7 @@ import hashlib
 import json
 import ntpath
 import subprocess
+import time
 from pathlib import Path
 
 
@@ -24,7 +25,21 @@ def index_asset_ids(root, files):
     return ids
 
 
-def query(config, tool, arguments, timeout=45):
+def _problem(value):
+    # 1.11.61 uses the same "open this connection" prompt for a missing
+    # session and failed loopback transport. It cannot prove a denial.
+    if isinstance(value, dict):
+        reasons = [value.get(key) for key in ('code', 'error', 'message')]
+    else:
+        reasons = [value]
+    denied = {'401', '403', 'forbidden', 'unauthorized', 'permission_denied',
+              'access denied', 'permission denied', '无权访问', '未授权', '拒绝访问'}
+    if any(str(reason).strip().casefold() in denied for reason in reasons):
+        return {'error': 'forbidden'}
+    return {'error': 'unavailable'}
+
+
+def _query_once(config, tool, arguments, timeout):
     requests = [
         dict(id=1, method='initialize', params=dict(protocolVersion='2025-06-18', capabilities={},
              clientInfo=dict(name='SD2Sound', version='1.0'))),
@@ -36,19 +51,67 @@ def query(config, tool, arguments, timeout=45):
     proc = subprocess.run([server['command'], *server['args']], input=lines.encode(),
                           capture_output=True, timeout=timeout, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     init, response = map(json.loads, proc.stdout.splitlines())
-    if init.get('id') != 1 or response.get('id') != 2 or 'result' not in response:
+    if not all(isinstance(r, dict) and r.get('jsonrpc') == '2.0' for r in (init, response)):
         raise ValueError('MCP protocol')
+    if init.get('id') != 1 or response.get('id') != 2:
+        raise ValueError('MCP protocol')
+    for reply in (init, response):
+        if 'error' in reply:
+            return _problem(reply['error'])
+        if not isinstance(reply.get('result'), dict):
+            raise ValueError('MCP protocol')
     result = response['result']
-    if result.get('isError'):
-        return dict(error='session' if '开启本次连接' in str(result) else 'unavailable')
-    page = result.get('structuredContent') or json.loads(result['content'][0]['text'])
+    page = result.get('structuredContent')
+    if result.get('isError', False) is not False:
+        if isinstance(page, dict) and 'error' in page:
+            return _problem(page['error'])
+        return _problem(result['content'][0]['text'])
+    if page is None:
+        page = json.loads(result['content'][0]['text'])
+    if not isinstance(page, dict):
+        raise ValueError('MCP payload')
+    if 'error' in page:
+        return _problem(page['error'])
+    if tool == 'yoodoo_list_libraries':
+        rows = page.get('libraries')
+        if not isinstance(rows, list) or any(
+                not isinstance(row, dict) or not isinstance(row.get('library_id'), str)
+                or len(row['library_id']) != 24 or any(c not in '0123456789abcdef' for c in row['library_id'])
+                for row in rows):
+            raise ValueError('MCP libraries')
     return page
 
 
+def query(config, tool, arguments, timeout=45):
+    # Reconnect by launching the configured read-only stdio client anew.
+    # Only repeat discovery, never reference encoding or an operation.
+    roster = tool == 'yoodoo_list_libraries'
+    deadline = time.monotonic() + (min(5.0, timeout) if roster else timeout)
+    for delay in ((0, .25, .75) if roster else (0,)):
+        if time.monotonic() + delay >= deadline:
+            break
+        if delay:
+            time.sleep(delay)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            page = _query_once(config, tool, arguments, min(1.5, remaining) if roster else remaining)
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, IndexError):
+            page = {'error': 'unavailable'}
+        if page.get('error') != 'unavailable':
+            return page
+    return {'error': 'unavailable'}
+
+
 def similar(config, job, library, ids):
+    if not library or hashlib.sha256(job['library'].encode()).hexdigest()[:24] != library:
+        return {'error': 'forbidden'}
     roster = query(config, 'yoodoo_list_libraries', {})
-    if not any(row['library_id'] == library for row in roster.get('libraries', [])):
-        return dict(error='session')
+    if 'error' in roster:
+        return roster
+    if not any(row['library_id'] == library for row in roster['libraries']):
+        return {'error': 'forbidden'}
     app = APP
     runtime = app / 'python-runtime' / 'python.exe'
     helper = Path(__file__).with_name('youdoo_reference.py')
@@ -68,7 +131,9 @@ def similar(config, job, library, ids):
 
 
 def search(config, job, files, ids):
-    library = config['library_id']
+    library = config.get('library_id')
+    if not library:
+        return {'error': 'forbidden'}
     mode = job['kind']
     if mode == 'similar':
         page = similar(config, job, library, ids)
