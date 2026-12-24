@@ -43,6 +43,9 @@ export async function requestSound(request: RequestData) {
       queue.set(job, { request, taken: false, finish(data) { clearTimeout(timer); resolve(data); } });
       (ai ? pilotAIWaiters : waiters).values().next().value?.();
     });
+    if (request.kind === 'similar' && !result?.byteLength) {
+      throw new CustomerApiError('SOUND_AI_OFFLINE', '相似检索服务暂时离线，请稍后重试。', 503);
+    }
     if (ai && !result?.byteLength) throw new CustomerApiError('SOUND_AI_OFFLINE', 'YouDoo Sound 暂不可用，请使用关键词搜索。', 503);
     if (!result?.byteLength) throw new CustomerApiError('SOUND_UNAVAILABLE', '音效暂时无法读取，请刷新列表。', 404);
     return result;

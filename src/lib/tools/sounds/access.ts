@@ -17,13 +17,19 @@ export async function requireSoundAccess(request: Request) {
 
 export function similarResult(data: ArrayBuffer) {
   const page = JSON.parse(new TextDecoder().decode(data));
+  if (page.error === 'forbidden') {
+    throw new CustomerApiError('SOUND_LIBRARY_FORBIDDEN', '当前授权不允许检索这个音效库，请联系管理员。', 403);
+  }
   if (page.error === 'session') {
-    throw new CustomerApiError('SOUND_AI_SESSION', '请在音效库电脑上重新开启 YouDoo Sound 只读连接。', 503);
+    throw new CustomerApiError('SOUND_AI_SESSION', '平台检索服务的只读连接未就绪，请联系管理员恢复。', 503);
+  }
+  if (page.error === 'unavailable') {
+    throw new CustomerApiError('SOUND_AI_OFFLINE', '相似检索服务暂时离线，请稍后重试。', 503);
   }
   if (page.error === 'silent' || page.error === 'reference') {
     throw new CustomerApiError('INVALID_REFERENCE', '请检查音频是否静音、可解码，或选区是否超过音频时长。', 400);
   }
-  if (page.mode !== 'similar') {
+  if (page.error || page.mode !== 'similar' || !Array.isArray(page.items)) {
     throw new CustomerApiError('SOUND_REFERENCE_UNAVAILABLE', '声音编码器或索引暂不可用，请稍后重试。', 503);
   }
   return apiJson(page);

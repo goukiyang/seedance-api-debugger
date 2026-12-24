@@ -35,9 +35,11 @@ function useAccountList<T>(key: string) {
 function usePage(query: Query, offset: number) {
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
+  const [reconnecting, setReconnecting] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     setResult(undefined);
+    setReconnecting(false);
     setError('');
     if (query.mode === 'favorites') return;
     const controller = new AbortController();
@@ -51,20 +53,38 @@ function usePage(query: Query, offset: number) {
       params.set('end', String(query.region.end));
     }
     const path = query.wav ? '/search-audio' : query.mode === 'keyword' ? '' : '/' + query.mode;
-    fetch(endpoint + path + '?' + params, {
-      signal: controller.signal,
-      method: query.wav ? 'POST' : 'GET',
-      body: query.wav,
-    }).then(async response => {
-      const data = await response.json();
-      if (!response.ok) throw Error(data.error?.message || '音效库暂不可用');
-      if (!controller.signal.aborted) setResult(data);
-    }).catch(reason => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function load(retried: boolean) {
+      const response = await fetch(endpoint + path + '?' + params, {
+        signal: controller.signal,
+        method: query.wav ? 'POST' : 'GET',
+        body: query.wav,
+      }).catch((reason: unknown) => {
+        if (query.mode !== 'similar' || !(reason instanceof TypeError)) throw reason;
+        return null;
+      });
+      const data = response && await response.json();
+      if (controller.signal.aborted) return;
+      const offline = !response || (response.status === 503 &&
+        ['SOUND_OFFLINE', 'SOUND_AI_OFFLINE'].includes(data.error?.code));
+      if (query.mode === 'similar' && offline && !retried) {
+        setReconnecting(true);
+        timer = setTimeout(() => load(true).catch(fail), 1500);
+        return;
+      }
+      if (!response?.ok) throw Error(data?.error?.message || '无法连接音效库，请检查网络。');
+      setResult(data);
+    }
+    function fail(reason: Error) {
       if (!controller.signal.aborted) setError(reason.message || '无法连接音效库');
-    });
-    return () => controller.abort();
+    }
+    void load(false).catch(fail);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query, offset, retry]);
-  return { result, error, retry: () => setRetry(n => n + 1) };
+  return { result, error, reconnecting, retry: () => setRetry(n => n + 1) };
 }
 
 type Actions = {
@@ -115,13 +135,13 @@ function Results({ query, actions, close, folders }: {
       {close && <button aria-label="关闭对比结果" onClick={close}><X size={16}/></button>}
     </div>
     {copy && <span role="status">{copy}</span>}
-    {page.error && <button className={styles.notice} onClick={page.retry}>{page.error} · 重试</button>}
+    {page.error && <button className={styles.notice} onClick={page.retry}>{page.error} · {query.region ? '重试原选区' : '重试'}</button>}
     {!result && !page.error && <p role="status" className={styles.notice}>正在搜索…</p>}
     {result?.indexed != null && <small>文件级声音匹配 · {result.indexed.toLocaleString()} 个候选 · 按相似度排序</small>}
     {result?.fallback && <small>本次只匹配素材资料</small>}
     {!!result?.skipped && <small>有 {result.skipped} 条无法定位</small>}
     {result?.truncated && <small>结果已截断，请缩小搜索范围</small>}
-    {result && !result.items.length && <p className={styles.notice}>暂无结果</p>}
+    {result && !result.items.length && <p className={styles.notice}>{query.mode !== 'similar' ? '暂无结果' : result.skipped ? '本页匹配项暂时无法定位' : '未找到相似音效'}</p>}
     <div className={styles.scroll} key={offset}>
       <table><thead><tr><th>#</th><th>♡</th><th>波形</th><th>分类</th><th>音效库</th>
         <th>时长</th><th>格式</th>
