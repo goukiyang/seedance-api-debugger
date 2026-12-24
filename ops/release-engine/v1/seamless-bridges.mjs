@@ -24,10 +24,10 @@ export default {
   "src/app/youdooart/api/[action]/route.ts": {"previous":"923132354dd1bfdef76f4a7d037fe76308051671445f81a10baa1b579b0700ea","current":"dcbcc11b7680eb1027f3f8174b764c852aed8eb4e7ad279335d4fdaf8dd9add5"},
   // Account-gated, read-only sound pilot with separate workers and no persistent writes.
   "src/lib/tools/sounds/pilot.ts": {"previous": null, "current": "3dfb2eb75ca75b72ce0f247fb468cba26ab07e83b2fbcdf67c1cf07f6fdc2c61"},
-  "src/lib/tools/sounds/pilot-queue.ts": {"previous": null, "current": "dfe4249c73fc5dcc8bea44298cb7cfefc6364ae650937810107af973374cadcb"},
+  "src/lib/tools/sounds/pilot-queue.ts": {"previous": "dfe4249c73fc5dcc8bea44298cb7cfefc6364ae650937810107af973374cadcb", "current": "7ae671f439440b8892f255a76f6b9413d6bbdead5d1c1dbf82e4485cf0e44f8d"},
   "src/lib/tools/sounds/weather.ts": {"previous": null, "current": "c4a331a2ee8758cbfd71ce74ce87031184d37d5587a99c6e71798b3e90de5a86"},
   "src/lib/tools/sounds/reference.ts": {"previous": null, "current": "4a78eeb8c2e8cf01cda08be9255f779f4addab749169b65d45dbb6582800289c"},
-  "src/lib/tools/sounds/access.ts": {"previous": "b38bc57e7d4a5460caeaf329c63a2bd5052e5720ff5af33a747acaee1560011b", "current": "3cfa8aa9060ac05f062026cad8e7a1a1752161b5c907edf7538f15be8e6b5782"},
+  "src/lib/tools/sounds/access.ts": {"previous": "3cfa8aa9060ac05f062026cad8e7a1a1752161b5c907edf7538f15be8e6b5782", "current": "9404f89cf730512426e678f194323e2296d1d128902c54570ea8ea98644fd2d1"},
   "src/app/api/v1/sounds/route.ts": {"previous": "000ff2b3809bfce25edbd8d3611a1d5a31904b8a53449b4b86422ff82e4ef086", "current": "3c3008d65260d246fff878768673ab1cde1d4350aff62d3463b23338f74c13f0"},
   "src/app/api/v1/sounds/ai/route.ts": {"previous": "c055e4d44f32fe54d71f99424deefae8d9b52c7740d81119a16a09243c06a570", "current": "a4d61578fcd51951a93291e18d0547b0e8c59e8d34c082f5f994010885a52187"},
   "src/app/api/v1/sounds/search-audio/route.ts": {"previous": null, "current": "22ff0730830883a783d8b10bd4a1a0858cb74157fc5966f7860196e6fd72f1e4"},
