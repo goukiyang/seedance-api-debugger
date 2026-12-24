@@ -265,6 +265,7 @@ export default function MemberApiAccess({ actorId, soundOnly = false }: { actorI
 
   return <section className="card">
     <h2 className="section-title">{soundOnly ? '音效 API' : 'API 接入'}</h2>
+    {!soundOnly && <a className="link" href="/api/oauth/formlab/devices">管理 FormLab 设备授权</a>}
     {renewal && <p className={styles.note}>
       {renewal.status === 'offboarded' ? 'API 已停用' :
         (renewal.status === 'expired' ? 'API 已到期 · ' : 'API 有效期至 ')

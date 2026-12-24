@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { prisma, retrySqliteBusy } from '@/lib/prisma';
-import { CustomerApiError, loadApiContext, type ApiContext, type ApiTx } from '@/lib/customer-api/auth';
+import { CustomerApiError, loadApiContext, recheckApiContext, type ApiContext, type ApiTx } from '@/lib/customer-api/auth';
 import { estimatedTripoCredits, type Model3DInput } from './contract';
 import { configuredModel3DRunnerId, freshState, model3dSettings, runnerState } from './settings';
 import { inputAssets } from './tasks';
@@ -23,8 +23,9 @@ async function saveChecks(tx: ApiTx, list: Check[]) {
   await tx.platformSetting.upsert({ where: { key }, create: { key, value_json }, update: { value_json } });
 }
 
-async function loadQuote(tx: ApiTx, owner: Pick<Check, 'quoteId'|'customerId'|'userId'|'keyId'>) {
-  const fresh = await loadApiContext(tx, owner.keyId, 'model3d:write', ['model3d']);
+async function loadQuote(tx: ApiTx, owner: Pick<Check, 'quoteId'|'customerId'|'userId'|'keyId'>, caller?: ApiContext) {
+  const fresh = caller?.device ? await recheckApiContext(tx, caller, 'model3d:write')
+    : await loadApiContext(tx, owner.keyId, 'model3d:write', ['model3d']);
   if (fresh.user.id !== owner.userId || fresh.customer.id !== owner.customerId)
     throw new CustomerApiError('INVALID_KEY', '当前身份已变化。', 403);
   const quote = await tx.apiQuote.findFirst({ where: { id: owner.quoteId, product: 'model3d', customer_id: owner.customerId } });
@@ -89,7 +90,7 @@ export async function preflightModel3D(context: ApiContext, body: Record<string,
     || Object.keys(body).some(name => !['quoteId','preflightId'].includes(name))) throw new CustomerApiError('INVALID_PREFLIGHT', '请提供本人的报价编号。');
   return retrySqliteBusy(() => prisma.$transaction(async tx => {
     const owner = { quoteId, keyId: context.key.id, customerId: context.customer.id, userId: context.user.id };
-    const { input, quote } = await loadQuote(tx, owner);
+    const { input, quote } = await loadQuote(tx, owner, context);
     const checks = await readChecks(tx);
     const state = await runnerState(tx);
     const view = (reason: string, check?: Check) => report(input, quote.points, quote.max_cost_points, runner, reason, check);

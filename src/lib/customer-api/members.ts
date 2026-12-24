@@ -138,35 +138,37 @@ export async function assertMemberApiApprovalReady(
 }
 
 export function claimMemberApiKey(userId: string, product: ApiProduct = 'video') {
-  return prisma.$transaction(async tx => {
-    const user = await activeMember(tx, userId);
-    await assertMemberApiRenewal(tx, userId);
-    assertProductAllowed(user, product);
-    const approval = await memberApiApproval(tx, userId, product);
-    if (approval?.status !== 'approved' || approval.effect_status !== 'applied') {
-      throw new CustomerApiError('APPROVAL_REQUIRED', 'API 使用权限尚未批准。', 403);
-    }
-    const customer = await requireMemberApiAccount(tx, userId);
-    // An expired key can no longer call anything; claiming a new one retires it instead of asking for a revoke first.
-    await tx.apiKey.updateMany({ where: { customer_id: customer.id, active: true, expires_at: { lte: new Date() } }, data: { active: false } });
-    if (await tx.apiKey.findFirst({ where: { customer_id: customer.id, active: true }, select: { id: true } })) {
-      throw new CustomerApiError('KEY_ALREADY_BOUND', '账号已绑定 Key，请在个人页核对。', 409);
-    }
-    const secret = newApiKey(product);
-    const expiresAt = new Date(Math.min(user.expires_at?.getTime() ?? Infinity, Date.now() + 365 * 86_400_000));
-    const key = await tx.apiKey.create({ data: {
-      customer_id: customer.id, name: '成员 API Key', product,
-      agent_id: product === 'image' ? 'member-image-api' : 'member-api', digest: secret.digest, prefix: secret.prefix,
-      expires_at: expiresAt, scopes_json: JSON.stringify(apiProductScopes(product)),
-      models_json: JSON.stringify(memberApiModels(product)), requests_per_minute: 30,
-    }, select: boundKeyFields });
-    await saveMemberKeySecret(tx, userId, key.id, secret.token);
-    await tx.operationLog.create({ data: {
-      operator_id: userId, action: 'customer_api_member_issue_key', target_type: 'ApiKey', target_id: key.id,
-      detail: JSON.stringify({ product }),
-    } });
-    return { token: secret.token, key };
-  });
+  return prisma.$transaction(tx => claimMemberApiKeyInTransaction(tx, userId, product));
+}
+
+export async function claimMemberApiKeyInTransaction(tx: ApiTx, userId: string, product: ApiProduct) {
+  const user = await activeMember(tx, userId);
+  await assertMemberApiRenewal(tx, userId);
+  assertProductAllowed(user, product);
+  const approval = await memberApiApproval(tx, userId, product);
+  if (approval?.status !== 'approved' || approval.effect_status !== 'applied') {
+    throw new CustomerApiError('APPROVAL_REQUIRED', 'API 使用权限尚未批准。', 403);
+  }
+  const customer = await requireMemberApiAccount(tx, userId);
+  // An expired key can no longer call anything; claiming a new one retires it instead of asking for a revoke first.
+  await tx.apiKey.updateMany({ where: { customer_id: customer.id, active: true, expires_at: { lte: new Date() } }, data: { active: false } });
+  if (await tx.apiKey.findFirst({ where: { customer_id: customer.id, active: true }, select: { id: true } })) {
+    throw new CustomerApiError('KEY_ALREADY_BOUND', '账号已绑定 Key，请在个人页核对。', 409);
+  }
+  const secret = newApiKey(product);
+  const expiresAt = new Date(Math.min(user.expires_at?.getTime() ?? Infinity, Date.now() + 365 * 86_400_000));
+  const key = await tx.apiKey.create({ data: {
+    customer_id: customer.id, name: '成员 API Key', product,
+    agent_id: product === 'image' ? 'member-image-api' : 'member-api', digest: secret.digest, prefix: secret.prefix,
+    expires_at: expiresAt, scopes_json: JSON.stringify(apiProductScopes(product)),
+    models_json: JSON.stringify(memberApiModels(product)), requests_per_minute: 30,
+  }, select: boundKeyFields });
+  await saveMemberKeySecret(tx, userId, key.id, secret.token);
+  await tx.operationLog.create({ data: {
+    operator_id: userId, action: 'customer_api_member_issue_key', target_type: 'ApiKey', target_id: key.id,
+    detail: JSON.stringify({ product }),
+  } });
+  return { token: secret.token, key };
 }
 
 /** The signed-in owner can copy or restore the same key, never issue a replacement here. */

@@ -1,3 +1,4 @@
+import { currentAccess, parseHandle, type Binding } from './formlab-grants';
 import { createHash, randomBytes } from 'crypto';
 import { NextResponse } from 'next/server';
 import type { Prisma, User } from '@prisma/client';
@@ -144,12 +145,21 @@ function productMismatch(products: readonly ApiProduct[]) {
   return new CustomerApiError('KEY_PRODUCT_MISMATCH', `此账号尚未开通${products.map(p => API_PRODUCT_LABELS[p]).join('或')} API。`, 403);
 }
 
-export type ApiContext = Awaited<ReturnType<typeof loadApiContext>>;
+export type ApiContext = Awaited<ReturnType<typeof loadApiContext>> & { device?: Binding };
+
+function invalidDevice() {
+  return new CustomerApiError('INVALID_TOKEN', '设备授权失效，请刷新或重新授权。', 401);
+}
 
 export async function recheckApiContext(tx: ApiTx, context: ApiContext, scope: ApiScope) {
+  if (context.device) {
+    const grant = await currentAccess(tx, context.device);
+    if (!grant || grant.owner !== context.user.id || grant.keyId !== context.key.id
+      || !grant.products.some(product => product === context.product)) throw invalidDevice();
+  }
   const fresh = await loadApiContext(tx, context.key.id, scope, [context.product]);
   if (fresh.customer.id !== context.customer.id || fresh.user.id !== context.user.id) throw new CustomerApiError('INVALID_KEY', 'Key 归属已变化。', 401);
-  return fresh;
+  return context.device ? { ...fresh, device: context.device } : fresh;
 }
 
 /** `products` lists the endpoint's accepted grants; shared endpoints accept either grant. */
@@ -157,6 +167,23 @@ export async function authenticateCustomerApi(request: Request, scope: ApiScope,
   const url = new URL(request.url);
   if (['key', 'api_key', 'token', 'access_token'].some(k => url.searchParams.has(k))) throw new CustomerApiError('HEADER_REQUIRED', 'Key 仅允许放在 Authorization 请求头。', 400);
   const bearer = request.headers.get('authorization') || '';
+  const handle = bearer.startsWith('Bearer fl_a.') ? parseHandle(bearer.slice(7)) : null;
+  if (handle) {
+    const device = { id: handle.id, accessHash: handle.digest };
+    return prisma.$transaction(async tx => {
+      const grant = await currentAccess(tx, device);
+      if (!grant?.keyId) throw invalidDevice();
+      const permitted = grant.products.filter(product => products.includes(product));
+      const path = url.pathname;
+      const permittedPath = (path.startsWith('/api/v1/images/') && permitted.includes('image'))
+        || (path.startsWith('/api/v1/3d/') && permitted.includes('model3d'))
+        || (scope === 'assets:write' && /^\/api\/v1\/assets\/uploads(?:\/|$)/.test(path));
+      if (!permitted.length || !permittedPath) throw new CustomerApiError('SCOPE_DENIED', '设备未获此权限。', 403);
+      const context = await rateLimitedContext(tx, grant.keyId, scope, permitted);
+      if (context.user.id !== grant.owner || context.user.account_type !== 'internal') throw invalidDevice();
+      return { ...context, device };
+    });
+  }
   const presented = API_PRODUCTS.find(product => new RegExp(`^Bearer ${TOKEN_PREFIX[product]}[A-Za-z0-9_-]{43}$`).test(bearer));
   if (!presented) throw new CustomerApiError('INVALID_KEY', '需要有效的 Bearer Key。', 401);
   const key = await prisma.apiKey.findUnique({ where: { digest: digest(bearer.slice(7)) }, select: { id: true } });
@@ -164,17 +191,19 @@ export async function authenticateCustomerApi(request: Request, scope: ApiScope,
     if (!products.includes(presented)) throw productMismatch(products);
     throw new CustomerApiError('INVALID_KEY', 'Key 无效或已失效。', 401);
   }
-  return prisma.$transaction(async tx => {
-    // Acquire the SQLite writer before reading the window; all processes share this limit.
-    await tx.apiKey.update({ where: { id: key.id }, data: { window_count: { increment: 0 } } });
-    const context = await loadApiContext(tx, key.id, scope, products);
-    const now = new Date();
-    const sameWindow = context.key.window_start && now.getTime() - context.key.window_start.getTime() < 60_000;
-    const count = sameWindow ? context.key.window_count : 0;
-    if (context.key.requests_per_minute <= 0 || count >= context.key.requests_per_minute) throw new CustomerApiError('RATE_LIMIT', '请求过于频繁，请稍后继续查询原请求。', 429);
-    await tx.apiKey.update({ where: { id: key.id }, data: { window_start: sameWindow ? context.key.window_start : now, window_count: count + 1, last_used_at: now } });
-    return context;
-  });
+  return prisma.$transaction(tx => rateLimitedContext(tx, key.id, scope, products));
+}
+
+async function rateLimitedContext(tx: ApiTx, keyId: string, scope: ApiScope, products: readonly ApiProduct[]) {
+  // Acquire the SQLite writer before reading the window; all processes share this limit.
+  await tx.apiKey.update({ where: { id: keyId }, data: { window_count: { increment: 0 } } });
+  const context = await loadApiContext(tx, keyId, scope, products);
+  const now = new Date();
+  const sameWindow = context.key.window_start && now.getTime() - context.key.window_start.getTime() < 60_000;
+  const count = sameWindow ? context.key.window_count : 0;
+  if (context.key.requests_per_minute <= 0 || count >= context.key.requests_per_minute) throw new CustomerApiError('RATE_LIMIT', '请求过于频繁，请稍后继续查询原请求。', 429);
+  await tx.apiKey.update({ where: { id: keyId }, data: { window_start: sameWindow ? context.key.window_start : now, window_count: count + 1, last_used_at: now } });
+  return context;
 }
 
 export function apiModelAllowed(context: ApiContext, model: string) {
