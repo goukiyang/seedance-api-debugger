@@ -50,7 +50,7 @@ export default {
   "src/app/api/tools/zaojing-kv/release/route.ts": {"previous": null, "current": "48620008daaad0321ae80c05c498c1308baa72db852c3247575316c552dfd5bd"},
   "src/app/api/tools/zaojing-kv/result/route.ts": {"previous": null, "current": "5c1d1787aefa09a8aeef9e6430abdc4665a98eb38bd12959842e09da3110e79a"},
   "src/app/api/tools/zaojing-kv/runtime/[...path]/route.ts": {"previous": null, "current": "21ff96f2ea11fee7af3296283cd118427a890a4332c13e72eb6c4aad5b95d098"},
-  "src/app/api/tools/zaojing-kv/status/route.ts": {"previous": "7f89e5be39d9c1f2c01bddfbe2420b7a0d026d47ff991ae820f6c02084b02466", "current": "9fdc4bd5d0c7391fb7d898bc406aa62c81df298520fe7ed5d2a1ca9980e7de27"},
+  "src/app/api/tools/zaojing-kv/status/route.ts": {"previous": "9fdc4bd5d0c7391fb7d898bc406aa62c81df298520fe7ed5d2a1ca9980e7de27", "current": "fcd20f3f38d829f85afb70535b11f74fc326376549e387eb07b42ace9be224ab"},
   "src/lib/zaojing-kv/access.ts": {"previous": null, "current": "02b0c841597c632d490dc37dcd40dec8a5a0421758507db4cdf8ef7dfbeaeb28"},
   // Composer adds quote display fields and owner-scoped combo keys. Main and guard share both readers.
   "src/lib/zaojing-kv/generation.ts": {"previous": "1e560a3109cbf545937d85385fe6d1cc37885905f323b3e68f88909b81349eff", "current": "830d0031ab37b16e49b1499b5f4cb2829996f7ac79c13079aefbe56d568fee29"},

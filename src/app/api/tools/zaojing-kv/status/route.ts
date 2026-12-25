@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { kvUser, kvJson, kvFailure } from '@/lib/zaojing-kv/access';
 import { getPricingImageChannelOptions } from '@/lib/pricing/image';
-import { IMAGE_STUDIO_NEW_REQUEST_MODELS, IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS, imageStudioNewQualityOptions } from '@/lib/image-studio/model-catalog';
+import { IMAGE_STUDIO_NEW_REQUEST_MODELS, IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS, imageStudioNewQualityOptions, isGptImageStudioModel } from '@/lib/image-studio/model-catalog';
 import { STUDIO_RATIOS } from '@/lib/image-studio/ratios';
 import { getAccessibleProjectIds } from '@/lib/projects/permissions';
 import { prisma } from '@/lib/prisma';
@@ -17,7 +17,9 @@ export async function POST(request: NextRequest) {
       const capability = channel.models[model];
       if (!capability?.ready) return [];
       const qualities = capability.qualities || imageStudioNewQualityOptions(model);
-      const resolutions = capability.resolutions || [...IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS[model]];
+      const resolutions = isGptImageStudioModel(model) || !capability.resolutions
+        ? IMAGE_STUDIO_MODEL_RESOLUTION_OPTIONS[model]
+        : capability.resolutions;
       const aspectRatios = capability.ratios || [...STUDIO_RATIOS];
       return [{ id: `${channel.id}:${model}`, label: `${model} · ${channel.label}`, model, channelId: channel.id, verified: true,
         qualities, resolutions, aspectRatios, quality: qualities[0], resolution: resolutions[0], aspectRatio: aspectRatios.includes('16:9') ? '16:9' : aspectRatios[0],
