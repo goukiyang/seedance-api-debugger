@@ -184,6 +184,16 @@ async function notifyReview(tx: ApiTx, taskId: string, reason: string) {
   }
 }
 
+function reviewReason(providerId: string | null, failureStage: unknown) {
+  if (!providerId) return { error_code: 'SUBMISSION_UNCONFIRMED', error_message: '原任务是否已提交待核对，预留积分保留。' };
+  switch (failureStage) {
+    case 'download': return { error_code: 'GLB_DOWNLOAD_PENDING', error_message: '模型已生成，GLB 取件待核对。' };
+    case 'upload': return { error_code: 'GLB_UPLOAD_PENDING', error_message: '已取得模型，GLB 回传待核对。' };
+    case 'failed': return { error_code: 'PROVIDER_FAILURE_REVIEW', error_message: '上游显示生成失败，费用待核对。' };
+    default: return { error_code: 'RESULT_UNCONFIRMED', error_message: '已取得上游任务号，原单结果或费用待核对。' };
+  }
+}
+
 export function failModel3D(body: Record<string, unknown>) {
   if (typeof body.submitted !== 'boolean') throw new CustomerApiError('SUBMISSION_REQUIRED', '需要 submitted 状态。');
   const tripoId = text(body.tripoTaskId, 'tripoTaskId', false);
@@ -198,10 +208,11 @@ export function failModel3D(body: Record<string, unknown>) {
     // An identified provider task, a positive charge, or post-submit stage outweighs a false flag.
     const unknown = body.submitted || tripoId || task.tripo_task_id || Number(body.tripoCredits) > 0 || ['generating', 'uploading'].includes(task.stage);
     if (unknown) {
-      await notifyReview(tx, task.id, tripoId || task.tripo_task_id ? '原任务的结果或费用尚未确认' : '无法确认是否已提交');
+      const providerId = tripoId || task.tripo_task_id;
+      const review = reviewReason(providerId, body.failureStage);
+      await notifyReview(tx, task.id, review.error_message);
       await tx.model3DTask.update({ where: { id: task.id }, data: { status: 'review_required', review_required: true,
-        tripo_task_id: tripoId || task.tripo_task_id, error_code: 'SUBMISSION_UNCONFIRMED',
-        error_message: tripoId || task.tripo_task_id ? '原任务结果或费用待核对，预留积分保留。' : '原任务是否已提交待核对，预留积分保留。',
+        tripo_task_id: providerId, ...review,
         lease_until: null } });
       return { ok: true, status: 'review_required' };
     }
@@ -217,6 +228,9 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
     if (typeof body.dryRun !== 'boolean' || body.dryRun !== current.dry_run) throw new CustomerApiError('DRY_RUN_MISMATCH', '演练标记与原任务不一致。', 409);
     if (current.review_required) {
       await retainReviewedProviderId(tx, current, tripoId);
+      // A matching late file is evidence only. Never settle a review from a runner callback.
+      if (file && tripoId && current.tripo_task_id === tripoId && !current.settled_at && !current.dry_run &&
+        ['SUBMISSION_UNCONFIRMED', 'RESULT_UNCONFIRMED', 'GLB_DOWNLOAD_PENDING', 'GLB_UPLOAD_PENDING', 'COST_UNVERIFIED'].includes(current.error_code ?? '')) return current;
       return null;
     }
     return current;
@@ -225,17 +239,30 @@ export async function completeModel3D(body: Record<string, unknown>, file: File 
   if (task.tripo_task_id && tripoId !== task.tripo_task_id) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
   const credits = task.dry_run ? 0 : body.tripoCredits;
   const costEvidence = task.dry_run ? null : readCostEvidence(body.costEvidence, tripoId, credits);
-  if (!task.dry_run && !costEvidence) {
+  if (!task.dry_run && (!costEvidence || task.review_required)) {
+    if (task.settled_at) throw new CustomerApiError('COMPLETION_CONFLICT', '回报与原结算不一致。', 409);
+    // Only stage the original identified by the heartbeat. No version, work or download until approved.
+    const saved = file && tripoId && tripoId === task.tripo_task_id ? await saveModel3DFile(task, file) : null;
     return retrySqliteBusy(() => prisma.$transaction(async tx => {
       const current = await runnerTask(tx, body, true);
-      if (current.settled_at) throw new CustomerApiError('COMPLETION_CONFLICT', '回报缺少与原结算一致的扣款凭证。', 409);
-      if (current.review_required) {
+      if (current.settled_at) throw new CustomerApiError('COMPLETION_CONFLICT', '回报与原结算不一致。', 409);
+      if (current.tripo_task_id && current.tripo_task_id !== tripoId) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游原号与已受理记录不一致。', 409);
+      if (current.review_required && (!task.review_required || !saved || current.error_code !== task.error_code)) {
         await retainReviewedProviderId(tx, current, tripoId);
         return { ok: true, status: current.status };
       }
-      await notifyReview(tx, current.id, '实际扣款凭证不足');
-      await tx.model3DTask.update({ where: { id: current.id }, data: { status: 'review_required', review_required: true,
-        tripo_task_id: tripoId || current.tripo_task_id, error_code: 'COST_UNVERIFIED', error_message: '实际扣款凭证待核对，未按报价结算；预留积分保留。', lease_until: null } });
+      if (saved) {
+        const other = await tx.model3DTask.findFirst({ where: { tripo_task_id: tripoId, id: { not: current.id } }, select: { id: true } });
+        if (other) throw new CustomerApiError('PROVIDER_TASK_CONFLICT', '上游任务号已关联其他任务。', 409);
+        if (current.completion_hash && current.completion_hash !== saved.sha256) throw new CustomerApiError('COMPLETION_CONFLICT', '待核对的原文件不一致。', 409);
+      }
+      const message = saved ? '原模型 GLB 已私有保存，待管理员核对费用后交付。' : '实际扣款凭证待核对，未按报价结算；预留积分保留。';
+      if (!current.review_required) await notifyReview(tx, current.id, message);
+      if (!current.review_required || !current.completion_hash) {
+        await tx.model3DTask.update({ where: { id: current.id }, data: { status: 'review_required', review_required: true,
+          tripo_task_id: tripoId || current.tripo_task_id, error_code: 'COST_UNVERIFIED', error_message: message,
+          ...(saved && { completion_hash: saved.sha256 }), lease_until: null } });
+      }
       return { ok: true, status: 'review_required' };
     }));
   }

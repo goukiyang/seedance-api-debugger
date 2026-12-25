@@ -969,11 +969,8 @@ export default {
     "previous": "606ba86a3f2a43211a8f053f2770357368bba64c3f9fcbca0c3a55c8dde1eb9d",
     "current": "c826c77c58a5e472a261c4791041e381ace149294d1aab17a2afc4557ed83642"
   },
-  "src/lib/model3d/tasks.ts": {
-    "previous": "d8d0560f6006f2ab22e4e6f83fd5f93b9bf54cabb12294380af10aa9d9880973",
-    "current": "1433b8a14b6560e70e6be95308d59d984a3f394ab4639297519c83b81a0e825d"
-  },
-  "src/lib/model3d/runner.ts": {"previous": "aa429fc8ac0ef27da158ed2e9e15363a17f2d21d68ce03afd88fa8602317c0ea", "current": "eb374763fdcb870252e20e0e2dab1122d83b7193169af1dec05a77d75b1b568c"},
+  "src/lib/model3d/tasks.ts": {"previous": "1433b8a14b6560e70e6be95308d59d984a3f394ab4639297519c83b81a0e825d", "current": "ea4df94f1c907ae04ab37a9143949c1f04e927860dac423e7eb384eb801a724d"},
+  "src/lib/model3d/runner.ts": {"previous": "eb374763fdcb870252e20e0e2dab1122d83b7193169af1dec05a77d75b1b568c", "current": "fdcd30c62c4f22960903ba0213eeccb6768e0dd44fecf1e973c4a91258354e3f"},
   "src/app/api/v1/3d/tasks/route.ts": {
     "previous": null,
     "current": "5abc3006882bc1b392b6b2eaa792e7a4ea0e6c989353eafd907ddc6d66201f79"

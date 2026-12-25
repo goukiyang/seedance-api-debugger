@@ -36,10 +36,16 @@ export async function quoteModel3D(context: ApiContext, raw: Record<string, unkn
 }
 export function model3dTaskView(task: Model3DTask) {
   const stage = task.status === 'generating' && task.stage === 'uploading' ? 'uploading' : task.status;
+  const hasProviderTask = !!task.tripo_task_id;
+  const reviewCode = task.review_required && hasProviderTask && task.error_code === 'SUBMISSION_UNCONFIRMED'
+    ? 'RESULT_UNCONFIRMED' : task.error_code;
+  const staged = task.review_required && reviewCode === 'COST_UNVERIFIED' && !!task.completion_hash;
+  const message = reviewCode !== task.error_code ? '已取得上游任务号，原单结果或费用待核对。' : task.error_message;
   return { id: task.id, taskId: task.id, requestId: task.request_id, status: task.status, stage, source: 'api', dryRun: task.dry_run,
+    hasProviderTask, delivery: task.status === 'succeeded' && !task.dry_run ? 'available' : staged ? 'held' : 'unavailable',
     reviewRequired: task.review_required, estimatedTripoCredits: task.estimated_credits, maxTripoCredits: task.max_tripo_credits,
     reservedPoints: task.frozen_cost, chargedPoints: task.actual_cost, refundedPoints: task.refund_amount,
-    tripoCredits: task.tripo_credits, error: task.error_code ? { code: task.error_code, message: task.error_message } : null,
+    tripoCredits: task.tripo_credits, error: reviewCode ? { code: reviewCode, message } : null,
     createdAt: task.created_at, completedAt: task.completed_at,
     downloadUrl: task.status === 'succeeded' && !task.dry_run ? `/api/v1/3d/tasks/${task.id}/files/glb` : null };
 }

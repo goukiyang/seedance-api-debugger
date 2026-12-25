@@ -10,10 +10,10 @@ const endpoint = '/api/tools/formlab/member-3d';
 const views = ['front', 'left', 'right', 'back'];
 const statuses = {
   ready: '尚未提交', submitting: '提交结果待确认', queued: '等待执行端领取', running: '执行端已领取', generating: '生成中',
-  succeeded: '已完成', failed: '失败', canceled: '已取消', review_required: '费用及原号待核对',
+  succeeded: '已完成', failed: '失败', canceled: '已取消', review_required: '原单待核对',
   rejected: '提交未受理',
 };
-const knownRejections = new Set(['QUOTE_EXPIRED', 'PRICING_CHANGED', 'ASSET_CHANGED', 'ASSET_UNAVAILABLE', 'DAILY_LIMIT',
+const knownRejections = new Set(['MODEL3D_RUNNER_UNAVAILABLE', 'QUOTE_EXPIRED', 'PRICING_CHANGED', 'ASSET_CHANGED', 'ASSET_UNAVAILABLE', 'DAILY_LIMIT',
   'DRY_RUN_REQUIRED', 'INVALID_KEY', 'KEY_ACCOUNT_MISMATCH', 'ACCOUNT_CHANGED', 'RATE_LIMIT', 'QUOTE_USED',
   'SCOPE_DENIED', 'CUSTOMER_BLOCKED', 'INSUFFICIENT_CREDITS']);
 const field = (label, element) => '<label class="field"><span>' + label + '</span>' + element + '</label>';
@@ -139,7 +139,9 @@ async function quoteInputs(plan, account, key, config, dryRun) {
 }
 
 function taskDetails(row) {
-  const value = esc(statuses[row.status] || '站内任务待核对');
+  const value = esc(row.status === 'review_required'
+    ? (row.delivery === 'held' ? '模型已保存，费用待核对' : row.hasProviderTask ? '已取得上游原号，待核对' : '原单待核对')
+    : statuses[row.status] || '站内任务待核对');
   const credits = typeof row.reservedPoints === 'number'
     ? '<p>预留 ' + row.reservedPoints + ' 点' +
       (row.chargedPoints != null ? ' · 实扣 ' + row.chargedPoints + ' 点' : '') +
@@ -153,7 +155,7 @@ async function refreshTask(records, row, account, key) {
   if (row.status === 'ready' || row.status === 'rejected') return row;
   const task = await request(account, key, 'request', { id: row.requestId });
   const { id, status, reservedPoints, chargedPoints, refundedPoints } = task;
-  const next = { ...row, id, status, reservedPoints, chargedPoints, refundedPoints, error: task.error?.message };
+  const next = { ...row, id, status, reservedPoints, chargedPoints, refundedPoints, hasProviderTask: task.hasProviderTask, delivery: task.delivery, error: task.error?.message };
   records.save(next);
   return next;
 }
@@ -264,7 +266,8 @@ async function submitRows(api, project, records, rows, account, key) {
       try {
         const task = await request(account, key, 'create', { quoteId: row.quoteId }, row.requestId);
         accepted++;
-        records.save({ ...row, id: task.id, status: task.status, reservedPoints: task.reservedPoints });
+        records.save({ ...row, id: task.id, status: task.status, reservedPoints: task.reservedPoints,
+          hasProviderTask: task.hasProviderTask, delivery: task.delivery, error: task.error?.message });
       } catch (error) {
         const rejected = knownRejections.has(error.code);
         records.save({ ...row, status: rejected ? 'rejected' : 'submitting', error: error.message });

@@ -114,11 +114,40 @@ async function main() {
   const bytes = Buffer.alloc(20 + padded.length); bytes.write('glTF'); bytes.writeUInt32LE(2, 4); bytes.writeUInt32LE(bytes.length, 8);
   bytes.writeUInt32LE(padded.length, 12); bytes.writeUInt32LE(0x4e4f534a, 16); padded.copy(bytes, 20);
   const file = new File([bytes], 'synthetic.glb', { type: 'model/gltf-binary' });
+  // A zero balance drop must not prevent preserving the GLB, and must never release it or settle.
+  const held = await fixture();
+  await heartbeatModel3D({ ...held, stage: 'uploading' });
+  const noDebit = { ...held, tripoCredits: 0, costEvidence: { source: 'tripo_balance_delta', taskId: held.tripoTaskId, balanceBefore: 1000, balanceAfter: 1000, credits: 0 } };
+  for (let n = 0; n < 2; n++) assert.equal((await completeModel3D(noDebit, file)).status, 'review_required');
+  await checkBothQueries(held.taskId, { status: 'review_required', hasProviderTask: true, delivery: 'held',
+    chargedPoints: null, refundedPoints: null, downloadUrl: null });
+  const pendingFile = await prisma.model3DTask.findUniqueOrThrow({ where: { id: held.taskId } });
+  assert.equal(pendingFile.error_code, 'COST_UNVERIFIED');
+  assert.deepEqual(readFileSync(process.env.MODEL3D_STORAGE_ROOT + '/' + held.taskId + '-' + pendingFile.completion_hash + '.glb'), bytes);
+  assert.equal(await prisma.model3DVersion.count({ where: { task_id: held.taskId } }), 0);
+  assert.equal(await prisma.creditLedger.count({ where: { related_task_id: held.taskId } }), 1);
+  assert.equal(await prisma.notification.count({ where: { target_user_id: admin.id, body: { contains: held.taskId } } }), 1);
+  await assert.rejects(() => completeModel3D({ ...noDebit, tripoTaskId: randomUUID() }, file), /原号/);
+  await assert.rejects(() => completeModel3D({ ...noDebit, leaseToken: 'expired' }, file), /租约/);
+  const { GET: download } = await import('../src/app/api/v1/3d/tasks/[id]/files/[format]/route');
+  const downloadRequest = new Request('http://127.0.0.1/api/v1/3d', { headers: { authorization: 'Bearer ' + key.token } });
+  assert.equal((await download(downloadRequest, { params: { id: held.taskId, format: 'glb' } })).status, 409);
+  for (const [failureStage, code] of [['download', 'GLB_DOWNLOAD_PENDING'], ['upload', 'GLB_UPLOAD_PENDING'], ['failed', 'PROVIDER_FAILURE_REVIEW']]) {
+    const interrupted = await fixture();
+    await failModel3D({ ...interrupted, submitted: true, failureStage });
+    const record = await prisma.model3DTask.findUniqueOrThrow({ where: { id: interrupted.taskId } });
+    assert.equal(record.error_code, code);
+    await checkBothQueries(record.id, { status: 'review_required', hasProviderTask: true, delivery: 'unavailable' });
+    if (failureStage === 'upload') {
+      await completeModel3D(interrupted, file);
+      await checkBothQueries(record.id, { status: 'review_required', delivery: 'held', downloadUrl: null, chargedPoints: null });
+    }
+  }
   await completeModel3D({ ...verified, costEvidence }, file);
   await completeModel3D({ ...verified, costEvidence }, file);
   const settled = await prisma.model3DTask.findUniqueOrThrow({ where: { id: verified.taskId } });
   assert.equal(settled.actual_cost, 80); assert.equal(settled.refund_amount, 40);
-  await checkBothQueries(settled.id, { status: 'succeeded', stage: 'succeeded', reviewRequired: false,
+  await checkBothQueries(settled.id, { status: 'succeeded', stage: 'succeeded', reviewRequired: false, delivery: 'available',
     chargedPoints: 80, refundedPoints: 40, downloadUrl: `/api/v1/3d/tasks/${settled.id}/files/glb` });
   assert.equal(await prisma.model3DVersion.count({ where: { task_id: verified.taskId } }), 1);
   const ledgers = await prisma.creditLedger.findMany({ where: { related_task_id: verified.taskId, type: 'task_success_deduct' } });
