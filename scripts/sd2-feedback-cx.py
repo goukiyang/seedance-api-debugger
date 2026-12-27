@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 THREAD = "01a1c79d-3619-72f2-8167-e906f150efd5"
-PROJECT = Path("/Volumes/Data/Projects/video-api-debugger")
+PROJECT = Path(__file__).resolve().parent.parent
 HOME = Path.home()
 ROOT = HOME / ".local/share/sd2-feedback-cx"
 CLI = "~/.local/share/sd2-feedback-cx/relay"
@@ -49,13 +49,16 @@ def cx(path, data=None):
     return request(BRIDGE + path, {"X-Token": (HOME / ".codex/bridge-web.token").read_text().strip()}, data)
 
 
+def git_common_dir(project):
+    return Path(subprocess.check_output(["/usr/bin/git", "-C", str(project), "rev-parse",
+                                        "--path-format=absolute", "--git-common-dir"], text=True).strip())
+
+
 def target():
     status = cx("/api/turn_status", {"tid": THREAD})
     if not status.get("ok") or status.get("threadId") != THREAD or status.get("archived") is not False:
         raise ValueError("目标对话不可用")
-    common = subprocess.check_output(["/usr/bin/git", "-C", status["cwd"], "rev-parse", "--path-format=absolute",
-                                      "--git-common-dir"], text=True).strip()
-    if not Path(common).samefile(PROJECT / ".git"):
+    if not git_common_dir(status["cwd"]).samefile(git_common_dir(PROJECT)):
         raise ValueError("目标项目变更")
     return status
 

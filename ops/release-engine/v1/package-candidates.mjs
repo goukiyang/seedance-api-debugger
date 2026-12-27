@@ -25,7 +25,7 @@ const GIT_ENV = { PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin', LANG: 
   GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_LITERAL_PATHSPECS: '1',
   GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
 const scriptFile = fileURLToPath(import.meta.url);
-const projectRoot = '/Volumes/Data/Projects/video-api-debugger';
+const projectRoot = path.resolve(path.dirname(scriptFile), '../../..');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = code => { throw new Error(code); };
 
@@ -34,7 +34,7 @@ function git(repo, args, options = {}) {
     { env: GIT_ENV, timeout: 120000, maxBuffer: MAX_TREE_BYTES, ...options });
 }
 function gitText(repo, args) { return git(repo, args, { encoding: 'utf8' }).trim(); }
-function sameRepository(repo) {
+export function sameRepository(repo) {
   const actual = fs.realpathSync(repo);
   assert.equal(fs.realpathSync(gitText(actual, ['rev-parse', '--show-toplevel'])), actual, 'repoRoot must be the repository root');
   const common = root => fs.realpathSync(path.resolve(root, gitText(root, ['rev-parse', '--git-common-dir'])));
