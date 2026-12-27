@@ -14,6 +14,10 @@ const help = `Studio SD2 release readiness (no version switching):
   node ops/studio-release-access.mjs sd2|bridge submit FILE.tar
   node ops/studio-release-access.mjs sd2|bridge inspect PACKAGE_SHA256 IDENTIFIER VERSION
   node ops/studio-release-access.mjs sd2|bridge plan publish|rollback CURRENT TARGET
+  node ops/studio-release-access.mjs sd2 evidence STAGE fresh|immutable
+  node ops/studio-release-access.mjs sd2 prepare-seamless publish|rollback CURRENT TARGET STAGE fresh|immutable CAPSULE_SHA256
+  node ops/studio-release-access.mjs sd2 plan publish|rollback CURRENT TARGET RUN_ID PLAN_SHA256
+  node ops/studio-release-access.mjs bridge plan publish CURRENT_INDEX TARGET_INDEX PACKAGE_SHA256 VERSION
 Uses only the sd2-release identity and the controller-provided known_hosts.
 submit streams an uncompressed tar into the isolated server inbox; it does not publish.
 `;
@@ -23,7 +27,14 @@ async function main() {
   if (!['sd2', 'bridge'].includes(target)) throw new Error('Only the SD2 main site and production bridge are supported.');
   const counts = { status: 0, archive: 1, preflight: 1, inspect: 3, submit: 1 };
   if (command === 'plan') {
-    if (values.length !== 3 || !['publish', 'rollback'].includes(values[0])) throw new Error(help);
+    const direction = ['publish', 'rollback'].includes(values[0]);
+    const count = values.length === 3 || (values.length === 5 && (target === 'sd2' || values[0] === 'publish'));
+    if (!direction || !count) throw new Error(help);
+  } else if (command === 'evidence') {
+    if (target !== 'sd2' || values.length !== 2 || !['fresh', 'immutable'].includes(values[1])) throw new Error(help);
+  } else if (command === 'prepare-seamless') {
+    if (target !== 'sd2' || values.length !== 6 || !['publish', 'rollback'].includes(values[0])
+      || !['fresh', 'immutable'].includes(values[4])) throw new Error(help);
   } else if (!Object.hasOwn(counts, command) || values.length !== counts[command]) {
     throw new Error(help);
   }
