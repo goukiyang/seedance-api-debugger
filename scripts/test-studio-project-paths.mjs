@@ -55,6 +55,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import tempfile
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('sd2_feedback_path_check', sys.argv[1])
 relay = importlib.util.module_from_spec(spec)
@@ -72,19 +73,34 @@ if sys.argv[3] == 'reject-thread':
     status['threadId'] = 'unrelated-thread'
 elif sys.argv[3] == 'reject-archived':
     status['archived'] = True
-try:
-    result = relay.target()
-except ValueError as error:
-    assert sys.argv[3].startswith('reject'), str(error)
-    assert str(error) == ('目标项目变更' if sys.argv[3] == 'reject-project' else '目标对话不可用')
-else:
-    assert sys.argv[3] == 'accept' and result == status
+with tempfile.TemporaryDirectory(dir=sys.argv[4]) as temporary:
+    relay.ROOT = Path(temporary)
+    try:
+        result = relay.target(bind=True)
+    except ValueError as error:
+        assert sys.argv[3] in ('reject-project', 'reject-thread', 'reject-archived'), str(error)
+        assert str(error) == ('目标项目变更' if sys.argv[3] == 'reject-project' else '目标对话不可用')
+        assert not (relay.ROOT / 'verified-worktree').exists()
+    else:
+        assert sys.argv[3] in ('accept', 'reject-changed-binding') and result == status
+        assert (relay.ROOT / 'verified-worktree').read_text() == status['cwd']
+        relay.git_common_dir = no_delivery
+        if sys.argv[3] == 'reject-changed-binding':
+            status['cwd'] += '/changed'
+            try:
+                relay.target()
+            except ValueError as error:
+                assert str(error) == '目标工作树已变更，需要重新绑定'
+            else:
+                raise AssertionError('Changed binding must be rejected')
+        else:
+            assert relay.target() == status
 print(json.dumps(dict(passed=True)))
 `;
 
 function checkFeedback(source, target, expectation) {
   const output = execFileSync('/usr/bin/python3', ['-c', feedbackCheck,
-    path.join(source, 'scripts/sd2-feedback-cx.py'), target, expectation], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    path.join(source, 'scripts/sd2-feedback-cx.py'), target, expectation, temporary], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   assert.equal(JSON.parse(output).passed, true);
 }
 
@@ -105,6 +121,10 @@ test('feedback relay rejects a different common Git directory', () => {
 test('feedback relay retains target-thread and archive checks', () => {
   checkFeedback(project, project, 'reject-thread');
   checkFeedback(project, project, 'reject-archived');
+});
+
+test('feedback relay requires rebinding when the original conversation changes its worktree', () => {
+  checkFeedback(project, project, 'reject-changed-binding');
 });
 
 test('the current seamless packager still archives the selected committed source', async () => {
