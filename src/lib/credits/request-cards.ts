@@ -6,11 +6,36 @@ const source = 'sd2_credit_requests_v1';
 
 export const creditLink = (id: string) => '/points?creditRequest=' + encodeURIComponent(id);
 export const creditUrl = (id: string) => 'https://sd2.youdooart.com' + creditLink(id);
-const original = (id: string) => ({ tag: 'button', text: plain('查看原单 / 自定义积分'), url: creditUrl(id) });
-
-export function creditApprovalCard(input: {
+type ApprovalInput = {
   id: string; nonce: string; purpose: string; name: string; available: number; project?: ProjectGrant;
-}) {
+};
+
+// Each button carries the complete next display value. Retried clicks cannot append twice.
+export function creditKeypadCard(input: ApprovalInput, digits: string) {
+  const base = { source, requestId: input.id, nonce: input.nonce };
+  const limit = input.project?.requested ?? MAX_FEISHU_GRANT;
+  const key = (label: string, next: string) => ({
+    tag: 'button', type: 'default', text: plain(label), value: { ...base, action: 'keypad', digits: next },
+  });
+  return {
+    config: { wide_screen_mode: true, update_multi: true },
+    header: { title: plain('自定义积分'), template: input.project ? 'orange' : 'blue' },
+    elements: [
+      section(`${input.name}${input.project ? ' · ' + projectLabel(input.project) : ''}\n拟发：${digits || '—'} 点（1–${limit}）\n请等数字更新后再点下一位。`),
+      ...['123', '456', '789'].map(row => ({
+        tag: 'action', actions: row.split('').map(n => key(n, digits + n)),
+      })),
+      { tag: 'action', actions: [key('清空', ''), key('0', digits + '0'), key('退格', digits.slice(0, -1))] },
+      { tag: 'action', actions: [
+        { tag: 'button', type: 'default', text: plain('返回'), value: { ...base, action: 'choices' } },
+        ...(digits ? [{ tag: 'button', type: 'primary', text: plain(`核对 ${digits} 点`),
+          value: { ...base, action: 'prepare', amount: Number(digits) } }] : []),
+      ] },
+    ],
+  };
+}
+
+export function creditApprovalCard(input: ApprovalInput) {
   const p = input.project;
   const amounts = p ? [p.requested] : [2000, 3000, MAX_FEISHU_GRANT];
   return {
@@ -27,7 +52,10 @@ export function creditApprovalCard(input: {
         confirm: { title: plain('确认暂不发放'), text: plain('申请人将收到未通过通知，可在网站查看结果。') },
         value: { source, requestId: input.id, nonce: input.nonce, action: 'reject' },
       }] },
-      { tag: 'action', actions: [original(input.id)] },
+      { tag: 'action', actions: [{
+        tag: 'button', text: plain('自定义积分'), type: 'default',
+        value: { source, requestId: input.id, nonce: input.nonce, action: 'keypad', digits: '' },
+      }] },
     ],
   };
 }
@@ -46,7 +74,6 @@ export function creditConfirmationCard(input: {
           value: { source, requestId: input.id, nonce: input.nonce, confirmationNonce: input.confirmationNonce, action: 'confirm' } },
         { tag: 'button', text: plain('重新选择'), type: 'default',
           value: { source, requestId: input.id, nonce: input.nonce, ...(input.project ? { confirmationNonce: input.confirmationNonce } : {}), action: 'back' } },
-        original(input.id),
       ] },
     ],
   };

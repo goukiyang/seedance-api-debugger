@@ -10,8 +10,8 @@ export default {
   "src/lib/loop/store.ts": {"previous": "60f7672deef3bec225a03ff8e0ee2ac962a0f5b390725d14619e5285e8965ca2", "current": "fd5d49ac171735eaf7ceda2a29540cc1f3cb8e6400ed7714772643073f6f8fa9"},
   "src/lib/loop/schedule.ts": {"previous": "ab42ca288aa8e79ab86a8e862e291692cb49f1f6da66e094a253b2d3a930c784", "current": "3ab4e8e4b786e1bcb62b38735cdec6ae414686f269fb90576c89694d9d014254"},
   "src/lib/notifications/display.ts": {"previous": "d7ff8b3a6b6e4d38bdb91cf49dee22113284cbd9e33932ef59531490d20591ba", "current": "cef14761bc1342348d352a2562c1df3cc053a8e922ec188d5d2ac35474b6693a"},
-  // Mobile credit cards link to the same request. Both clients retain the existing confirmation and ledger format.
-  "src/lib/credits/requests.ts": {"previous": "47f8b465b1b1986c3763ac769fb3f72884e4185cafae6672673ff482c104d524", "current": "a56e50516ed339c29266977b707b74354acb54bd6557e341e4af4fee73e85847"},
+  // Keypad navigation only renders cards. Existing signed callbacks, confirmations and ledger format remain valid.
+  "src/lib/credits/requests.ts": {"previous": "a56e50516ed339c29266977b707b74354acb54bd6557e341e4af4fee73e85847", "current": "312d99a08c807e9d219b33d68a4451216c68146e6d7410d4a38842c2eb179a88"},
   "src/lib/navigation.ts": {"previous": "f187f2e11b3a59be41f7a043b4e876649ea233fa634c52694e80a4cee2294f4c", "current": "62d594b87a05a68fa0b432ea3deb417c051b5c7737feb433c13c986411101497"},
   // 3D preflight uses short-lived quote references only. Main and guard share the same handlers.
   "src/app/api/v1/3d/preflight/route.ts": {"previous": null, "current": "a6be538a73fb4557467f95615fcb853bb203fccd017ce16137813f4489417180"},
@@ -35,10 +35,10 @@ export default {
   "src/app/api/tools/sounds/pilot-worker/route.ts": {"previous": null, "current": "f96d1bdd89e2b962a0444f2a8b1c29b4872a0d816a052af0d81e95be30577a21"},
   // Project approvals use the existing request, outbox and ledger schema on both builds.
   "src/lib/credits/request-rules.ts": {"previous": "799469c45f97c0f002a42e54ad60b3006d5df2d911b74595f3377b699778fd33", "current": "51b76dcf516cc6b67e801065c14d14256f3e3ae4e98cb9c43f28bdeb382a0227"},
-  "src/lib/credits/request-cards.ts": {"previous": "1474eadf3c3c1b9f0967e565cf3b5615deec28fb3f20f169b1d6007eea9efb09", "current": "912feb3dca7017262fbf6d80c2f3783661b579dc6f1663bc32e1f22ec1b90ef0"},
+  "src/lib/credits/request-cards.ts": {"previous": "912feb3dca7017262fbf6d80c2f3783661b579dc6f1663bc32e1f22ec1b90ef0", "current": "e54db87c98a03b0acee3d75fea5c362a7559ee11e4b63d9d3e05acf561cd025c"},
   "src/lib/credits/request-delivery.ts": {"previous": "db0816d45400aa1595b363d20d851ca827c44bed107cfac14f39eaceeed28afb", "current": "1b9e0a1bf31461f33c73a0890128da79c90a84b152561d1bf0355d853a9ac794"},
   "src/app/api/me/credit-requests/route.ts": {"previous": "c51123b9d68efbb084af73da8a9caa00ba9ca1be5c9aff9a3fb662c791b53544", "current": "c1ce5a695b91ca52d46bb3d663b58039093cd6260e9c78b793aa79de39c5bd88"},
-  "src/app/api/feishu/credit-actions/route.ts": {"previous": "3795eff3f01002f8cc07f3ffa0a628f7469c97f0031a6ed5b77eb916bb35bcd9", "current": "f2affec4cbd315831d0b8d9697263c12257a974ee9bf49d9504cb85f63622929"},
+  "src/app/api/feishu/credit-actions/route.ts": {"previous": "f2affec4cbd315831d0b8d9697263c12257a974ee9bf49d9504cb85f63622929", "current": "77d64dad9d6f39df84ef73c7471b4dbc305e5b875a08a4af63864525f7e1be0b"},
   // Both builds accept old Feishu cards and confirm the stored proposal with its original nonce.
   // Zaojing KV uses new owner-scoped records and an independent task source.
   // Existing request, billing, media and schema contracts remain readable in the paired guard.

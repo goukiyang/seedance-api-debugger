@@ -7,8 +7,8 @@ import { prisma } from '../prisma';
 import { addCredits, assertCreditWriteback } from './precision';
 import { getCreditSummary } from './policy';
 import { createInAppNotification } from '../notifications';
-import { canRequestCredits, CreditRequestError, MULTIVIEW_1080P_KIND, MULTIVIEW_1080P_TTL_MS, validGrantAmount } from './request-rules';
-import { creditApprovalCard, creditConfirmationCard, creditResultCard } from './request-cards';
+import { MAX_FEISHU_GRANT, canRequestCredits, CreditRequestError, MULTIVIEW_1080P_KIND, MULTIVIEW_1080P_TTL_MS, validGrantAmount } from './request-rules';
+import { creditKeypadCard, creditApprovalCard, creditConfirmationCard, creditResultCard } from './request-cards';
 
 const nonce = () => randomBytes(24).toString('hex');
 export function creditRequestsConfigured() {
@@ -137,7 +137,8 @@ export async function submitCreditRequest(userId: string, purpose: unknown, spec
 
 export async function handleCreditDecision(input: {
   requestId: string; actorId?: string; openId?: string; nonce?: string;
-  action: 'prepare' | 'confirm' | 'back' | 'reject' | 'withdraw' | 'approve_1080p';
+  digits?: unknown;
+  action: 'keypad' | 'choices' | 'prepare' | 'confirm' | 'back' | 'reject' | 'withdraw' | 'approve_1080p';
   amount?: unknown; confirmationNonce?: string; reason?: string;
 }) {
   if (input.action !== 'withdraw' && !creditRequestsConfigured()) throw new CreditRequestError('积分审批暂不可用', 503);
@@ -185,6 +186,16 @@ export async function handleCreditDecision(input: {
     if (input.action === 'approve_1080p') throw new CreditRequestError('不支持此操作');
     if (project?.projectId && (input.action === 'prepare' || input.action === 'confirm')) await projectName(tx, user, project.projectId);
     const valid = (amount: unknown): amount is number => project ? validProjectAmount(amount, project.requested) : validGrantAmount(amount);
+    if (input.action === 'keypad' || input.action === 'choices') {
+      const display = { id: request.id, nonce: request.nonce, project, purpose: project?.purpose ?? request.purpose,
+        name: user.name, available: request.available_at_submit };
+      if (input.action === 'choices') return { message: '请选择发放额度', card: creditApprovalCard(display) };
+      const digits = input.digits;
+      if (typeof digits !== 'string' || (digits !== '' && (!/^[1-9]\d{0,5}$/.test(digits) || !valid(Number(digits))))) {
+        throw new CreditRequestError(`请输入 1 至 ${project?.requested ?? MAX_FEISHU_GRANT} 的整数`);
+      }
+      return { message: '请输入积分', card: creditKeypadCard(display, digits) };
+    }
     const summary = await getCreditSummary(tx, user);
     if (input.action === 'prepare') {
       if (!valid(input.amount)) throw new CreditRequestError(project ? `请输入 1 至 ${project.requested} 的整数` : '请选择有效的发放额度');

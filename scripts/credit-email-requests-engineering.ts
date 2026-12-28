@@ -58,8 +58,7 @@ async function main() {
     const card = creditApprovalCard({ ...request, name: 'email', available: 0 });
     const [, quick] = card.elements;
     assert.deepEqual(card.elements.map(e => e.tag), ['div', 'action', 'action', 'action']);
-    assert.equal(JSON.parse(JSON.stringify(card)).elements.at(-1).actions[0].url,
-      'https://sd2.youdooart.com/points?creditRequest=' + encodeURIComponent(request.id));
+    assert(!JSON.stringify(card).includes('"url"'));
     assert('actions' in quick && quick.actions);
     const buttons = quick.actions.filter(button => 'value' in button);
     assert.deepEqual(buttons.map(button => 'amount' in button.value && button.value.amount), [2000, 3000, 10000]);
@@ -74,6 +73,29 @@ async function main() {
         method: 'POST', body, headers: { 'x-sd2-credit-time': time, 'x-sd2-credit-signature': signature },
       }))).json();
     };
+    const tap = async (current: typeof card | Record<string, unknown>, label: string) => {
+      const rows = JSON.parse(JSON.stringify(current)).elements as { actions?: {text: {content: string}; value: unknown}[] }[];
+      const button = rows.flatMap(row => row.actions ?? []).find(b => b.text.content === label);
+      assert(button, label);
+      const result = await click(button.value);
+      assert(result.card?.data, JSON.stringify(result.toast));
+      assert(!JSON.stringify(result.card.data).includes('"url"'));
+      return result.card.data;
+    };
+    const enter = async (original: typeof card, digits: string) => {
+      let screen = await tap(original, '自定义积分');
+      for (const digit of digits) screen = await tap(screen, digit);
+      return screen;
+    };
+    const pad = await enter(card, '3219');
+    const corrected = await tap(await tap(pad, '退格'), '0');
+    const cleared = await tap(corrected, '清空');
+    assert.deepEqual(await tap(cleared, '返回'), card);
+    const full = await enter(card, '10000');
+    assert.equal((await click(full.elements[1].actions[0].value)).toast.type, 'error');
+    assert.equal((await prisma.creditRequest.findUniqueOrThrow({ where: {id:request.id} })).proposed_amount, null);
+    const checked = await tap(corrected, '核对 3210 点');
+    assert.deepEqual(await tap(checked, '重新选择'), card);
     await assert.rejects(handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'prepare', amount: 10001 }), /有效/);
     const site = await handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'prepare', amount: 3211 });
     assert.equal(site.amount, 3211);
@@ -81,8 +103,9 @@ async function main() {
     const previous = await click(buttons[1].value);
     assert.equal(previous.card.data.elements[1].actions[0].text.content, '确认发放 3000');
     for (const invalid of ['', '0', '-1', '2.5', '1e3', '10001']) assert.equal((await click(custom, invalid)).toast.type, 'error');
-    const prepared = await click(custom, ' 3210 ');
-    const confirm = prepared.card.data.elements[1].actions[0];
+    assert.equal((await click(custom, ' 3210 ')).toast.type, 'success');
+    const prepared = await tap(await enter(card, '3210'), '核对 3210 点');
+    const confirm = prepared.elements[1].actions[0];
     assert.equal(confirm.text.content, '确认发放 3210');
     assert.equal((await click(previous.card.data.elements[1].actions[0].value)).toast.type, 'error');
     assert.equal((await prisma.creditAccount.findUniqueOrThrow({ where: { user_id: 'email' } })).balance, 0);
@@ -133,12 +156,12 @@ async function main() {
     assert.ok((await inbox()).requests.every(row => row.status === 'pending' && row.approver_id === 'test-admin'));
     const specialCard = JSON.parse(JSON.parse(delivery.payload_json).content);
     assert.equal(specialCard.header.template, 'orange');
-    assert.equal(specialCard.elements.at(-1).actions[0].url, 'https://sd2.youdooart.com' + notificationHref(notice));
+    assert(!JSON.stringify(specialCard).includes('"url"'));
     assert.deepEqual(specialCard.elements.map((e: { tag: string }) => e.tag), ['div', 'action', 'action', 'action']);
     const customValue = { ...specialCard.elements[1].actions[0].value, custom: true };
     assert.equal((await click(customValue, '100001')).toast.type, 'error');
-    const first = await click(customValue, '12000');
-    const actions = first.card.data.elements[2].actions;
+    const first = await tap(await enter(specialCard, '12000'), '核对 12000 点');
+    const actions = first.elements[2].actions;
     const revision = (await listCreditRequests('test-admin', undefined, special.id)).selected!.revision;
     const base = { requestId: special.id, actorId: 'test-admin' };
     const next = await handleCreditDecision({ ...base, action: 'prepare', amount: 11000, nonce: revision });
@@ -157,7 +180,7 @@ async function main() {
     for (const projectName of ['A', 'B']) await submitCreditRequest('low', '特殊', { operationId: randomUUID(), requested: 1, projectName });
     assert.equal((await listCreditRequests('low')).requests.length, 3);
     console.log(JSON.stringify({ completed: true, synthetic: true, currentSchema: true, isolatedDatabase: true,
-      checks: ['project limits, isolation, replay, stale decisions, single grant', 'email submit/pending', 'admin approval delivery', 'signed identity/nonce', 'one grant/ledger', 'site result without empty Feishu delivery',
+      checks: ['inline keypad, no links, backspace, clear, return, limits, confirm', 'project limits, isolation, replay, stale decisions, single grant', 'email submit/pending', 'admin approval delivery', 'signed identity/nonce', 'one grant/ledger', 'site result without empty Feishu delivery',
         'history/privacy', 'reject/withdraw', 'threshold/status/expiry', 'approver change', 'foreign tenant blocked', '1080p unchanged', 'Feishu result unchanged', 'topbar existing entry'],
       productionWrites: 0, providerCalls: 0, browserRuns: 0 }));
   } finally { globalThis.fetch = originalFetch; await prisma.$disconnect(); }

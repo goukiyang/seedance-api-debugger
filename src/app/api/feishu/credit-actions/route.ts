@@ -31,14 +31,17 @@ export async function POST(request: NextRequest) {
   try {
     const event = verified.event;
     const value = event?.action?.value;
-    if (!value || value.source !== CREDIT_CARD_SOURCE || typeof value.requestId !== 'string' || !['prepare', 'confirm', 'back', 'reject', 'approve_1080p'].includes(value.action)) throw new CreditRequestError('卡片操作无效');
+    if (!value || value.source !== CREDIT_CARD_SOURCE || typeof value.requestId !== 'string' || !['keypad', 'choices', 'prepare', 'confirm', 'back', 'reject', 'approve_1080p'].includes(value.action)) throw new CreditRequestError('卡片操作无效');
     let amount = value.amount;
     if (value.action === 'prepare' && value.custom === true) {
       const points = event.action.form_value?.points;
       amount = typeof points === 'string' && /^\d+$/.test(points.trim()) ? Number(points) : NaN;
     }
     const result = await handleCreditDecision({ requestId: value.requestId, action: value.action,
-      openId: event.operator?.open_id, nonce: value.nonce, amount, confirmationNonce: value.confirmationNonce });
+      openId: event.operator?.open_id, nonce: value.nonce, digits: value.digits, amount, confirmationNonce: value.confirmationNonce });
+    if (value.action === 'keypad' || value.action === 'choices') {
+      return NextResponse.json({ card: { type: 'raw', data: result.card } });
+    }
     return NextResponse.json({ toast: { type: 'success', content: result.message }, card: { type: 'raw', data: result.card } });
   } catch (error) {
     return NextResponse.json({ toast: { type: 'error', content: error instanceof CreditRequestError ? error.message : '暂未完成，请稍后重试或在网站查看申请' } });
