@@ -3,10 +3,8 @@ export const CREDIT_GRANT_AMOUNTS = [2000, 5000, 10000] as const;
 
 export const MAX_FEISHU_GRANT = 10000;
 
-export function validGrantAmount(amount: unknown, feishu = false): amount is number {
-  if (typeof amount !== 'number') return false;
-  return feishu ? Number.isInteger(amount) && amount > 0 && amount <= MAX_FEISHU_GRANT
-    : CREDIT_GRANT_AMOUNTS.some((value) => value === amount);
+export function validGrantAmount(amount: unknown): amount is number {
+  return typeof amount === 'number' && Number.isInteger(amount) && amount > 0 && amount <= MAX_FEISHU_GRANT;
 }
 
 export function canRequestCredits(available: number) {

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { ArrowLeft, Gift, RefreshCw, X } from 'lucide-react';
 import { useAppSession } from '@/lib/context/AppSessionContext';
-import { SPECIAL_LIMIT, projectLabel, validProjectAmount, type ProjectGrant, canRequestCredits, CREDIT_GRANT_AMOUNTS } from '@/lib/credits/request-rules';
+import { MAX_FEISHU_GRANT, SPECIAL_LIMIT, projectLabel, validProjectAmount, type ProjectGrant, canRequestCredits, CREDIT_GRANT_AMOUNTS } from '@/lib/credits/request-rules';
 import UserIdentityBadge from './UserIdentityBadge';
 import styles from './CreditRequestDialog.module.css';
 import { useDialogDismiss } from './useDialogDismiss';
@@ -192,6 +192,7 @@ export default function CreditRequestDialog({
             <button type="submit" className="btn btn-primary" disabled={busy || (decision.action === 'reject' && (!decisionReason.trim() || decisionReason.trim().length > 300))}>{busy ? '处理中…' : decision.action === 'withdraw' ? '确认撤回' : '确认不予发放'}</button>
           </div>
         </form> : confirmation ? <>
+          {!confirmation.project && <p>申请人 · {confirmation.applicant}</p>}
           {confirmation.project && <p>{confirmation.applicant} · {projectLabel(confirmation.project)} · 申请 {confirmation.project.requested} 点</p>}
           <p>当前可用 {confirmation.available} 点，本次增加 <strong>{confirmation.amount} 点</strong>个人长期积分。</p>
           <button className="btn btn-primary" disabled={busy} onClick={() => void act({ action: 'confirm', ...confirmation })}>{busy ? '处理中…' : '确认发放'}</button>
@@ -269,14 +270,15 @@ export default function CreditRequestDialog({
             {item.status === 'pending' && <div className={styles.actions}>
               {item.user_id === user.id && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setDecision({ action: 'withdraw', item }); setError(''); setNotice(''); }}>撤回申请</button>}
               {data?.canApprove && data.enabled && item.approver_id === user.id && <>
-                {item.project ? <form className={styles.grant} onSubmit={e => {
+                <form className={styles.grant} onSubmit={e => {
                   e.preventDefault();
                   const amount = Number(new FormData(e.currentTarget).get('points'));
-                  if (validProjectAmount(amount, item.project!.requested)) void act({ action: 'prepare', requestId: item.id, revision: item.revision, amount });
+                  if (validProjectAmount(amount, item.project?.requested ?? MAX_FEISHU_GRANT)) void act({ action: 'prepare', requestId: item.id, revision: item.revision, amount });
                 }}>
-                  <input name="points" type="number" inputMode="numeric" aria-label="拟发积分" min={1} max={item.project.requested} step={1} required disabled={busy} defaultValue={item.project.requested} />
+                  <input name="points" type="number" inputMode="numeric" aria-label="拟发积分" min={1} max={item.project?.requested ?? MAX_FEISHU_GRANT} placeholder="自定义积分" step={1} required disabled={busy} defaultValue={item.project?.requested} />
                   <button className="btn btn-primary" disabled={busy}>核对发放</button>
-                </form> : CREDIT_GRANT_AMOUNTS.map((amount) => <button type="button" key={amount} className="btn btn-secondary" disabled={busy} onClick={() => void act({ action: 'prepare', requestId: item.id, amount })}>发放 {amount}</button>)}
+                </form>
+                {!item.project && CREDIT_GRANT_AMOUNTS.map((amount) => <button type="button" key={amount} className="btn btn-secondary" disabled={busy} onClick={() => void act({ action: 'prepare', requestId: item.id, amount })}>发放 {amount}</button>)}
                 <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setDecision({ action: 'reject', item }); setDecisionReason(''); setError(''); setNotice(''); }}>不予发放</button>
               </>}
             </div>}

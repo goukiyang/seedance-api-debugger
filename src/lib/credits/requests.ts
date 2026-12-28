@@ -184,7 +184,7 @@ export async function handleCreditDecision(input: {
     if (request.kind === MULTIVIEW_1080P_KIND) return decideMultiview1080p(tx, request, user, approver, input.action, input.reason);
     if (input.action === 'approve_1080p') throw new CreditRequestError('不支持此操作');
     if (project?.projectId && (input.action === 'prepare' || input.action === 'confirm')) await projectName(tx, user, project.projectId);
-    const valid = (amount: unknown): amount is number => project ? validProjectAmount(amount, project.requested) : validGrantAmount(amount, !input.actorId);
+    const valid = (amount: unknown): amount is number => project ? validProjectAmount(amount, project.requested) : validGrantAmount(amount);
     const summary = await getCreditSummary(tx, user);
     if (input.action === 'prepare') {
       if (!valid(input.amount)) throw new CreditRequestError(project ? `请输入 1 至 ${project.requested} 的整数` : '请选择有效的发放额度');

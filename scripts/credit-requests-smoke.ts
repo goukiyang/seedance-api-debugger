@@ -30,7 +30,7 @@ async function main() {
   const originalFetch = globalThis.fetch;
   try {
     assert(canRequestCredits(499.99)); assert(!canRequestCredits(500)); assert(!canRequestCredits(NaN));
-    assert(validGrantAmount(2000)); assert(!validGrantAmount('2000')); assert(!validGrantAmount(2001));
+    assert(validGrantAmount(2000)); assert(!validGrantAmount('2000')); assert(validGrantAmount(2001)); assert(!validGrantAmount(10001));
     for (const [id, role, balance] of [['test-admin', 'admin', 0], ['test-user', 'user', 499], ['test-rich', 'user', 500], ['test-deny', 'user', 0], ['test-withdraw', 'user', 0]]) {
       await prisma.user.create({ data: { id: String(id), username: String(id), name: String(id), email: `${id}@example.invalid`, password_hash: 'not-a-login', role: String(role),
         feishu_open_id: `open-${id}`, feishu_tenant_key: 'test-tenant', credit_account: { create: { balance: Number(balance) } } } });
@@ -43,7 +43,7 @@ async function main() {
     assert.equal((await submitCreditRequest('test-user', 'retry purpose')).id, request.id);
     await assert.rejects(handleCreditDecision({ requestId: request.id, actorId: 'test-rich', action: 'prepare', amount: 2000 }), /无权/);
     await assert.rejects(handleCreditDecision({ requestId: request.id, openId: request.approver_open_id, nonce: 'wrong', action: 'prepare', amount: 2000 }), /无权/);
-    await assert.rejects(handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'prepare', amount: 123 }), /有效/);
+    await assert.rejects(handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'prepare', amount: 0 }), /有效/);
     await assert.rejects(handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'confirm', confirmationNonce: 'missing' }), /过期/);
     await prisma.creditAccount.update({ where: { user_id: 'test-user' }, data: { balance: { increment: 200 } } });
     const prepared = await handleCreditDecision({ requestId: request.id, actorId: 'test-admin', action: 'prepare', amount: 2000 });
