@@ -176,14 +176,25 @@ async function main() {
   assert.equal((await claimModel3D('engineering-runner', endpoint, token, true, 'session-fixture', started)).task, null);
   assert.equal((await ownModel3DTask(a.context, queued.id)).claimed_at, null);
   await cancelModel3DTask(a.context, queued.id);
+  async function checkCatalogHeartbeat(reason: string) {
+    const response = await modelsRoute(new Request(`${endpoint}/api/v1/3d/models`, { headers: { authorization: `Bearer ${a.key}` } }));
+    const { runner, trace } = await response.json();
+    assert.equal(runner.reason, reason);
+    assert.equal(trace.heartbeatId, `${started}-${sampled}`);
+    assert.equal(trace.receivedAt, (await runnerState())?.receivedAt);
+    assert.equal(trace.requestId, response.headers.get('x-request-id'));
+    return trace.requestId;
+  }
   const incident = (await runnerState())?.since;
   await reportStatus(false);
   assert.ok(incident && incident === (await runnerState())?.since);
+  const loginRead = await checkCatalogHeartbeat('login');
   await assert.rejects(reportModel3DRunnerReadiness('engineering-runner', true, {
     started, sampled: started, version: 'stale', reason: 'ready' }), /过期/);
   await assert.rejects(reportModel3DRunnerReadiness('engineering-runner', true), /过期/);
   await reportStatus(true);
   assert.equal((await runnerState())?.since, undefined);
+  assert.notEqual(await checkCatalogHeartbeat('ready'), loginRead);
   const { POST: previewRoute } = await import('../src/app/api/v1/3d/preflight/route');
   const { POST: finishRoute } = await import('../src/app/api/internal/model3d-runner/preflight/route');
   const { runnerInput } = await import('../src/lib/model3d/runner');

@@ -8,7 +8,7 @@ import type { Model3DTask } from '@prisma/client';
 import { LEASE_MS, type Model3DInput, type Model3DCostEvidence, sitePoints } from './contract';
 import { expireQueuedModel3DTasks, inputAssets, settleModel3DTask } from './tasks';
 import { saveModel3DFile, registerModel3DWork } from './storage';
-import { configuredModel3DRunnerId, model3dRunnerContact, freshState, runnerState, markRunnerBusy, MODEL3D_RUNNER_SEEN } from './settings';
+import { heartbeatId, configuredModel3DRunnerId, model3dRunnerContact, freshState, runnerState, markRunnerBusy, MODEL3D_RUNNER_SEEN } from './settings';
 
 export function authenticateModel3DRunner(request: Request) {
   const secret = process.env.MODEL3D_RUNNER_TOKEN;
@@ -45,14 +45,19 @@ async function noteRunnerSeen(runnerId: string | null, version?: string | null) 
   await prisma.platformSetting.upsert({ where: { key: MODEL3D_RUNNER_SEEN }, create: { key: MODEL3D_RUNNER_SEEN, value_json }, update: { value_json } });
 }
 export async function model3dRunnerStatus() {
+  return (await model3dRunnerSnapshot()).runner;
+}
+
+export async function model3dRunnerSnapshot() {
   const [contact, state] = await Promise.all([model3dRunnerContact(), runnerState()]);
   const lastSeenAt = contact?.at ?? null;
   // The runner polls every 15 s and beats every 60 s while busy; three minutes of silence means it is down.
   const online = !!lastSeenAt && Date.now() - Date.parse(lastSeenAt) < 3 * 60_000;
   const ready = freshState(state);
   const reason = !online ? 'offline' : ready ? 'ready' : state?.readyAt ? 'expired' : state?.reason ?? 'unknown';
-  return { online, lastSeenAt, reason,
+  const runner = { online, lastSeenAt, reason,
     runnerId: contact?.runnerId ?? configuredModel3DRunnerId(), version: contact?.version ?? null, ready };
+  return { runner, heartbeatId: heartbeatId(state?.started, state?.sampled), receivedAt: state?.receivedAt ?? null };
 }
 function imageArgs(input: Model3DInput, urls: string[]) {
   const args: Record<string, unknown> = { ...input.args };

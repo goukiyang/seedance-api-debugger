@@ -4,6 +4,7 @@ import { asBlob, raster } from './image-tools.mjs';
 import { esc } from './icons.mjs';
 import { options } from './panels.mjs';
 import { uploadImageAssets } from './sd2-bridge.mjs?v=3';
+import { logCatalogReceipt } from './catalog-receipt.mjs';
 import { downloadGlb } from './glb-download.mjs';
 
 const endpoint = '/api/tools/formlab/member-3d';
@@ -36,8 +37,12 @@ async function memberFetch(account, key, operation, input, { original, range }) 
 }
 
 async function request(account, key, operation, input = {}, original) {
-  const response = await memberFetch(account, key, operation, input, { original });
+  const response = await memberFetch(account, key, operation, input, { original }).catch(error => {
+    if (operation === 'catalog') logCatalogReceipt(null, null);
+    throw error;
+  });
   const data = await response.json().catch(() => null);
+  if (operation === 'catalog') logCatalogReceipt(response, data);
   if (!response.ok || !data || data.error && !Object.hasOwn(data, 'taskId')) {
     throw Object.assign(Error(data?.error?.message || data?.error || '站内 3D 请求暂未确认，请保留原号。'), { code: data?.error?.code });
   }

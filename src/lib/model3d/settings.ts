@@ -23,7 +23,7 @@ type StatusReader = Pick<ApiTx, 'platformSetting'>;
 type Probe = { id: string; until: number; confirmed?: number };
 type Readiness = {
   runnerId: string; readyAt: number | null; reason?: string; since?: number;
-  started?: number; sampled?: number; probes?: Probe[];
+  started?: number; sampled?: number; receivedAt?: string; probes?: Probe[];
 };
 const reasons = ['ready', 'busy', 'checking', 'network', 'browser', 'login', 'identity', 'paused', 'unknown'];
 const PROBE_WAIT = 9000;
@@ -33,6 +33,10 @@ export async function runnerState(tx: StatusReader = prisma) {
   const row = await tx.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_READINESS } });
   const state = row ? JSON.parse(row.value_json) as Readiness : null;
   return state?.runnerId === runnerId ? state : null;
+}
+
+export function heartbeatId(started: unknown, sampled: unknown) {
+  return Number.isSafeInteger(started) && Number.isSafeInteger(sampled) ? `${started}-${sampled}` : null;
 }
 
 export function freshState(state: Readiness | null) {
@@ -94,6 +98,7 @@ export async function reportModel3DRunnerReadiness(runnerId: unknown, ready: unk
     if (modern) {
       state.started = started as number;
       state.sampled = sampled as number;
+      state.receivedAt = new Date(now).toISOString();
       state.reason = reason as string;
       if (!ready) {
         const last = await tx.platformSetting.findUnique({ where: { key: MODEL3D_RUNNER_SEEN } });
@@ -111,7 +116,7 @@ export async function reportModel3DRunnerReadiness(runnerId: unknown, ready: unk
       await tx.platformSetting.upsert({ where: { key }, create: { key, value_json }, update: { value_json } });
     }
     await saveState(tx, state);
-    return { ok: true, sessionChecks: 1 };
+    return { ok: true, sessionChecks: 1, receivedAt: state.receivedAt };
   }));
 }
 
