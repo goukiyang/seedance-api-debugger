@@ -34,7 +34,7 @@
 }
 ```
 
-报价含 `quoteId`、`points`（估计）、`frozenPoints`（按授权 Tripo 上限预留）、`expiresAt`（10 分钟）。H3.5 参考价 2K/4K/8K 为 60/70/80；未完全核实的旧高精度组合保守估价，不冒准确报价。实际结算使用任务创建时的换算率快照和 runner 回报。
+报价含 `quoteId`、`points`（估计）、`frozenPoints`（确认建单时按授权 Tripo 上限折算的预计预留点数）、`expiresAt`（10 分钟）。报价和预检均不冻结积分。创建任务才会预留，包含演练任务。H3.5 参考价 2K/4K/8K 为 60/70/80；未完全核实的旧高精度组合保守估价，不冒准确报价。实际结算使用任务创建时的换算率快照和 runner 回报。
 
 创建：`POST /api/v1/3d/tasks`，JSON `{"quoteId":"…"}`，另带唯一 `Idempotency-Key`。接受后只保存这个 requestId/taskId，网络结果不明时沿原号查询，不换号重发。同 Key 重放原报价返回原任务，不重复冻结；同原号换报价拒绝。
 
@@ -43,6 +43,35 @@
 `GET /api/v1/3d/tasks/{id}/files/glb` 下载本人的完整 GLB（支持 Range）。演练没有供应商产物。`POST /api/v1/3d/tasks/{id}/cancel` 仅取消从未领取的排队任务，全退；已领任务只能核对原任务。
 
 图片工具改为 `tripo_image_to_3d`，在 args 外三选一：`image_asset_id`、`image_asset_ids`（当前只接受 1 张）、`view_asset_ids`（front/left/right/back 四项）。参数名和枚举见 models；高精度和智能网格不混用。当前回传合同一次只交付一个 GLB，批量多图和 quantity=2/4 暂不开放；可分别提交独立任务，四视图仍是一个模型。
+
+### P2.0 四视图正式下单示例
+
+1. 先查 `GET /api/v1/openapi.json` 和本人鉴权的 `GET /api/v1/3d/models`。确认 `runner.ready === true` 再继续。遇到 503 或工作台未就绪，先查状态，不循环提交。
+2. 已有本人可用的图片 ID 可直接复用。新上传时每个文件保存独立的 `request_id`，向 `POST /api/v1/assets/uploads` 提供该编号及 `sha256`、`size_bytes`、`mime_type`、`file_name`。按票据向 `transfer_url` PUT 原始字节，带 `Upload-Nonce` 和一致的 `Content-Type`，再调用 `POST /api/v1/assets/uploads/{id}/complete`。核对 `asset.sha256`、`asset.size_bytes`，按方向填入四个 `asset.id`。
+3. 向 `POST /api/v1/3d/quotes` 发送以下请求。请替换四个占位符，并按用户授权设置上限。图片输入应省略 `prompt` 和 `t_pose`，即使空字符串或 `false` 也会触发校验。
+
+```json
+{
+  "tool": "tripo_image_to_3d",
+  "args": {
+    "model_type": "smart_mesh",
+    "ai_model": "P2.0"
+  },
+  "view_asset_ids": {
+    "front": "<front asset id>",
+    "left": "<left asset id>",
+    "right": "<right asset id>",
+    "back": "<back asset id>"
+  },
+  "dryRun": false,
+  "maxTripoCredits": 200
+}
+```
+
+4. 按上文调用 `POST /api/v1/3d/preflight` 并展示预检表。HTTP 200 也可能是 `blocked`。遇到 `blocked/checking` 先等工作台复核就绪，报价仍有效时重新预检。只有整体 `passed` 且用户确认费用后，才用同一有效报价创建一次。演练单不能转成正式单。
+5. 创建前保存唯一的 `Idempotency-Key`。结果未知时只按原号查询。保存报价号、到期时间、预检号、预检结果、任务号和结算字段，不保存凭据。正式单 `succeeded` 且有 `downloadUrl` 后下载完整 GLB。检查头部标识 `glTF`、版本 2、声明长度与文件字节数相符，记录 SHA-256。需确认拆件时查看模型节点和网格。
+
+用户实测案例中，演练建单预留 200 点、全退。正式单预估 100 点、预留 200 点、实扣 100 点、退回 100 点，GLB 为 266,748 字节。数值仅供复盘，每次以实际报价、换算率、任务结算和交付文件为准。
 
 ### smart_mesh 实际可用参数
 
