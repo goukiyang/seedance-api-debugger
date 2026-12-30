@@ -211,8 +211,10 @@ function assertStopped(observed) {
   assert.equal(observed.service.activeState, 'inactive');
   assert.equal(observed.runtime.MainPID, '0'); assert.equal(observed.runtime.ControlPID, '0');
 }
-function assertTimerRunning(observed) {
-  assert.equal(observed.timer.unitFileState, 'enabled'); assert.equal(observed.timer.activeState, 'active');
+function assertStableTimerState(observed) {
+  const { unitFileState, activeState } = observed.timer;
+  assert.ok((unitFileState === 'disabled' && activeState === 'inactive') ||
+    (unitFileState === 'enabled' && activeState === 'active'), 'Inconsistent backup timer state');
 }
 function assertFiles(a, expected, except = null) {
   for (const [file, captured] of Object.entries(expected)) {
@@ -567,7 +569,7 @@ export function captureMultiviewBackupProtection(m, adapter = {}) {
   }
   const controlBinding = controlPathBinding(a);
   const pathPreflight = backupPathPreflight(m, a, { requireRunParent: false, requireVacant: true, requireSpace: true });
-  const original = observe(a); assertStopped(original); assertTimerRunning(original);
+  const original = observe(a); assertStopped(original); assertStableTimerState(original);
   assert.deepEqual(paths(original.service.static.DropInPaths), [DROPIN], 'The backup service must have one reviewed drop-in');
   assert.equal(original.service.static.Id, SERVICE); assert.equal(original.timer.static.Id, TIMER);
   assert.equal(original.timer.static.Unit, SERVICE); assert.equal(original.service.files[DROPIN].state.mode, 0o644);
@@ -604,7 +606,7 @@ export function publishMultiviewBackupControl(m, adapter = {}) {
   assertControlPathBinding(a, captured.controlPathBinding);
   backupPathPreflight(m, a, { requireRunParent: true, requireVacant: true, requireSpace: true });
   assertControlInventory(m, a, captured);
-  const observed = observe(a); assertStopped(observed); assertTimerRunning(observed);
+  const observed = observe(a); assertStopped(observed); assertStableTimerState(observed);
   const target = CONTROL_DIRECTORY + '/' + sources.main.scriptSha256 + '.py';
   const appUid = Number(a.invoke('id', ['-u', m.appUser]));
   assert.ok(Number.isSafeInteger(appUid) && appUid > 0, 'Invalid application UID');
@@ -671,7 +673,7 @@ export function publishMultiviewBackupControl(m, adapter = {}) {
   assert.equal(sha(a.readBytes(DROPIN)), approved.dropin.bytesSha256);
 
   a.invoke('systemctl', ['daemon-reload']);
-  const fresh = observe(a); assertStopped(fresh); assertTimerRunning(fresh);
+  const fresh = observe(a); assertStopped(fresh); assertStableTimerState(fresh);
   assert.deepEqual(fresh.service, expectedNewService(captured, target, approved.dropin.next), 'Only the second backup ExecStart may change');
   assert.deepEqual(fresh.timer, captured.original.timer, 'Backup timer changed during control publication');
   assertFiles(a, captured.original.service.files, DROPIN); assertFiles(a, captured.original.timer.files);
@@ -695,7 +697,7 @@ export function inspectMultiviewBackupProtection(m, adapter = {}) {
   const preopen = a.exists(m.stage + '/' + PREOPEN);
   backupPathPreflight(m, a, { requireRunParent: prepared || preopen, requireVacant: !published, requireSpace: !published });
   assertControlInventory(m, a, captured);
-  const observed = observe(a); assertStopped(observed); assertTimerRunning(observed);
+  const observed = observe(a); assertStopped(observed); assertStableTimerState(observed);
   assert.deepEqual(observed.timer, captured.original.timer, 'Backup timer configuration or state changed');
   assertFiles(a, captured.original.timer.files);
   const state = a.fileState(DROPIN), original = captured.original.service.files[DROPIN].state;

@@ -22,7 +22,7 @@ done
 ssh "${SERVER}" 'set -euo pipefail
 echo "--- services ---"
 systemctl is-active sd2-gray.service cloudflared-seedance2-server.service nginx
-systemctl is-enabled sd2-finalize-pending.timer sd2-video-delivery.timer sd2-backup.timer
+systemctl is-enabled sd2-finalize-pending.timer sd2-video-delivery.timer
 systemctl list-timers "sd2-*" --all --no-pager
 
 echo "--- db ---"

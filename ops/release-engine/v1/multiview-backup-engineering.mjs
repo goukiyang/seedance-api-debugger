@@ -107,6 +107,7 @@ function fixture(label, options = {}) {
       AccuracyUSec: '1min', RandomizedDelayUSec: '0',
       FixedRandomDelay: 'no', Persistent: 'yes', WakeSystem: 'no', RemainAfterElapse: 'yes', UnitFileState: 'enabled',
       ActiveState: 'active', SubState: 'waiting' };
+    if (options.disabledTimer) Object.assign(timer, { UnitFileState: 'disabled', ActiveState: 'inactive', SubState: 'dead' });
     return (name === SERVICE ? service : timer)[field] ?? '';
   };
   const adapter = { expectedUid: currentUid, resolvePath: logical, readBytes: file => fs.readFileSync(logical(file)),
@@ -448,6 +449,13 @@ withFixture('same_bytes_new_inode_and_permission_change_rejected', {}, f => {
   assert.throws(() => inspectMultiviewBackupProtection(f.m, f.adapter));
   fs.chmodSync(file, 0o600); assert.throws(() => privateMultiviewBackupFileProtection(f.m, DROPIN,
     { ...captured.original.service.files[DROPIN].state, mode: 0o600 }, f.adapter));
+});
+
+withFixture('disabled_timer_stays_disabled', { disabledTimer: true }, f => {
+  const captured = captureMultiviewBackupProtection(f.m, f.adapter);
+  assert.equal(captured.original.timer.unitFileState, 'disabled');
+  assert.equal(captured.original.timer.activeState, 'inactive');
+  assert.deepEqual(inspectMultiviewBackupProtection(f.m, f.adapter), captured.projection);
 });
 
 withFixture('timer_static_change_rejected', {}, f => {
